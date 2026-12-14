@@ -1,0 +1,20 @@
+//! Motor de recurrencia: Rust puro, sin dependencias de Workers ni de D1.
+
+pub mod corte;
+pub mod cumplimiento;
+pub mod generar;
+pub mod hoy;
+pub mod ocurrencia;
+pub mod regla;
+pub mod serie;
+
+#[cfg(test)]
+pub(crate) mod util_pruebas;
+
+pub use corte::cortar;
+pub use cumplimiento::{Cumplimiento, cumplimiento, porcentaje, racha, racha_hasta};
+pub use generar::{fechas, proximas};
+pub use hoy::{Atraso, VENTANA_ARRASTRE_DIAS, VistaHoy, para_hoy, racha_actual};
+pub use ocurrencia::{Estado, Ocurrencia, Registro, Situacion, ocurrencias};
+pub use regla::{CamposRegla, DiasSemana, ErrorRegla, Posicion, Regla};
+pub use serie::{Pausa, Serie};

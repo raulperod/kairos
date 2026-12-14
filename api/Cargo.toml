@@ -1,0 +1,50 @@
+[package]
+name = "api"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+
+[dependencies]
+aes-gcm = "0.11.1"
+argon2 = "0.6.0"
+base64 = "0.23.1"
+chrono = { version = "0.4.45", default-features = false, features = ["serde"] }
+chrono-tz = "0.10.4"
+data-encoding = "2.11.1"
+hmac = "0.13.0"
+p256 = { version = "0.14.0", default-features = false, features = ["ecdh", "ecdsa"] }
+rsa = { version = "0.10.0", features = ["pkcs1v15"] }
+rust_xlsxwriter = "0.102.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha1 = "0.11.0"
+sha2 = "0.11.1"
+subtle = "2.6.1"
+# Ya venía en `Cargo.lock` por `worker`: analizar el `endpoint` de Web Push (WHATWG).
+url = "2.5.8"
+zeroize = "1.9.1"
+
+[dev-dependencies]
+# Solo pruebas: generador del sistema para crear claves RSA y firmar tokens de Access.
+getrandom = { version = "0.4.3", features = ["sys_rng"] }
+# Solo pruebas: leer el libro de Excel (la misma versión que ya trae `rust_xlsxwriter`).
+zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Comando nativo que crea la primera cuenta de administrador (en wasm32 su `main` está vacío).
+[[bin]]
+name = "crear-admin"
+path = "src/bin/crear_admin.rs"
+
+# Azar del sistema para el comando nativo `crear-admin` (sal y contraseña temporal).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.4.3"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.4.3", features = ["wasm_js"] }
+rust_xlsxwriter = { version = "0.102.0", features = ["wasm"] }
+serde-wasm-bindgen = "0.6.5"
+wasm-bindgen = "0.2.130"
+worker = { version = "0.8.7", features = ["d1"] }

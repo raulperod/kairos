@@ -1,0 +1,16 @@
+Asunto: Kairos · Andrés Valdez te asignó «Conciliar accesos de usuarios»
+
+Kairos · mar 17 nov · 10:42
+
+Andrés Valdez te dejó una actividad a tu cargo.
+
+  Conciliar accesos de usuarios
+  Empieza:      lun 23 nov · 09:00
+  Se repite:    Semanal
+  Te la asignó: Andrés Valdez
+
+Ver la actividad: https://kairos.example.com/actividad/12?fecha=2026-11-23
+
+--
+Te llega porque tienes activados los avisos de asignación.
+Cambiar mis avisos: https://kairos.example.com/cuenta#avisos

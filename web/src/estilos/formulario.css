@@ -1,0 +1,511 @@
+/*
+ * Hojas dentro del marco ("Nueva actividad", "Mi cuenta", "Administración") y el constructor de
+ * reglas. La maqueta no dibuja el formulario: todo esto es "nuevo", armado con las piezas que
+ * sí dibuja — pestaña de separador sobre una tarjeta (como la hoja de acceso, pero sin sombra
+ * porque no flota), campos hundidos, la casilla de 44 px, reglas de 1 px entre grupos y los
+ * registros en mono para las fechas. Usa solo las variables de tokens.css.
+ */
+
+/* ---------- Hoja: pestaña y tarjeta ---------- */
+
+.hoja {
+  width: 100%;
+}
+
+.hoja__tarjeta {
+  display: grid;
+  gap: var(--e-5);
+  padding: var(--e-5) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);
+  background: var(--tarjeta);
+}
+
+@container app (min-width: 48rem) {
+  .hoja__tarjeta {
+    padding: var(--e-6);
+  }
+}
+
+/* El tema y la salida de Mi cuenta (y por debajo de 336 px, Administración). */
+.hoja__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+/* Fase 3: el tema y "Cerrar sesión" están en la barra solo desde 80 rem
+   (estilos/seguimiento.css); por debajo, en Mi cuenta, junto a los datos. */
+@container app (min-width: 80rem) {
+  .cuenta__rapido {
+    display: none;
+  }
+}
+
+/* ---------- Formulario ---------- */
+
+.formulario__grupo {
+  display: grid;
+  gap: var(--e-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Los grupos con título se separan con la regla impresa de la charola. */
+fieldset.formulario__grupo {
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.formulario__titulo {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e-4);
+  padding: 0;
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta);
+}
+
+.formulario__titulo + * {
+  clear: both;
+}
+
+.formulario__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Varias columnas cuando caben (hora y duración, fechas, día y mes...). */
+.regla__fila {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--e-4);
+  align-items: start;
+}
+
+.regla {
+  display: grid;
+  gap: var(--e-4);
+}
+
+/* ---------- Piezas de campo ---------- */
+
+textarea.campo__control {
+  resize: vertical;
+  line-height: var(--interlinea-texto);
+}
+
+/* El control con su unidad al lado: "Repetir cada [ 2 ] semanas". */
+.campo__con-sufijo {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.campo__con-sufijo .campo__control--corto {
+  width: 6rem;
+}
+
+.campo__sufijo {
+  color: var(--tinta-2);
+}
+
+/* Lista desplegable: el control hundido de siempre con una flecha del mismo trazo. */
+.campo__seleccion {
+  position: relative;
+  display: block;
+}
+
+.campo__seleccion .campo__control {
+  appearance: none;
+  padding-right: var(--e-7);
+  cursor: pointer;
+}
+
+/* Fase 2 (maqueta): la lista usa la letra del texto, no la del sistema, y sus opciones toman
+   los colores del tema (el desplegable nativo también se ve en oscuro). */
+select.campo__control {
+  font: inherit;
+}
+
+select.campo__control option,
+select.campo__control optgroup {
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+}
+
+.campo__seleccion .icono {
+  position: absolute;
+  top: 50%;
+  right: var(--e-3);
+  transform: translateY(-50%);
+  color: var(--tinta-2);
+  pointer-events: none;
+}
+
+.campo__control[type="date"],
+.campo__control[type="time"] {
+  font-family: var(--fuente-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.campo__control::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+}
+
+:root[data-theme="dark"] .campo__control::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}
+
+/* ---------- Días de la semana ---------- */
+
+.dias {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dias legend {
+  margin-bottom: var(--e-2);
+  padding: 0;
+}
+
+.dias__lista {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--e-1);
+}
+
+.dias__dia {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.dias__dia input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+/* Marcado: el día se imprime en tinta (relleno y peso), no solo cambia de color. */
+.dias__dia input + span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tactil);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  transition: background-color var(--d-rapida) var(--curva-salida),
+    border-color var(--d-rapida) var(--curva-salida);
+}
+
+.dias__dia:hover input + span {
+  border-color: var(--impresa);
+}
+
+.dias__dia input:checked + span {
+  border-color: var(--impresa);
+  background: var(--impresa);
+  color: var(--sobre-impresa);
+  font-weight: var(--peso-fuerte);
+}
+
+.dias__dia input:focus-visible + span {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.dias__dia input[aria-invalid="true"] + span {
+  border-color: var(--peligro);
+}
+
+/* ---------- Vista previa: las próximas fechas, tecleadas como registro ---------- */
+
+.previa {
+  display: grid;
+  gap: var(--e-2);
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--charola);
+}
+
+.previa__titulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.previa__texto {
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+.previa__lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-4);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+}
+
+.previa__lista li {
+  white-space: nowrap;
+}
+
+/* ---------- Opción con casilla (arrastre) ---------- */
+
+.opcion {
+  display: grid;
+  grid-template-columns: var(--tactil) minmax(0, 1fr);
+  column-gap: var(--e-2);
+  align-items: start;
+}
+
+.opcion__texto {
+  display: grid;
+  gap: var(--e-1);
+  padding-top: var(--e-2);
+}
+
+.opcion__texto label {
+  cursor: pointer;
+  line-height: var(--interlinea-fila);
+}
+
+/* Una elección del formulario usa la tinta de acción: el azul del sello es solo "hecha". */
+.casilla--opcion .casilla__control:checked + .casilla__caja {
+  background: var(--impresa);
+  border-color: var(--impresa);
+  color: var(--sobre-impresa);
+}
+
+/* ==========================================================================
+   Fase 2 · Formulario ampliado (de docs/maqueta/fase-2/maqueta.css)
+   ========================================================================== */
+
+/* Prioridad: tres opciones con sus barras y su palabra. Elegida, se imprime en la tinta de
+   acción (es una elección, no un color de prioridad). */
+.segmentos__lista {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--e-1);
+}
+
+.dias__dia input:checked + span .prioridad__barras > span {
+  background: color-mix(in srgb, var(--sobre-impresa) 35%, transparent);
+}
+
+.dias__dia input:checked + span .prioridad--alta .prioridad__barras > span,
+.dias__dia input:checked + span.prioridad--alta .prioridad__barras > span,
+.dias__dia input:checked + span.prioridad--media .prioridad__barras > span:nth-child(-n + 2),
+.dias__dia input:checked + span.prioridad--baja .prioridad__barras > span:nth-child(1) {
+  background: var(--sobre-impresa);
+}
+
+.dias__dia input:checked + span.prioridad--alta,
+.dias__dia input:checked + span.prioridad--media,
+.dias__dia input:checked + span.prioridad--baja {
+  color: var(--sobre-impresa);
+}
+
+.segmentos__lista .prioridad__barras {
+  margin-right: var(--e-2);
+}
+
+/* Categoría: la lista lleva la señal de la elegida dentro del control (el nombre sigue siendo
+   el texto de la opción; el color nunca va solo). */
+.campo__seleccion--categoria .campo__control {
+  padding-left: calc(var(--e-3) + var(--jinete-ancho) + var(--e-2));
+}
+
+.muestra-cat {
+  position: absolute;
+  top: 50%;
+  left: var(--e-3);
+  width: var(--jinete-ancho);
+  height: var(--e-3);
+  transform: translateY(-50%);
+  border-radius: var(--radio-s);
+  background: var(--cat, var(--cat-grafito));
+  pointer-events: none;
+}
+
+/* Editor de subtareas: número tecleado, campo y botones de mover y quitar. */
+.editor-sub {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.editor-sub__fila {
+  display: grid;
+  grid-template-columns: var(--e-5) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.editor-sub__num {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+  text-align: right;
+}
+
+.editor-sub__botones {
+  display: flex;
+}
+
+/* En celular los botones bajan para que el texto de la subtarea se lea completo. */
+@container app (max-width: 29.99rem) {
+  .editor-sub__fila {
+    grid-template-columns: var(--e-5) minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .editor-sub__botones {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+.boton-icono:disabled {
+  background: transparent;
+  color: var(--tinta-apagada);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.editor-sub__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-3);
+}
+
+.editor-sub__cuenta {
+  margin: 0;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* El grupo de subtareas recibe el foco al avisar un error suyo, sin mostrar un marco. */
+fieldset[tabindex="-1"]:focus {
+  outline: none;
+}
+
+/* ---------- "A cargo de" (docs/maqueta/varios-responsables) ----------
+   Las dos opciones grandes de Editar (.alternativa): "Personas" y "Todo {equipo}". La lista de
+   personas vive dentro de la opción elegida, como "Desde" dentro de "Desde una fecha en adelante". */
+
+.a-cargo__lista {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* El equipo a la izquierda y la cuenta tecleada a la derecha: "3 elegidas". */
+.a-cargo__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-3);
+  padding-bottom: var(--e-1);
+  border-bottom: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+}
+
+.a-cargo__equipo {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.a-cargo__cuenta {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+}
+
+/* Una persona por renglón de 44 px; en escritorio, dos columnas. */
+.a-cargo__personas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0 var(--e-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a-cargo__personas .opcion__texto label {
+  overflow-wrap: anywhere;
+}
+
+/* "Tú (Marta Vega)": el nombre propio, un paso abajo. */
+.a-cargo__nombre {
+  color: var(--tinta-2);
+}
+
+/* Error de campo: las cajas vacías toman el borde de error, además del mensaje con icono. */
+.a-cargo__personas--error .casilla__caja {
+  border-color: var(--peligro);
+}
+
+/* Ayuda bajo el bloque, con el icono de lo que describe (varias personas o el equipo). */
+.a-cargo__ayuda {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-2);
+}
+
+.a-cargo__ayuda .icono {
+  flex: none;
+  margin-top: 0.15em;
+  color: var(--tinta-3);
+}
+
+/* Editar: qué pasa con lo anterior al cortar la serie. */
+.a-cargo__corte .registro {
+  white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .a-cargo__ayuda .icono {
+    color: CanvasText;
+  }
+
+  .a-cargo__personas--error .casilla__caja {
+    border-color: CanvasText;
+    border-style: dashed;
+  }
+}

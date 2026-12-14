@@ -1,0 +1,177 @@
+/*
+ * Pantallas sin navegación (inicio de sesión, cambio de contraseña, arranque).
+ * Tomado de docs/maqueta/maqueta.css (".app" e "Inicio de sesión"); lo marcado "nuevo" no
+ * está en la maqueta. Usa solo las variables de tokens.css.
+ */
+
+.app {
+  container: app / inline-size;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--charola);
+  color: var(--tinta);
+}
+
+/* Nuevo: la aplicación ocupa al menos toda la ventana (la maqueta vive en marcos). */
+.app--pagina {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.acceso {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: var(--e-5);
+  min-height: 100%;
+  padding: var(--e-7) var(--e-4) var(--e-6);
+}
+
+/* Nuevo: el interruptor de tema, arriba a la derecha (la maqueta no lo mostraba aquí). */
+.acceso__tema {
+  position: absolute;
+  top: var(--e-3);
+  right: var(--e-3);
+}
+
+.acceso__marca {
+  --marca-alto: 2.25rem;
+  display: flex;
+  margin-block: var(--e-2) 0;
+}
+
+.acceso__tarjeta {
+  display: grid;
+  gap: var(--e-4);
+  width: 100%;
+  max-width: var(--ancho-acceso);
+  padding: var(--e-5);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+  box-shadow: var(--sombra-alzada);
+}
+
+.acceso__hoja {
+  width: 100%;
+  max-width: var(--ancho-acceso);
+}
+
+.acceso__hoja .acceso__tarjeta {
+  border-top-left-radius: 0;
+}
+
+.acceso__texto {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.acceso__cuenta {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.acceso__pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+@container app (min-width: 48rem) {
+  .acceso {
+    padding-top: var(--e-8);
+  }
+}
+
+/* ---------- Conectar una app (consentimiento del MCP) ----------
+   La hoja de acceso: una decisión que se toma y se deja. Quién pide, a dónde regresa (completa,
+   tecleada en mono: una dirección engañosa debe poder leerse entera), qué podrá hacer, "Solo
+   lectura", el código y las dos decisiones del mismo ancho. */
+
+.conectar__quien {
+  font-size: var(--t-fila);
+  line-height: var(--interlinea-fila);
+}
+
+.conectar__app {
+  font-weight: var(--peso-fuerte);
+}
+
+.conectar__dato {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+}
+
+/* Como el subtítulo de Mi cuenta: más chico que el resto y en tinta 2. */
+.conectar__etiqueta {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+}
+
+/* La redirección tal como viene, sin cortar ni elidir: se parte donde haga falta. */
+.conectar__url {
+  margin: 0;
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  color: var(--tinta);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  line-height: var(--interlinea-texto);
+  overflow-wrap: anywhere;
+}
+
+.conectar__permisos {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conectar__permiso {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--e-2);
+}
+
+.conectar__permiso .icono {
+  color: var(--impresa);
+}
+
+/* Negado con "Solo lectura": anulado como en papel (tachado y en tinta 3), con la palabra. */
+.conectar__permiso--negado {
+  color: var(--tinta-3);
+}
+
+.conectar__permiso--negado .icono {
+  color: var(--tinta-3);
+}
+
+.conectar__negado {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  white-space: nowrap;
+}
+
+.conectar__acciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--e-2);
+}
+
+.conectar__vencida {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--e-2);
+}

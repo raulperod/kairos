@@ -1,0 +1,1442 @@
+/*
+ * Marco con navegación y pantalla "Hoy". Tomado de docs/maqueta/maqueta.css ("Aplicación:
+ * estructura", "Hoy: encabezado", "Separadores", "Tira", "Estados de la vista"); lo marcado
+ * "nuevo" no está en la maqueta y se derivó de sus mismas reglas. Usa solo las variables de
+ * tokens.css. Al final, lo de la fase 2 (jinete de categoría, acciones, subtareas, pospuesta,
+ * omitida, solo lectura y cuadros), de docs/maqueta/fase-2/maqueta.css.
+ */
+
+/* ---------- Marco ---------- */
+
+/* Fase 2: el alcance va en su propia franja, entre la barra y el contenido (sin él, la fila
+   queda vacía). */
+.app__marco {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "alcance"
+    "contenido"
+    "nav";
+  flex: 1;
+}
+
+.app__marca,
+.app__usuario {
+  display: none;
+}
+
+.app__contenido {
+  grid-area: contenido;
+  min-width: 0;
+  padding: var(--e-5) var(--e-4) var(--e-6);
+}
+
+.app__columna {
+  width: 100%;
+  max-width: var(--columna, var(--ancho-lectura));
+  margin-inline: auto;
+}
+
+/* Navegación: barra inferior en celular. */
+.nav {
+  grid-area: nav;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--tarjeta);
+  box-shadow: var(--sombra-barra);
+}
+
+/* Fase 2: cada destino toma el ancho de su palabra y reparte el resto. Así "Calendario" no se
+   corta y ninguno baja de 44 px (4 destinos, o 5 con Administración). */
+.nav__lista {
+  display: flex;
+  min-height: var(--barra-inferior);
+}
+
+.nav__lista > li {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: var(--tactil);
+}
+
+.nav__lista > li > .nav__enlace {
+  flex: 1;
+  padding-inline: var(--e-1);
+  white-space: nowrap;
+}
+
+.nav__enlace {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-1);
+  min-height: var(--barra-inferior);
+  padding: var(--e-2) var(--e-1);
+  color: var(--tinta-2);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-justa);
+  text-align: center;
+  text-decoration: none;
+}
+
+.nav__enlace:hover {
+  color: var(--tinta);
+}
+
+.nav__enlace[aria-current="page"] {
+  color: var(--impresa);
+  font-weight: var(--peso-fuerte);
+  box-shadow: inset 0 var(--borde-foco) 0 var(--impresa);
+}
+
+.nav__enlace:focus-visible {
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+.nav__enlace .icono {
+  height: var(--e-6);
+  padding-block: calc((var(--e-6) - var(--icono)) / 2);
+}
+
+.nav__nueva .icono {
+  width: var(--tactil);
+  height: var(--e-6);
+  padding: var(--e-1);
+  border-radius: var(--radio-m);
+  background: var(--impresa);
+  color: var(--sobre-impresa);
+}
+
+.nav__nueva:hover .icono {
+  background: var(--impresa-fuerte);
+}
+
+.nav__texto-amplio {
+  display: none;
+}
+
+/* Escritorio: barra superior. */
+@container app (min-width: 48rem) {
+  .app__marco {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: var(--barra-superior) auto auto;
+    grid-template-areas:
+      "marca nav usuario"
+      "alcance alcance alcance"
+      "contenido contenido contenido";
+    column-gap: 0;
+    align-content: start;
+  }
+
+  .app__marca,
+  .app__usuario {
+    display: flex;
+    align-items: center;
+    gap: var(--e-3);
+  }
+
+  .app__marca,
+  .nav,
+  .app__usuario {
+    border-bottom: var(--borde) solid var(--regla);
+    background: var(--tarjeta);
+  }
+
+  .app__marca {
+    grid-area: marca;
+    padding-left: var(--e-5);
+    font-weight: var(--peso-fuerte);
+    color: var(--tinta);
+    text-decoration: none;
+  }
+
+  .app__marca:hover {
+    color: var(--tinta);
+  }
+
+  .app__marca {
+    --marca-alto: 1.625rem;
+  }
+
+  .app__usuario {
+    grid-area: usuario;
+    padding-right: var(--e-5);
+    color: var(--tinta-2);
+    font-size: var(--t-dato);
+  }
+
+  /* Nuevo: "Cerrar sesión" en la barra, a la altura del dato. */
+  .app__usuario .boton {
+    font-size: var(--t-dato);
+  }
+
+  .nav {
+    position: static;
+    padding-inline: var(--e-5);
+    box-shadow: none;
+  }
+
+  .nav__lista {
+    display: flex;
+    align-items: stretch;
+    gap: var(--e-1);
+    min-height: var(--barra-superior);
+  }
+
+  .nav__lista > li {
+    display: block;
+    flex: none;
+  }
+
+  .nav__enlace {
+    flex-direction: row;
+    gap: var(--e-2);
+    min-height: var(--barra-superior);
+    padding: 0 var(--e-3);
+    font-size: var(--t-dato);
+  }
+
+  .nav__enlace[aria-current="page"] {
+    box-shadow: inset 0 calc(var(--borde-foco) * -1) 0 var(--impresa);
+  }
+
+  .nav__nueva {
+    order: 5;
+    margin-left: auto;
+    align-self: center;
+  }
+
+  .nav__nueva .nav__enlace {
+    min-height: var(--tactil);
+    padding: 0 var(--e-4) 0 var(--e-3);
+    border-radius: var(--radio-m);
+    background: var(--impresa);
+    color: var(--sobre-impresa);
+  }
+
+  .nav__nueva .nav__enlace:hover {
+    background: var(--impresa-fuerte);
+  }
+
+  /* Nuevo: en la barra superior la acción actual se marca con regla interior clara. */
+  .nav__nueva .nav__enlace[aria-current="page"] {
+    box-shadow: inset 0 calc(var(--borde-foco) * -1) 0 var(--sobre-impresa);
+  }
+
+  .nav__enlace .icono,
+  .nav__nueva .icono {
+    width: var(--icono);
+    height: var(--icono);
+    padding: 0;
+    background: transparent;
+  }
+
+  .nav__nueva:hover .icono {
+    background: transparent;
+  }
+
+  .nav__texto-corto {
+    display: none;
+  }
+
+  .nav__texto-amplio {
+    display: inline;
+  }
+
+  .app__contenido {
+    padding: var(--e-6) var(--e-5) var(--e-7);
+  }
+}
+
+/* ---------- Fase 2: el portaetiqueta del alcance ---------- */
+
+/* El marbete del cajón que se está viendo: "Viendo" y la lista, en una franja bajo la barra
+   (en celular, arriba del contenido). */
+.alcance {
+  grid-area: alcance;
+  padding: var(--e-2) var(--e-4);
+  border-bottom: var(--borde) solid var(--regla);
+  background: var(--tarjeta);
+}
+
+.alcance__interior {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+  width: 100%;
+  max-width: var(--columna, var(--ancho-lectura));
+  margin-inline: auto;
+}
+
+.alcance__etiqueta {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+}
+
+.alcance__control {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+}
+
+.alcance__control .campo__control {
+  font-weight: var(--peso-medio);
+}
+
+.alcance .boton--texto {
+  font-size: var(--t-dato);
+}
+
+/* Nuevo: cómo va la lista de personas (cargando o con fallo), en texto junto a la lista. */
+.alcance__estado {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--e-2);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.alcance__estado--error {
+  color: var(--peligro);
+  font-weight: var(--peso-medio);
+}
+
+@container app (min-width: 48rem) {
+  .alcance {
+    padding-inline: var(--e-5);
+  }
+}
+
+/* ---------- Hoy: encabezado ---------- */
+
+.dia {
+  display: grid;
+  gap: var(--e-2);
+  margin-bottom: var(--e-6);
+}
+
+.dia__fecha {
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-encabezado);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.dia__resumen {
+  font-size: var(--t-resumen);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+  text-wrap: balance;
+}
+
+.dia__resumen strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.dia__resumen .cuenta-atrasadas {
+  color: var(--aviso);
+}
+
+.dia__hechas {
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+@container app (min-width: 48rem) {
+  .dia__resumen {
+    font-size: var(--t-resumen-amplio);
+  }
+}
+
+/* Nuevo: avisos sueltos sobre la lista ("Actividad creada", una fila que ya no existe). */
+.app__columna > .nota,
+.alerta--suelta {
+  margin-bottom: var(--e-5);
+}
+
+.alerta--suelta {
+  align-items: center;
+}
+
+/* ---------- Separadores con pestaña ---------- */
+
+.separador {
+  margin-top: var(--e-6);
+}
+
+.separador:first-of-type {
+  margin-top: 0;
+}
+
+.separador__cabeza {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+
+.separador__cuenta {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+}
+
+.separador__nota {
+  padding-bottom: var(--e-1);
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+.charola {
+  border: var(--borde) solid var(--regla);
+  border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);
+  background: var(--tarjeta);
+}
+
+.separador--atrasadas .separador__pestana {
+  background: var(--aviso-tinte);
+  color: var(--aviso);
+}
+
+.separador--atrasadas .separador__cuenta {
+  color: var(--aviso);
+}
+
+.separador--atrasadas .charola {
+  background: var(--aviso-tinte);
+}
+
+.subgrupo {
+  padding: var(--e-3) var(--e-4) var(--e-1);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+/* ---------- Tira: la orilla visible de cada tarjeta ---------- */
+
+.tira {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--tactil) var(--registro-ancho) minmax(0, 1fr);
+  column-gap: var(--e-2);
+  padding: var(--e-3) var(--e-4) var(--e-3) var(--e-1);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.charola > .tira:first-child {
+  border-top: 0;
+}
+
+.tira__registro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  padding-top: var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.tira__hora {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+.tira__desde {
+  color: var(--aviso);
+}
+
+.tira__desde-fecha {
+  font-weight: var(--peso-fuerte);
+}
+
+/* En celular el día de la semana no cabe en el margen; queda en datetime. */
+@container app (max-width: 47.99rem) {
+  .tira__dia-semana {
+    display: none;
+  }
+}
+
+.tira__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+  padding-top: var(--e-1);
+}
+
+/* Títulos largos: hasta tres líneas; el completo queda en `title` y para el lector. */
+.tira__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* El título abre el detalle: se lee como título (sin subrayado ni color de enlace) y se subraya al
+   pasar el cursor, como los bloques del calendario; el foco usa el anillo de siempre. */
+.tira__enlace {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radio-s);
+}
+
+.tira__enlace:hover {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+/* El recorte de tres líneas (overflow) se comería el anillo de foco del enlace: el título gana
+   un margen interno del tamaño del anillo, compensado afuera, y cada línea lleva su anillo. */
+.tira__titulo:has(.tira__enlace) {
+  --holgura-foco: calc(var(--borde-foco) + var(--separacion-foco));
+  padding: var(--holgura-foco);
+  margin: calc(-1 * var(--holgura-foco));
+}
+
+.tira__enlace:focus-visible {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.tira__datos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.tira__datos:empty {
+  display: none;
+}
+
+.tira__datos > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+/* Prioridad: tres barras de altura creciente más la palabra. */
+.prioridad__barras {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: var(--borde-foco);
+  height: var(--e-3);
+}
+
+.prioridad__barras > span {
+  width: var(--e-1);
+  border-radius: var(--borde);
+  background: var(--prioridad-vacia);
+}
+
+.prioridad__barras > span:nth-child(1) {
+  height: 40%;
+}
+
+.prioridad__barras > span:nth-child(2) {
+  height: 70%;
+}
+
+.prioridad__barras > span:nth-child(3) {
+  height: 100%;
+}
+
+.prioridad--alta {
+  color: var(--prioridad-alta);
+  font-weight: var(--peso-fuerte);
+}
+
+.prioridad--alta .prioridad__barras > span {
+  background: var(--prioridad-alta);
+}
+
+.prioridad--media {
+  color: var(--prioridad-media);
+}
+
+.prioridad--media .prioridad__barras > span:nth-child(-n + 2) {
+  background: var(--prioridad-media);
+}
+
+.prioridad--baja {
+  color: var(--prioridad-baja);
+}
+
+.prioridad--baja .prioridad__barras > span:nth-child(1) {
+  background: var(--prioridad-baja);
+}
+
+/* Casilla: área táctil de 44 px con una caja de 22 px. */
+.casilla {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding-top: var(--e-2);
+  cursor: pointer;
+}
+
+.casilla__control {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.casilla__caja {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  border: var(--borde-foco) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--sobre-impresa);
+  transition: background-color var(--d-rapida) var(--curva-salida),
+    border-color var(--d-rapida) var(--curva-salida);
+}
+
+.casilla__caja .icono {
+  width: var(--icono-chico);
+  height: var(--icono-chico);
+  stroke-width: 2.5;
+  opacity: 0;
+}
+
+.casilla:hover .casilla__caja {
+  border-color: var(--impresa);
+}
+
+.casilla__control:focus-visible + .casilla__caja {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.casilla__control:checked + .casilla__caja {
+  background: var(--exito);
+  border-color: var(--exito);
+  color: var(--tarjeta);
+}
+
+.casilla__control:checked + .casilla__caja .icono {
+  opacity: 1;
+}
+
+.tira--atrasada .casilla__caja {
+  border-color: var(--aviso-senal);
+}
+
+/* Estado: guardando. */
+.casilla__giro {
+  display: none;
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  border: var(--borde-foco) solid var(--regla-fuerte);
+  border-top-color: var(--impresa);
+  border-radius: var(--radio-pleno);
+  animation: girar var(--d-pulso) linear infinite;
+}
+
+.tira--guardando .casilla__caja {
+  /* Nuevo: la caja sigue en el árbol (lleva el foco visible); solo deja de verse. */
+  position: absolute;
+  opacity: 0;
+}
+
+.tira--guardando .casilla__giro {
+  display: block;
+}
+
+.tira--guardando .casilla {
+  cursor: progress;
+}
+
+/* Nuevo: con el foco en la casilla mientras guarda, el anillo rodea al giro. */
+.tira--guardando .casilla__control:focus-visible ~ .casilla__giro {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.tira__guardando {
+  color: var(--impresa);
+  font-weight: var(--peso-medio);
+}
+
+/* Estado: hecha. La fila no se mueve; recibe su sello. */
+.tira--hecha .tira__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.tira--hecha .tira__hora {
+  color: var(--tinta-3);
+}
+
+.sello {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  justify-self: start;
+  padding: 0 var(--e-2);
+  border: var(--borde) solid currentColor;
+  border-radius: var(--radio-s);
+  color: var(--exito);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-texto);
+  text-transform: uppercase;
+}
+
+.tira__comentario {
+  display: flex;
+  gap: var(--e-2);
+  align-items: flex-start;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.tira__comentario .icono {
+  margin-top: var(--borde-foco);
+  color: var(--tinta-3);
+}
+
+.sello-grupo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+}
+
+/* Nuevo: el fallo de una fila, junto a ella (icono y palabra, no solo color). */
+.tira__aviso {
+  grid-column: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-1);
+  margin-top: var(--e-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--peligro);
+}
+
+.tira__aviso .icono {
+  margin-top: var(--borde);
+}
+
+/* Comentario de evidencia que se ofrece al completar. */
+.evidencia {
+  grid-column: 3;
+  display: grid;
+  gap: var(--e-3);
+  margin-top: var(--e-3);
+  padding: var(--e-3);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.evidencia__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Nuevo: contador de caracteres cuando quedan pocos. */
+.evidencia__cuenta {
+  display: block;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+/* En celular el comentario usa todo el ancho de la tira. */
+@container app (max-width: 29.99rem) {
+  .evidencia,
+  .tira__aviso {
+    grid-column: 1 / -1;
+    margin-left: var(--e-3);
+  }
+}
+
+@container app (min-width: 48rem) {
+  .tira {
+    grid-template-columns: var(--tactil) var(--registro-ancho-amplio) minmax(0, 1fr);
+    column-gap: var(--e-3);
+    padding-block: var(--e-3);
+  }
+
+  .tira__registro {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: var(--e-2);
+  }
+
+  .tira--atrasada .tira__registro {
+    flex-direction: column;
+  }
+}
+
+/* ---------- Estados de la vista ---------- */
+
+.esqueleto {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.esqueleto__barra {
+  display: block;
+  height: var(--e-4);
+  border-radius: var(--radio-s);
+  background: var(--regla);
+  animation: pulso var(--d-pulso) ease-in-out infinite alternate;
+}
+
+.esqueleto__barra--fecha {
+  width: 40%;
+}
+
+.esqueleto__barra--resumen {
+  width: 75%;
+  height: var(--e-6);
+}
+
+.esqueleto__barra--titulo {
+  width: 80%;
+}
+
+.esqueleto__barra--corta {
+  width: 45%;
+  height: var(--e-3);
+}
+
+.esqueleto__barra--registro {
+  width: 70%;
+  height: var(--e-3);
+}
+
+.esqueleto .tira__registro {
+  padding-top: var(--e-2);
+}
+
+@keyframes pulso {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto__barra,
+  .casilla__giro {
+    animation: none;
+  }
+}
+
+.vacio {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-3);
+  padding: var(--e-6) var(--e-5);
+  border: var(--borde) solid var(--regla);
+  border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);
+  background: var(--tarjeta);
+}
+
+.vacio__titulo {
+  font-size: var(--t-fila);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+}
+
+.vacio__texto {
+  color: var(--tinta-2);
+  max-width: 40ch;
+}
+
+
+/* ==========================================================================
+   Fase 2 · Categoría: el jinete en el canto y la señal en los datos
+   (de docs/maqueta/maqueta.css; el color llega por clase, no por estilo en línea)
+   ========================================================================== */
+
+.tira {
+  --cat: var(--cat-grafito);
+}
+
+.cat--azul { --cat: var(--cat-azul); }
+.cat--verde { --cat: var(--cat-verde); }
+.cat--ocre { --cat: var(--cat-ocre); }
+.cat--ladrillo { --cat: var(--cat-ladrillo); }
+.cat--ciruela { --cat: var(--cat-ciruela); }
+.cat--petroleo { --cat: var(--cat-petroleo); }
+.cat--rosa { --cat: var(--cat-rosa); }
+.cat--grafito { --cat: var(--cat-grafito); }
+
+/* Señal de categoría: un jinete montado en el canto de la tarjeta. */
+.tira__jinete {
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(var(--tactil) + var(--registro-ancho) + var(--e-3));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.categoria::before {
+  content: "";
+  width: var(--e-2);
+  height: var(--e-2);
+  border-radius: var(--radio-s);
+  background: var(--cat);
+}
+
+@container app (min-width: 48rem) {
+  .tira__jinete {
+    left: calc(var(--tactil) + var(--registro-ancho-amplio) + var(--e-4) + var(--e-1));
+  }
+}
+
+/* ==========================================================================
+   Fase 2 · La tira: pie con acciones, subtareas, personas y estados nuevos
+   ========================================================================== */
+
+/* Sin categoría no hay jinete ni dato de categoría. */
+.tira--sin-categoria .tira__jinete {
+  display: none;
+}
+
+/* Pie de la tira: los datos (o el sello) a la izquierda y las acciones a la derecha.
+   El botón de 44 px se mete en el relleno de la tira para no alargar la fila. */
+.tira__pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+.tira__pie > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Acciones de la fila: un solo botón de 44 px en la esquina superior derecha de la
+   tarjeta. El título le deja su lugar; los datos usan todo el ancho por debajo. */
+.tira__acciones {
+  position: absolute;
+  top: 0;
+  right: var(--e-1);
+  display: flex;
+}
+
+.tira:has(.tira__acciones) .tira__titulo {
+  padding-right: calc(var(--tactil) - var(--e-3));
+}
+
+/* En celular el ancho es del título: el botón baja a la columna de la casilla, justo
+   debajo de ella (dos áreas de 44 px separadas, sin traslape), y el menú abre hacia la
+   derecha. */
+@container app (max-width: 47.99rem) {
+  .tira:has(.tira__acciones) {
+    min-height: calc(var(--tactil) * 2 + var(--e-4));
+  }
+
+  .tira__acciones {
+    top: calc(var(--e-3) + var(--tactil));
+    right: auto;
+    left: var(--e-1);
+  }
+
+  .tira:has(.tira__acciones) .tira__titulo {
+    padding-right: 0;
+  }
+
+  .tira__acciones .menu {
+    right: auto;
+    left: 0;
+  }
+}
+
+.tira__reabrir {
+  flex: none;
+  margin-block: calc((var(--tactil) - var(--e-5)) / -2);
+  font-size: var(--t-dato);
+}
+
+.boton-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-m);
+  background: transparent;
+  color: var(--tinta-2);
+  cursor: pointer;
+  transition: background-color var(--d-rapida) var(--curva-salida);
+}
+
+.boton-icono:hover,
+.boton-icono[aria-expanded="true"] {
+  background: var(--impresa-tinte);
+  color: var(--impresa);
+}
+
+/* Menú de acciones de una fila: flota sobre las tiras siguientes. */
+.menu {
+  position: absolute;
+  top: calc(100% - var(--e-1));
+  right: 0;
+  z-index: 5;
+  min-width: 13.5rem;
+  padding: var(--e-1) 0;
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  box-shadow: var(--sombra-alzada);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu__opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  width: 100%;
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: 0;
+  background: transparent;
+  color: var(--tinta);
+  font-size: var(--t-cuerpo);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu__opcion .icono {
+  color: var(--tinta-2);
+}
+
+.menu__opcion:hover,
+.menu__opcion:focus-visible {
+  background: var(--impresa-tinte);
+  color: var(--tinta);
+}
+
+.menu__opcion:focus-visible {
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+.menu__separador {
+  height: var(--borde);
+  margin: var(--e-1) 0;
+  border: 0;
+  background: var(--regla);
+}
+
+/* Subtareas: el avance es un botón que despliega la lista dentro de la tira. */
+.subtareas__boton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--tactil);
+  margin-block: calc((var(--tactil) - var(--e-5)) / -2);
+  margin-left: calc(var(--e-2) * -1);
+  padding: 0 var(--e-2);
+  border: 0;
+  border-radius: var(--radio-m);
+  background: transparent;
+  color: var(--impresa);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  cursor: pointer;
+}
+
+.subtareas__boton:hover {
+  background: var(--impresa-tinte);
+}
+
+.subtareas__boton .icono--chevron {
+  transition: transform var(--d-rapida) var(--curva-salida);
+}
+
+.subtareas__boton[aria-expanded="true"] .icono--chevron {
+  transform: rotate(180deg);
+}
+
+.subtareas {
+  grid-column: 2 / -1;
+  margin-top: var(--e-2);
+  border-top: var(--borde) dashed var(--regla-fuerte);
+}
+
+.subtareas[hidden] {
+  display: none;
+}
+
+.subtareas__fila {
+  display: grid;
+  grid-template-columns: var(--tactil) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--e-1);
+  min-height: var(--tactil);
+  margin-left: calc(var(--e-3) * -1);
+}
+
+.subtareas__fila .casilla {
+  align-items: center;
+  padding-top: 0;
+}
+
+.subtareas__texto {
+  font-size: var(--t-cuerpo);
+  line-height: var(--interlinea-fila);
+  cursor: pointer;
+}
+
+.subtareas__fila:has(:checked) .subtareas__texto {
+  color: var(--tinta-3);
+}
+
+@container app (min-width: 48rem) {
+  .subtareas {
+    grid-column: 3;
+  }
+}
+
+/* "Asignada" en la fila: solo icono; lleva el nombre accesible y el `title`, sin texto a la vista. */
+.asignada__icono {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Personas: quién la tiene y quién la asignó, con icono y nombre. */
+.persona .icono,
+.asignada .icono {
+  color: var(--tinta-3);
+}
+
+/* Fila de solo lectura: en lugar de la casilla, la ficha con las iniciales del
+   responsable. No se puede marcar, y se ve que no se puede. */
+.ficha {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding-top: var(--e-2);
+}
+
+.ficha__iniciales {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--e-6);
+  height: var(--caja-casilla);
+  padding: 0 var(--e-1);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  background: var(--charola);
+  color: var(--tinta-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1;
+}
+
+.separador--atrasadas .ficha__iniciales {
+  background: var(--tarjeta);
+}
+
+/* Varias personas (maqueta "varios responsables", aprobación 1): las iniciales de la primera y
+   "+N" tecleado en el mismo renglón, sin pila de fichas. La ficha se ciñe a su texto para caber
+   en los 44 px de la columna (un equipo tiene menos de 10 personas: "+8" a lo más). */
+.ficha--varias {
+  gap: 2px;
+}
+
+.ficha--varias .ficha__iniciales {
+  min-width: 0;
+}
+
+.ficha__mas {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  /* A la altura de la ficha de al lado, para leerse en el mismo renglón. */
+  line-height: var(--caja-casilla);
+  color: var(--tinta-2);
+  white-space: nowrap;
+}
+
+/* Todo el equipo: el icono de tres personas dentro de la ficha, en lugar de iniciales. */
+.ficha__iniciales--equipo .icono {
+  color: var(--tinta-2);
+}
+
+/* El dato "a cargo de" con dos o tres cabezas: cabe en el ancho de la fila aunque el equipo
+   tenga un nombre largo o los nombres de pila lo sean ("con Guadalupe, Maximiliano +2"). Se
+   parte entre palabras y, solo si una no cabe sola, dentro de ella; el icono se queda en el
+   primer renglón, junto a la primera palabra. */
+.persona--varias,
+.persona--equipo {
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.persona--varias > .icono,
+.persona--equipo > .icono {
+  /* Centrado en el primer renglón del texto (cuya altura es su interlínea). */
+  margin-block-start: calc((1lh - var(--icono-chico)) / 2);
+}
+
+.persona--varias > span[aria-hidden="true"],
+.persona--equipo > span[aria-hidden="true"] {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Quién la marcó, junto al sello y fuera de él ("Hecha 08:05 por Iván"): el sello azul sigue
+   siendo solo "hecha". Con un nombre largo, "por …" baja al renglón siguiente. */
+.sello-firma {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.sello-firma__por {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+@media (forced-colors: active) {
+  .ficha__iniciales--equipo .icono {
+    color: CanvasText;
+  }
+}
+
+/* Pospuesta: corrección tecleada. La fecha original va tachada al margen y una
+   anotación dice desde cuándo y por qué. Tinta normal, ningún color nuevo. */
+.tira__antes {
+  color: var(--tinta-2);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.anotacion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--e-2);
+  font-size: var(--t-dato);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.anotacion > .icono {
+  grid-row: span 2;
+  margin-top: var(--borde-foco);
+  color: var(--tinta-2);
+}
+
+.anotacion__titulo {
+  color: var(--tinta);
+}
+
+.anotacion__titulo strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.anotacion time,
+.registro {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+/* Atraso de la serie (crítica 2): la misma anotación, bajo el título y antes de los datos.
+   Reloj hacia atrás (el de la pestaña Atrasadas) y la palabra en ámbar; fechas y cifra en
+   mono. La casilla de la fila de hoy no cambia: marcarla es retomar. */
+.anotacion--atraso > .icono,
+.anotacion--atraso .anotacion__titulo {
+  color: var(--aviso);
+}
+
+/* La fecha no se parte entre líneas ("26 / nov"). */
+.anotacion--atraso time {
+  white-space: nowrap;
+}
+
+/* Cuántas fechas sin hacer: tecleada, como las fechas. */
+.anotacion__cifra {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+}
+
+/* El punto que une las dos partes solo existe en una línea (escritorio). */
+.anotacion__punto {
+  display: none;
+}
+
+/* En escritorio cabe en una sola línea: "Atrasada desde jue 26 nov · 4 fechas sin hacer". */
+@container app (min-width: 48rem) {
+  .anotacion--atraso {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--e-2);
+  }
+
+  .anotacion--atraso > .icono {
+    align-self: flex-start;
+  }
+
+  .anotacion--atraso .anotacion__punto {
+    display: inline;
+    color: var(--tinta-3);
+  }
+}
+
+/* Omitida: tachada en la tarjeta y sellada con un sello punteado en tinta.
+   La casilla se anula (caja punteada con raya); se reabre con su botón. */
+.tira--omitida .tira__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.tira--omitida .tira__hora {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.sello--omitida {
+  border-style: dashed;
+  color: var(--tinta-2);
+}
+
+.anulada {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding-top: var(--e-2);
+}
+
+.anulada__caja {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  border: var(--borde-foco) dashed var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  color: var(--tinta-3);
+}
+
+.anulada__caja .icono {
+  width: var(--icono-chico);
+  height: var(--icono-chico);
+}
+
+
+/* ==========================================================================
+   Fase 2 · Cuadros de posponer y omitir (de docs/maqueta/fase-2/maqueta.css)
+   ========================================================================== */
+
+.dialogo__actividad {
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta);
+}
+
+.dialogo__actividad-titulo {
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+}
+
+.dialogo__actividad-fecha {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.dialogo__formulario {
+  display: grid;
+  gap: var(--e-4);
+}
+
+/* Nuevo: el encabezado recibe el foco cuando la fila que lo tenía sale de Hoy. */
+.dia__fecha:focus {
+  outline: none;
+}
+
+/* Nuevo: el cuadro espera a que termine otro cambio de la misma fila (giro y palabra). */
+.dialogo__espera {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+}
+
+/* Nuevo: opción del menú que espera (la fila guarda otro cambio): sigue en el recorrido. */
+.menu__opcion[aria-disabled="true"] {
+  color: var(--tinta-apagada);
+  cursor: not-allowed;
+}
+
+.menu__opcion[aria-disabled="true"] .icono {
+  color: var(--tinta-apagada);
+}

@@ -1,0 +1,202 @@
+//! Ocurrencias: `PUT /api/series/:id/ocurrencias/:fecha` (completar, reabrir, posponer, omitir
+//! y comentar) y `PUT /api/series/:id/ocurrencias/:fecha/subtareas/:subtarea_id`.
+//!
+//! Ambas responden el `Item` completo, igual que `GET /api/hoy`. Primero se carga la serie de
+//! cualquier responsable y después se decide con `permisos`: lo que el actor no puede ver
+//! responde 404, igual que lo que no existe; lo que ve pero no puede resolver, 403.
+
+use super::guardia::{Contexto, zona_horaria};
+use super::series::{a_json, exigir_a_cargo_mcp, param, registro};
+use super::{DatosRuta, contexto, json_ok, leer_cuerpo};
+use crate::actividades::{self, FilaHecha, FilaOcurrencia, FilaPausa};
+use crate::auth::mcp;
+use crate::datos;
+use crate::datos::ocurrencias::{self, Destino, ParaResolver};
+use crate::entrada::{id_de_ruta, validacion};
+use crate::error::{ErrorApi, Resultado};
+use crate::permisos::{self, Accion};
+use crate::recurrencia::Serie;
+use chrono::NaiveDate;
+use serde_json::json;
+use worker::{D1Database, Request, Response, RouteContext};
+
+/// `PUT /api/series/:id/ocurrencias/:fecha {accion, comentario?, fecha_nueva?, motivo?, version}`
+/// → el `Item` actualizado. Orden: ruta (404 / 422 en `fecha`) → [`cargar_autorizada`] (404,
+/// 403, 409) → cuerpo (422) → fecha generada o con fila (404) → versión (409) → estado y fecha
+/// nueva (422). La escritura vuelve a exigir la versión y que la serie siga como se cargó (409 si
+/// otra petición ganó entre medias, o cortó, terminó o borró la serie). En modo MCP, antes del
+/// cuerpo: solo `completar` o `reabrir` (422 en `accion`) y, sin `version`, la vigente.
+pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
+    let contexto = contexto(&ctx)?;
+    let (id, fecha) = serie_y_fecha(&ctx)?;
+    let bd = datos::bd(&ctx.env)?;
+    let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
+    let mut cuerpo = leer_cuerpo(&mut req).await?;
+    if contexto.mcp.is_some() {
+        if !mcp::accion_admitida(&cuerpo) {
+            return Err(validacion(mcp::MENSAJE_ACCION, "accion"));
+        }
+        let vigente = cargada.ocurrencia.as_ref().map_or(0, |o| o.version);
+        cuerpo = mcp::con_version_vigente(cuerpo, vigente);
+    }
+    let pedido = actividades::pedido_ocurrencia(&cuerpo)?;
+    actividades::decidir(
+        &pedido,
+        &serie_de(&cargada)?,
+        fecha,
+        cargada.ocurrencia.as_ref(),
+        contexto.hoy,
+    )?;
+    let cambio = actividades::cambio(&pedido, cargada.ocurrencia.as_ref());
+    // Sin el comentario ni el motivo: pueden traer datos sensibles.
+    let detalle = mcp::con_via_mcp(
+        &json!({ "serie_id": id, "fecha_original": fecha.to_string() }).to_string(),
+        contexto.mcp.as_ref(),
+    );
+    let registro = registro(contexto, cambio.accion_auditoria, "ocurrencia", &detalle);
+    let escrita = ocurrencias::escribir(
+        &bd,
+        &destino(&cargada, fecha, pedido.version),
+        &cambio,
+        contexto.actor.id,
+        contexto.ahora_ms,
+        &registro,
+    )
+    .await?
+    .ok_or(ErrorApi::Conflicto)?;
+    // Las marcas de hechas no cambian (una fila nueva no tiene ninguna).
+    responder_item(&ctx, contexto, &cargada, &escrita, &cargada.hechas, fecha)
+}
+
+/// `PUT /api/series/:id/ocurrencias/:fecha/subtareas/:subtarea_id {hecha, version}` → el `Item`
+/// actualizado. Orden: ruta (404 / 422 en `fecha`) → [`cargar_autorizada`] (404, 403, 409) →
+/// cuerpo (422) → la subtarea es de la serie (404) → fecha generada o con fila (404) → versión
+/// (409). La escritura vuelve a exigir la versión y que la serie siga como se cargó (409).
+pub async fn marcar_subtarea(
+    mut req: Request,
+    ctx: RouteContext<DatosRuta>,
+) -> Resultado<Response> {
+    let contexto = contexto(&ctx)?;
+    let (id, fecha) = serie_y_fecha(&ctx)?;
+    let subtarea_id = id_de_ruta(param(&ctx, "subtarea_id"))?;
+    let bd = datos::bd(&ctx.env)?;
+    let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
+    let pedido = actividades::pedido_subtarea(&leer_cuerpo(&mut req).await?)?;
+    if !cargada.subtareas.iter().any(|s| s.id == subtarea_id) {
+        return Err(ErrorApi::NoEncontrado);
+    }
+    actividades::decidir_subtarea(
+        pedido.version,
+        &serie_de(&cargada)?,
+        fecha,
+        cargada.ocurrencia.as_ref(),
+    )?;
+    let detalle = json!({
+        "serie_id": id,
+        "fecha_original": fecha.to_string(),
+        "subtarea_id": subtarea_id,
+        "hecha": pedido.hecha,
+    })
+    .to_string();
+    let registro = registro(contexto, "ocurrencia.subtarea", "ocurrencia", &detalle);
+    let escrita = ocurrencias::marcar_subtarea(
+        &bd,
+        &destino(&cargada, fecha, pedido.version),
+        subtarea_id,
+        pedido.hecha,
+        contexto.ahora_ms,
+        &registro,
+    )
+    .await?
+    .ok_or(ErrorApi::Conflicto)?;
+    // La versión coincidió: las marcas eran las cargadas, con esta cambiada.
+    let mut hechas: Vec<FilaHecha> = cargada
+        .hechas
+        .iter()
+        .filter(|h| h.ocurrencia_id == escrita.id && h.subtarea_id != subtarea_id)
+        .cloned()
+        .collect();
+    if pedido.hecha {
+        hechas.push(FilaHecha {
+            ocurrencia_id: escrita.id,
+            subtarea_id,
+        });
+    }
+    responder_item(&ctx, contexto, &cargada, &escrita, &hechas, fecha)
+}
+
+/// `:id` (404 si no es un id) y `:fecha` (422 en `fecha` si no es una fecha válida).
+fn serie_y_fecha(ctx: &RouteContext<DatosRuta>) -> Resultado<(i64, NaiveDate)> {
+    let id = id_de_ruta(param(ctx, "id"))?;
+    let fecha = actividades::fecha_estricta(param(ctx, "fecha")).ok_or_else(|| {
+        validacion(
+            "La fecha debe tener el formato AAAA-MM-DD y existir en el calendario",
+            "fecha",
+        )
+    })?;
+    Ok((id, fecha))
+}
+
+/// Carga la serie (de cualquier responsable) con lo de la fecha y autoriza: si no existe o el
+/// actor no puede verla (`VerSerie`), 404 (no se revela que existe); en modo MCP, si no la
+/// tiene a cargo, también 404; si la ve pero no puede resolver, 403; si está eliminada, 409
+/// (no admite escrituras).
+async fn cargar_autorizada(
+    bd: &D1Database,
+    contexto: &Contexto,
+    id: i64,
+    fecha: NaiveDate,
+) -> Resultado<ParaResolver> {
+    let actor = &contexto.actor;
+    let cargada = ocurrencias::cargar(bd, id, fecha, contexto.hoy)
+        .await?
+        .ok_or(ErrorApi::NoEncontrado)?;
+    let datos_permiso = cargada.serie.datos_permiso()?;
+    if !permisos::puede(actor, &Accion::VerSerie(&datos_permiso)) {
+        return Err(ErrorApi::NoEncontrado);
+    }
+    exigir_a_cargo_mcp(contexto, &cargada.serie)?;
+    permisos::exigir(actor, &Accion::ResolverOcurrencia(&datos_permiso))?;
+    if cargada.serie.eliminada() {
+        return Err(ErrorApi::Conflicto);
+    }
+    Ok(cargada)
+}
+
+/// La serie del motor con sus pausas.
+fn serie_de(cargada: &ParaResolver) -> Resultado<Serie> {
+    let pausas: Vec<&FilaPausa> = cargada.pausas.iter().collect();
+    cargada.serie.serie(&pausas)
+}
+
+/// Lo que se escribe, con la `fecha_fin` leída al cargar: la escritura exige que la serie siga
+/// así (y sin eliminar); si no, no escribe y la ruta responde 409.
+fn destino(cargada: &ParaResolver, fecha_original: NaiveDate, version: i64) -> Destino<'_> {
+    Destino {
+        serie_id: cargada.serie.id,
+        fecha_original,
+        version,
+        fin_leido: cargada.serie.fecha_fin.as_deref(),
+    }
+}
+
+/// Respuesta con el `Item` de la ocurrencia ya escrita.
+fn responder_item(
+    ctx: &RouteContext<DatosRuta>,
+    contexto: &Contexto,
+    cargada: &ParaResolver,
+    escrita: &FilaOcurrencia,
+    hechas: &[FilaHecha],
+    fecha: NaiveDate,
+) -> Resultado<Response> {
+    let zona = zona_horaria(&ctx.env)?;
+    let item = actividades::item_de(
+        &cargada.cargado(escrita, hechas),
+        &contexto.actor,
+        cargada.serie.id,
+        fecha,
+        contexto.hoy,
+        &zona,
+    )?;
+    json_ok(&a_json(&item)?)
+}

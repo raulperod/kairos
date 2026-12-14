@@ -1,0 +1,574 @@
+// El revisor de avisos (Tarea 8 de la fase 4): cada pasada se dispara con
+// `POST /api/dev/avisos/correr` y el instante simulado (`X-Dev-Ahora`); los correos van al
+// simulador de Resend (puerto 8796), que guarda cada petición.
+//
+// La base es compartida con los demás archivos: antes de cada prueba se apagan los avisos de
+// todas las cuentas que ya existen y se vacía `avisos_enviados`; las cuentas que siembra la
+// prueba tienen sus propias preferencias.
+import { request } from "node:http";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PUERTO } from "./base";
+import { lit, sql } from "./bd";
+import * as resend from "./resend-simulado";
+import {
+  type OpcionesUsuario,
+  type UsuarioSembrado,
+  iniciarSesion,
+  pedir,
+  sembrarEquipo,
+  sembrarUsuarios,
+} from "./semillas";
+
+const PUERTO_RESEND = 8796;
+const LENTA = 120_000;
+/** `AVISOS_TOPE_DIARIO` de `wrangler.toml`. */
+const TOPE_DIARIO = 60;
+const REMITENTE = "Kairos <avisos@example.com>";
+const RUTA = "/api/dev/avisos/correr";
+
+interface Informe {
+  enviados: number;
+  fallidos: number;
+  permanentes: number;
+  por_tope: boolean;
+  por_cuota: boolean;
+}
+
+interface CuerpoResend {
+  from: string;
+  to: string[];
+  subject: string;
+  html: string;
+  text: string;
+}
+
+/** Milisegundos de la hora local `HH:MM` del día `AAAA-MM-DD` en America/Hermosillo (UTC−7). */
+function local(fecha: string, hora: string): number {
+  const [a, m, d] = fecha.split("-").map(Number);
+  const [h, mi] = hora.split(":").map(Number);
+  return Date.UTC(a, m - 1, d, h + 7, mi);
+}
+
+/** Una pasada del revisor en `ahora`; exige 200. */
+async function pasada(ahora: number): Promise<Informe> {
+  const r = await pedir("POST", RUTA, { ahora });
+  if (r.status !== 200) throw new Error(`POST ${RUTA}: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+/** Las peticiones que recibió el simulador para `correo`. */
+function correosDe(correo: string): { cabeceras: Record<string, unknown>; cuerpo: CuerpoResend }[] {
+  return resend
+    .peticiones()
+    .map((p) => ({ cabeceras: p.cabeceras as Record<string, unknown>, cuerpo: p.cuerpo as CuerpoResend }))
+    .filter((p) => p.cuerpo.to.includes(correo));
+}
+
+interface Preferencias {
+  /** Hora del resumen (`null`: apagado). */
+  resumen?: string | null;
+  /** Minutos del previo (`null`: apagado). */
+  previo?: number | null;
+  asignacion?: boolean;
+  semanal?: boolean;
+}
+
+/** SQL de las preferencias de una cuenta (lo no indicado, apagado). */
+function sqlPreferencias(usuarioId: number, p: Preferencias): string {
+  return `INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora,
+            previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo)
+          VALUES (${lit(usuarioId)}, ${lit(p.resumen != null)}, ${lit(p.resumen ?? null)},
+            ${lit(p.previo != null)}, ${lit(p.previo ?? null)}, ${lit(p.asignacion ?? false)},
+            ${lit(p.semanal ?? false)})`;
+}
+
+interface OpcionesSerie {
+  responsable: number;
+  creador?: number;
+  titulo: string;
+  hora?: string | null;
+  desde: string;
+  descripcion?: string | null;
+}
+
+/**
+ * SQL de una serie diaria (sin pasar por la API: no deja entrada en la bitácora), con su fila en
+ * `responsables_serie` (la fuente de verdad de quién está a cargo).
+ */
+function sqlSerie(s: OpcionesSerie): string {
+  return `INSERT INTO series (equipo_id, creador_id, responsable_id, titulo, descripcion, hora,
+            regla_tipo, regla_intervalo, fecha_inicio, arrastrar, creado_en)
+          VALUES ((SELECT equipo_id FROM usuarios WHERE id = ${lit(s.responsable)}),
+            ${lit(s.creador ?? s.responsable)}, ${lit(s.responsable)}, ${lit(s.titulo)},
+            ${lit(s.descripcion ?? null)}, ${lit(s.hora ?? null)}, 'diaria', 1, ${lit(s.desde)}, 1,
+            '2026-11-01T12:00:00Z');
+          INSERT INTO responsables_serie (serie_id, usuario_id)
+          VALUES (last_insert_rowid(), ${lit(s.responsable)})`;
+}
+
+/** Siembra personas con un correo propio y un nombre único por corrida. */
+function sembrar(lista: OpcionesUsuario[]): UsuarioSembrado[] {
+  return sembrarUsuarios(lista);
+}
+
+interface ConSesion extends UsuarioSembrado {
+  cookie: string;
+}
+
+async function conSesion(u: UsuarioSembrado, ahora: number): Promise<ConSesion> {
+  return { ...u, cookie: await iniciarSesion(u.correo, undefined, undefined, ahora) };
+}
+
+async function api(quien: ConSesion, metodo: string, ruta: string, cuerpo: unknown, ahora: number): Promise<Response> {
+  return pedir(metodo, ruta, { correo: quien.correo, cookie: quien.cookie, cuerpo, ahora });
+}
+
+async function exigir<T>(r: Response, estado: number): Promise<T> {
+  if (r.status !== estado) throw new Error(`se esperaba ${estado}: ${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+/** `POST` a la API con otro `Host` (fuera de localhost: sin modo dev). */
+function postConHost(host: string, ruta: string): Promise<{ estado: number; texto: string }> {
+  return new Promise((resolver, rechazar) => {
+    const peticion = request(
+      { host: "127.0.0.1", port: PUERTO, method: "POST", path: ruta, headers: { Host: host, Origin: `https://${host}` } },
+      (respuesta) => {
+        const partes: Buffer[] = [];
+        respuesta.on("data", (p: Buffer) => partes.push(p));
+        respuesta.on("end", () =>
+          resolver({ estado: respuesta.statusCode ?? 0, texto: Buffer.concat(partes).toString("utf8") }),
+        );
+      },
+    );
+    peticion.on("error", rechazar);
+    peticion.end();
+  });
+}
+
+const SUFIJO = `${process.pid}-${Date.now()}`;
+
+beforeAll(async () => {
+  await resend.arrancar(PUERTO_RESEND);
+});
+
+afterAll(async () => {
+  await resend.detener();
+});
+
+beforeEach(() => {
+  resend.limpiar();
+  sql(`DELETE FROM avisos_enviados;
+       INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora,
+         previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo)
+       SELECT id, 0, NULL, 0, NULL, 0, 0 FROM usuarios`);
+});
+
+describe("resumen del día", () => {
+  it("resumen_llega_a_su_hora_una_vez", async () => {
+    const [m] = sembrar([{ nombre: "Rosa Resumen" }]);
+    sql(`${sqlPreferencias(m.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Verificar respaldo nocturno", hora: "08:00", desde: "2026-11-17" })}`);
+    expect(await pasada(local("2026-11-17", "07:25"))).toMatchObject({ enviados: 0 });
+    expect(await pasada(local("2026-11-17", "07:30"))).toEqual({
+      enviados: 1, fallidos: 0, permanentes: 0, por_tope: false, por_cuota: false,
+    });
+    expect(await pasada(local("2026-11-17", "07:35"))).toMatchObject({ enviados: 0 });
+    const todas = resend.peticiones();
+    expect(todas).toHaveLength(1);
+    const [p] = todas;
+    expect([p.metodo, p.ruta]).toEqual(["POST", "/emails"]);
+    expect(p.cabeceras.authorization).toBe("Bearer prueba");
+    expect(p.cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-resumen-2026-11-17`);
+    const cuerpo = p.cuerpo as CuerpoResend;
+    expect(cuerpo.from).toBe(REMITENTE);
+    expect(cuerpo.to).toEqual([m.correo]);
+    expect(cuerpo.subject).toBe("Kairos · Tu día — martes 17 nov: 1 para hoy");
+    expect(cuerpo.text).toContain("Verificar respaldo nocturno");
+    expect(cuerpo.text).toContain("tienes el resumen del día a las 07:30");
+    const [fila] = sql(`SELECT tipo, clave, enviado_en FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`);
+    expect(fila).toEqual({ tipo: "resumen", clave: "2026-11-17", enviado_en: "2026-11-17T14:30:00Z" });
+  }, LENTA);
+
+  it("resumen_vacio_no_se_envia", async () => {
+    const [m] = sembrar([{ nombre: "Vera Vacía" }]);
+    sql(sqlPreferencias(m.id, { resumen: "07:30" }));
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 0 });
+    expect(correosDe(m.correo)).toHaveLength(0);
+    expect(sql(`SELECT id FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`)).toEqual([]);
+  }, LENTA);
+
+  it("desactivado_no_recibe", async () => {
+    const [activa, inactiva] = sembrar([{ nombre: "Ana Activa" }, { nombre: "Ines Inactiva", activo: false }]);
+    // Sin fila de preferencias: las de por defecto (resumen a las 07:30).
+    sql(`DELETE FROM preferencias_avisos WHERE usuario_id IN (${lit(activa.id)}, ${lit(inactiva.id)});
+         ${sqlSerie({ responsable: activa.id, titulo: "Ronda de la activa", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: inactiva.id, titulo: "Ronda de la inactiva", desde: "2026-11-17" })}`);
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1 });
+    expect(correosDe(activa.correo)).toHaveLength(1);
+    expect(correosDe(inactiva.correo)).toHaveLength(0);
+  }, LENTA);
+
+  it("preferencia_apagada_no_recibe", async () => {
+    const [con, sin] = sembrar([{ nombre: "Carlos Con Resumen" }, { nombre: "Sara Sin Resumen" }]);
+    sql(`${sqlPreferencias(con.id, { resumen: "07:30" })};
+         ${sqlPreferencias(sin.id, { asignacion: true, previo: 15 })};
+         ${sqlSerie({ responsable: con.id, titulo: "Actividad de Carlos", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: sin.id, titulo: "Actividad de Sara", desde: "2026-11-17" })}`);
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1 });
+    expect(correosDe(con.correo)).toHaveLength(1);
+    expect(correosDe(sin.correo)).toHaveLength(0);
+  }, LENTA);
+
+  it("preferencias_corruptas_no_tumban_la_pasada", async () => {
+    const [hora, minutos, buena] = sembrar([
+      { nombre: "Hugo Hora Rota" }, { nombre: "Mina Minutos Rotos" }, { nombre: "Berta Buena" },
+    ]);
+    sql(`INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora,
+           previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo)
+         VALUES (${lit(hora.id)}, 1, '25:99', 0, NULL, 1, 0), (${lit(minutos.id)}, 1, '07:30', 1, 7, 1, 0);
+         ${sqlPreferencias(buena.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: hora.id, titulo: "De Hugo", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: minutos.id, titulo: "De Mina", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: buena.id, titulo: "De Berta", desde: "2026-11-17" })}`);
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1 });
+    expect(correosDe(buena.correo)).toHaveLength(1);
+    expect(correosDe(hora.correo)).toHaveLength(0);
+    expect(correosDe(minutos.correo)).toHaveLength(0);
+  }, LENTA);
+});
+
+describe("asignaciones", () => {
+  const T = local("2026-11-17", "10:00");
+
+  it("asignacion_por_otro_avisa_y_por_si_mismo_no", async () => {
+    const equipo = sembrarEquipo(`Equipo Asignaciones ${SUFIJO}`);
+    const [jefa, miembro] = sembrar([
+      { nombre: "Julia Asignadora", rol: "jefe", equipoId: equipo },
+      { nombre: "Mario Asignado", rol: "miembro", equipoId: equipo },
+    ]);
+    sql(`${sqlPreferencias(jefa.id, { asignacion: true })}; ${sqlPreferencias(miembro.id, { asignacion: true })}`);
+    const j = await conSesion(jefa, T);
+    const m = await conSesion(miembro, T);
+    const base = { regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-11-18", hora: "09:00" };
+    const asignada = await exigir<{ id: number }>(
+      await api(j, "POST", "/api/series", { ...base, titulo: "Revisar inventario", responsable_id: m.id }, T), 201);
+    await exigir(await api(j, "POST", "/api/series", { ...base, titulo: "Propia de Julia" }, T), 201);
+    await exigir(await api(m, "POST", "/api/series", { ...base, titulo: "Propia de Mario" }, T), 201);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 1 });
+    expect(await pasada(T + 10 * 60_000)).toMatchObject({ enviados: 0 });
+    expect(resend.peticiones()).toHaveLength(1);
+    const [correo] = correosDe(m.correo);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(asignada.id)}`);
+    expect(correo.cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-asignacion-${entrada.id}`);
+    expect(correo.cuerpo.subject).toBe("Kairos · Julia Asignadora te asignó «Revisar inventario»");
+    expect(correo.cuerpo.text).toContain("Te la asignó: Julia Asignadora");
+    expect(correo.cuerpo.text).toContain(`/actividad/${asignada.id}?fecha=2026-11-18`);
+  }, LENTA);
+
+  it("reasignacion_por_corte_avisa_al_nuevo_responsable", async () => {
+    const equipo = sembrarEquipo(`Equipo Cortes ${SUFIJO}`);
+    const [jefe, antes, despues] = sembrar([
+      { nombre: "Jaime Cortador", rol: "jefe", equipoId: equipo },
+      { nombre: "Alba Antes", rol: "miembro", equipoId: equipo },
+      { nombre: "Bruno Después", rol: "miembro", equipoId: equipo },
+    ]);
+    // Alba ya no recibe asignaciones: el único correo es el de Bruno, por el corte.
+    sql(`${sqlPreferencias(antes.id, {})}; ${sqlPreferencias(despues.id, { asignacion: true })}`);
+    const j = await conSesion(jefe, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      titulo: "Ronda de seguridad", regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-11-17", hora: "07:00",
+      responsable_id: antes.id,
+    }, T), 201);
+    const nueva = await exigir<{ id: number }>(
+      await api(j, "POST", `/api/series/${serie.id}/cortar`, { desde: "2026-11-20", responsable_id: despues.id }, T), 201);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 1 });
+    expect(correosDe(antes.correo)).toHaveLength(0);
+    const [correo] = correosDe(despues.correo);
+    expect(correo.cuerpo.subject).toBe("Kairos · Jaime Cortador te asignó «Ronda de seguridad»");
+    expect(correo.cuerpo.html).toContain("<strong>Jaime Cortador</strong> te dejó una actividad a tu cargo.");
+    expect(correo.cuerpo.text).toContain("Te la asignó: Jaime Cortador");
+    expect(correo.cuerpo.text).toContain("Empieza:      vie 20 nov · 07:00");
+    expect(correo.cuerpo.text).toContain(`/actividad/${nueva.id}?fecha=2026-11-20`);
+  }, LENTA);
+
+  it("asignar al equipo entero manda el correo a cada miembro menos al jefe", async () => {
+    const equipo = sembrarEquipo(`Equipo Entero ${SUFIJO}`);
+    const otro = sembrarEquipo(`Equipo Ajeno ${SUFIJO}`);
+    const [jefa, uno, dos, ajeno] = sembrar([
+      { nombre: "Elena Jefa Entera", rol: "jefe", equipoId: equipo },
+      { nombre: "Fede Miembro Entero", rol: "miembro", equipoId: equipo },
+      { nombre: "Gala Miembro Entera", rol: "miembro", equipoId: equipo },
+      { nombre: "Hugo Ajeno", rol: "miembro", equipoId: otro },
+    ]);
+    sql([jefa, uno, dos, ajeno].map((u) => sqlPreferencias(u.id, { asignacion: true })).join("; "));
+    const j = await conSesion(jefa, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      titulo: "Limpieza de bodega", regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-11-18", hora: "08:00",
+      a_cargo: { equipo },
+    }, T), 201);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 2 });
+    expect(await pasada(T + 10 * 60_000)).toMatchObject({ enviados: 0 });
+    expect(resend.peticiones()).toHaveLength(2);
+    expect(correosDe(jefa.correo)).toHaveLength(0);
+    expect(correosDe(ajeno.correo)).toHaveLength(0);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(serie.id)}`);
+    for (const miembro of [uno, dos]) {
+      const correos = correosDe(miembro.correo);
+      expect(correos, String(miembro.id)).toHaveLength(1);
+      const [correo] = correos;
+      expect(correo.cabeceras["idempotency-key"]).toBe(`kairos-${miembro.id}-asignacion-${entrada.id}`);
+      expect(correo.cuerpo.subject).toBe("Kairos · Elena Jefa Entera te asignó «Limpieza de bodega»");
+      expect(correo.cuerpo.text).toContain(`/actividad/${serie.id}?fecha=2026-11-18`);
+    }
+  }, LENTA);
+});
+
+describe("previo", () => {
+  it("previo_de_15_minutos", async () => {
+    const [m] = sembrar([{ nombre: "Paula Previo" }]);
+    sql(`${sqlPreferencias(m.id, { previo: 15 })};
+         ${sqlSerie({ responsable: m.id, titulo: "Verificar respaldo nocturno", hora: "08:00", desde: "2026-11-10" })}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(m.id)}`);
+    expect(await pasada(local("2026-11-17", "07:40"))).toMatchObject({ enviados: 0 });
+    expect(await pasada(local("2026-11-17", "07:45"))).toMatchObject({ enviados: 1 });
+    expect(await pasada(local("2026-11-17", "07:50"))).toMatchObject({ enviados: 0 });
+    expect(await pasada(local("2026-11-17", "08:00"))).toMatchObject({ enviados: 0 });
+    const correos = correosDe(m.correo);
+    expect(correos).toHaveLength(1);
+    expect(correos[0].cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-previo-${serie.id}:2026-11-17`);
+    expect(correos[0].cuerpo.subject).toBe("Kairos · A las 08:00: Verificar respaldo nocturno");
+    expect(correos[0].cuerpo.html).toContain(">Hoy</td>");
+    expect(correos[0].cuerpo.text).toContain("En 15 minutos, a las 08:00, te toca:");
+  }, LENTA);
+
+  it("previo_que_cruza_medianoche", async () => {
+    const [m] = sembrar([{ nombre: "Nora Nocturna" }]);
+    sql(`${sqlPreferencias(m.id, { previo: 15 })};
+         ${sqlSerie({ responsable: m.id, titulo: "Cierre de turno", hora: "00:10", desde: "2026-11-18" })}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(m.id)}`);
+    expect(await pasada(local("2026-11-17", "23:50"))).toMatchObject({ enviados: 0 });
+    expect(await pasada(local("2026-11-17", "23:55"))).toMatchObject({ enviados: 1 });
+    expect(await pasada(local("2026-11-18", "00:05"))).toMatchObject({ enviados: 0 });
+    const correos = correosDe(m.correo);
+    expect(correos).toHaveLength(1);
+    expect(correos[0].cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-previo-${serie.id}:2026-11-18`);
+    expect(correos[0].cuerpo.subject).toBe("Kairos · A las 00:10: Cierre de turno");
+    expect(correos[0].cuerpo.html).toContain(">Mañana</td>");
+    expect(correos[0].cuerpo.html).toContain(">mié 18 nov</td>");
+    expect(correos[0].cuerpo.text).toContain("En 15 minutos, a las 00:10, te toca:");
+  }, LENTA);
+});
+
+describe("semanal", () => {
+  // Las semanas revisadas de la administración son de 2025: las series que siembran los demás
+  // archivos empiezan en 2026, así que sus equipos no tienen nada que contar y la
+  // administración recibe solo los equipos de la prueba. Cada prueba usa una semana anterior
+  // a las series de las otras (siguen en la base).
+  it("semanal_del_jefe_el_lunes_y_admin_un_solo_correo_con_dos_equipos", async () => {
+    const norte = `Equipo Norte ${SUFIJO}`;
+    const sur = `Equipo Sur ${SUFIJO}`;
+    const equipoNorte = sembrarEquipo(norte);
+    const equipoSur = sembrarEquipo(sur);
+    const [jefeNorte, miembroNorte, jefeSur, miembroSur, admin] = sembrar([
+      { nombre: "Nicolás Norte", rol: "jefe", equipoId: equipoNorte },
+      { nombre: "Mateo Norteño", rol: "miembro", equipoId: equipoNorte },
+      { nombre: "Susana Sur", rol: "jefe", equipoId: equipoSur },
+      { nombre: "Sofía Sureña", rol: "miembro", equipoId: equipoSur },
+      { nombre: "Adela Admin", rol: "admin" },
+    ]);
+    sql(`${sqlPreferencias(jefeNorte.id, { semanal: true })}; ${sqlPreferencias(jefeSur.id, { semanal: true })};
+         ${sqlPreferencias(admin.id, { semanal: true })};
+         ${sqlPreferencias(miembroNorte.id, {})}; ${sqlPreferencias(miembroSur.id, {})};
+         ${sqlSerie({ responsable: jefeNorte.id, titulo: "Ronda del norte", desde: "2025-05-26" })};
+         ${sqlSerie({ responsable: miembroNorte.id, titulo: "Bitácora del norte", desde: "2025-05-26" })};
+         ${sqlSerie({ responsable: miembroSur.id, titulo: "Bitácora del sur", desde: "2025-05-26" })}`);
+    // Martes: no toca.
+    expect(await pasada(local("2025-06-10", "07:30"))).toMatchObject({ enviados: 0 });
+    expect(await pasada(local("2025-06-09", "07:30"))).toMatchObject({ enviados: 3 });
+    expect(await pasada(local("2025-06-09", "07:35"))).toMatchObject({ enviados: 0 });
+    const delNorte = correosDe(jefeNorte.correo);
+    expect(delNorte).toHaveLength(1);
+    expect(delNorte[0].cuerpo.subject).toBe(`Kairos · ${norte} — semana del 2 al 8 jun`);
+    expect(delNorte[0].cuerpo.html).toContain("Mateo Norteño");
+    for (const ajeno of [sur, "Susana Sur", "Sofía Sureña", "Bitácora del sur"]) {
+      expect(delNorte[0].cuerpo.html).not.toContain(ajeno);
+      expect(delNorte[0].cuerpo.text).not.toContain(ajeno);
+    }
+    expect(delNorte[0].cabeceras["idempotency-key"]).toBe(`kairos-${jefeNorte.id}-semanal-2025-06-02`);
+    const delSur = correosDe(jefeSur.correo);
+    expect(delSur).toHaveLength(1);
+    expect(delSur[0].cuerpo.subject).toBe(`Kairos · ${sur} — semana del 2 al 8 jun`);
+    expect(delSur[0].cuerpo.html).toContain("Sofía Sureña");
+    for (const ajeno of [norte, "Nicolás Norte", "Mateo Norteño", "Ronda del norte", "Bitácora del norte"]) {
+      expect(delSur[0].cuerpo.html).not.toContain(ajeno);
+      expect(delSur[0].cuerpo.text).not.toContain(ajeno);
+    }
+    const delAdmin = correosDe(admin.correo);
+    expect(delAdmin).toHaveLength(1);
+    expect(delAdmin[0].cuerpo.subject).toBe("Kairos · Tus 2 equipos — semana del 2 al 8 jun");
+    expect(delAdmin[0].cuerpo.html).toContain(norte);
+    expect(delAdmin[0].cuerpo.html).toContain(sur);
+    expect(delAdmin[0].cuerpo.text).toContain(norte);
+    expect(delAdmin[0].cuerpo.text).toContain(sur);
+  }, LENTA);
+
+  it("semanal_vacio_del_jefe_no_se_envia", async () => {
+    const equipo = sembrarEquipo(`Equipo Quieto ${SUFIJO}`);
+    const [jefe, miembro] = sembrar([
+      { nombre: "Quintín Quieto", rol: "jefe", equipoId: equipo },
+      { nombre: "Queta Quieta", rol: "miembro", equipoId: equipo },
+    ]);
+    sql(`${sqlPreferencias(jefe.id, { semanal: true })}; ${sqlPreferencias(miembro.id, {})}`);
+    expect(await pasada(local("2026-11-23", "07:30"))).toEqual({
+      enviados: 0, fallidos: 0, permanentes: 0, por_tope: false, por_cuota: false,
+    });
+    expect(resend.peticiones()).toHaveLength(0);
+    // Queda reclamado sin enviar: las demás pasadas del lunes no lo vuelven a calcular.
+    expect(sql(`SELECT tipo, clave FROM avisos_enviados WHERE usuario_id = ${lit(jefe.id)}`)).toEqual([
+      { tipo: "semanal", clave: "2026-11-16" },
+    ]);
+    expect(await pasada(local("2026-11-23", "07:35"))).toMatchObject({ enviados: 0 });
+    expect(resend.peticiones()).toHaveLength(0);
+  }, LENTA);
+
+  it("semanal_de_la_administracion_sin_el_equipo_vacio", async () => {
+    // Una semana anterior a las series de la prueba de arriba (desde el 26 de mayo).
+    const lleno = `Equipo Lleno ${SUFIJO}`;
+    const vacio = `Equipo Desierto ${SUFIJO}`;
+    const equipoLleno = sembrarEquipo(lleno);
+    const equipoVacio = sembrarEquipo(vacio);
+    const [miembroLleno, miembroVacio, admin] = sembrar([
+      { nombre: "Lola Llena", rol: "miembro", equipoId: equipoLleno },
+      { nombre: "Delia Desierta", rol: "miembro", equipoId: equipoVacio },
+      { nombre: "Alba Admin", rol: "admin" },
+    ]);
+    sql(`${sqlPreferencias(admin.id, { semanal: true })};
+         ${sqlPreferencias(miembroLleno.id, {})}; ${sqlPreferencias(miembroVacio.id, {})};
+         ${sqlSerie({ responsable: miembroLleno.id, titulo: "Bitácora llena", desde: "2025-04-28" })}`);
+    expect(await pasada(local("2025-05-12", "07:30"))).toMatchObject({ enviados: 1 });
+    expect(resend.peticiones()).toHaveLength(1);
+    const delAdmin = correosDe(admin.correo);
+    expect(delAdmin).toHaveLength(1);
+    // Un solo equipo: el asunto y el cuerpo son los del correo de un equipo.
+    expect(delAdmin[0].cuerpo.subject).toBe(`Kairos · ${lleno} — semana del 5 al 11 may`);
+    for (const parte of [delAdmin[0].cuerpo.html, delAdmin[0].cuerpo.text]) {
+      expect(parte).toContain(lleno);
+      expect(parte).toContain("Lola Llena");
+      expect(parte).not.toContain(vacio);
+      expect(parte).not.toContain("Delia Desierta");
+      expect(parte).not.toContain("Así les fue a tus");
+    }
+  }, LENTA);
+});
+
+describe("fallos de Resend", () => {
+  it("fallo_500_se_reintenta_en_la_siguiente_pasada", async () => {
+    const [m] = sembrar([{ nombre: "Rita Reintento" }]);
+    sql(`${sqlPreferencias(m.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Con reintento", desde: "2026-11-17" })}`);
+    resend.programar(500, { statusCode: 500, name: "internal_server_error", message: "falla" });
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 0, fallidos: 1 });
+    expect(sql(`SELECT id FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`)).toEqual([]);
+    expect(await pasada(local("2026-11-17", "07:35"))).toMatchObject({ enviados: 1, fallidos: 0 });
+    const correos = correosDe(m.correo);
+    expect(correos).toHaveLength(2);
+    expect(correos[0].cabeceras["idempotency-key"]).toBe(correos[1].cabeceras["idempotency-key"]);
+  }, LENTA);
+
+  it("fallo_403_no_se_reintenta", async () => {
+    const [m] = sembrar([{ nombre: "Pedro Permanente" }]);
+    sql(`${sqlPreferencias(m.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Sin reintento", desde: "2026-11-17" })}`);
+    resend.programar(403, { statusCode: 403, name: "validation_error", message: "dominio sin verificar" });
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 0, permanentes: 1 });
+    expect(sql(`SELECT clave FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`)).toEqual([{ clave: "2026-11-17" }]);
+    expect(await pasada(local("2026-11-17", "07:35"))).toMatchObject({ enviados: 0, permanentes: 0 });
+    expect(correosDe(m.correo)).toHaveLength(1);
+  }, LENTA);
+
+  it("cuota_429_detiene_la_pasada", async () => {
+    const [uno, dos] = sembrar([{ nombre: "Cuota Uno" }, { nombre: "Cuota Dos" }]);
+    sql(`${sqlPreferencias(uno.id, { resumen: "07:30" })}; ${sqlPreferencias(dos.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: uno.id, titulo: "De uno", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: dos.id, titulo: "De dos", desde: "2026-11-17" })}`);
+    resend.programar(429, { statusCode: 429, name: "daily_quota_exceeded", message: "cuota" });
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 0, por_cuota: true });
+    expect(resend.peticiones()).toHaveLength(1);
+    expect(sql(`SELECT id FROM avisos_enviados WHERE usuario_id IN (${lit(uno.id)}, ${lit(dos.id)})`)).toEqual([]);
+    expect(await pasada(local("2026-11-17", "07:35"))).toMatchObject({ enviados: 2, por_cuota: false });
+  }, LENTA);
+
+  it("tope_diario_detiene_la_pasada", async () => {
+    const [uno, dos, otro] = sembrar([{ nombre: "Tomás Tope" }, { nombre: "Tina Tope" }, { nombre: "Otro Remitido" }]);
+    // Falta uno para el tope: sale el primer resumen y el segundo ya no (el tope se compara
+    // antes de cada envío).
+    const enviados = Array.from({ length: TOPE_DIARIO - 1 }, (_, i) =>
+      `(${lit(otro.id)}, 'resumen', ${lit(`sembrado-${i}`)}, '2026-11-17T00:00:00Z')`).join(", ");
+    sql(`${sqlPreferencias(uno.id, { resumen: "07:30" })}; ${sqlPreferencias(dos.id, { resumen: "07:30" })};
+         ${sqlPreferencias(otro.id, {})};
+         ${sqlSerie({ responsable: uno.id, titulo: "Antes del tope", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: dos.id, titulo: "Sobre el tope", desde: "2026-11-17" })};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) VALUES ${enviados}`);
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1, por_tope: true });
+    expect(resend.peticiones()).toHaveLength(1);
+    expect(correosDe(uno.correo)).toHaveLength(1);
+    expect(correosDe(dos.correo)).toHaveLength(0);
+    // Un día UTC después, el tope vuelve a empezar: salen los dos resúmenes del 18.
+    expect(await pasada(local("2026-11-18", "07:30"))).toMatchObject({ enviados: 2, por_tope: false });
+  }, LENTA);
+});
+
+describe("contenido y ruta", () => {
+  it("correo_no_lleva_descripcion_ni_comentario", async () => {
+    const T = local("2026-11-17", "07:00");
+    const equipo = sembrarEquipo(`Equipo Privado ${SUFIJO}`);
+    const [jefa, miembro] = sembrar([
+      { nombre: "Daniela Discreta", rol: "jefe", equipoId: equipo },
+      { nombre: "Marco Reservado", rol: "miembro", equipoId: equipo },
+    ]);
+    const secretos = {
+      descripcion: `DESCRIPCION-SECRETA-${SUFIJO}`,
+      comentario: `COMENTARIO-SECRETO-${SUFIJO}`,
+      motivo: `MOTIVO-SECRETO-${SUFIJO}`,
+      subtarea: `SUBTAREA-SECRETA-${SUFIJO}`,
+    };
+    sql(sqlPreferencias(miembro.id, { resumen: "07:30", previo: 30, asignacion: true }));
+    const j = await conSesion(jefa, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      titulo: "Conciliar caja", descripcion: secretos.descripcion, regla_tipo: "diaria", regla_intervalo: 1,
+      fecha_inicio: "2026-11-15", hora: "08:00", arrastrar: true, responsable_id: miembro.id,
+      subtareas: [secretos.subtarea],
+    }, T), 201);
+    sql(`INSERT INTO ocurrencias (serie_id, fecha_original, estado, fecha_nueva, motivo, comentario, version, actualizado_en)
+         VALUES (${lit(serie.id)}, '2026-11-15', 'pendiente', NULL, NULL, ${lit(secretos.comentario)}, 1, '2026-11-15T20:00:00Z'),
+                (${lit(serie.id)}, '2026-11-16', 'pospuesta', '2026-11-17', ${lit(secretos.motivo)},
+                 ${lit(secretos.comentario)}, 1, '2026-11-16T20:00:00Z')`);
+    // Dos previos: la ocurrencia de hoy y la del 16 pospuesta a hoy (la clave usa la fecha original).
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 4 });
+    const correos = correosDe(miembro.correo);
+    expect(correos.map((c) => c.cabeceras["idempotency-key"]).sort()).toEqual([
+      expect.stringMatching(new RegExp(`^kairos-${miembro.id}-asignacion-\\d+$`)),
+      `kairos-${miembro.id}-previo-${serie.id}:2026-11-16`,
+      `kairos-${miembro.id}-previo-${serie.id}:2026-11-17`,
+      `kairos-${miembro.id}-resumen-2026-11-17`,
+    ]);
+    for (const { cuerpo } of correos) {
+      expect(cuerpo.text).toContain("Conciliar caja");
+      for (const secreto of Object.values(secretos)) {
+        expect(cuerpo.html).not.toContain(secreto);
+        expect(cuerpo.text).not.toContain(secreto);
+      }
+    }
+  }, LENTA);
+
+  it("sin_modo_dev_la_ruta_es_404", async () => {
+    const fuera = await postConHost("kairos.ejemplo.mx", RUTA);
+    expect(fuera.estado).toBe(404);
+    expect(JSON.parse(fuera.texto).error.codigo).toBe("no_encontrado");
+    // En modo dev solo existe con POST.
+    const conGet = await pedir("GET", RUTA, {});
+    expect(conGet.status).toBe(404);
+    expect(resend.peticiones()).toHaveLength(0);
+  }, LENTA);
+});

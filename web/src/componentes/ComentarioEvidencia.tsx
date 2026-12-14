@@ -1,0 +1,70 @@
+import { type FormEvent, useState } from "react";
+import { Boton } from "./Boton";
+import { CampoArea } from "./Campo";
+
+/** Máximo de la API (`COMENTARIO_MAXIMO`). */
+export const COMENTARIO_MAXIMO = 1000;
+/** El contador aparece cuando quedan estos caracteres o menos. */
+const AVISAR_DESDE = 100;
+
+interface Props {
+  id: string;
+  /**
+   * `evidencia`: el que se ofrece al completar (opcional; "Sin comentario" lo cierra). `comentar`: el que
+   * se abre desde el menú en cualquier estado ("Cancelar"). Los dos empiezan con el comentario
+   * actual, y guardarlo vacío lo borra.
+   */
+  modo?: "evidencia" | "comentar";
+  /** El comentario que ya tiene la ocurrencia. */
+  inicial?: string;
+  guardando: boolean;
+  alGuardar(texto: string): void;
+  alOmitir(): void;
+}
+
+/**
+ * Comentario de evidencia opcional que se ofrece en la fila recién marcada como hecha; la misma
+ * caja sirve para comentar desde el menú de la fila.
+ */
+export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guardando, alGuardar, alOmitir }: Props) {
+  const [texto, setTexto] = useState(inicial);
+  const evidencia = modo === "evidencia";
+  const nombre = evidencia ? "Comentario de evidencia" : "Comentario";
+  const quedan = COMENTARIO_MAXIMO - texto.length;
+
+  function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (!guardando) alGuardar(texto);
+  }
+
+  return (
+    <form className="evidencia" aria-label={nombre} noValidate onSubmit={enviar}>
+      <CampoArea
+        id={`${id}-comentario`}
+        etiqueta={evidencia ? "Comentario de evidencia (opcional)" : "Comentario"}
+        // Desde el menú se abre para escribir: el foco va al campo.
+        autoFocus={!evidencia}
+        rows={2}
+        maxLength={COMENTARIO_MAXIMO}
+        placeholder="Por ejemplo: respaldo verificado"
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        ayuda={
+          <>
+            No captures datos sensibles de casos u operaciones en títulos y comentarios. Lo verá tu jefe de equipo y puede
+            ir en los correos de aviso.
+            {quedan <= AVISAR_DESDE && <span className="evidencia__cuenta">{quedan === 1 ? "Queda 1 carácter" : `Quedan ${quedan} caracteres`}</span>}
+          </>
+        }
+      />
+      <div className="evidencia__acciones">
+        <Boton type="submit" ocupado={guardando}>
+          {guardando ? "Guardando…" : "Guardar comentario"}
+        </Boton>
+        <Boton variante="texto" disabled={guardando} onClick={alOmitir}>
+          {evidencia ? "Sin comentario" : "Cancelar"}
+        </Boton>
+      </div>
+    </form>
+  );
+}

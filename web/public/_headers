@@ -1,0 +1,14 @@
+# Encabezados de seguridad de los archivos estáticos (Cloudflare Workers Static Assets).
+# No se aplican a /api/*: esas respuestas las arma el Worker (ver api/src/rutas/mod.rs).
+# El hash de script-src es el del script en línea del tema de index.html; si cambia,
+# `npm run build` falla (comprobar-cabeceras.mjs) y dice el hash nuevo.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-9r+W+rFv+XKR5vKvRo8diqGI6caHgdGgY2KnjWr76H4='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+
+# El service worker se revalida siempre, para que una versión nueva llegue en la siguiente visita.
+/sw.js
+  Cache-Control: no-cache

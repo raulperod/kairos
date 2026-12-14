@@ -1,0 +1,51 @@
+# Solo para desarrollo local: copia este archivo a .dev.vars (ignorado por git).
+# Nunca uses ACCESS_MODO=dev en producción.
+# (Además, solo surte efecto en peticiones a localhost o 127.0.0.1: el correo sale de X-Dev-Correo.)
+ACCESS_MODO=dev
+
+# Cloudflare Access (fuera del modo dev). Los valores de producción van en [vars] de
+# wrangler.produccion.toml (no son secretos). Aquí solo harían falta para probar en local sin el
+# modo dev.
+# Dominio del equipo, sin barra final: emisor del token y origen de /cdn-cgi/access/certs.
+# ACCESS_EQUIPO_DOMINIO=https://miequipo.cloudflareaccess.com
+# Etiqueta AUD de la aplicación de Access (Zero Trust > Access > Applications).
+# ACCESS_AUD=
+
+# Clave AES-256 con la que se cifra el secreto TOTP en D1: base64 estándar de 32 bytes
+# aleatorios. Genera una propia (no la copies de ningún lado) con:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+# En producción va como secreto de Wrangler: npx wrangler secret put CLAVE_TOTP -c wrangler.produccion.toml
+# La clave fija de las pruebas (pruebas-api/global-setup.ts) NUNCA se usa en producción.
+# Si la clave cambia o se pierde, los TOTP ya activados dejan de verificarse.
+# Sin ella, solo las rutas de TOTP responden 500.
+# CLAVE_TOTP=
+
+# Avisos por correo (Resend). wrangler.toml apunta RESEND_URL a la API REAL de Resend: en local
+# cámbiala SIEMPRE por el simulador (pruebas-api/resend-simulado.ts), que responde como Resend
+# y no envía nada. Arráncalo en otra terminal, desde la raíz del proyecto (Node 24):
+#   node -e "import('./pruebas-api/resend-simulado.ts').then((m) => m.arrancar(8796))"
+# (8796 es el puerto que usa npm run probar:api; si vas a correr esa suite, usa otro aquí).
+RESEND_URL=http://127.0.0.1:8796/emails
+# Una clave cualquiera de prueba: el simulador no la revisa. NUNCA pongas aquí la clave real de
+# Resend (en producción es un secreto: npx wrangler secret put RESEND_API_KEY
+# -c wrangler.produccion.toml).
+RESEND_API_KEY=prueba
+# El revisor del Cron Trigger solo envía si AVISOS_ACTIVOS es exactamente "si" (cualquier otro
+# valor lo apaga). En local el cron no corre solo; con el modo dev la pasada se dispara a mano con
+# POST /api/dev/avisos/correr (y X-Dev-Ahora). El correo de prueba de Mi cuenta funciona aunque
+# esté apagado.
+# AVISOS_ACTIVOS=no
+
+# Servidor MCP remoto: secreto compartido entre `kairos` y `kairos-mcp` (encabezado
+# X-Kairos-Interno). Debe ser el MISMO valor en los dos Workers. Genera uno propio con:
+#   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+# En producción va como secreto de Wrangler en ambos:
+#   npx wrangler secret put MCP_INTERNO -c wrangler.produccion.toml
+#   npx wrangler secret put MCP_INTERNO -c mcp/wrangler.produccion.toml
+# `kairos-mcp` lee su propio mcp/.dev.vars: copia ahí la misma línea, y si lo levantas en local
+# agrega URL_KAIROS=http://127.0.0.1:8787 (la dirección de tu `wrangler dev` de Kairos).
+# Arráncalo con `npx wrangler dev -c mcp/wrangler.toml --port 8798 --upstream-protocol https`
+# (así ve sus peticiones como https://mcp.example.com, la `URL_MCP` de mcp/wrangler.toml y el
+# recurso de sus tokens), y en el .dev.vars de Kairos pon URL_MCP=http://127.0.0.1:8798.
+# Sin él, las rutas del modo interno MCP no existen (404).
+# MCP_INTERNO=

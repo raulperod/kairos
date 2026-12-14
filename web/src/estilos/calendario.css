@@ -1,0 +1,927 @@
+/*
+ * Calendario: periodo, pestañas Día / Semana / Mes y las tres vistas (Día: agenda por horas y
+ * "Sin hora"; Semana: columnas de mini tarjetas; Mes: cuadrícula con contadores). Tomado de
+ * docs/maqueta/fase-2/maqueta.css ("Fase 2 · Calendario", "Día: agenda por horas más «Sin hora»",
+ * "Semana", "Mes", `.app--calendario` y `.vacio--plano`); lo marcado "nuevo" no está en la
+ * maqueta y se derivó de sus mismas reglas. Usa solo las variables de tokens.css.
+ */
+
+/* Semana y Mes necesitan siete columnas legibles: se ensancha la variable de columna, que usan
+   tanto el contenido (.app__columna) como el selector «Viendo» (.alcance__interior), como en la maqueta. */
+.app--calendario {
+  --columna: var(--ancho-calendario);
+}
+
+/* ---------- Periodo y Anterior / Hoy / Siguiente ---------- */
+
+.cal-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e-3) var(--e-4);
+  margin-bottom: var(--e-5);
+}
+
+.cal-cabeza__titulo {
+  flex: 1 1 16rem;
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-encabezado);
+  line-height: var(--interlinea-justa);
+}
+
+.cal-cabeza__titulo h1 {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+/* Nuevo: el título recibe el foco cuando la actividad que lo tenía se va del periodo. */
+.cal-cabeza__titulo h1:focus {
+  outline: none;
+}
+
+.cal-cabeza__titulo h1:focus-visible {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.cal-cabeza__resumen {
+  display: block;
+  margin-top: var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-normal);
+  letter-spacing: 0;
+  color: var(--tinta-2);
+}
+
+.cal-mover {
+  display: flex;
+  gap: var(--e-2);
+}
+
+.boton--cuadrado {
+  width: var(--tactil);
+  padding: 0;
+}
+
+/* ---------- Pestañas de tarjetero: la elegida se une a la charola de abajo ---------- */
+
+.pestanas {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--e-1);
+}
+
+.pestanas__pestana {
+  display: inline-flex;
+  flex: 0 1 7rem;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-bottom: 0;
+  border-radius: var(--radio-l) var(--radio-l) 0 0;
+  background: var(--charola);
+  color: var(--tinta-2);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+}
+
+.pestanas__pestana:hover {
+  color: var(--tinta);
+  background: var(--tarjeta);
+}
+
+.pestanas__pestana[aria-current="page"] {
+  margin-bottom: calc(var(--borde) * -1);
+  padding-bottom: var(--borde);
+  border-color: var(--regla-fuerte);
+  background: var(--tarjeta);
+  color: var(--impresa);
+  font-weight: var(--peso-fuerte);
+  box-shadow: inset 0 var(--borde-foco) 0 var(--impresa);
+}
+
+.pestanas__pestana:focus-visible {
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+.cal-charola {
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);
+  background: var(--tarjeta);
+}
+
+@container app (max-width: 47.99rem) {
+  .pestanas__pestana {
+    flex: 1 1 0;
+    padding-inline: var(--e-2);
+  }
+}
+
+/* Día sin nada (y Semana y Mes en construcción): el vacío va dentro de la charola, sin marco propio. */
+.vacio--plano {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Nuevo: esqueleto de la charola mientras carga el periodo. */
+.cal-cargando {
+  display: grid;
+  gap: var(--e-3);
+  padding: var(--e-5) var(--e-4);
+}
+
+/* Nuevo: el fallo de carga va justo bajo las pestañas. */
+.cal-fallo {
+  margin-top: 0;
+}
+
+/* ---------- Día: agenda por horas más "Sin hora" ---------- */
+
+.dia-cal {
+  display: grid;
+}
+
+.dia-cal__sin-hora {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.dia-cal__sin-hora > .subgrupo {
+  border-top: 0;
+}
+
+/* Nuevo: sin nada con hora no hay agenda; "Sin hora" ocupa la charola. */
+.dia-cal--sin-agenda .dia-cal__sin-hora {
+  border-top: 0;
+}
+
+@container app (min-width: 64rem) {
+  .dia-cal {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+
+  .dia-cal--sin-agenda {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dia-cal__sin-hora {
+    border-top: 0;
+    border-left: var(--borde) solid var(--regla);
+  }
+
+  .dia-cal--sin-agenda .dia-cal__sin-hora {
+    border-left: 0;
+  }
+}
+
+.agenda {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  padding: var(--e-5) var(--e-3) var(--e-5) 0;
+}
+
+.agenda__horas {
+  position: relative;
+}
+
+.agenda__horas li {
+  height: var(--hora-alto);
+  padding-right: var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1;
+  color: var(--tinta-2);
+  text-align: right;
+  transform: translateY(-0.5em);
+}
+
+.agenda__horas li:last-child {
+  height: 0;
+}
+
+.agenda__horas .agenda__ahora-hora {
+  position: absolute;
+  top: calc(var(--inicio) * var(--hora-alto) / 60);
+  right: 0;
+  z-index: 1;
+  height: auto;
+  padding: var(--borde) var(--e-2) var(--borde) var(--e-1);
+  background: var(--tarjeta);
+  color: var(--impresa);
+  font-weight: var(--peso-fuerte);
+}
+
+.agenda__lienzo {
+  position: relative;
+  height: calc((var(--horas) * 60 + var(--cola, 0)) * var(--hora-alto) / 60);
+  border-bottom: var(--borde) solid var(--regla);
+  background-image:
+    linear-gradient(to bottom, var(--regla) var(--borde), transparent var(--borde)),
+    linear-gradient(to bottom, var(--regla-suave) var(--borde), transparent var(--borde));
+  background-size:
+    100% var(--hora-alto),
+    100% calc(var(--hora-alto) / 2);
+}
+
+/* La hora actual, en tinta de acción, pasa por detrás de los bloques para no tapar texto. */
+.agenda__ahora {
+  position: absolute;
+  top: calc(var(--inicio) * var(--hora-alto) / 60);
+  right: 0;
+  left: calc(var(--e-3) * -1);
+  z-index: 0;
+  height: 0;
+  border-top: var(--borde-foco) solid var(--impresa);
+  pointer-events: none;
+}
+
+/* Un bloque por actividad: la hora define la altura; sin duración o muy corta, 44 px (borde incluido:
+   dos de media hora seguidos se tocan sin encimarse). */
+.bloque {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--inicio) * var(--hora-alto) / 60);
+  left: calc(var(--carril, 0) * 100% / var(--carriles, 1));
+  display: grid;
+  grid-template-columns: var(--tactil) minmax(0, 1fr);
+  align-items: start;
+  width: calc(100% / var(--carriles, 1) - var(--e-1));
+  height: max(var(--tactil), calc(var(--duracion) * var(--hora-alto) / 60 - var(--borde-foco)));
+  overflow: hidden;
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+/* El jinete de la categoría, montado en el canto (el color viene de la clase `cat--*`). */
+.bloque::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(var(--tactil) + var(--e-1));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.bloque--sin-categoria::before {
+  display: none;
+}
+
+.bloque .casilla,
+.bloque .anulada,
+.bloque .ficha {
+  position: relative;
+  z-index: 1;
+  padding-top: var(--e-2);
+}
+
+/* Todo el bloque, salvo la casilla, abre el detalle. */
+.bloque__titulo::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 var(--tactil);
+}
+
+.bloque__cuerpo {
+  display: grid;
+  align-content: start;
+  gap: var(--borde-foco);
+  min-width: 0;
+  padding: var(--e-2) var(--e-2) var(--e-1) 0;
+}
+
+.bloque__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lineas, 2);
+  line-clamp: var(--lineas, 2);
+  overflow: hidden;
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.bloque__titulo .icono {
+  margin-right: var(--e-1);
+  vertical-align: -0.125em;
+  color: var(--tinta-2);
+}
+
+a.bloque__titulo:hover {
+  color: var(--tinta);
+  text-decoration: underline;
+}
+
+/* Nuevo: el foco del enlace rodea todo el bloque, que es su área de toque. */
+.bloque__titulo:focus-visible {
+  outline: none;
+}
+
+.bloque__titulo:focus-visible::after {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: calc(var(--borde-foco) * -1);
+  border-radius: var(--radio-m);
+}
+
+/* Nuevo: "Atrasada" (ámbar) o "Sin resolver" (tinta, crítica 2) encabeza el título del bloque, con su icono. */
+.bloque__titulo .marca-atraso .icono,
+.bloque__titulo .marca-sin-resolver .icono {
+  margin-right: 0;
+  color: currentColor;
+}
+
+.bloque__hora {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+/* La línea de la hora puede llevar el sello de quien la marcó: "08:00–09:00  HECHA 08:05 por Iván". */
+.bloque__hora .sello {
+  padding: 0 var(--e-1);
+}
+
+/* En la línea de la hora, quién la lleva ("con Iván y Luis"): letra del texto, no tecleada. */
+.bloque__quien {
+  font-family: var(--fuente-texto);
+  letter-spacing: normal;
+}
+
+.bloque--corto {
+  --lineas: 1;
+}
+
+.bloque--corto .bloque__hora {
+  display: none;
+}
+
+/* Nuevo: de 45 a 59 min caben una línea de título y la hora. */
+.bloque--medio {
+  --lineas: 1;
+}
+
+.bloque--hecha {
+  background: var(--tarjeta);
+  border-color: var(--regla);
+}
+
+.bloque--hecha .bloque__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.bloque--omitida {
+  background: var(--tarjeta);
+  border-style: dashed;
+}
+
+.bloque--omitida .bloque__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+/* ---------- Semana: siete columnas; en celular, lista por día ---------- */
+
+.semana {
+  display: grid;
+}
+
+.semana__dia {
+  min-width: 0;
+}
+
+.semana__dia + .semana__dia {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.semana__cabeza {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e-2);
+  padding: var(--e-3) var(--e-4) var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.semana__nombre-corto {
+  display: none;
+}
+
+.semana__fecha {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.semana__dia--hoy .semana__cabeza {
+  color: var(--impresa);
+}
+
+.semana__hoy {
+  font-weight: var(--peso-fuerte);
+}
+
+.semana__lista {
+  display: grid;
+  align-content: start;
+  gap: var(--e-2);
+  padding: var(--e-2) var(--e-3) var(--e-3);
+}
+
+.semana__nada {
+  padding: 0 var(--e-4) var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+/* Mini tarjeta: la misma orilla en pequeño. Abre el detalle con su fecha. El color del jinete
+   viene de la clase `cat--*` (aquí no hay color por omisión: le ganaría a esa clase). */
+.mini {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr);
+  column-gap: var(--e-2);
+  align-items: start;
+  min-height: var(--tactil);
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.mini:hover {
+  border-color: var(--impresa);
+  color: var(--tinta);
+}
+
+.mini::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(4.25rem + var(--e-3) + var(--e-2));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.mini--sin-categoria::before {
+  display: none;
+}
+
+/* El margen de la mini tarjeta: la hora y, viendo a otros, la ficha del responsable debajo. */
+.mini__margen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+/* Nuevo: la ficha de las filas de solo lectura, a la medida de la mini tarjeta. */
+.mini__ficha {
+  height: var(--e-5);
+}
+
+/* La ficha de la mini tarjeta con "+N" al lado ("AR +2") o el icono del equipo. */
+.mini__ficha-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.mini__hora {
+  padding-top: var(--borde-foco);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+}
+
+.mini__hora--sin {
+  font-weight: var(--peso-normal);
+  color: var(--tinta-2);
+}
+
+.mini__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.mini__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  overflow-wrap: anywhere;
+}
+
+.mini__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* Nuevo: cada señal (pospuesta, subtareas) es su icono junto a su palabra. */
+.mini__estado > span:not(.sello) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+/* Crítica 2: el estado va en tinta 2 como los demás; "Sin resolver" sube a tinta. */
+.mini__estado > .marca-sin-resolver {
+  color: var(--tinta);
+}
+
+.mini__estado .sello {
+  padding: 0 var(--e-1);
+}
+
+.mini--hecha {
+  background: var(--tarjeta);
+}
+
+.mini--hecha .mini__titulo,
+.mini--hecha .mini__hora {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.mini--omitida {
+  background: var(--tarjeta);
+  border-style: dashed;
+  border-color: var(--regla-fuerte);
+}
+
+.mini--omitida .mini__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.mini--atrasada {
+  border-color: var(--aviso-senal);
+}
+
+@container app (min-width: 48rem) {
+  .semana {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .semana__dia + .semana__dia {
+    border-top: 0;
+    border-left: var(--borde) solid var(--regla);
+  }
+
+  .semana__cabeza {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    min-height: 4.25rem;
+    padding: var(--e-3);
+    border-bottom: var(--borde) solid var(--regla);
+  }
+
+  .semana__nombre-largo {
+    display: none;
+  }
+
+  .semana__nombre-corto {
+    display: inline;
+  }
+
+  .semana__fecha {
+    font-size: var(--t-encabezado);
+    font-weight: var(--peso-fuerte);
+    color: var(--tinta);
+  }
+
+  .semana__dia--hoy .semana__cabeza {
+    box-shadow: inset 0 var(--borde-foco) 0 var(--impresa);
+  }
+
+  .semana__dia--hoy .semana__fecha {
+    color: var(--impresa);
+  }
+
+  .semana__dia--fin {
+    background: var(--charola);
+  }
+
+  .semana__lista {
+    padding: var(--e-2);
+  }
+
+  .semana__nada {
+    padding: var(--e-3);
+  }
+
+  .mini {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--e-1);
+    padding: var(--e-2) var(--e-2) var(--e-2);
+  }
+
+  .mini::before {
+    left: var(--e-2);
+  }
+
+  /* En columna, la ficha va a la derecha de la hora. */
+  .mini__margen {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-2);
+  }
+
+  .mini__hora {
+    padding-top: var(--e-1);
+  }
+
+  .mini__margen .mini__ficha {
+    margin-top: var(--e-1);
+  }
+}
+
+/* ---------- Mes: cuadrícula con contadores y la lista del día elegido ---------- */
+
+.mes {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.mes caption {
+  padding: 0;
+}
+
+.mes th {
+  padding: var(--e-2) var(--e-1);
+  border-bottom: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+.mes abbr {
+  text-decoration: none;
+}
+
+.mes td {
+  padding: 0;
+  border: var(--borde) solid var(--regla);
+  vertical-align: top;
+}
+
+.mes tr > :first-child {
+  border-left: 0;
+}
+
+.mes tr > :last-child {
+  border-right: 0;
+}
+
+.mes tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mes__dia {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--e-1);
+  width: 100%;
+  min-height: 4.75rem;
+  padding: var(--e-1);
+  border: 0;
+  background: transparent;
+  color: var(--tinta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mes__dia:hover {
+  background: var(--charola);
+}
+
+/* Foco y elegido se distinguen por forma, no por color (DESIGN.md, «The Ring Not Frame Rule»):
+   el foco es un anillo por FUERA de la celda, separado de ella; el elegido, un marco por DENTRO
+   con el tinte de acción. Si la celda enfocada es la elegida, se ven los dos, uno dentro del otro.
+   Va por encima de las celdas vecinas para que el anillo no quede bajo ellas. */
+.mes__dia:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.mes__numero {
+  align-self: flex-start;
+  min-width: var(--e-5);
+  padding: 0 var(--e-1);
+  border-radius: var(--radio-s);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Hoy: el número impreso en la tinta del lugar actual. */
+.mes__dia--hoy .mes__numero {
+  background: var(--impresa);
+  color: var(--sobre-impresa);
+}
+
+/* Elegido: marco interior de 2 px en la tinta de acción sobre su tinte, como la opción elegida de
+   los colores de categoría (va después de :hover: el tinte se queda al pasar el puntero). */
+.mes__dia[aria-pressed="true"] {
+  background: var(--impresa-tinte);
+  box-shadow: inset 0 0 0 var(--borde-foco) var(--impresa);
+}
+
+/* Días del mes vecino: atenuados, sobre la charola. */
+.mes__dia--fuera {
+  background: var(--charola);
+  color: var(--tinta-3);
+}
+
+.mes__dia--fuera .mes__numero {
+  font-weight: var(--peso-normal);
+}
+
+/* Alto contraste de Windows: se pierden sombras y fondos, así que cada estado pasa a borde o
+   contorno con colores del sistema, conservando su forma: elegido, borde interior; foco, anillo
+   exterior separado; hoy, el número enmarcado. */
+@media (forced-colors: active) {
+  .mes__dia[aria-pressed="true"] {
+    border: var(--borde-foco) solid Highlight;
+  }
+
+  .mes__dia:focus-visible {
+    outline: var(--borde-foco) solid CanvasText;
+    outline-offset: var(--separacion-foco);
+  }
+
+  .mes__dia--hoy .mes__numero {
+    border: var(--borde) solid CanvasText;
+  }
+}
+
+.cuentas {
+  display: grid;
+  gap: var(--borde-foco);
+}
+
+.cuenta-dia {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  font-size: var(--t-registro);
+  line-height: var(--interlinea-justa);
+  white-space: nowrap;
+}
+
+.cuenta-dia__cifra {
+  font-weight: var(--peso-fuerte);
+}
+
+.cuenta-dia__palabra {
+  display: none;
+}
+
+.cuenta-dia--hecha {
+  color: var(--exito);
+}
+
+.cuenta-dia--pendiente {
+  color: var(--tinta-2);
+}
+
+.cuenta-dia--atrasada {
+  color: var(--aviso);
+}
+
+/* Crítica 2: en tinta, sin ámbar (lo que Hoy ya no pide). */
+.cuenta-dia--sin-resolver {
+  color: var(--tinta);
+}
+
+.cuenta-dia--omitida {
+  color: var(--tinta-3);
+}
+
+/* Glifos de estado: forma propia para cada uno, además de la palabra y el color. */
+.glifo {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* La caja llena de "hecha", con su palomita calada en el color de la tarjeta. */
+.glifo__relleno {
+  fill: currentColor;
+  stroke: none;
+}
+
+.glifo__marca {
+  stroke: var(--tarjeta);
+  stroke-width: 2;
+}
+
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+  padding: var(--e-3) var(--e-4);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.leyenda > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.leyenda__palabra {
+  color: var(--tinta-2);
+}
+
+.mes-lista {
+  margin-top: var(--e-6);
+}
+
+/* Nuevo: el título de la lista recibe el foco al elegir un día. */
+.mes-lista .separador__pestana:focus {
+  outline: none;
+}
+
+.mes-lista .separador__pestana:focus-visible {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+@container app (min-width: 48rem) {
+  .mes__dia {
+    min-height: 7rem;
+    padding: var(--e-2);
+  }
+
+  .cuenta-dia__palabra {
+    display: inline;
+  }
+
+  .cuenta-dia {
+    font-size: var(--t-dato);
+  }
+
+  .glifo {
+    width: var(--icono-chico);
+    height: var(--icono-chico);
+  }
+}

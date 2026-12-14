@@ -1,0 +1,28 @@
+{
+  "name": "kairos",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --infer-origin-from-routes=false",
+    "probar:api": "vitest run --root pruebas-api",
+    "migrar:local": "wrangler d1 migrations apply kairos --local",
+    "migrar:remoto": "wrangler d1 migrations apply kairos --remote -c wrangler.produccion.toml",
+    "desplegar": "npm run web:build && wrangler deploy -c wrangler.produccion.toml",
+    "desplegar:mcp": "wrangler deploy -c mcp/wrangler.produccion.toml",
+    "probar:rust": "cargo test --manifest-path api/Cargo.toml",
+    "probar:web": "npm --prefix web test",
+    "probar:e2e": "playwright test",
+    "probar": "npm run probar:tipos && npm run probar:rust && npm run probar:web && npm run probar:api && npm run probar:e2e",
+    "web:dev": "npm --prefix web run dev",
+    "web:build": "npm --prefix web run build",
+    "probar:tipos": "node web/node_modules/typescript/bin/tsc -p tsconfig.pruebas.json"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.0",
+    "@types/node": "^24.19.2",
+    "vitest": "^5.1.0",
+    "wrangler": "^4.160.0"
+  }
+}

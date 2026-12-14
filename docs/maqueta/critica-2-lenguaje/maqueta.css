@@ -1,0 +1,76 @@
+/*
+ * Kairos · maqueta de la crítica 2, P2 (2026-12-01): "Atrasada" con un solo sentido y bitácora con nombres.
+ * Lo nuevo sobre los estilos reales de la app (web/src/estilos). Solo variables de tokens.css.
+ */
+
+/* ---------- Sin resolver: tinta, no ámbar ----------
+   Una fecha pasada que no se hizo y que ya no pide atención. Glifo propio (el cuadro de la casilla
+   cerrado con una raya: quedó en blanco) y la palabra "Sin resolver" en tinta plena, peso medio.
+   Al lado de "Atrasada" (ámbar, negrita, reloj hacia atrás) se lee como dato, no como aviso. */
+.marca-sin-resolver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--tinta);
+  font-weight: var(--peso-medio);
+}
+
+/* Contador del Mes y leyenda. */
+.cuenta-dia--sin-resolver {
+  color: var(--tinta);
+}
+
+/* Columna del glifo en el historial de Seguimiento. */
+.hist--sin-resolver .hist__glifo {
+  color: var(--tinta);
+}
+
+/* En la mini tarjeta de la Semana el estado va en tinta 2 como los demás; "Sin resolver" sube a tinta. */
+.mini__estado > .marca-sin-resolver {
+  color: var(--tinta);
+}
+
+/* En el bloque del Día encabeza el título como "Atrasada", con el mismo icono pegado a la palabra. */
+.bloque__titulo .marca-sin-resolver .icono {
+  margin-right: 0;
+  color: currentColor;
+}
+
+/* ---------- Bitácora ---------- */
+
+/* "Entrada rechazada" y "Cuenta bloqueada": negrita con el icono de alerta en tinta plena, sin
+   subrayado. El subrayado es de los enlaces (la actividad, en tinta impresa): no se confunden. */
+.entrada--atencion .entrada__frase > strong:first-child {
+  text-decoration: none;
+}
+
+/* El atajo "Solo cambios": la forma de los atajos del periodo de Seguimiento (botón de 44 px con
+   aria-pressed; elegido, marco interior sobre impresa-tinte y la palomita). A su lado, qué deja fuera. */
+.bita-atajo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+  margin-top: var(--e-3);
+}
+
+.bita-atajo .atajo {
+  gap: var(--e-1);
+}
+
+.bita-atajo__ayuda {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* ---------- Solo de la maqueta ---------- */
+
+/* Nota de la maqueta (no es parte de la app): las opciones de un control nativo cerrado. */
+.lamina-nota {
+  margin: var(--e-3) 0;
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) dashed var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}

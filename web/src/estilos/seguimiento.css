@@ -1,0 +1,1283 @@
+/*
+ * Fase 3: Seguimiento (historial y estadísticas), bitácora y la barra con "Seguimiento".
+ * Tomado de docs/maqueta/fase-3/maqueta.css (aprobada el 2026-11-14); lo marcado "nuevo" no
+ * está en la maqueta y se derivó de sus mismas reglas. Usa solo las variables de tokens.css.
+ */
+
+/* ==========================================================================
+   Barra con "Seguimiento": seis destinos para jefes y administración
+   ========================================================================== */
+
+/* Con seis destinos, el relleno a cada lado de la palabra baja de 4 a 2 px y el bloque de
+   "Nueva" mide 40 px (su área de toque sigue siendo de 44). Medido en Edge con Atkinson a
+   13 px: de 336 px (21 rem) en adelante caben los seis sin cortar ni abreviar nada. A 320 px
+   faltan 2 px, así que por debajo de 21 rem "Admin." sale de la barra y la administración se
+   abre desde Cuenta (aprobado, respuesta 2). */
+.nav__lista:has(> li:nth-child(6)) > li > .nav__enlace {
+  padding-inline: calc(var(--e-1) / 2);
+}
+
+.nav__lista:has(> li:nth-child(6)) > .nav__nueva .icono {
+  width: calc(var(--tactil) - var(--e-1));
+}
+
+@container app (max-width: 20.99rem) {
+  .nav__lista:has(> li:nth-child(6)) > li:nth-child(6) {
+    display: none;
+  }
+}
+
+/* Barra superior. Con "Seguimiento" ya no caben marca, destinos y el bloque de la persona
+   (nombre, tema y "Cerrar sesión") por debajo de 80 rem (con seis destinos chocan hasta unos
+   1 200 px). Entre 48 y 80 rem ese bloque vive en Cuenta, como en celular, y "Nueva" y
+   "Admin." usan su texto corto (respuesta 3); entre 48 y 64 rem, además, rellenos más justos. */
+@container app (min-width: 48rem) {
+  .nav__lista:has(> li:nth-child(6)) > li > .nav__enlace {
+    padding-inline: var(--e-3);
+  }
+
+  /* Nuevo: el botón "Nueva" lleva el relleno de app.css también con cinco destinos (la regla
+     de celular `.nav__lista > li > .nav__enlace` lo dejaba en 4 px y, con el texto corto de
+     48 a 80 rem, la palabra tocaba el borde del botón). */
+  .nav__lista > .nav__nueva .nav__enlace,
+  .nav__lista:has(> li:nth-child(6)) > .nav__nueva .nav__enlace {
+    padding: 0 var(--e-4) 0 var(--e-3);
+  }
+
+  .nav__lista:has(> li:nth-child(6)) > .nav__nueva .icono {
+    width: var(--icono);
+  }
+
+  /* El nombre largo no empuja la barra: se corta con puntos suspensivos. */
+  .app__usuario > span {
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@container app (min-width: 48rem) and (max-width: 79.99rem) {
+  .app__marco .app__usuario {
+    display: none;
+  }
+
+  .nav__lista > li > .nav__enlace .nav__texto-corto,
+  .nav__nueva .nav__enlace .nav__texto-corto {
+    display: inline;
+  }
+
+  .nav__lista > li > .nav__enlace .nav__texto-amplio,
+  .nav__nueva .nav__enlace .nav__texto-amplio {
+    display: none;
+  }
+}
+
+@container app (min-width: 48rem) and (max-width: 63.99rem) {
+  .app__marca {
+    padding-left: var(--e-4);
+  }
+
+  .nav {
+    padding-inline: var(--e-3);
+  }
+
+  .nav__lista > li > .nav__enlace {
+    padding-inline: var(--e-2);
+  }
+
+  .nav__lista:has(> li:nth-child(6)) > li > .nav__enlace {
+    padding-inline: var(--e-2);
+  }
+
+  .nav__lista > .nav__nueva .nav__enlace,
+  .nav__lista:has(> li:nth-child(6)) > .nav__nueva .nav__enlace {
+    padding: 0 var(--e-3) 0 var(--e-2);
+  }
+}
+
+/* Nuevo: en Cuenta, el enlace a Administración solo cuando "Admin." no cabe en la barra (por
+   debajo de 21 rem). El resto de la sección Sesión se ve por debajo de 80 rem
+   (formulario.css). */
+.hoja__acciones > .hoja__admin {
+  display: none;
+}
+
+@container app (max-width: 20.99rem) {
+  .hoja__acciones > .hoja__admin {
+    display: inline-flex;
+  }
+}
+
+/* ==========================================================================
+   Seguimiento: ancho y encabezado
+   ========================================================================== */
+
+/* Seguimiento usa el ancho del calendario: filtros en una fila y lista con columnas. */
+.app--seguimiento {
+  --columna: var(--ancho-calendario);
+}
+
+.seg-cabeza {
+  margin-bottom: var(--e-4);
+}
+
+/* ==========================================================================
+   Filtros de seguimiento (comunes a Historial y Estadísticas)
+   ========================================================================== */
+
+/* Una hoja de filtros en tarjeta: búsqueda siempre a la vista; en celular, periodo,
+   categoría y estado se despliegan con "Periodo y filtros" y debajo se resumen en texto. */
+.filtros {
+  display: grid;
+  gap: var(--e-3);
+  margin-bottom: var(--e-4);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta);
+}
+
+.filtros__buscar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e-2);
+  align-items: end;
+}
+
+/* Campo de búsqueda con lupa dentro. */
+.campo__buscar {
+  position: relative;
+  display: block;
+}
+
+.campo__buscar > .icono {
+  position: absolute;
+  top: 50%;
+  left: var(--e-3);
+  transform: translateY(-50%);
+  color: var(--tinta-2);
+  pointer-events: none;
+}
+
+.campo__buscar .campo__control {
+  padding-left: calc(var(--e-3) + var(--icono) + var(--e-2));
+}
+
+input[type="search"].campo__control::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.filtros__abrir {
+  justify-self: stretch;
+}
+
+.filtros__abrir .icono--chevron {
+  margin-left: auto;
+  transition: transform var(--d-media) var(--curva-salida);
+}
+
+.filtros__abrir[aria-expanded="true"] .icono--chevron {
+  transform: rotate(180deg);
+}
+
+/* Cuántos filtros hay puestos, tecleado en una cajita. */
+.filtros__cuantos {
+  min-width: 1.5rem;
+  padding: 0 var(--e-1);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  line-height: var(--interlinea-texto);
+  text-align: center;
+}
+
+.filtros__resumen {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.filtros__resumen strong {
+  font-weight: var(--peso-medio);
+  color: var(--tinta);
+}
+
+.filtros__mas {
+  display: grid;
+  gap: var(--e-4);
+  padding-top: var(--e-3);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.filtros__mas[hidden] {
+  display: none;
+}
+
+.filtros__periodo {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filtros__periodo legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e-2);
+  padding: 0;
+}
+
+.filtros__periodo legend + * {
+  clear: both;
+}
+
+/* Atajos del periodo: el elegido, marco interior de 2 px sobre impresa-tinte
+   (The Ring Not Frame Rule) y palabra en negrita. */
+.atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.atajo {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  padding: 0 var(--e-3);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+  font: inherit;
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  cursor: pointer;
+}
+
+.atajo:hover {
+  border-color: var(--impresa);
+}
+
+.atajo[aria-pressed="true"] {
+  border-color: var(--impresa);
+  background: var(--impresa-tinte);
+  color: var(--impresa-fuerte);
+  font-weight: var(--peso-fuerte);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+}
+
+/* Nuevo: en alto contraste se pierden fondo y sombra; el elegido pasa a borde de selección. */
+@media (forced-colors: active) {
+  .atajo[aria-pressed="true"] {
+    border: var(--borde-foco) solid Highlight;
+  }
+}
+
+.filtros__fechas,
+.filtros__listas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--e-3);
+}
+
+.filtros__fechas {
+  align-items: start;
+}
+
+.filtros__fechas .campo__control {
+  /* Nuevo: el campo de fecha tiene un ancho mínimo propio que, a 375 px, lo sacaba de la hoja. */
+  min-width: 0;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-dato);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.filtros__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+/* Escritorio: todo a la vista, sin el botón ni el resumen. */
+@container app (min-width: 48rem) {
+  .filtros {
+    padding: var(--e-4) var(--e-5);
+  }
+
+  .filtros__abrir,
+  .filtros__resumen {
+    display: none;
+  }
+
+  .filtros__mas,
+  .filtros__mas[hidden] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--e-4) var(--e-5);
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .filtros__periodo {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: var(--e-3) var(--e-5);
+  }
+
+  .filtros__periodo legend {
+    grid-column: 1 / -1;
+  }
+
+  .filtros__fechas {
+    grid-template-columns: repeat(2, minmax(9rem, 11rem));
+    justify-content: end;
+  }
+}
+
+/* ==========================================================================
+   Línea del resultado (las descargas se suman en la Tarea 15)
+   ========================================================================== */
+
+.seg-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3) var(--e-4);
+  min-height: var(--tactil);
+  margin-bottom: var(--e-5);
+}
+
+.seg-barra__cuenta {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.seg-barra__cuenta strong {
+  font-family: var(--fuente-registro);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+/* Exportar: dos botones secundarios. "Generando…" deja el botón con su foco
+   (aria-disabled, no disabled), con un giro en el lugar del icono. El error va justo debajo. */
+.exportar {
+  display: grid;
+  gap: var(--e-2);
+  flex: 1 1 100%;
+}
+
+.exportar__botones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--e-2);
+}
+
+.exportar__botones .boton {
+  padding-inline: var(--e-3);
+  white-space: nowrap;
+}
+
+.exportar__error {
+  max-width: 60ch;
+}
+
+@container app (min-width: 48rem) {
+  .exportar {
+    flex: 0 1 auto;
+    justify-items: end;
+  }
+
+  .exportar__botones {
+    display: flex;
+  }
+}
+
+/* Ocupado: no es un botón deshabilitado sin más (gana a `.boton[aria-disabled]` de componentes.css). */
+.exportar .boton[aria-busy="true"] {
+  background: var(--campo);
+  border-color: var(--regla-fuerte);
+  color: var(--tinta-2);
+  cursor: progress;
+}
+
+.giro {
+  width: var(--icono);
+  height: var(--icono);
+  flex: none;
+  border: var(--borde-foco) solid var(--regla-fuerte);
+  border-top-color: var(--impresa);
+  border-radius: var(--radio-pleno);
+  animation: girar 900ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .giro {
+    animation: none;
+    border-top-color: var(--regla-fuerte);
+    border-right-color: var(--impresa);
+  }
+}
+
+/* ==========================================================================
+   Pestañas Historial / Estadísticas y la charola
+   ========================================================================== */
+
+.seg-pestanas .pestanas__pestana {
+  flex-basis: 9.5rem;
+  gap: var(--e-2);
+}
+
+.seg-charola {
+  padding: 0;
+  overflow: clip;
+}
+
+/* Aviso de "más de 500": informativo, en tinte de tinta impresa (no ámbar: no es un atraso). */
+.seg-aviso {
+  margin: var(--e-3) var(--e-3) 0;
+}
+
+.seg-aviso strong {
+  font-family: var(--fuente-registro);
+}
+
+@container app (min-width: 48rem) {
+  .seg-aviso {
+    margin: var(--e-4) var(--e-5) 0;
+  }
+}
+
+/* ==========================================================================
+   Historial: lista agrupada por fecha
+   ========================================================================== */
+
+.hist-dia__cabeza {
+  display: flex;
+  align-items: baseline;
+  gap: var(--e-2);
+  padding: var(--e-5) var(--e-4) var(--e-2);
+  border-bottom: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.hist-dia__hoy {
+  color: var(--impresa);
+}
+
+.hist-dia__cuenta {
+  margin-left: auto;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+}
+
+/* Un renglón del historial: glifo de estado en la columna de la casilla (no se marca desde
+   aquí; The Shape Per State Rule), hora tecleada al margen, cuerpo y estado. El color de la
+   categoría llega por la clase `cat--*` (sin color por omisión aquí: le ganaría a esa clase). */
+.hist {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--tactil) var(--registro-ancho) minmax(0, 1fr);
+  /* En celular la línea de estado toma también el margen: un sello con fecha y hora
+     ("Hecha 17 nov 10:20") no cabe en la columna del título sin partirse. */
+  grid-template-areas:
+    "glifo registro cuerpo"
+    "glifo estado estado";
+  column-gap: var(--e-2);
+  row-gap: var(--e-2);
+  padding: var(--e-3) var(--e-4) var(--e-3) var(--e-1);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.hist-dia__cabeza + .hist-lista > .hist:first-child {
+  border-top: 0;
+}
+
+.hist--sin-categoria .hist__jinete {
+  display: none;
+}
+
+.hist__jinete {
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(var(--tactil) + var(--registro-ancho) + var(--e-3));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.hist-dia__cabeza + .hist-lista > .hist:first-child .hist__jinete {
+  top: 0;
+}
+
+.hist__glifo {
+  grid-area: glifo;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--e-2);
+}
+
+.hist__glifo .glifo {
+  width: var(--icono);
+  height: var(--icono);
+}
+
+.hist--hecha .hist__glifo {
+  color: var(--exito);
+}
+
+.hist--pendiente .hist__glifo {
+  color: var(--tinta-2);
+}
+
+.hist--atrasada .hist__glifo {
+  color: var(--aviso);
+}
+
+/* Crítica 2: "Sin resolver" en tinta, sin ámbar. */
+.hist--sin-resolver .hist__glifo {
+  color: var(--tinta);
+}
+
+.hist--omitida .hist__glifo {
+  color: var(--tinta-3);
+}
+
+.hist__registro {
+  grid-area: registro;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  padding-top: var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.hist__hora {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+.hist__cuerpo {
+  grid-area: cuerpo;
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+  padding-top: var(--e-1);
+}
+
+.hist__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  justify-self: start;
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.hist__titulo:hover {
+  color: var(--impresa-fuerte);
+  text-decoration: underline;
+  text-decoration-thickness: var(--borde);
+  text-underline-offset: 0.18em;
+}
+
+/* Toda la fila responde al toque del título (el enlace cubre el renglón). */
+a.hist__titulo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+a.hist__titulo:focus-visible {
+  outline: 0;
+}
+
+/* El foco se dibuja por dentro del renglón (la charola recorta lo que sale). */
+a.hist__titulo:focus-visible::after {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: calc(var(--borde-foco) * -1 - var(--separacion-foco));
+}
+
+.hist:has(a.hist__titulo:hover) {
+  background: var(--tarjeta-alzada);
+}
+
+.hist--hecha .hist__titulo,
+.hist--omitida .hist__titulo {
+  color: var(--tinta-2);
+  font-weight: var(--peso-normal);
+}
+
+.hist--omitida .hist__titulo {
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.hist--hecha .hist__hora,
+.hist--omitida .hist__hora {
+  color: var(--tinta-2);
+  font-weight: var(--peso-normal);
+}
+
+.hist .tira__datos .etiqueta {
+  white-space: normal;
+}
+
+.hist__estado {
+  grid-area: estado;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+}
+
+/* Lo encontrado por el texto: tinte de acción y subrayado (no solo color). */
+mark {
+  padding: 0 0.08em;
+  border-radius: var(--radio-s);
+  background: var(--impresa-tinte);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--impresa);
+  text-decoration-thickness: var(--borde-foco);
+  text-underline-offset: 0.16em;
+}
+
+.hist-fin {
+  padding: var(--e-4);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* Escritorio: el estado pasa a su propia columna, alineada como en un libro de registro. */
+@container app (min-width: 48rem) {
+  .hist {
+    grid-template-columns: var(--tactil) var(--registro-ancho-amplio) minmax(0, 1fr) 16rem;
+    grid-template-areas: "glifo registro cuerpo estado";
+    column-gap: var(--e-3);
+    padding-right: var(--e-5);
+  }
+
+  .hist__jinete {
+    left: calc(var(--tactil) + var(--registro-ancho-amplio) + var(--e-4) + var(--e-1));
+  }
+
+  .hist__estado {
+    align-content: flex-start;
+    align-self: start;
+    padding-top: var(--e-1);
+  }
+
+  .hist-dia__cabeza {
+    padding-inline: var(--e-5);
+  }
+
+  .hist-fin {
+    padding-inline: var(--e-5);
+  }
+}
+
+/* ==========================================================================
+   Estados del historial: carga, vacío (sin y con filtros) y filtros inválidos
+   ========================================================================== */
+
+.seg-vacio {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.esqueleto--hist {
+  padding: var(--e-4);
+  gap: var(--e-5);
+}
+
+.esqueleto__renglon {
+  display: grid;
+  grid-template-columns: var(--tactil) var(--registro-ancho) minmax(0, 1fr);
+  column-gap: var(--e-2);
+  align-items: start;
+}
+
+.esqueleto__renglon > :last-child {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.esqueleto__glifo {
+  justify-self: center;
+  width: var(--icono);
+  height: var(--icono);
+  border-radius: var(--radio-s);
+  background: var(--regla);
+  animation: pulso var(--d-pulso) ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto__glifo {
+    animation: none;
+  }
+}
+
+/* ==========================================================================
+   Estadísticas: resumen en frase, gráficas con su tabla y rachas
+   ========================================================================== */
+
+.estad {
+  display: grid;
+  gap: 0;
+}
+
+.estad__bloque {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-5) var(--e-4);
+}
+
+.estad__bloque + .estad__bloque,
+.estad__rejilla {
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Resumen en frase, como el de Hoy: la cifra va en negrita dentro de la oración,
+   nunca sola en grande con una etiqueta. */
+.resumen-seg {
+  max-width: 34ch;
+  font-size: var(--t-resumen);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+  text-wrap: balance;
+}
+
+.resumen-seg strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.resumen-seg__nota {
+  max-width: 60ch;
+  margin-top: var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.resumen-seg__nota .registro {
+  color: var(--tinta);
+}
+
+.estad__rejilla {
+  display: grid;
+}
+
+.estad__rejilla > * {
+  padding: var(--e-5) var(--e-4);
+}
+
+.estad__rejilla > * + * {
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Por mes y las rachas comparten columna. */
+.grafica.estad__pila {
+  gap: var(--e-7);
+}
+
+@container app (min-width: 48rem) {
+  .estad__bloque {
+    padding: var(--e-6) var(--e-5);
+  }
+
+  .estad__cabeza {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--e-7);
+  }
+
+  .estad__rejilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .estad__rejilla > * {
+    padding: var(--e-6) var(--e-5);
+  }
+
+  .estad__rejilla > * + * {
+    border-top: 0;
+  }
+
+  /* Reglas de libro: una vertical entre columnas y una horizontal entre filas. */
+  .estad__rejilla > :nth-child(even) {
+    border-left: var(--borde) solid var(--regla);
+  }
+
+  .estad__rejilla > :nth-child(n + 3) {
+    border-top: var(--borde) solid var(--regla);
+  }
+}
+
+/* ---------- Gráfica con su tabla ---------- */
+
+.grafica {
+  display: grid;
+  align-content: start;
+  gap: var(--e-3);
+  min-width: 0;
+  margin: 0;
+}
+
+/* La figura es contenedor: el lienzo cambia de alto con el ancho de la gráfica, en el mismo
+   corte que la consulta `media` de sus opciones (MEDIDAS.angosta en opcionesGraficas.ts). */
+figure.grafica {
+  container: grafica / inline-size;
+}
+
+.grafica__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-3);
+}
+
+.grafica__titulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+}
+
+.grafica__nota {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.grafica__cifras-boton {
+  margin-right: calc(var(--e-2) * -1);
+  font-size: var(--t-dato);
+}
+
+/* El lienzo de ECharts: 40 px por renglón (32 de renglón y 8 de separación); la cinta, 32 px. */
+.grafica__lienzo {
+  width: 100%;
+  min-width: 0;
+}
+
+.grafica__lienzo--renglones {
+  height: calc(var(--renglones, 1) * 2.5rem);
+}
+
+.grafica__lienzo--cinta {
+  height: var(--e-6);
+}
+
+/* Gráfica angosta con nombres: el nombre va arriba de la barra (64 px por renglón). */
+@container grafica (max-width: 500px) {
+  .grafica__lienzo--nombres {
+    height: calc(var(--renglones, 1) * 4rem);
+  }
+}
+
+/* Clave: cada serie con su muestra (forma) y su palabra. */
+.grafica__clave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-4);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.grafica__clave > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+/* Las tres formas de las series (las mismas que dibuja ECharts): a tiempo, lleno en sello;
+   tarde, rayado en sello; sin resolver, hueco con borde. */
+.muestra-serie {
+  display: block;
+  flex: none;
+  width: var(--e-5);
+  height: var(--e-3);
+}
+
+.muestra-serie--a-tiempo {
+  background: var(--exito);
+}
+
+.muestra-serie--tarde {
+  border: var(--borde) solid var(--exito);
+  background: repeating-linear-gradient(135deg, var(--exito) 0 1.5px, transparent 1.5px 5px);
+}
+
+.muestra-serie--sin {
+  border: var(--borde) solid var(--tinta-3);
+  background: var(--campo);
+}
+
+/* Pie de la cinta: a tiempo y tarde con su cifra. */
+.cinta__pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-4);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.cinta__pie li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.cinta__pie strong {
+  font-family: var(--fuente-registro);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+/* La tabla de cifras: siempre en el documento (para lector de pantalla); "Ver cifras" la
+   muestra. En celular se desliza dentro de su caja, nunca la página. */
+.cifras:not(.cifras--visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.cifras--visible {
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.cifras--visible:focus-visible {
+  outline-offset: var(--separacion-foco);
+}
+
+.tabla-cifras {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-dato);
+  white-space: nowrap;
+}
+
+.tabla-cifras th,
+.tabla-cifras td {
+  padding: var(--e-2);
+  border-bottom: var(--borde) solid var(--regla);
+  text-align: right;
+}
+
+.tabla-cifras thead th {
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.tabla-cifras th[scope="row"],
+.tabla-cifras thead th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--tarjeta-alzada);
+  text-align: left;
+}
+
+.tabla-cifras th[scope="row"] {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.tabla-cifras--nombres th[scope="row"] {
+  font-family: var(--fuente-texto);
+  font-size: var(--t-dato);
+  letter-spacing: 0;
+}
+
+.tabla-cifras td {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.tabla-cifras td:last-child {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+.tabla-cifras tfoot th,
+.tabla-cifras tfoot td {
+  border-top: var(--borde) solid var(--regla-fuerte);
+  border-bottom: 0;
+  font-weight: var(--peso-fuerte);
+}
+
+/* ---------- Rachas ---------- */
+
+.rachas {
+  display: grid;
+}
+
+.racha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--e-4);
+  padding: var(--e-3) 0;
+  border-top: var(--borde) solid var(--regla);
+}
+
+.racha:last-child {
+  border-bottom: var(--borde) solid var(--regla);
+}
+
+.racha__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.racha__titulo {
+  justify-self: start;
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.racha__titulo:hover {
+  color: var(--impresa-fuerte);
+  text-decoration: underline;
+}
+
+.racha__quien {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.racha__dias {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.racha__dias strong {
+  font-size: var(--t-cuerpo);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+/* La que llegó al tope: "más de un año" en palabras, sin cifra (no se sabe cuánto más). */
+.racha--tope .racha__dias strong {
+  font-family: var(--fuente-texto);
+  font-size: var(--t-dato);
+  letter-spacing: 0;
+}
+
+/* ---------- Estados ---------- */
+
+.nota--estad {
+  margin: var(--e-4) var(--e-4) 0;
+}
+
+.esqueleto--estad {
+  gap: var(--e-4);
+  padding: var(--e-5) var(--e-4);
+}
+
+@container app (min-width: 48rem) {
+  .nota--estad {
+    margin: var(--e-5) var(--e-5) 0;
+  }
+
+  .esqueleto--estad {
+    padding: var(--e-6) var(--e-5);
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Administración › Bitácora (maqueta de la fase 3, sección C)
+   ========================================================================== */
+
+/* Dentro de la hoja, los filtros no llevan caja propia: la hoja ya es la tarjeta. */
+.filtros--hoja {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.bita-cuenta {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.bita-dia__cabeza {
+  display: flex;
+  align-items: baseline;
+  gap: var(--e-2);
+  padding: var(--e-2) 0;
+  border-bottom: var(--borde) solid var(--regla-fuerte);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.bita-dia + .bita-dia {
+  margin-top: var(--e-5);
+}
+
+/* Entrada de bitácora: hora tecleada al margen, icono del tipo y la frase. Quién, en
+   negrita; los nombres entre « » y solo el título de la actividad, con enlace si existe. */
+.entrada {
+  display: grid;
+  grid-template-columns: 3.25rem var(--icono) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--e-3);
+  padding: var(--e-3) 0;
+  border-top: var(--borde) solid var(--regla);
+}
+
+.bita-lista > .entrada:first-child {
+  border-top: 0;
+}
+
+.entrada__hora {
+  padding-top: var(--borde-foco);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-texto);
+  color: var(--tinta-2);
+}
+
+.entrada > .icono {
+  margin-top: var(--borde-foco);
+  color: var(--tinta-2);
+}
+
+.entrada__frase {
+  min-width: 0;
+  line-height: var(--interlinea-fila);
+  overflow-wrap: anywhere;
+}
+
+.entrada__frase strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.entrada__frase .registro {
+  color: var(--tinta);
+}
+
+.entrada__detalle {
+  display: block;
+  margin-top: var(--e-1);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* Lo que pide atención (entrada rechazada, cuenta bloqueada) va en negrita con su icono en tinta
+   plena, sin rojo (no es un error de la aplicación) y sin subrayado: el subrayado es de los
+   enlaces (la actividad), y estas palabras no se pueden tocar. */
+.entrada--atencion > .icono {
+  color: var(--tinta);
+}
+
+/* El atajo "Solo cambios": la forma de los atajos del periodo de Seguimiento (.atajo) y, a su
+   lado, qué deja fuera. Es el mismo filtro que "Todos los cambios" del select Tipo. */
+.bita-atajo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+  margin-top: var(--e-3);
+}
+
+.bita-atajo .atajo {
+  gap: var(--e-1);
+}
+
+.bita-atajo__ayuda {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.bita-mas {
+  display: grid;
+  justify-items: center;
+  gap: var(--e-2);
+  margin-top: var(--e-2);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+.bita-vacio {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.bita-esqueleto {
+  gap: var(--e-4);
+  padding: 0;
+}
+
+.bita-esqueleto .esqueleto__renglon {
+  grid-template-columns: 3.25rem var(--icono) minmax(0, 1fr);
+  column-gap: var(--e-3);
+}
+
+.bita-esqueleto .esqueleto__renglon > :nth-child(2) {
+  width: var(--icono);
+  height: var(--icono);
+  border-radius: var(--radio-s);
+  background: var(--regla);
+}
+
+@container app (min-width: 48rem) {
+  .entrada {
+    grid-template-columns: 4rem var(--icono) minmax(0, 1fr);
+  }
+
+  .bita-esqueleto .esqueleto__renglon {
+    grid-template-columns: 4rem var(--icono) minmax(0, 1fr);
+  }
+}

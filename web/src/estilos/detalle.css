@@ -1,0 +1,442 @@
+/*
+ * Detalle de la actividad, su edición y los cuadros de pausar y eliminar. Tomado de
+ * docs/maqueta/fase-2/maqueta.css ("Fase 2 · Detalle de la actividad", "Elegir qué se edita",
+ * `.dialogo__lista` y `.marca-atraso`); lo marcado "nuevo" se derivó de sus mismas reglas.
+ * Usa solo las variables de tokens.css.
+ */
+
+/* ---------- Volver ---------- */
+
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--tactil);
+  margin: calc(var(--e-3) * -1) 0 var(--e-2) calc(var(--e-2) * -1);
+  padding: 0 var(--e-2);
+  border-radius: var(--radio-m);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+}
+
+.volver:hover {
+  background: var(--impresa-tinte);
+}
+
+/* ---------- Cabeza: marbete, título, datos y ficha ---------- */
+
+.detalle__cabeza {
+  display: grid;
+  gap: var(--e-3);
+  margin-bottom: var(--e-6);
+}
+
+/* La categoría como marbete: el jinete en el canto y el nombre escrito debajo. El color lo
+   pone la clase `cat--*` en `--cat`. */
+.marbete {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--e-6);
+  padding: var(--e-1) var(--e-3) 0;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-s);
+  background: var(--tarjeta);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+}
+
+.marbete::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: var(--e-3);
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.detalle__titulo {
+  font-size: var(--t-resumen);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-encabezado);
+  line-height: var(--interlinea-justa);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* Nuevo: en la edición, el título de la actividad a tamaño de encabezado (la maqueta lo pone
+   en línea; aquí va por clase, sin estilos en línea por la CSP). */
+.editar__titulo {
+  font-size: var(--t-encabezado);
+}
+
+.ficha-datos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--e-2) var(--e-4);
+  margin: 0;
+}
+
+.ficha-datos dt {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+  line-height: var(--interlinea-texto);
+}
+
+.ficha-datos dd {
+  margin: 0;
+  min-width: 0;
+}
+
+/* Bajo los nombres de "A cargo de", qué quiere decir compartirla. */
+.ficha-datos__nota {
+  display: block;
+  margin-top: var(--e-1);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+@container app (max-width: 29.99rem) {
+  .ficha-datos {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .ficha-datos dd + dt {
+    margin-top: var(--e-2);
+  }
+}
+
+/* ---------- Secciones ---------- */
+
+.detalle__seccion {
+  display: grid;
+  gap: var(--e-3);
+  margin-top: var(--e-6);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.detalle__subtitulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+}
+
+.detalle__seccion-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-3);
+}
+
+.detalle__nota {
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+.descripcion {
+  max-width: 65ch;
+  color: var(--tinta);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* Nuevo: el fallo de una acción del detalle (pausas, la ocurrencia), junto a ella, con icono y
+   palabra; mismo trazo que el aviso de una fila de Hoy. */
+.detalle__aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--peligro);
+}
+
+.detalle__aviso .icono {
+  margin-top: var(--borde);
+}
+
+/* ---------- La ocurrencia de la fecha: la tarjeta sacada de la charola ---------- */
+
+.ocurrencia {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-4);
+}
+
+.ocurrencia__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.ocurrencia .subtareas {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.ocurrencia .subtareas__fila {
+  margin-left: calc(var(--e-3) * -1);
+}
+
+.ocurrencia__subtitulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+/* Nuevo: dentro de la tarjeta, el comentario ocupa su ancho (en Hoy va en la columna 3). */
+.ocurrencia .evidencia {
+  grid-column: auto;
+  margin-top: 0;
+}
+
+.botonera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Atrasada fuera de "Hoy": la palabra con su icono, en ámbar. */
+.marca-atraso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--aviso);
+  font-weight: var(--peso-fuerte);
+}
+
+/* Crítica 2 (docs/maqueta/critica-2-lenguaje): "Sin resolver" fuera de Hoy, en tinta, no ámbar.
+   Una fecha pasada que no se hizo y que ya no pide atención: su glifo (la casilla cerrada con una
+   raya) y la palabra en tinta plena, peso medio. Junto a "Atrasada" (ámbar, negrita, reloj hacia
+   atrás) se lee como dato, no como aviso. */
+.marca-sin-resolver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--tinta);
+  font-weight: var(--peso-medio);
+}
+
+/* ---------- Historial: una bitácora con la fecha tecleada al margen ---------- */
+
+.bitacora {
+  border-block: var(--borde) solid var(--regla);
+}
+
+.bitacora__fila {
+  display: grid;
+  grid-template-columns: var(--registro-ancho) minmax(0, 1fr);
+  column-gap: var(--e-3);
+  padding: var(--e-3) 0;
+}
+
+.bitacora__fila + .bitacora__fila {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.bitacora__fecha {
+  padding-top: var(--borde-foco);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-texto);
+  color: var(--tinta-2);
+}
+
+.bitacora__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.bitacora__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+}
+
+.bitacora__quien {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+@container app (min-width: 48rem) {
+  .bitacora__fila {
+    grid-template-columns: var(--registro-ancho-amplio) minmax(0, 1fr);
+  }
+}
+
+/* ---------- Pausas ---------- */
+
+.pausa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+}
+
+.pausa__fechas {
+  flex: 1 1 14rem;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+/* ---------- Acciones al final ---------- */
+
+.detalle__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin-top: var(--e-6);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Eliminar se aparta de las demás para no tocarlo por error. */
+.detalle__acciones .boton--apartado {
+  margin-left: auto;
+}
+
+/* ---------- Cuadros: la lista de lo que pasará al eliminar ---------- */
+
+.dialogo__lista {
+  display: grid;
+  gap: var(--e-2);
+  padding-left: var(--e-5);
+  list-style: disc;
+  color: var(--tinta-2);
+}
+
+.dialogo__lista li::marker {
+  color: var(--tinta-3);
+}
+
+/* ---------- Editar: elegir qué se edita, dos opciones grandes con su explicación ---------- */
+
+.alternativas {
+  display: grid;
+  gap: var(--e-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.alternativas > legend {
+  margin-bottom: var(--e-3);
+}
+
+.alternativa {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--caja-casilla) minmax(0, 1fr);
+  column-gap: var(--e-3);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.alternativa > input {
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  margin: var(--borde) 0 0;
+  accent-color: var(--impresa);
+  cursor: pointer;
+}
+
+.alternativa:has(> input:checked) {
+  border-color: var(--impresa);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+  background: var(--impresa-tinte);
+}
+
+.alternativa__titulo {
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+  cursor: pointer;
+}
+
+/* Nuevo: toda la tarjeta es el área de toque de su opción (el círculo solo mide 22 px). */
+.alternativa__titulo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.alternativa__texto {
+  grid-column: 2;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.alternativa__extra {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  margin-top: var(--e-3);
+}
+
+/* Nuevo: segundo paso de la edición. El modo elegido, en una franja con "Cambiar" (que vuelve
+   al primer paso, D2 de la maqueta). Misma tarjeta alzada que las opciones, sin marcarla. */
+.editar__modo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.editar__modo-texto {
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.editar__modo > .boton {
+  flex: none;
+}
+
+.editar__modo-nombre {
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+}
+
+/* Nuevo: una nota informativa que se puede cerrar (el aviso de un 409 en la edición). */
+.nota--cerrable {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.nota--cerrable > span {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.nota--cerrable > .boton {
+  margin-left: auto;
+}
+
+/* Nuevo: mientras carga la edición, el aviso visible y el esqueleto debajo. */
+.editar__esqueleto {
+  display: grid;
+  gap: var(--e-3);
+  margin-top: var(--e-4);
+}

@@ -1,0 +1,758 @@
+//! Pruebas de la validación de los cuerpos de series.
+
+use super::a_cargo::*;
+use super::cuerpo::*;
+use crate::error::ErrorApi;
+use crate::recurrencia::{CamposRegla, Regla};
+use chrono::NaiveDate;
+use serde_json::{Value, json};
+
+fn f(texto: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(texto, "%Y-%m-%d").expect("fecha de prueba inválida")
+}
+
+/// Campo (y mensaje) de un error de validación; falla si no lo es.
+fn campo_de<T: std::fmt::Debug>(resultado: Result<T, ErrorApi>) -> (String, String) {
+    match resultado {
+        Err(ErrorApi::Validacion {
+            campo: Some(campo),
+            mensaje,
+        }) => (campo, mensaje),
+        otro => panic!("se esperaba validación con campo: {otro:?}"),
+    }
+}
+
+fn con(base: &Value, cambios: Value) -> Value {
+    let mut cuerpo = base.clone();
+    for (clave, valor) in cambios.as_object().expect("objeto") {
+        if valor.is_null() && clave.starts_with('-') {
+            cuerpo.as_object_mut().expect("objeto").remove(&clave[1..]);
+        } else {
+            cuerpo[clave] = valor.clone();
+        }
+    }
+    cuerpo
+}
+
+fn diaria() -> Value {
+    json!({ "regla_tipo": "diaria", "regla_intervalo": 1, "fecha_inicio": "2026-11-01" })
+}
+
+fn alta() -> Value {
+    json!({
+        "titulo": "  Revisar correo  ",
+        "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 3,
+        "fecha_inicio": "2026-11-02",
+    })
+}
+
+const ACTOR: i64 = 7;
+
+#[test]
+fn fecha_estricta_acepta_solo_aaaa_mm_dd_existente() {
+    assert_eq!(fecha_estricta("2026-11-10"), Some(f("2026-11-10")));
+    assert_eq!(fecha_estricta("2024-02-29"), Some(f("2024-02-29")));
+    for texto in [
+        "2026-02-30",
+        "2025-02-29",
+        "2026-2-03",
+        "2026-02-3",
+        "26-11-10",
+        "2026/11/10",
+        "2026-11-10 ",
+        " 2026-11-10",
+        "+2026-11-10",
+        "20261-11-10",
+        "2026-13-01",
+        "2026-00-10",
+        "2026-11-00",
+        "",
+        "hoy",
+    ] {
+        assert_eq!(fecha_estricta(texto), None, "{texto:?}");
+    }
+}
+
+#[test]
+fn vista_previa_valida_construye_la_serie() {
+    let serie = serie_de_vista_previa(&diaria()).unwrap();
+    assert_eq!(serie.regla, Regla::Diaria { intervalo: 1 });
+    assert_eq!(serie.fecha_inicio, f("2026-11-01"));
+    assert_eq!(serie.fecha_fin, None);
+    assert!(serie.pausas.is_empty());
+}
+
+#[test]
+fn vista_previa_errores_de_regla_con_su_campo() {
+    let casos = [
+        (
+            con(&diaria(), json!({ "regla_intervalo": 0 })),
+            "regla_intervalo",
+        ),
+        (
+            con(&diaria(), json!({ "regla_intervalo": "2" })),
+            "regla_intervalo",
+        ),
+        (
+            con(&diaria(), json!({ "regla_intervalo": 1.5 })),
+            "regla_intervalo",
+        ),
+        (
+            con(&diaria(), json!({ "-regla_intervalo": null })),
+            "regla_intervalo",
+        ),
+        (
+            json!({ "regla_tipo": "semanal", "regla_intervalo": 1, "fecha_inicio": "2026-11-01" }),
+            "regla_dias_semana",
+        ),
+        (
+            json!({ "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 0,
+                    "fecha_inicio": "2026-11-01" }),
+            "regla_dias_semana",
+        ),
+        (
+            json!({ "regla_tipo": "anual", "regla_mes": 2, "regla_dia_mes": 30,
+                    "fecha_inicio": "2026-11-01" }),
+            "regla_dia_mes",
+        ),
+        (
+            json!({ "regla_tipo": "anual", "regla_mes": 13, "regla_dia_mes": 1,
+                    "fecha_inicio": "2026-11-01" }),
+            "regla_mes",
+        ),
+        (
+            json!({ "regla_tipo": "mensual_posicion", "regla_intervalo": 1, "regla_posicion": 5,
+                    "regla_dias_semana": 16, "fecha_inicio": "2026-11-01" }),
+            "regla_posicion",
+        ),
+        (
+            con(&diaria(), json!({ "regla_tipo": "quincenal" })),
+            "regla_tipo",
+        ),
+        (con(&diaria(), json!({ "regla_tipo": 3 })), "regla_tipo"),
+        (con(&diaria(), json!({ "-regla_tipo": null })), "regla_tipo"),
+        (
+            con(&diaria(), json!({ "fecha_fin": "2026-10-31" })),
+            "fecha_fin",
+        ),
+        (
+            con(&diaria(), json!({ "fecha_fin": "2026-02-30" })),
+            "fecha_fin",
+        ),
+        (con(&diaria(), json!({ "fecha_fin": 5 })), "fecha_fin"),
+        (
+            con(&diaria(), json!({ "-fecha_inicio": null })),
+            "fecha_inicio",
+        ),
+        (
+            con(&diaria(), json!({ "fecha_inicio": "2026-02-30" })),
+            "fecha_inicio",
+        ),
+        (
+            con(&diaria(), json!({ "fecha_inicio": "1/11/2026" })),
+            "fecha_inicio",
+        ),
+        (con(&diaria(), json!({ "titulo": "x" })), "titulo"),
+        (con(&diaria(), json!({ "arrastrar": true })), "arrastrar"),
+    ];
+    for (cuerpo, campo) in casos {
+        assert_eq!(
+            campo_de(serie_de_vista_previa(&cuerpo)).0,
+            campo,
+            "{cuerpo}"
+        );
+    }
+    let (_, mensaje) = campo_de(serie_de_vista_previa(&con(
+        &diaria(),
+        json!({ "fecha_fin": "2026-10-31" }),
+    )));
+    assert_eq!(
+        mensaje,
+        "La fecha de fin no puede ser anterior a la de inicio."
+    );
+    let (_, mensaje) = campo_de(serie_de_vista_previa(&con(
+        &diaria(),
+        json!({ "fecha_inicio": "2026-02-30" }),
+    )));
+    assert_eq!(
+        mensaje,
+        "La fecha debe tener el formato AAAA-MM-DD y existir en el calendario"
+    );
+}
+
+#[test]
+fn cuerpo_que_no_es_objeto_es_validacion_sin_campo() {
+    assert!(matches!(
+        serie_de_vista_previa(&json!([1])),
+        Err(ErrorApi::Validacion { campo: None, .. })
+    ));
+}
+
+#[test]
+fn campos_que_el_tipo_no_usa_se_ignoran() {
+    let cuerpo = con(
+        &diaria(),
+        json!({ "regla_mes": 13, "regla_posicion": 9, "regla_dias_semana": 0, "regla_dia_mes": 40 }),
+    );
+    let serie = serie_de_vista_previa(&cuerpo).unwrap();
+    assert_eq!(
+        serie.regla.a_campos(),
+        CamposRegla {
+            tipo: "diaria".to_string(),
+            intervalo: Some(1),
+            dias_semana: None,
+            dia_mes: None,
+            posicion: None,
+            mes: None,
+        }
+    );
+    // `unica` ignora `fecha_fin`, aunque sea anterior al inicio.
+    let unica =
+        json!({ "regla_tipo": "unica", "fecha_inicio": "2026-11-20", "fecha_fin": "2026-11-01" });
+    let serie = serie_de_vista_previa(&unica).unwrap();
+    assert_eq!(serie.regla, Regla::Unica);
+    assert_eq!(serie.fecha_fin, None);
+}
+
+#[test]
+fn campos_null_equivalen_a_ausentes() {
+    let cuerpo = con(&diaria(), json!({ "fecha_fin": null, "regla_mes": null }));
+    assert_eq!(serie_de_vista_previa(&cuerpo).unwrap().fecha_fin, None);
+}
+
+#[test]
+fn vista_previa_ultimo_viernes() {
+    let cuerpo = json!({
+        "regla_tipo": "mensual_posicion", "regla_intervalo": 1, "regla_posicion": -1,
+        "regla_dias_semana": 16, "fecha_inicio": "2026-10-01",
+    });
+    let serie = serie_de_vista_previa(&cuerpo).unwrap();
+    assert_eq!(
+        fechas_vista_previa(&serie, f("2026-11-10")),
+        [
+            "2026-11-27",
+            "2026-12-25",
+            "2027-01-29",
+            "2027-02-26",
+            "2027-03-26"
+        ]
+        .map(f)
+    );
+}
+
+#[test]
+fn vista_previa_parte_de_un_inicio_futuro_y_unica_pasada_es_vacia() {
+    let serie =
+        serie_de_vista_previa(&con(&diaria(), json!({ "fecha_inicio": "2026-12-30" }))).unwrap();
+    assert_eq!(
+        fechas_vista_previa(&serie, f("2026-11-10")),
+        [
+            "2026-12-30",
+            "2026-12-31",
+            "2027-01-01",
+            "2027-01-02",
+            "2027-01-03"
+        ]
+        .map(f)
+    );
+    let fin = serie_de_vista_previa(&con(&diaria(), json!({ "fecha_fin": "2026-11-11" }))).unwrap();
+    assert_eq!(
+        fechas_vista_previa(&fin, f("2026-11-10")),
+        ["2026-11-10", "2026-11-11"].map(f)
+    );
+    let unica =
+        serie_de_vista_previa(&json!({ "regla_tipo": "unica", "fecha_inicio": "2026-11-09" }))
+            .unwrap();
+    assert!(fechas_vista_previa(&unica, f("2026-11-10")).is_empty());
+}
+
+#[test]
+fn alta_valida_recorta_y_aplica_valores_por_defecto() {
+    let nueva = nueva_serie(&alta(), ACTOR).unwrap();
+    assert_eq!(nueva.titulo, "Revisar correo");
+    assert_eq!(nueva.descripcion, None);
+    assert_eq!(nueva.hora, None);
+    assert_eq!(nueva.duracion_min, None);
+    assert!(nueva.serie.arrastrar, "semanal arrastra por defecto");
+    let sin_arrastre = nueva_serie(&con(&diaria(), json!({ "titulo": "Agua" })), ACTOR).unwrap();
+    assert!(
+        !sin_arrastre.serie.arrastrar,
+        "diaria no arrastra por defecto"
+    );
+    let explicita = nueva_serie(
+        &con(&diaria(), json!({ "titulo": "Agua", "arrastrar": true })),
+        ACTOR,
+    )
+    .unwrap();
+    assert!(explicita.serie.arrastrar);
+    let completa = nueva_serie(
+        &con(
+            &alta(),
+            json!({ "descripcion": "  Bandeja  ", "hora": "07:05", "duracion_min": 1440,
+                    "arrastrar": false, "responsable_id": ACTOR }),
+        ),
+        ACTOR,
+    )
+    .unwrap();
+    assert_eq!(completa.descripcion.as_deref(), Some("Bandeja"));
+    assert_eq!(completa.hora.as_deref(), Some("07:05"));
+    assert_eq!(completa.duracion_min, Some(1440));
+    assert!(!completa.serie.arrastrar);
+    let vacia = nueva_serie(&con(&alta(), json!({ "descripcion": "   " })), ACTOR).unwrap();
+    assert_eq!(vacia.descripcion, None);
+}
+
+#[test]
+fn titulo_obligatorio_sin_control_y_de_200_como_mucho() {
+    let casos = [
+        (json!("   "), "El título es obligatorio"),
+        (json!(5), "Este dato es obligatorio"),
+        (
+            json!("Uno\ndos"),
+            "El título no puede tener saltos de línea ni caracteres de control",
+        ),
+        (
+            json!("a".repeat(201)),
+            "El título no puede tener más de 200 caracteres",
+        ),
+    ];
+    for (titulo, mensaje) in casos {
+        let error = campo_de(nueva_serie(
+            &con(&alta(), json!({ "titulo": titulo })),
+            ACTOR,
+        ));
+        assert_eq!(error, ("titulo".to_string(), mensaje.to_string()));
+    }
+    let falta = campo_de(nueva_serie(
+        &con(&alta(), json!({ "-titulo": null })),
+        ACTOR,
+    ));
+    assert_eq!(falta.0, "titulo");
+    // 200 caracteres (con acentos, que ocupan dos bytes) sí.
+    let largo = "á".repeat(200);
+    assert_eq!(
+        nueva_serie(&con(&alta(), json!({ "titulo": largo })), ACTOR)
+            .unwrap()
+            .titulo
+            .chars()
+            .count(),
+        200
+    );
+}
+
+#[test]
+fn descripcion_de_2000_como_mucho() {
+    let ok = nueva_serie(
+        &con(&alta(), json!({ "descripcion": "d".repeat(2000) })),
+        ACTOR,
+    );
+    assert!(ok.is_ok());
+    let error = campo_de(nueva_serie(
+        &con(&alta(), json!({ "descripcion": "d".repeat(2001) })),
+        ACTOR,
+    ));
+    assert_eq!(
+        error,
+        (
+            "descripcion".to_string(),
+            "La descripción no puede tener más de 2000 caracteres".to_string()
+        )
+    );
+    assert_eq!(
+        campo_de(nueva_serie(
+            &con(&alta(), json!({ "descripcion": 3 })),
+            ACTOR
+        ))
+        .0,
+        "descripcion"
+    );
+}
+
+#[test]
+fn hora_estricta_hh_mm() {
+    for hora in ["00:00", "07:05", "23:59", "12:30"] {
+        let nueva = nueva_serie(&con(&alta(), json!({ "hora": hora })), ACTOR).unwrap();
+        assert_eq!(nueva.hora.as_deref(), Some(hora));
+    }
+    for hora in [
+        json!("24:00"),
+        json!("7:5"),
+        json!("07:60"),
+        json!("7:05"),
+        json!("07:5"),
+        json!("0705"),
+        json!("07:05 "),
+        json!("aa:bb"),
+        json!("-1:00"),
+        json!("07:05:00"),
+        json!(""),
+        json!(705),
+    ] {
+        let (campo, _) = campo_de(nueva_serie(&con(&alta(), json!({ "hora": hora })), ACTOR));
+        assert_eq!(campo, "hora", "{hora}");
+    }
+}
+
+#[test]
+fn duracion_entre_1_y_1440_y_con_hora() {
+    let con_hora = con(&alta(), json!({ "hora": "08:00" }));
+    for mala in [json!(0), json!(-5), json!(1441), json!("30"), json!(1.5)] {
+        let (campo, mensaje) = campo_de(nueva_serie(
+            &con(&con_hora, json!({ "duracion_min": mala })),
+            ACTOR,
+        ));
+        assert_eq!(campo, "duracion_min", "{mala}");
+        assert_eq!(
+            mensaje,
+            "La duración debe ser un número entero de minutos entre 1 y 1440"
+        );
+    }
+    let ok = nueva_serie(&con(&con_hora, json!({ "duracion_min": 1 })), ACTOR).unwrap();
+    assert_eq!(ok.duracion_min, Some(1));
+    let sin_hora = campo_de(nueva_serie(
+        &con(&alta(), json!({ "duracion_min": 30 })),
+        ACTOR,
+    ));
+    assert_eq!(
+        sin_hora,
+        (
+            "duracion_min".to_string(),
+            "Para indicar la duración, indica también la hora".to_string()
+        )
+    );
+}
+
+#[test]
+fn arrastrar_debe_ser_booleano() {
+    let (campo, _) = campo_de(nueva_serie(
+        &con(&alta(), json!({ "arrastrar": "si" })),
+        ACTOR,
+    ));
+    assert_eq!(campo, "arrastrar");
+}
+
+#[test]
+fn campos_ajenos_al_alta_no_se_admiten() {
+    for campo in ["creador_id", "equipo_id", "id", "otro"] {
+        let (error, mensaje) = campo_de(nueva_serie(&con(&alta(), json!({ campo: 1 })), ACTOR));
+        assert_eq!(error, campo);
+        assert_eq!(mensaje, "Este dato no se admite");
+    }
+}
+
+#[test]
+fn prioridad_invalida_es_422() {
+    for mala in [
+        json!("urgente"),
+        json!("Alta"),
+        json!(""),
+        json!(1),
+        json!(null),
+    ] {
+        let cuerpo = con(&alta(), json!({ "prioridad": mala.clone() }));
+        if mala.is_null() {
+            // `null` equivale a que no venga.
+            assert_eq!(nueva_serie(&cuerpo, ACTOR).unwrap().prioridad, "media");
+            continue;
+        }
+        assert_eq!(
+            campo_de(nueva_serie(&cuerpo, ACTOR)),
+            (
+                "prioridad".to_string(),
+                "La prioridad debe ser alta, media o baja".to_string()
+            ),
+            "{mala}"
+        );
+    }
+    for buena in ["alta", "media", "baja"] {
+        let nueva = nueva_serie(&con(&alta(), json!({ "prioridad": buena })), ACTOR).unwrap();
+        assert_eq!(nueva.prioridad, buena);
+    }
+}
+
+#[test]
+fn sin_prioridad_es_media() {
+    let nueva = nueva_serie(&alta(), ACTOR).unwrap();
+    assert_eq!(nueva.prioridad, "media");
+    assert_eq!(nueva.categoria_id, None);
+    assert_eq!(nueva.a_cargo, ACargoPedido::Personas(vec![ACTOR]));
+    assert!(nueva.subtareas.is_empty());
+}
+
+#[test]
+fn responsable_ajeno_ya_no_es_sin_permiso() {
+    let nueva = nueva_serie(&con(&alta(), json!({ "responsable_id": ACTOR + 1 })), ACTOR).unwrap();
+    assert_eq!(nueva.a_cargo, ACargoPedido::Personas(vec![ACTOR + 1]));
+    for malo in [json!("7"), json!(0), json!(-3), json!(1.5)] {
+        assert_eq!(
+            campo_de(nueva_serie(
+                &con(&alta(), json!({ "responsable_id": malo.clone() })),
+                ACTOR
+            ))
+            .0,
+            "responsable_id",
+            "{malo}"
+        );
+    }
+    let categoria = nueva_serie(&con(&alta(), json!({ "categoria_id": 4 })), ACTOR).unwrap();
+    assert_eq!(categoria.categoria_id, Some(4));
+    let sin = nueva_serie(&con(&alta(), json!({ "categoria_id": null })), ACTOR).unwrap();
+    assert_eq!(sin.categoria_id, None);
+    for mala in [json!(0), json!("4"), json!(-1)] {
+        assert_eq!(
+            campo_de(nueva_serie(
+                &con(&alta(), json!({ "categoria_id": mala.clone() })),
+                ACTOR
+            ))
+            .0,
+            "categoria_id",
+            "{mala}"
+        );
+    }
+}
+
+#[test]
+fn subtareas_21_es_422() {
+    let veinte: Vec<String> = (1..=20).map(|i| format!("Paso {i}")).collect();
+    let nueva = nueva_serie(&con(&alta(), json!({ "subtareas": veinte })), ACTOR).unwrap();
+    assert_eq!(nueva.subtareas.len(), 20);
+    assert_eq!(nueva.subtareas[0], "Paso 1");
+    assert_eq!(nueva.subtareas[19], "Paso 20");
+    let veintiuna: Vec<String> = (1..=21).map(|i| format!("Paso {i}")).collect();
+    assert_eq!(
+        campo_de(nueva_serie(
+            &con(&alta(), json!({ "subtareas": veintiuna })),
+            ACTOR
+        )),
+        (
+            "subtareas".to_string(),
+            "No puede haber más de 20 subtareas".to_string()
+        )
+    );
+}
+
+#[test]
+fn subtarea_vacia_es_422_en_subtareas() {
+    let recortada = nueva_serie(
+        &con(&alta(), json!({ "subtareas": ["  Abrir  ", "Cerrar"] })),
+        ACTOR,
+    )
+    .unwrap();
+    assert_eq!(recortada.subtareas, ["Abrir", "Cerrar"]);
+    for malas in [
+        json!(["   "]),
+        json!(["Bien", ""]),
+        json!(["a\nb"]),
+        json!(["s".repeat(201)]),
+        json!([3]),
+        json!("Abrir"),
+    ] {
+        assert_eq!(
+            campo_de(nueva_serie(
+                &con(&alta(), json!({ "subtareas": malas.clone() })),
+                ACTOR
+            ))
+            .0,
+            "subtareas",
+            "{malas}"
+        );
+    }
+    let larga = nueva_serie(
+        &con(&alta(), json!({ "subtareas": ["á".repeat(200)] })),
+        ACTOR,
+    );
+    assert!(larga.is_ok());
+}
+
+#[test]
+fn errores_de_regla_tambien_al_crear() {
+    let (campo, _) = campo_de(nueva_serie(
+        &con(&alta(), json!({ "regla_dias_semana": 0 })),
+        ACTOR,
+    ));
+    assert_eq!(campo, "regla_dias_semana");
+    let (campo, _) = campo_de(nueva_serie(
+        &con(&alta(), json!({ "fecha_inicio": "2026-02-30" })),
+        ACTOR,
+    ));
+    assert_eq!(campo, "fecha_inicio");
+}
+
+#[test]
+fn descripcion_admite_saltos_y_tabuladores_pero_no_otros_controles() {
+    // El comentario de una ocurrencia se prueba en `pruebas_cuerpo_ocurrencia`.
+    let varias_lineas = "Paso 1:\r\n\tabrir la bandeja\nPaso 2";
+    let serie = nueva_serie(
+        &con(&alta(), json!({ "descripcion": varias_lineas })),
+        ACTOR,
+    )
+    .unwrap();
+    assert_eq!(serie.descripcion.as_deref(), Some(varias_lineas));
+    for malo in ["a\u{0}b", "a\u{1b}[31m", "a\u{7}b", "a\u{85}b", "a\u{7f}b"] {
+        assert_eq!(
+            campo_de(nueva_serie(
+                &con(&alta(), json!({ "descripcion": malo })),
+                ACTOR
+            )),
+            (
+                "descripcion".to_string(),
+                "La descripción no puede tener caracteres de control".to_string()
+            ),
+            "{malo:?}"
+        );
+    }
+    // El título sigue rechazando también los saltos y el tabulador.
+    for malo in ["a\nb", "a\tb", "a\rb"] {
+        assert_eq!(
+            campo_de(nueva_serie(&con(&alta(), json!({ "titulo": malo })), ACTOR)).0,
+            "titulo",
+            "{malo:?}"
+        );
+    }
+}
+
+#[test]
+fn la_categoria_debe_ser_del_equipo_actual_del_responsable() {
+    assert!(categoria_del_equipo(Some(4), Some(4)).is_ok());
+    let mensaje = "La categoría no es válida".to_string();
+    // De otro equipo, inexistente o con un responsable sin equipo.
+    for (de_la_categoria, del_responsable) in [(Some(4), Some(5)), (None, Some(4)), (Some(4), None)]
+    {
+        assert_eq!(
+            campo_de(categoria_del_equipo(de_la_categoria, del_responsable)),
+            ("categoria_id".to_string(), mensaje.clone()),
+            "{de_la_categoria:?} {del_responsable:?}"
+        );
+    }
+}
+
+// --- A cargo: una o varias personas, o el equipo entero ---
+
+fn campos(valor: Value) -> serde_json::Map<String, Value> {
+    valor.as_object().expect("objeto").clone()
+}
+
+#[test]
+fn a_cargo_y_responsable_id_a_la_vez_es_422() {
+    let ambos = json!({ "a_cargo": { "personas": [3] }, "responsable_id": 3 });
+    assert_eq!(
+        campo_de(a_cargo_del_cuerpo(&campos(ambos.clone()))).0,
+        "a_cargo"
+    );
+    assert_eq!(
+        campo_de(nueva_serie(&con(&alta(), ambos), ACTOR)).0,
+        "a_cargo"
+    );
+    // `null` es que no vino.
+    let con_nulo = json!({ "a_cargo": { "personas": [3] }, "responsable_id": null });
+    assert_eq!(
+        a_cargo_del_cuerpo(&campos(con_nulo)).unwrap(),
+        Some(ACargoPedido::Personas(vec![3]))
+    );
+}
+
+#[test]
+fn personas_vacio_es_422() {
+    let vacio = json!({ "a_cargo": { "personas": [] } });
+    assert_eq!(
+        campo_de(a_cargo_del_cuerpo(&campos(vacio))),
+        (
+            "a_cargo".to_string(),
+            "Elige al menos un responsable".to_string()
+        )
+    );
+}
+
+#[test]
+fn repetidos_se_quitan_y_se_ordena() {
+    let lista = json!({ "a_cargo": { "personas": [9, 3, 9, 5, 3] } });
+    assert_eq!(
+        a_cargo_del_cuerpo(&campos(lista)).unwrap(),
+        Some(ACargoPedido::Personas(vec![3, 5, 9]))
+    );
+    let nueva = nueva_serie(
+        &con(&alta(), json!({ "a_cargo": { "personas": [8, ACTOR] } })),
+        ACTOR,
+    )
+    .unwrap();
+    assert_eq!(nueva.a_cargo, ACargoPedido::Personas(vec![ACTOR, 8]));
+}
+
+#[test]
+fn responsable_id_viejo_es_una_persona() {
+    let viejo = json!({ "responsable_id": 8 });
+    assert_eq!(
+        a_cargo_del_cuerpo(&campos(viejo)).unwrap(),
+        Some(ACargoPedido::Personas(vec![8]))
+    );
+    // Sin ninguno de los dos no viene nada; al crear, vale el actor.
+    assert_eq!(a_cargo_del_cuerpo(&campos(json!({}))).unwrap(), None);
+    assert_eq!(
+        a_cargo_del_cuerpo(&campos(json!({ "a_cargo": null }))).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_cargo_del_equipo() {
+    let equipo = json!({ "a_cargo": { "equipo": 4 } });
+    assert_eq!(
+        a_cargo_del_cuerpo(&campos(equipo)).unwrap(),
+        Some(ACargoPedido::Equipo(4))
+    );
+    let nueva = nueva_serie(&con(&alta(), json!({ "a_cargo": { "equipo": 4 } })), ACTOR).unwrap();
+    assert_eq!(nueva.a_cargo, ACargoPedido::Equipo(4));
+}
+
+#[test]
+fn a_cargo_mal_formado_es_422_en_a_cargo() {
+    for malo in [
+        json!(3),
+        json!("personas"),
+        json!([3]),
+        json!({}),
+        json!({ "personas": [3], "equipo": 4 }),
+        json!({ "persona": [3] }),
+        json!({ "personas": 3 }),
+        json!({ "personas": [0] }),
+        json!({ "personas": [-2] }),
+        json!({ "personas": ["3"] }),
+        json!({ "personas": [1.5] }),
+        json!({ "personas": [null] }),
+        json!({ "equipo": 0 }),
+        json!({ "equipo": "4" }),
+        json!({ "equipo": null }),
+    ] {
+        assert_eq!(
+            campo_de(a_cargo_del_cuerpo(&campos(
+                json!({ "a_cargo": malo.clone() })
+            )))
+            .0,
+            "a_cargo",
+            "{malo}"
+        );
+    }
+}
+
+#[test]
+fn como_mucho_veinte_personas() {
+    let veinte: Vec<i64> = (1..=20).collect();
+    let pedido = json!({ "a_cargo": { "personas": veinte } });
+    assert_eq!(
+        a_cargo_del_cuerpo(&campos(pedido)).unwrap(),
+        Some(ACargoPedido::Personas((1..=20).collect()))
+    );
+    // Los repetidos no cuentan.
+    let con_repetidos: Vec<i64> = (1..=20).chain(1..=5).collect();
+    let pedido = json!({ "a_cargo": { "personas": con_repetidos } });
+    assert!(a_cargo_del_cuerpo(&campos(pedido)).is_ok());
+    let veintiuno: Vec<i64> = (1..=21).collect();
+    let pedido = json!({ "a_cargo": { "personas": veintiuno } });
+    assert_eq!(
+        campo_de(a_cargo_del_cuerpo(&campos(pedido))),
+        (
+            "a_cargo".to_string(),
+            "No puede haber más de 20 responsables".to_string()
+        )
+    );
+}

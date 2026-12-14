@@ -1,0 +1,242 @@
+/*
+ * Kairos: variables de diseño.
+ * Dirección: charola de kárdex. Cartulina verde grisácea, tinta impresa verde petróleo,
+ * registros tecleados en mono, sello azul para lo hecho y ámbar de señal solo para lo
+ * atrasado.
+ * Este archivo solo define variables; se copia tal cual a la aplicación.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Tipografía: se servirán con @fontsource-variable desde el dominio propio. */
+  --fuente-sistema: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fuente-sistema-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, Menlo, "Liberation Mono", monospace;
+  --fuente-texto: "Atkinson Hyperlegible Next", var(--fuente-sistema);
+  --fuente-registro: "Atkinson Hyperlegible Mono", var(--fuente-sistema-mono);
+
+  /* Escala de tamaños (base 16 px). */
+  --t-registro: 0.8125rem;   /* 13 px: horas, fechas y sellos tecleados */
+  --t-dato: 0.875rem;        /* 14 px: metadatos de la fila */
+  --t-cuerpo: 1rem;          /* 16 px: texto y campos */
+  --t-fila: 1.0625rem;       /* 17 px: título de actividad */
+  --t-pestana: 1rem;         /* 16 px: pestañas de los separadores */
+  --t-encabezado: 1.25rem;   /* 20 px: fecha del día, título de pantalla */
+  --t-resumen: 1.5rem;       /* 24 px: frase-resumen en celular */
+  --t-resumen-amplio: 1.875rem; /* 30 px: frase-resumen en escritorio */
+  --t-codigo: 1.75rem;       /* 28 px: código de verificación */
+
+  --peso-normal: 400;
+  --peso-medio: 500;
+  --peso-fuerte: 700;
+
+  --interlinea-justa: 1.2;
+  --interlinea-fila: 1.35;
+  --interlinea-texto: 1.5;
+  --espaciado-registro: 0.02em;
+  --espaciado-codigo: 0.3em;
+  --espaciado-encabezado: -0.01em;
+
+  /* Superficies: la charola (fondo), la tarjeta (superficie) y lo alzado. */
+  --charola: #e8edea;
+  --tarjeta: #f5f8f5;
+  --tarjeta-alzada: #fbfcfb;
+  --campo: #edf1ee;
+  --campo-borde: rgba(24, 52, 44, 0.56);
+
+  /* Tinta: cuatro niveles de texto. */
+  --tinta: #16201c;
+  --tinta-2: #3c4a44;
+  --tinta-3: #4f5d57;
+  --tinta-apagada: #5d6b65;  /* solo deshabilitado; no se usa para texto legible */
+
+  /* Reglas impresas. */
+  --regla-suave: rgba(24, 52, 44, 0.09);
+  --regla: rgba(24, 52, 44, 0.16);
+  --regla-fuerte: rgba(24, 52, 44, 0.3);
+
+  /* Acento: tinta impresa del formulario (acciones, foco, actual). */
+  --impresa: #1b5a51;
+  --impresa-fuerte: #134640;
+  --impresa-tinte: #d7e6e1;
+  --sobre-impresa: #f5f8f5;
+  --foco: #1b5a51;
+
+  /* Semánticos. */
+  --exito: #33388f;          /* sello azul de lo hecho */
+  --exito-tinte: #e2e3f2;
+  --aviso: #7f4c00;          /* ámbar de señal: solo atrasadas */
+  --aviso-senal: #a86f0c;
+  --aviso-tinte: #f4ead6;
+  --peligro: #9f241c;
+  --peligro-tinte: #f5e0dc;
+
+  /* Prioridad: rango de tinta, no de color, con barras como forma. */
+  --prioridad-alta: var(--tinta);
+  --prioridad-media: var(--tinta-2);
+  --prioridad-baja: var(--tinta-3);
+  --prioridad-vacia: rgba(24, 52, 44, 0.2);
+
+  /* Señales de categoría (marcas, no texto). */
+  --cat-azul: #2f6bb3;
+  --cat-verde: #2c8250;
+  --cat-ocre: #a8740f;
+  --cat-ladrillo: #b2472d;
+  --cat-ciruela: #8a4d9e;
+  --cat-petroleo: #1d7f85;
+  --cat-rosa: #b4416c;
+  --cat-grafito: #646e69;
+
+  /* Espaciado (base 4 px). */
+  --e-1: 0.25rem;
+  --e-2: 0.5rem;
+  --e-3: 0.75rem;
+  --e-4: 1rem;
+  --e-5: 1.5rem;
+  --e-6: 2rem;
+  --e-7: 3rem;
+  --e-8: 4rem;
+
+  /* Medidas. */
+  --borde: 1px;
+  --borde-foco: 2px;
+  --separacion-foco: 2px;
+  --tactil: 2.75rem;          /* 44 px */
+  --caja-casilla: 1.375rem;   /* 22 px dentro del área táctil */
+  --icono: 1.25rem;
+  --icono-chico: 1rem;
+  --jinete-ancho: 1.75rem;
+  --jinete-alto: 0.3125rem;
+  --registro-ancho: 4.75rem;
+  --registro-ancho-amplio: 6.5rem;
+  --barra-inferior: 4rem;
+  --barra-superior: 3.5rem;
+  --ancho-lectura: 46rem;
+  --ancho-acceso: 24rem;
+  --ancho-calendario: 76rem;   /* Semana y Mes: siete columnas que se leen sin cortar */
+  --hora-alto: 5.5rem;        /* Día: alto de una hora en la agenda (30 min = 44 px) */
+  --ancho-boton-codigo: 12ch;
+
+  /* Radios: tarjeta de kárdex, esquinas apenas redondeadas. */
+  --radio-s: 2px;
+  --radio-m: 4px;
+  --radio-l: 6px;
+  --radio-pleno: 999px;
+
+  /* Sombras: solo lo alzado (acceso, barra inferior). */
+  --sombra-alzada: 0 1px 2px rgba(22, 32, 28, 0.08), 0 6px 16px rgba(22, 32, 28, 0.06);
+  --sombra-barra: 0 -1px 0 rgba(24, 52, 44, 0.16), 0 -4px 12px rgba(22, 32, 28, 0.05);
+
+  /* Movimiento. */
+  --d-rapida: 120ms;
+  --d-media: 200ms;
+  --d-pulso: 1400ms;
+  --curva-salida: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Tema oscuro elegido a mano. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --charola: #101412;
+  --tarjeta: #171c19;
+  --tarjeta-alzada: #1e2420;
+  --campo: #131815;
+  --campo-borde: rgba(200, 225, 214, 0.44);
+
+  --tinta: #e5ebe7;
+  --tinta-2: #b9c4be;
+  --tinta-3: #9aa6a0;
+  --tinta-apagada: #808c86;
+
+  --regla-suave: rgba(200, 225, 214, 0.07);
+  --regla: rgba(200, 225, 214, 0.13);
+  --regla-fuerte: rgba(200, 225, 214, 0.26);
+
+  --impresa: #6cc2b2;
+  --impresa-fuerte: #8ad3c5;
+  --impresa-tinte: #1a312c;
+  --sobre-impresa: #0c1c18;
+  --foco: #6cc2b2;
+
+  --exito: #aab0f3;
+  --exito-tinte: #23264a;
+  --aviso: #e6b45c;
+  --aviso-senal: #d39a33;
+  --aviso-tinte: #2b2313;
+  --peligro: #f28c82;
+  --peligro-tinte: #3a1b18;
+
+  --prioridad-vacia: rgba(200, 225, 214, 0.2);
+
+  --cat-azul: #6ea2e4;
+  --cat-verde: #5cba81;
+  --cat-ocre: #d6a443;
+  --cat-ladrillo: #df7c62;
+  --cat-ciruela: #bd8ad0;
+  --cat-petroleo: #4fb6bc;
+  --cat-rosa: #df7ca1;
+  --cat-grafito: #a0aaa5;
+
+  --sombra-alzada: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.3);
+  --sombra-barra: 0 -1px 0 rgba(200, 225, 214, 0.13), 0 -4px 12px rgba(0, 0, 0, 0.3);
+}
+
+/* Tema oscuro del sistema, salvo que se haya elegido claro. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --charola: #101412;
+    --tarjeta: #171c19;
+    --tarjeta-alzada: #1e2420;
+    --campo: #131815;
+    --campo-borde: rgba(200, 225, 214, 0.44);
+
+    --tinta: #e5ebe7;
+    --tinta-2: #b9c4be;
+    --tinta-3: #9aa6a0;
+    --tinta-apagada: #808c86;
+
+    --regla-suave: rgba(200, 225, 214, 0.07);
+    --regla: rgba(200, 225, 214, 0.13);
+    --regla-fuerte: rgba(200, 225, 214, 0.26);
+
+    --impresa: #6cc2b2;
+    --impresa-fuerte: #8ad3c5;
+    --impresa-tinte: #1a312c;
+    --sobre-impresa: #0c1c18;
+    --foco: #6cc2b2;
+
+    --exito: #aab0f3;
+    --exito-tinte: #23264a;
+    --aviso: #e6b45c;
+    --aviso-senal: #d39a33;
+    --aviso-tinte: #2b2313;
+    --peligro: #f28c82;
+    --peligro-tinte: #3a1b18;
+
+    --prioridad-vacia: rgba(200, 225, 214, 0.2);
+
+    --cat-azul: #6ea2e4;
+    --cat-verde: #5cba81;
+    --cat-ocre: #d6a443;
+    --cat-ladrillo: #df7c62;
+    --cat-ciruela: #bd8ad0;
+    --cat-petroleo: #4fb6bc;
+    --cat-rosa: #df7ca1;
+    --cat-grafito: #a0aaa5;
+
+    --sombra-alzada: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 16px rgba(0, 0, 0, 0.3);
+    --sombra-barra: 0 -1px 0 rgba(200, 225, 214, 0.13), 0 -4px 12px rgba(0, 0, 0, 0.3);
+  }
+}
+
+/* Movimiento reducido: las transiciones se vuelven instantáneas. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-rapida: 0ms;
+    --d-media: 0ms;
+    --d-pulso: 0ms;
+  }
+}

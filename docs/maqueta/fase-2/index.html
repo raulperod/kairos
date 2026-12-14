@@ -1,0 +1,1644 @@
+<!doctype html>
+<html lang="es" data-vista="celular">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maqueta · Kairos · fase 2</title>
+  <!-- Fuentes en línea solo para la maqueta; sin red se ven las de respaldo. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" media="print" onload="this.media='all'"
+    href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500;700&family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="maqueta.css">
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-marca" viewBox="0 0 24 24"><path d="M3 9h18v11H3z"/><path d="M6 9V5.5h6V9"/><path d="M6 14h8"/></symbol>
+  <symbol id="i-hoy" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M3 15.5h18M9 10v11M15 10v11"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cuenta" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-subtareas" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.5" cy="18" r="1.5"/></symbol>
+  <symbol id="i-comentario" viewBox="0 0 24 24"><path d="M4 5h16v11H9.5L5 20v-4H4z"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-reintentar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-atraso" viewBox="0 0 24 24"><path d="M4.5 9A8 8 0 1 1 4 13"/><path d="M4 4v5h5"/><path d="M12 8v4.5l3 2"/></symbol>
+  <symbol id="i-mas-acciones" viewBox="0 0 24 24"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></symbol>
+  <symbol id="i-abajo" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-derecha" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-izquierda" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-pospuesta" viewBox="0 0 24 24"><path d="M20 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7"/><path d="M3 10h17M8 3v4M15 3v4"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></symbol>
+  <symbol id="i-omitir" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></symbol>
+  <symbol id="i-anular" viewBox="0 0 24 24"><path d="M6 18L18 6"/></symbol>
+  <symbol id="i-detalle" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></symbol>
+  <symbol id="i-editar" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-asignada" viewBox="0 0 24 24"><path d="M4 14v5h16v-5"/><path d="M12 3v11M8 10l4 4 4-4"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-reanudar" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></symbol>
+  <symbol id="i-eliminar" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-subir" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-bajar" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-quitar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="g-hecha" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="2" style="fill: currentColor; stroke: none"/><path d="M4.6 8.3l2.2 2.2 4.6-4.9" style="stroke: var(--tarjeta); stroke-width: 2"/></symbol>
+  <symbol id="g-pendiente" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/></symbol>
+  <symbol id="g-atrasada" viewBox="0 0 16 16"><path d="M3.2 6A5.5 5.5 0 1 1 2.6 9"/><path d="M2.5 2.5v3.6h3.6"/><path d="M8 5.2v3.1l2 1.4"/></symbol>
+  <symbol id="g-omitida" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" stroke-dasharray="2.4 2"/><path d="M4.8 11.2l6.4-6.4"/></symbol>
+</svg>
+
+<header class="mq-barra">
+  <p class="mq-barra__titulo">Maqueta de la fase 2 · no forma parte del diseño</p>
+  <fieldset class="mq-barra__grupo">
+    <legend>Tema</legend>
+    <button type="button" data-mq-tema="light" aria-pressed="false">Claro</button>
+    <button type="button" data-mq-tema="dark" aria-pressed="false">Oscuro</button>
+  </fieldset>
+  <fieldset class="mq-barra__grupo">
+    <legend>Vista</legend>
+    <button type="button" data-mq-vista="celular" aria-pressed="true">Celular</button>
+    <button type="button" data-mq-vista="escritorio" aria-pressed="false">Escritorio</button>
+  </fieldset>
+  <fieldset class="mq-barra__grupo">
+    <legend>Fuentes</legend>
+    <button type="button" data-mq-fuentes="atkinson" aria-pressed="true">Atkinson</button>
+    <button type="button" data-mq-fuentes="sistema" aria-pressed="false">Del sistema</button>
+  </fieldset>
+  <nav aria-label="Secciones de la maqueta" class="mq-barra__grupo">
+    <a href="#seccion-hoy">Hoy</a>
+    <a href="#seccion-equipo">Equipo</a>
+    <a href="#seccion-cuadros">Cuadros</a>
+    <a href="#seccion-formulario">Formulario</a>
+    <a href="#seccion-detalle">Detalle</a>
+    <a href="#seccion-dia">Día</a>
+    <a href="#seccion-semana">Semana</a>
+    <a href="#seccion-mes">Mes</a>
+    <a href="#seccion-categorias">Categorías</a>
+    <a href="#seccion-piezas">Piezas</a>
+  </nav>
+</header>
+
+<div class="mq-lienzo">
+
+<!-- ================= A. Hoy ampliada ================= -->
+<section class="mq-seccion" id="seccion-hoy" data-mq-seccion="hoy" aria-labelledby="mq-a">
+  <h2 class="mq-seccion__titulo" id="mq-a">A · Hoy ampliada</h2>
+  <p class="mq-seccion__texto">Andrés Valdez, jefe del Equipo Sistemas, viendo sus propias actividades. Aparecen todas las variantes nuevas de la fila: jinete de categoría con su nombre en texto, avance de subtareas desplegado, asignada por otra persona, pospuesta (fecha original tachada al margen y anotación con el motivo), omitida (tachada, sello punteado y "Reabrir"), una fila sin categoría y el menú de acciones abierto. Arriba, el portaetiqueta con el selector de alcance. Los menús y las subtareas se abren y cierran; las casillas se marcan.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">A1 · Hoy de un jefe, con el menú de acciones abierto</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <div class="alcance">
+            <div class="alcance__interior">
+              <label class="alcance__etiqueta" for="a1-alcance">Viendo</label>
+              <span class="campo__seleccion alcance__control"><select class="campo__control" id="a1-alcance"><option selected>Mis actividades</option><optgroup label="Equipo Sistemas"><option>Todo el equipo</option><option>Paola Encinas</option><option>Iván Ruiz</option></optgroup></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+              
+            </div>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="dia">
+                <h1 class="dia__fecha"><time datetime="2026-11-17">Martes 17 de noviembre</time></h1>
+                <p class="dia__resumen">Traes <strong class="cuenta-atrasadas">2 atrasadas</strong> y <strong>6 pendientes</strong> para hoy.</p>
+                <p class="dia__hechas">2 de 9 de hoy ya están hechas; 1 omitida.</p>
+              </header>
+
+              <section class="separador separador--atrasadas" aria-labelledby="a1-atrasadas">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="a1-atrasadas"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Atrasadas <span class="separador__cuenta">2</span></h2>
+                  <p class="separador__nota">La más antigua primero</p>
+                </div>
+                <ul class="charola">
+                  <li class="tira tira--atrasada" style="--cat: var(--cat-grafito)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-13"><span class="tira__dia-semana">vie </span>13 nov</time><span>4 días</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t1">Revisar el registro de errores del servidor de archivos</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li><li class="categoria">Mantenimiento</li><li>Semanal</li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t1-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t1-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira tira--atrasada" style="--cat: var(--cat-ocre)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-16"><span class="tira__dia-semana">lun </span>16 nov</time><span>ayer</span><s class="tira__antes"><span class="solo-lector">fecha original </span>10 nov</s></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t2">Renovar la licencia del antivirus de las estaciones</p>
+                      <p class="anotacion"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg><span class="anotacion__titulo"><strong>Pospuesta</strong> desde <time datetime="2026-11-10">mar 10 nov</time></span><span>Esperando la cotización del proveedor.</span></p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li class="categoria">Compras</li><li class="asignada"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-asignada"/></svg><span>Asignada por Marta Quintero</span></li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t2-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t2-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button></div></div>
+                      </div>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="separador" aria-labelledby="a1-hoy">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="a1-hoy"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy <span class="separador__cuenta">9</span></h2>
+                  <p class="separador__nota">Por hora</p>
+                </div>
+                <ul class="charola">
+                  <li class="tira tira--hecha" style="--cat: var(--cat-petroleo)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="a1-t3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">08:00</time><span>15 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t3">Verificar el respaldo nocturno de la base de datos</p>
+                      <div class="tira__pie">
+                        <div class="sello-grupo"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>08:12</time></p><ul class="tira__datos"><li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li><li class="categoria">Respaldos</li></ul></div>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t3-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t3-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                      <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-comentario"/></svg><span><span class="solo-lector">Comentario: </span>Respaldo completo, 42 GB.</span></p>
+                    </div>
+                  </li>
+                  <li class="tira tira--hecha tira--sin-categoria">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="a1-t4"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">09:00</time><span>30 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t4">Reunión de seguimiento con el equipo</p>
+                      <div class="tira__pie">
+                        <div class="sello-grupo"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>09:35</time></p><ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li>Diaria</li></ul></div>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t4-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t4-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-grafito)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t5"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">10:00</time><span>1 h</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t5">Actualizar el inventario de equipos de cómputo</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li><button class="subtareas__boton" type="button" aria-expanded="true" aria-controls="a1-t5-sub"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>2 de 4</span><svg class="icono icono--chico icono--chevron" aria-hidden="true"><use href="#i-abajo"/></svg></button></li><li class="categoria">Mantenimiento</li><li>Mensual</li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t5-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t5-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                    <ul class="subtareas" id="a1-t5-sub" aria-label="Subtareas">
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="a1-s1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s1">Revisar las laptops del piso 2</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="a1-s2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s2">Revisar las impresoras</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-s3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s3">Registrar los números de serie nuevos</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-s4"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s4">Enviar el inventario a Administración</label></li>
+                    </ul>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-ocre)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t6"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">10:30</time><span>30 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t6">Llamada con el proveedor de internet</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li><li class="categoria">Compras</li><li>Única</li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t6-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t6-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-azul)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t7"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">11:00</time><span>30 min</span><s class="tira__antes"><span class="solo-lector">fecha original </span>12 nov</s></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t7">Preparar el reporte mensual de incidencias</p>
+                      <p class="anotacion"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg><span class="anotacion__titulo"><strong>Pospuesta</strong> desde <time datetime="2026-11-12">jue 12 nov</time></span><span>Faltaban los datos de la semana pasada.</span></p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li><li class="categoria">Reportes</li><li class="asignada"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-asignada"/></svg><span>Asignada por Marta Quintero</span></li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t7-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t7-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button></div></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-grafito)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t8"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">12:30</time><span>45 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t8">Revisar los permisos de las carpetas compartidas</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li class="categoria">Mantenimiento</li><li>Semanal</li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="true" aria-controls="a1-t8-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t8-menu" role="menu"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira tira--omitida" style="--cat: var(--cat-petroleo)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="anulada" aria-hidden="true"><span class="anulada__caja"><svg class="icono" aria-hidden="true"><use href="#i-anular"/></svg></span></span>
+                    <p class="tira__registro"><time class="tira__hora">16:00</time><span>20 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t9">Respaldo semanal de los equipos del área</p>
+                      <div class="tira__pie">
+                        <div class="sello-grupo"><p class="sello sello--omitida"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg>Omitida</p><ul class="tira__datos"><li class="categoria">Respaldos</li></ul></div>
+                        <button class="boton boton--texto tira__reabrir" type="button">Reabrir</button><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t9-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t9-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-reintentar"/></svg>Reabrir</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                      <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg><span><span class="solo-lector">Motivo: </span>El servidor de respaldos está en mantenimiento hoy.</span></p>
+                    </div>
+                  </li>
+                  <li class="subgrupo" aria-hidden="true">Sin hora</li>
+                  <li class="tira tira--sin-categoria">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t10"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t10">Revisar las solicitudes de soporte pendientes</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li><li><button class="subtareas__boton" type="button" aria-expanded="false" aria-controls="a1-t10-sub"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>0 de 3</span><svg class="icono icono--chico icono--chevron" aria-hidden="true"><use href="#i-abajo"/></svg></button></li><li>Diaria</li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t10-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t10-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                    <ul class="subtareas" id="a1-t10-sub" aria-label="Subtareas" hidden>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-s5"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s5">Responder las de prioridad alta</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-s6"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s6">Asignar las nuevas</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-s7"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="a1-s7">Cerrar las resueltas</label></li>
+                    </ul>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-ocre)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="a1-t11"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="a1-t11">Cotizar cables de red para la sala de juntas</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li><li class="categoria">Compras</li><li>Única</li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="a1-t11-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="a1-t11-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= B. Hoy de todo el equipo ================= -->
+<section class="mq-seccion" id="seccion-equipo" data-mq-seccion="equipo" aria-labelledby="mq-b">
+  <h2 class="mq-seccion__titulo" id="mq-b">B · Hoy de todo el equipo (filas de solo lectura)</h2>
+  <p class="mq-seccion__texto">Laura Méndez, jefa del Equipo Administración, eligió "Todo el equipo". Cada fila lleva el nombre del responsable. Las de su gente son de solo lectura: en lugar de la casilla va la ficha con las iniciales y en lugar del menú, una flecha a "Ver detalle". Las suyas conservan la casilla y el menú.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">B1 · Alcance "Todo el equipo"</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Laura Méndez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <div class="alcance">
+            <div class="alcance__interior">
+              <label class="alcance__etiqueta" for="b1-alcance">Viendo</label>
+              <span class="campo__seleccion alcance__control"><select class="campo__control" id="b1-alcance"><option>Mis actividades</option><optgroup label="Equipo Administración"><option selected>Todo el equipo</option><option>Diego Robles</option><option>Sofía Camacho</option></optgroup></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+              <button class="boton boton--texto" type="button">Volver a mis actividades</button>
+            </div>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="dia">
+                <h1 class="dia__fecha"><time datetime="2026-11-17">Martes 17 de noviembre</time></h1>
+                <p class="dia__resumen">El equipo trae <strong class="cuenta-atrasadas">2 atrasadas</strong> y <strong>4 pendientes</strong> para hoy.</p>
+                <p class="dia__hechas">Equipo Administración, 3 personas. 1 de 6 de hoy ya está hecha; 1 omitida.</p>
+              </header>
+
+              <section class="separador separador--atrasadas" aria-labelledby="b1-atrasadas">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="b1-atrasadas"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Atrasadas <span class="separador__cuenta">2</span></h2>
+                  <p class="separador__nota">La más antigua primero</p>
+                </div>
+                <ul class="charola">
+                  <li class="tira tira--atrasada tira--lectura" style="--cat: var(--cat-verde)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="ficha"><span class="ficha__iniciales" aria-hidden="true">DR</span><span class="solo-lector">Solo lectura, de Diego Robles</span></span>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-12"><span class="tira__dia-semana">jue </span>12 nov</time><span>5 días</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t1">Conciliar los pagos a proveedores de la semana</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li><li class="categoria">Finanzas</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Diego Robles</span></li></ul>
+                        <div class="tira__acciones"><a class="boton-icono" href="#" aria-label="Ver detalle"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira tira--atrasada tira--lectura" style="--cat: var(--cat-ciruela)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="ficha"><span class="ficha__iniciales" aria-hidden="true">SC</span><span class="solo-lector">Solo lectura, de Sofía Camacho</span></span>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-16"><span class="tira__dia-semana">lun </span>16 nov</time><span>ayer</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t2">Actualizar el directorio del personal</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li class="categoria">Personal</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Sofía Camacho</span></li></ul>
+                        <div class="tira__acciones"><a class="boton-icono" href="#" aria-label="Ver detalle"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a></div>
+                      </div>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="separador" aria-labelledby="b1-hoy">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="b1-hoy"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy <span class="separador__cuenta">6</span></h2>
+                  <p class="separador__nota">Por hora</p>
+                </div>
+                <ul class="charola">
+                  <li class="tira" style="--cat: var(--cat-verde)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="b1-t3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">09:00</time><span>30 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t3">Revisar el reporte de gastos del mes</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li><li class="categoria">Finanzas</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Tú</span></li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="b1-t3-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="b1-t3-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira tira--hecha tira--lectura" style="--cat: var(--cat-verde)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="ficha"><span class="ficha__iniciales" aria-hidden="true">DR</span><span class="solo-lector">Solo lectura, de Diego Robles</span></span>
+                    <p class="tira__registro"><time class="tira__hora">10:00</time><span>1 h</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t4">Registrar las facturas recibidas</p>
+                      <div class="tira__pie">
+                        <div class="sello-grupo"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>09:50</time></p><ul class="tira__datos"><li class="categoria">Finanzas</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Diego Robles</span></li></ul></div>
+                        <div class="tira__acciones"><a class="boton-icono" href="#" aria-label="Ver detalle"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a></div>
+                      </div>
+                      <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-comentario"/></svg><span><span class="solo-lector">Comentario: </span>Faltan dos facturas de papelería.</span></p>
+                    </div>
+                  </li>
+                  <li class="tira tira--lectura" style="--cat: var(--cat-ciruela)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="ficha"><span class="ficha__iniciales" aria-hidden="true">SC</span><span class="solo-lector">Solo lectura, de Sofía Camacho</span></span>
+                    <p class="tira__registro"><time class="tira__hora">12:00</time><span>30 min</span><s class="tira__antes"><span class="solo-lector">fecha original </span>13 nov</s></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t5">Programar las vacaciones de diciembre</p>
+                      <p class="anotacion"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg><span class="anotacion__titulo"><strong>Pospuesta</strong> desde <time datetime="2026-11-13">vie 13 nov</time></span><span>Faltaba confirmar las fechas con Sistemas.</span></p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li class="categoria">Personal</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Sofía Camacho</span></li></ul>
+                        <div class="tira__acciones"><a class="boton-icono" href="#" aria-label="Ver detalle"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira tira--omitida tira--lectura" style="--cat: var(--cat-verde)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="ficha"><span class="ficha__iniciales" aria-hidden="true">DR</span><span class="solo-lector">Solo lectura, de Diego Robles</span></span>
+                    <p class="tira__registro"><time class="tira__hora">13:00</time><span>15 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t6">Enviar el corte de caja chica</p>
+                      <div class="tira__pie">
+                        <div class="sello-grupo"><p class="sello sello--omitida"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg>Omitida</p><ul class="tira__datos"><li class="categoria">Finanzas</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Diego Robles</span></li></ul></div>
+                        <div class="tira__acciones"><a class="boton-icono" href="#" aria-label="Ver detalle"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a></div>
+                      </div>
+                      <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg><span><span class="solo-lector">Motivo: </span>No hubo movimientos esta semana.</span></p>
+                    </div>
+                  </li>
+                  <li class="subgrupo" aria-hidden="true">Sin hora</li>
+                  <li class="tira tira--lectura" style="--cat: var(--cat-ciruela)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <span class="ficha"><span class="ficha__iniciales" aria-hidden="true">SC</span><span class="solo-lector">Solo lectura, de Sofía Camacho</span></span>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t7">Archivar los expedientes de altas del mes</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li><li class="categoria">Personal</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Sofía Camacho</span></li></ul>
+                        <div class="tira__acciones"><a class="boton-icono" href="#" aria-label="Ver detalle"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a></div>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-ocre)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="b1-t8"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="b1-t8">Revisar las solicitudes de compra</p>
+                      <div class="tira__pie">
+                        <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li><button class="subtareas__boton" type="button" aria-expanded="false" aria-controls="b1-t8-sub"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>1 de 3</span><svg class="icono icono--chico icono--chevron" aria-hidden="true"><use href="#i-abajo"/></svg></button></li><li class="categoria">Compras</li><li class="persona"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-cuenta"/></svg><span><span class="solo-lector">Responsable: </span>Tú</span></li></ul>
+                        <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="b1-t8-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="b1-t8-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div>
+                      </div>
+                    </div>
+                    <ul class="subtareas" id="b1-t8-sub" aria-label="Subtareas" hidden>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="b1-s1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="b1-s1">Revisar las de papelería</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="b1-s2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="b1-s2">Revisar las de mobiliario</label></li>
+                      <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="b1-s3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="b1-s3">Enviar las aprobadas a Finanzas</label></li>
+                    </ul>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= C. Cuadros ================= -->
+<section class="mq-seccion" id="seccion-cuadros" data-mq-seccion="cuadros" aria-labelledby="mq-c">
+  <h2 class="mq-seccion__titulo" id="mq-c">C · Cuadros: posponer, omitir y eliminar</h2>
+  <p class="mq-seccion__texto">Los tres flotan sobre la pantalla con el cuadro de diálogo de producción (la única pieza con sombra). Posponer y Omitir piden motivo; sin él, el botón no se habilita. Eliminar explica lo que va a pasar según la actividad tenga historial o no; al administrador se le ofrece además borrar el historial, sin marcar. Eliminar no se pinta de rojo: el rojo es solo para errores.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">C1 · Posponer</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido" aria-hidden="true">
+            <div class="app__columna">
+              <header class="dia"><p class="dia__fecha">Martes 17 de noviembre</p><p class="dia__resumen">Traes <strong class="cuenta-atrasadas">2 atrasadas</strong> y <strong>6 pendientes</strong> para hoy.</p></header>
+            </div>
+          </main>
+        </div>
+        <div class="mq-velo">
+          <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="c1-titulo">
+            <h2 class="dialogo__titulo" id="c1-titulo">Posponer</h2>
+            <div class="dialogo__actividad">
+              <p class="dialogo__actividad-titulo">Revisar los permisos de las carpetas compartidas</p>
+              <p class="dialogo__actividad-fecha">Le toca el <time class="registro" datetime="2026-11-17">mar 17 nov</time> a las <time class="registro">12:30</time></p>
+            </div>
+            <form class="dialogo__formulario" action="#" onsubmit="return false">
+              <div class="campo">
+                <label class="campo__etiqueta" for="c1-fecha">Nueva fecha</label>
+                <input class="campo__control" id="c1-fecha" type="date" value="2026-11-18" min="2026-11-17" max="2027-11-18" aria-describedby="c1-fecha-ayuda">
+                <p class="campo__ayuda" id="c1-fecha-ayuda">De hoy en adelante, hasta un año.</p>
+              </div>
+              <div class="campo">
+                <label class="campo__etiqueta" for="c1-motivo">Motivo</label>
+                <textarea class="campo__control" id="c1-motivo" rows="3" maxlength="500" required aria-describedby="c1-motivo-ayuda">Esperando la respuesta de Sistemas sobre los grupos nuevos.</textarea>
+                <p class="campo__ayuda" id="c1-motivo-ayuda">Obligatorio. Lo verá tu jefe de equipo y puede ir en los correos de aviso: no captures datos sensibles.</p>
+              </div>
+              <div class="dialogo__acciones">
+                <button class="boton boton--secundario" type="button">Cancelar</button>
+                <button class="boton boton--primario" type="submit"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">C2 · Omitir (sin motivo todavía)</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido" aria-hidden="true">
+            <div class="app__columna">
+              <header class="dia"><p class="dia__fecha">Martes 17 de noviembre</p><p class="dia__resumen">Traes <strong class="cuenta-atrasadas">2 atrasadas</strong> y <strong>6 pendientes</strong> para hoy.</p></header>
+            </div>
+          </main>
+        </div>
+        <div class="mq-velo">
+          <div class="dialogo" role="dialog" aria-modal="true" aria-labelledby="c2-titulo">
+            <h2 class="dialogo__titulo" id="c2-titulo">Omitir esta fecha</h2>
+            <div class="dialogo__actividad">
+              <p class="dialogo__actividad-titulo">Respaldo semanal de los equipos del área</p>
+              <p class="dialogo__actividad-fecha">No se hará el <time class="registro" datetime="2026-11-17">mar 17 nov</time>. Las demás fechas siguen igual.</p>
+            </div>
+            <form class="dialogo__formulario" action="#" onsubmit="return false">
+              <div class="campo">
+                <label class="campo__etiqueta" for="c2-motivo">Motivo</label>
+                <textarea class="campo__control" id="c2-motivo" rows="3" maxlength="500" required placeholder="Por ejemplo: el servidor está en mantenimiento" aria-describedby="c2-motivo-ayuda"></textarea>
+                <p class="campo__ayuda" id="c2-motivo-ayuda">Obligatorio. Escríbelo para poder omitirla.</p>
+              </div>
+              <div class="dialogo__acciones">
+                <button class="boton boton--secundario" type="button">Cancelar</button>
+                <button class="boton boton--primario" type="submit" disabled><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">C3 · Eliminar una actividad sin historial</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido" aria-hidden="true">
+            <div class="app__columna">
+              <header class="detalle__cabeza"><p class="detalle__titulo">Cotizar cables de red para la sala de juntas</p></header>
+            </div>
+          </main>
+        </div>
+        <div class="mq-velo">
+          <div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="c3-titulo" aria-describedby="c3-texto">
+            <h2 class="dialogo__titulo" id="c3-titulo">¿Eliminar la actividad?</h2>
+            <p class="dialogo__texto" id="c3-texto">«Cotizar cables de red para la sala de juntas» todavía no tiene nada registrado. Se borrará por completo.</p>
+            <div class="dialogo__acciones">
+              <button class="boton boton--secundario" type="button">Cancelar</button>
+              <button class="boton boton--primario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-eliminar"/></svg>Eliminar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">C4 · Eliminar con historial, visto por la administradora</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Marta Quintero</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido" aria-hidden="true">
+            <div class="app__columna">
+              <header class="detalle__cabeza"><p class="detalle__titulo">Actualizar el inventario de equipos de cómputo</p></header>
+            </div>
+          </main>
+        </div>
+        <div class="mq-velo">
+          <div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="c4-titulo" aria-describedby="c4-texto">
+            <h2 class="dialogo__titulo" id="c4-titulo">¿Eliminar la actividad?</h2>
+            <div class="dialogo__texto" id="c4-texto">
+              <p>«Actualizar el inventario de equipos de cómputo» ya tiene historial.</p>
+              <ul class="dialogo__lista">
+                <li>Dejará de aparecer en Hoy y en el calendario, también lo atrasado.</li>
+                <li>Lo ya completado u omitido se conserva en el calendario y en los reportes.</li>
+              </ul>
+            </div>
+            <div class="opcion">
+              <label class="casilla casilla--opcion"><input class="casilla__control" type="checkbox" id="c4-borrar" aria-describedby="c4-borrar-ayuda"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div class="opcion__texto">
+                <label for="c4-borrar">Borrar también el historial</label>
+                <p class="campo__ayuda" id="c4-borrar-ayuda">Solo la administración puede hacerlo. No se puede deshacer.</p>
+              </div>
+            </div>
+            <div class="dialogo__acciones">
+              <button class="boton boton--secundario" type="button">Cancelar</button>
+              <button class="boton boton--primario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-eliminar"/></svg>Eliminar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= D. Formulario ampliado ================= -->
+<section class="mq-seccion" id="seccion-formulario" data-mq-seccion="formulario" aria-labelledby="mq-d">
+  <h2 class="mq-seccion__titulo" id="mq-d">D · Formulario ampliado y edición</h2>
+  <p class="mq-seccion__texto">Laura Méndez asigna una actividad a Diego Robles. Campos nuevos: Responsable (solo si puede asignar), Categoría (con la señal de la elegida dentro del control), Prioridad (tres opciones con barras y palabra) y Subtareas (hasta 20, con subir, bajar y quitar). Al asignar a otra persona el botón dice "Asignar actividad". D2: al editar se elige primero qué se cambia; aquí con el error de una fecha ya resuelta.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">D1 · Nueva actividad asignada a otra persona</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Laura Méndez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <div class="hoja">
+                <h1 class="separador__pestana">Nueva actividad</h1>
+                <form class="hoja__tarjeta" action="#" onsubmit="return false">
+                  <p class="nota"><svg class="icono" aria-hidden="true"><use href="#i-info"/></svg><span>No captures datos sensibles de casos u operaciones en títulos, descripciones, subtareas ni comentarios: pueden ir en los correos de aviso.</span></p>
+                  <div class="formulario__grupo">
+                    <div class="campo">
+                      <label class="campo__etiqueta" for="d1-titulo">Título</label>
+                      <input class="campo__control" id="d1-titulo" type="text" maxlength="200" value="Conciliar el estado de cuenta bancario">
+                    </div>
+                    <div class="campo">
+                      <label class="campo__etiqueta" for="d1-desc">Descripción (opcional)</label>
+                      <textarea class="campo__control" id="d1-desc" rows="3">Comparar los movimientos del banco con el registro de pagos y anotar las diferencias.</textarea>
+                    </div>
+                  </div>
+
+                  <fieldset class="formulario__grupo">
+                    <legend class="formulario__titulo">Quién y cómo</legend>
+                    <div class="regla__fila">
+                      <div class="campo">
+                        <label class="campo__etiqueta" for="d1-resp">Responsable</label>
+                        <span class="campo__seleccion"><select class="campo__control" id="d1-resp" aria-describedby="d1-resp-ayuda"><option>Yo (Laura Méndez)</option><option selected>Diego Robles</option><option>Sofía Camacho</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+                      </div>
+                      <div class="campo">
+                        <label class="campo__etiqueta" for="d1-cat">Categoría</label>
+                        <span class="campo__seleccion campo__seleccion--categoria"><span class="muestra-cat" style="--cat: var(--cat-verde)" aria-hidden="true"></span><select class="campo__control" id="d1-cat" aria-describedby="d1-cat-ayuda"><option>Sin categoría</option><option>Compras</option><option selected>Finanzas</option><option>Personal</option><option>Reportes</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+                      </div>
+                    </div>
+                    <p class="campo__ayuda" id="d1-resp-ayuda">Diego podrá completarla, posponerla u omitirla; editarla o eliminarla, solo tú.</p>
+                    <p class="campo__ayuda solo-lector" id="d1-cat-ayuda">Las categorías del Equipo Administración.</p>
+                    <fieldset class="dias">
+                      <legend class="campo__etiqueta">Prioridad</legend>
+                      <div class="segmentos__lista">
+                        <label class="dias__dia"><input type="radio" name="d1-prio" checked><span class="prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</span></label>
+                        <label class="dias__dia"><input type="radio" name="d1-prio"><span class="prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</span></label>
+                        <label class="dias__dia"><input type="radio" name="d1-prio"><span class="prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</span></label>
+                      </div>
+                    </fieldset>
+                  </fieldset>
+
+                  <fieldset class="formulario__grupo">
+                    <legend class="formulario__titulo">Cuándo</legend>
+                    <div class="regla__fila">
+                      <div class="campo">
+                        <label class="campo__etiqueta" for="d1-hora">Hora (opcional)</label>
+                        <input class="campo__control" id="d1-hora" type="time" value="09:00">
+                      </div>
+                      <div class="campo">
+                        <label class="campo__etiqueta" for="d1-dur">Duración (opcional)</label>
+                        <span class="campo__seleccion"><select class="campo__control" id="d1-dur"><option>Sin duración</option><option>15 min</option><option selected>30 min</option><option>1 h</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+                      </div>
+                      <div class="campo">
+                        <label class="campo__etiqueta" for="d1-regla">Se repite</label>
+                        <span class="campo__seleccion"><select class="campo__control" id="d1-regla"><option>Una sola vez</option><option>Cada día</option><option selected>Cada semana</option><option>Cada mes</option><option>Cada año</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+                      </div>
+                    </div>
+                    <fieldset class="dias">
+                      <legend class="campo__etiqueta">Días</legend>
+                      <div class="dias__lista">
+                        <label class="dias__dia"><input type="checkbox" aria-label="lunes"><span aria-hidden="true">L</span></label>
+                        <label class="dias__dia"><input type="checkbox" aria-label="martes"><span aria-hidden="true">M</span></label>
+                        <label class="dias__dia"><input type="checkbox" aria-label="miércoles"><span aria-hidden="true">M</span></label>
+                        <label class="dias__dia"><input type="checkbox" aria-label="jueves"><span aria-hidden="true">J</span></label>
+                        <label class="dias__dia"><input type="checkbox" aria-label="viernes" checked><span aria-hidden="true">V</span></label>
+                        <label class="dias__dia"><input type="checkbox" aria-label="sábado"><span aria-hidden="true">S</span></label>
+                        <label class="dias__dia"><input type="checkbox" aria-label="domingo"><span aria-hidden="true">D</span></label>
+                      </div>
+                    </fieldset>
+                    <div class="previa" aria-live="polite">
+                      <p class="previa__titulo">Próximas fechas</p>
+                      <ul class="previa__lista"><li>vie 20 nov</li><li>vie 27 nov</li><li>vie 4 dic</li><li>vie 11 dic</li><li>vie 18 dic</li></ul>
+                    </div>
+                    <div class="opcion">
+                      <label class="casilla casilla--opcion"><input class="casilla__control" type="checkbox" id="d1-arrastre" checked><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                      <div class="opcion__texto"><label for="d1-arrastre">Si se atrasa, que siga en Hoy hasta resolverla</label></div>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="formulario__grupo">
+                    <legend class="formulario__titulo">Subtareas</legend>
+                    <ol class="editor-sub">
+                      <li class="editor-sub__fila"><span class="editor-sub__num" aria-hidden="true">1</span><input class="campo__control" type="text" aria-label="Subtarea 1" value="Descargar el estado de cuenta"><span class="editor-sub__botones"><button class="boton-icono" type="button" aria-label="Subir la subtarea 1" disabled><svg class="icono" aria-hidden="true"><use href="#i-subir"/></svg></button><button class="boton-icono" type="button" aria-label="Bajar la subtarea 1"><svg class="icono" aria-hidden="true"><use href="#i-bajar"/></svg></button><button class="boton-icono" type="button" aria-label="Quitar la subtarea 1"><svg class="icono" aria-hidden="true"><use href="#i-quitar"/></svg></button></span></li>
+                      <li class="editor-sub__fila"><span class="editor-sub__num" aria-hidden="true">2</span><input class="campo__control" type="text" aria-label="Subtarea 2" value="Cruzar con el registro de pagos"><span class="editor-sub__botones"><button class="boton-icono" type="button" aria-label="Subir la subtarea 2"><svg class="icono" aria-hidden="true"><use href="#i-subir"/></svg></button><button class="boton-icono" type="button" aria-label="Bajar la subtarea 2"><svg class="icono" aria-hidden="true"><use href="#i-bajar"/></svg></button><button class="boton-icono" type="button" aria-label="Quitar la subtarea 2"><svg class="icono" aria-hidden="true"><use href="#i-quitar"/></svg></button></span></li>
+                      <li class="editor-sub__fila"><span class="editor-sub__num" aria-hidden="true">3</span><input class="campo__control" type="text" aria-label="Subtarea 3" value="Anotar las diferencias encontradas"><span class="editor-sub__botones"><button class="boton-icono" type="button" aria-label="Subir la subtarea 3"><svg class="icono" aria-hidden="true"><use href="#i-subir"/></svg></button><button class="boton-icono" type="button" aria-label="Bajar la subtarea 3" disabled><svg class="icono" aria-hidden="true"><use href="#i-bajar"/></svg></button><button class="boton-icono" type="button" aria-label="Quitar la subtarea 3"><svg class="icono" aria-hidden="true"><use href="#i-quitar"/></svg></button></span></li>
+                    </ol>
+                    <div class="editor-sub__pie">
+                      <button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>Agregar subtarea</button>
+                      <p class="editor-sub__cuenta">3 de 20</p>
+                    </div>
+                  </fieldset>
+
+                  <div class="formulario__acciones">
+                    <button class="boton boton--primario" type="submit">Asignar actividad</button>
+                    <button class="boton boton--texto" type="button">Cancelar</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">D2 · Editar: qué se cambia (con error de fecha resuelta)</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <a class="volver" href="#"><svg class="icono" aria-hidden="true"><use href="#i-izquierda"/></svg>Volver al detalle</a>
+              <div class="hoja">
+                <h1 class="separador__pestana">Editar actividad</h1>
+                <form class="hoja__tarjeta" action="#" onsubmit="return false">
+                  <p class="detalle__titulo" style="font-size: var(--t-encabezado)">Revisar los permisos de las carpetas compartidas</p>
+                  <fieldset class="alternativas">
+                    <legend class="campo__etiqueta" style="margin-bottom: var(--e-3)">¿Qué quieres cambiar?</legend>
+                    <div class="alternativa">
+                      <input type="radio" name="d2-modo" id="d2-toda" aria-describedby="d2-toda-texto">
+                      <label class="alternativa__titulo" for="d2-toda">Toda la actividad</label>
+                      <p class="alternativa__texto" id="d2-toda-texto">Título, descripción, categoría, prioridad y subtareas. Las fechas no cambian.</p>
+                    </div>
+                    <div class="alternativa">
+                      <input type="radio" name="d2-modo" id="d2-desde-modo" checked aria-describedby="d2-desde-texto">
+                      <label class="alternativa__titulo" for="d2-desde-modo">Desde una fecha en adelante</label>
+                      <p class="alternativa__texto" id="d2-desde-texto">Regla, hora, duración, responsable y arrastre. Lo anterior a esa fecha queda como estaba.</p>
+                      <div class="alternativa__extra campo">
+                        <label class="campo__etiqueta" for="d2-desde">Desde</label>
+                        <input class="campo__control" id="d2-desde" type="date" value="2026-11-17" aria-invalid="true" aria-describedby="d2-desde-error">
+                        <p class="campo__error" id="d2-desde-error"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-alerta"/></svg>Desde el mar 17 nov ya hay fechas resueltas. La primera fecha posible es el mar 24 nov.</p>
+                      </div>
+                    </div>
+                  </fieldset>
+                  <div class="formulario__acciones">
+                    <button class="boton boton--primario" type="submit">Continuar</button>
+                    <button class="boton boton--texto" type="button">Cancelar</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= E. Detalle ================= -->
+<section class="mq-seccion" id="seccion-detalle" data-mq-seccion="detalle" aria-labelledby="mq-e">
+  <h2 class="mq-seccion__titulo" id="mq-e">E · Detalle de la actividad</h2>
+  <p class="mq-seccion__texto">Marta Quintero (administradora) abre una actividad que asignó a Andrés Valdez, en la fecha de hoy. Arriba el marbete de categoría, el título y la ficha de datos. Después la tarjeta de esta fecha con sus subtareas y acciones, la descripción, las próximas fechas, el historial con "A tiempo" o "Tarde" en palabra, las pausas y, al final, Editar, Pausar y Eliminar (apartado).</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">E1 · Detalle con historial y pausas</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Marta Quintero</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <a class="volver" href="#"><svg class="icono" aria-hidden="true"><use href="#i-izquierda"/></svg>Volver a Hoy</a>
+              <article>
+                <header class="detalle__cabeza">
+                  <p class="marbete" style="--cat: var(--cat-grafito)"><span class="solo-lector">Categoría: </span>Mantenimiento</p>
+                  <h1 class="detalle__titulo">Actualizar el inventario de equipos de cómputo</h1>
+                  <ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>4 subtareas</span></li></ul>
+                  <dl class="ficha-datos">
+                    <dt>Se repite</dt><dd>Cada mes, el día 17, a las <span class="registro">10:00</span> durante <span class="registro">1 h</span></dd>
+                    <dt>Responsable</dt><dd>Andrés Valdez · Equipo Sistemas</dd>
+                    <dt>Asignada por</dt><dd>Marta Quintero (tú)</dd>
+                    <dt>Desde</dt><dd><time class="registro" datetime="2026-03-17">mar 17 mar 2026</time>, sin fecha de fin</dd>
+                    <dt>Si se atrasa</dt><dd>Sigue en Hoy hasta resolverla</dd>
+                  </dl>
+                </header>
+
+                <section class="separador" aria-labelledby="e1-fecha">
+                  <div class="separador__cabeza">
+                    <h2 class="separador__pestana" id="e1-fecha"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy, martes 17 de noviembre</h2>
+                  </div>
+                  <div class="charola ocurrencia">
+                    <p class="ocurrencia__estado"><span class="etiqueta">Pendiente</span><span>Le toca a las <time class="registro">10:00</time></span></p>
+                    <div>
+                      <p class="ocurrencia__subtitulo">Subtareas · 2 de 4</p>
+                      <ul class="subtareas" aria-label="Subtareas">
+                        <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="e1-s1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="e1-s1">Revisar las laptops del piso 2</label></li>
+                        <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="e1-s2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="e1-s2">Revisar las impresoras</label></li>
+                        <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="e1-s3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="e1-s3">Registrar los números de serie nuevos</label></li>
+                        <li class="subtareas__fila"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="e1-s4"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><label class="subtareas__texto" id="e1-s4">Enviar el inventario a Administración</label></li>
+                      </ul>
+                    </div>
+                    <div class="botonera">
+                      <button class="boton boton--primario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg>Marcar como hecha</button>
+                      <button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button>
+                      <button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button>
+                      <button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="detalle__seccion" aria-labelledby="e1-desc">
+                  <h2 class="detalle__subtitulo" id="e1-desc">Descripción</h2>
+                  <p class="descripcion">Recorrer las áreas y registrar en la hoja de inventario los equipos nuevos, los que se dieron de baja y los que cambiaron de lugar.</p>
+                </section>
+
+                <section class="detalle__seccion" aria-labelledby="e1-prox">
+                  <h2 class="detalle__subtitulo" id="e1-prox">Próximas fechas</h2>
+                  <ul class="previa__lista"><li>jue 17 dic</li><li>dom 17 ene 2027</li><li>mié 17 feb 2027</li><li>mié 17 mar 2027</li><li>sáb 17 abr 2027</li></ul>
+                </section>
+
+                <section class="detalle__seccion" aria-labelledby="e1-hist">
+                  <div class="detalle__seccion-cabeza">
+                    <h2 class="detalle__subtitulo" id="e1-hist">Historial</h2>
+                    <p class="detalle__nota">Los 50 registros más recientes</p>
+                  </div>
+                  <ol class="bitacora">
+                    <li class="bitacora__fila">
+                      <time class="bitacora__fecha" datetime="2026-10-17">sáb 17 oct</time>
+                      <div class="bitacora__cuerpo">
+                        <p class="anotacion"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg><span class="anotacion__titulo"><strong>Pospuesta</strong> al <time datetime="2026-10-19">lun 19 oct</time></span><span>Cayó en sábado; se hizo el lunes.</span></p>
+                        <div class="bitacora__estado"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>19 oct 09:20</time></p><span class="etiqueta">A tiempo</span></div>
+                        <p class="bitacora__quien">Completó Andrés Valdez</p>
+                      </div>
+                    </li>
+                    <li class="bitacora__fila">
+                      <time class="bitacora__fecha" datetime="2026-09-17">jue 17 sep</time>
+                      <div class="bitacora__cuerpo">
+                        <div class="bitacora__estado"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>18 sep 08:47</time></p><span class="etiqueta"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Tarde</span></div>
+                        <p class="bitacora__quien">Completó Andrés Valdez</p>
+                        <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-comentario"/></svg><span><span class="solo-lector">Comentario: </span>Se agregaron 3 equipos nuevos del piso 2.</span></p>
+                      </div>
+                    </li>
+                    <li class="bitacora__fila">
+                      <time class="bitacora__fecha" datetime="2026-08-17">lun 17 ago</time>
+                      <div class="bitacora__cuerpo">
+                        <div class="bitacora__estado"><p class="sello sello--omitida"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg>Omitida</p></div>
+                        <p class="bitacora__quien">Omitió Andrés Valdez el <time class="registro" datetime="2026-08-14">vie 14 ago</time></p>
+                        <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg><span><span class="solo-lector">Motivo: </span>Esa semana se hizo el inventario general de la oficina.</span></p>
+                      </div>
+                    </li>
+                    <li class="bitacora__fila">
+                      <time class="bitacora__fecha" datetime="2026-07-17">vie 17 jul</time>
+                      <div class="bitacora__cuerpo">
+                        <div class="bitacora__estado"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>17 jul 10:55</time></p><span class="etiqueta">A tiempo</span></div>
+                        <p class="bitacora__quien">Completó Andrés Valdez</p>
+                      </div>
+                    </li>
+                  </ol>
+                </section>
+
+                <section class="detalle__seccion" aria-labelledby="e1-pausas">
+                  <div class="detalle__seccion-cabeza">
+                    <h2 class="detalle__subtitulo" id="e1-pausas">Pausas</h2>
+                    <button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pausa"/></svg>Pausar</button>
+                  </div>
+                  <ul class="lista">
+                    <li class="lista__fila pausa"><span class="pausa__fechas"><time datetime="2026-12-22">mar 22 dic 2026</time> al <time datetime="2027-01-03">dom 3 ene 2027</time></span><span class="etiqueta">Programada</span><button class="boton boton--texto" type="button">Quitar</button></li>
+                    <li class="lista__fila pausa"><span class="pausa__fechas"><time datetime="2026-08-03">lun 3 ago 2026</time> al <time datetime="2026-08-14">vie 14 ago 2026</time></span><span class="etiqueta etiqueta--apagada">Terminada</span></li>
+                  </ul>
+                </section>
+
+                <div class="detalle__acciones">
+                  <a class="boton boton--secundario" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar</a>
+                  <button class="boton boton--secundario boton--apartado" type="button"><svg class="icono" aria-hidden="true"><use href="#i-eliminar"/></svg>Eliminar</button>
+                </div>
+              </article>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= F. Calendario · Día ================= -->
+<section class="mq-seccion" id="seccion-dia" data-mq-seccion="dia" aria-labelledby="mq-f">
+  <h2 class="mq-seccion__titulo" id="mq-f">F · Calendario: Día</h2>
+  <p class="mq-seccion__texto">Agenda por horas: cada bloque empieza en su hora y su alto es su duración (lo muy corto o sin duración, 44 px para que se pueda tocar). Dos que se traslapan se reparten el ancho. La línea en tinta de acción marca la hora actual. Lo que no tiene hora va aparte, en "Sin hora": debajo en celular, a la derecha en escritorio. Las pestañas Día, Semana y Mes son las del tarjetero.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">F1 · Día de hoy</figcaption>
+      <div class="app app--calendario">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <div class="alcance">
+            <div class="alcance__interior">
+              <label class="alcance__etiqueta" for="f1-alcance">Viendo</label>
+              <span class="campo__seleccion alcance__control"><select class="campo__control" id="f1-alcance"><option selected>Mis actividades</option><optgroup label="Equipo Sistemas"><option>Todo el equipo</option><option>Paola Encinas</option><option>Iván Ruiz</option></optgroup></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+              
+            </div>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="cal-cabeza">
+                <div class="cal-cabeza__titulo">
+                  <h1>Martes 17 de noviembre de 2026</h1>
+                  <p class="cal-cabeza__resumen">Hoy · 9 actividades: 2 hechas, 6 pendientes, 1 omitida</p>
+                </div>
+                <div class="cal-mover">
+                  <a class="boton boton--secundario boton--cuadrado" href="#" aria-label="Día anterior"><svg class="icono" aria-hidden="true"><use href="#i-izquierda"/></svg></a>
+                  <a class="boton boton--secundario" href="#">Hoy</a>
+                  <a class="boton boton--secundario boton--cuadrado" href="#" aria-label="Día siguiente"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a>
+                </div>
+              </header>
+              <nav class="pestanas" aria-label="Vista del calendario">
+                <a class="pestanas__pestana" href="#" aria-current="page">Día</a>
+                <a class="pestanas__pestana" href="#">Semana</a>
+                <a class="pestanas__pestana" href="#">Mes</a>
+              </nav>
+              <div class="cal-charola dia-cal">
+                <div class="agenda" style="--horas: 9">
+                  <ol class="agenda__horas" aria-hidden="true">
+                    <li>08:00</li><li>09:00</li><li>10:00</li><li>11:00</li><li>12:00</li><li>13:00</li><li>14:00</li><li>15:00</li><li>16:00</li><li>17:00</li>
+                    <li class="agenda__ahora-hora" style="--inicio: 140">10:20</li>
+                  </ol>
+                  <ol class="agenda__lienzo" aria-label="Por hora">
+                    <li class="bloque bloque--hecha bloque--corto" style="--inicio: 0; --duracion: 15; --cat: var(--cat-petroleo)"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="f1-b1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b1">Verificar el respaldo nocturno de la base de datos</a></div></li>
+                    <li class="bloque bloque--hecha bloque--corto bloque--sin-categoria" style="--inicio: 60; --duracion: 30"><label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="f1-b2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b2">Reunión de seguimiento con el equipo</a></div></li>
+                    <li class="bloque" style="--inicio: 120; --duracion: 60; --carril: 0; --carriles: 2; --cat: var(--cat-grafito)"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-b3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b3">Actualizar el inventario de equipos de cómputo</a><p class="bloque__hora"><span>10:00–11:00</span></p></div></li>
+                    <li class="bloque bloque--corto" style="--inicio: 150; --duracion: 30; --carril: 1; --carriles: 2; --cat: var(--cat-ocre)"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-b4"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b4">Llamada con el proveedor de internet</a></div></li>
+                    <li class="bloque" style="--inicio: 180; --duracion: 30; --cat: var(--cat-azul)"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-b5"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b5" style="--lineas: 1"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-pospuesta"/></svg><span class="solo-lector">Pospuesta: </span>Preparar el reporte mensual de incidencias</a></div></li>
+                    <li class="bloque" style="--inicio: 270; --duracion: 45; --cat: var(--cat-grafito)"><label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-b6"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b6" style="--lineas: 1">Revisar los permisos de las carpetas compartidas</a><p class="bloque__hora"><span>12:30–13:15</span></p></div></li>
+                    <li class="bloque bloque--omitida bloque--corto" style="--inicio: 480; --duracion: 20; --cat: var(--cat-petroleo)"><span class="anulada" aria-hidden="true"><span class="anulada__caja"><svg class="icono" aria-hidden="true"><use href="#i-anular"/></svg></span></span><div class="bloque__cuerpo"><a class="bloque__titulo" href="#" id="f1-b7"><span class="solo-lector">Omitida: </span>Respaldo semanal de los equipos del área</a></div></li>
+                    <li class="agenda__ahora" style="--inicio: 140" aria-hidden="true"></li>
+                  </ol>
+                </div>
+                <div class="dia-cal__sin-hora">
+                  <p class="subgrupo">Sin hora · 2</p>
+                  <ul>
+                    <li class="tira tira--sin-categoria">
+                      <span class="tira__jinete" aria-hidden="true"></span>
+                      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-t1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                      <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                      <div class="tira__cuerpo">
+                        <p class="tira__titulo" id="f1-t1">Revisar las solicitudes de soporte pendientes</p>
+                        <div class="tira__pie"><ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li><li><button class="subtareas__boton" type="button" aria-expanded="false" aria-controls="f1-t1-sub"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>0 de 3</span><svg class="icono icono--chico icono--chevron" aria-hidden="true"><use href="#i-abajo"/></svg></button></li></ul><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="f1-t1-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="f1-t1-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div></div>
+                      </div>
+                    </li>
+                    <li class="tira" style="--cat: var(--cat-ocre)">
+                      <span class="tira__jinete" aria-hidden="true"></span>
+                      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-t2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                      <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                      <div class="tira__cuerpo">
+                        <p class="tira__titulo" id="f1-t2">Cotizar cables de red para la sala de juntas</p>
+                        <div class="tira__pie"><ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li><li class="categoria">Compras</li></ul><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="f1-t2-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="f1-t2-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div></div>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+  <p class="mq-nota">Pospuesta y omitida en la agenda: el reporte de las 11:00 viene pospuesto (en su detalle se ve desde cuándo y por qué); el respaldo de las 16:00 está omitido: borde punteado, título tachado y casilla anulada.</p>
+</section>
+
+<!-- ================= G. Calendario · Semana ================= -->
+<section class="mq-seccion" id="seccion-semana" data-mq-seccion="semana" aria-labelledby="mq-g">
+  <h2 class="mq-seccion__titulo" id="mq-g">G · Calendario: Semana</h2>
+  <p class="mq-seccion__texto">Escritorio: siete columnas de lunes a domingo, con el día y la fecha arriba; hoy lleva la regla en tinta de acción y la palabra "Hoy". Celular: la misma información como lista por día; los días sin nada ocupan una sola línea. Cada actividad es una mini tarjeta con su jinete, hora tecleada, título y, si ya no está pendiente, su sello o su palabra. Tocarla abre el detalle en esa fecha.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">G1 · Semana del 16 al 22 de noviembre</figcaption>
+      <div class="app app--calendario">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <div class="alcance">
+            <div class="alcance__interior">
+              <label class="alcance__etiqueta" for="g1-alcance">Viendo</label>
+              <span class="campo__seleccion alcance__control"><select class="campo__control" id="g1-alcance"><option selected>Mis actividades</option><optgroup label="Equipo Sistemas"><option>Todo el equipo</option><option>Paola Encinas</option><option>Iván Ruiz</option></optgroup></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+              
+            </div>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="cal-cabeza">
+                <div class="cal-cabeza__titulo">
+                  <h1>Semana del 16 al 22 de noviembre</h1>
+                  <p class="cal-cabeza__resumen">23 actividades: 5 hechas, 16 pendientes, 1 atrasada, 1 omitida</p>
+                </div>
+                <div class="cal-mover">
+                  <a class="boton boton--secundario boton--cuadrado" href="#" aria-label="Semana anterior"><svg class="icono" aria-hidden="true"><use href="#i-izquierda"/></svg></a>
+                  <a class="boton boton--secundario" href="#">Hoy</a>
+                  <a class="boton boton--secundario boton--cuadrado" href="#" aria-label="Semana siguiente"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a>
+                </div>
+              </header>
+              <nav class="pestanas" aria-label="Vista del calendario">
+                <a class="pestanas__pestana" href="#">Día</a>
+                <a class="pestanas__pestana" href="#" aria-current="page">Semana</a>
+                <a class="pestanas__pestana" href="#">Mes</a>
+              </nav>
+              <div class="cal-charola semana">
+                <section class="semana__dia" aria-labelledby="g1-d1">
+                  <h2 class="semana__cabeza" id="g1-d1"><span><span class="semana__nombre-largo">Lunes</span><span class="semana__nombre-corto">lun</span></span><time class="semana__fecha" datetime="2026-11-16">16</time></h2>
+                  <ul class="semana__lista">
+                    <li><a class="mini mini--hecha" href="#" style="--cat: var(--cat-petroleo)"><time class="mini__hora">08:00</time><span class="mini__cuerpo"><span class="mini__titulo">Verificar el respaldo nocturno de la base de datos</span><span class="mini__estado"><span class="sello">Hecha 08:05</span></span></span></a></li>
+                    <li><a class="mini mini--hecha mini--sin-categoria" href="#"><time class="mini__hora">09:00</time><span class="mini__cuerpo"><span class="mini__titulo">Reunión de seguimiento con el equipo</span><span class="mini__estado"><span class="sello">Hecha 09:31</span></span></span></a></li>
+                    <li><a class="mini mini--atrasada" href="#" style="--cat: var(--cat-ocre)"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Renovar la licencia del antivirus de las estaciones</span><span class="mini__estado"><span class="marca-atraso"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Atrasada</span></span></span></a></li>
+                    <li><a class="mini mini--hecha mini--sin-categoria" href="#"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Revisar las solicitudes de soporte pendientes</span><span class="mini__estado"><span class="sello">Hecha 16:40</span></span></span></a></li>
+                  </ul>
+                </section>
+                <section class="semana__dia semana__dia--hoy" aria-labelledby="g1-d2">
+                  <h2 class="semana__cabeza" id="g1-d2"><span><span class="semana__nombre-largo">Martes</span><span class="semana__nombre-corto">mar</span> · <span class="semana__hoy">Hoy</span></span><time class="semana__fecha" datetime="2026-11-17">17</time></h2>
+                  <ul class="semana__lista">
+                    <li><a class="mini mini--hecha" href="#" style="--cat: var(--cat-petroleo)"><time class="mini__hora">08:00</time><span class="mini__cuerpo"><span class="mini__titulo">Verificar el respaldo nocturno de la base de datos</span><span class="mini__estado"><span class="sello">Hecha 08:12</span></span></span></a></li>
+                    <li><a class="mini mini--hecha mini--sin-categoria" href="#"><time class="mini__hora">09:00</time><span class="mini__cuerpo"><span class="mini__titulo">Reunión de seguimiento con el equipo</span><span class="mini__estado"><span class="sello">Hecha 09:35</span></span></span></a></li>
+                    <li><a class="mini" href="#" style="--cat: var(--cat-grafito)"><time class="mini__hora">10:00</time><span class="mini__cuerpo"><span class="mini__titulo">Actualizar el inventario de equipos de cómputo</span><span class="mini__estado"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg>2 de 4</span></span></a></li>
+                    <li><a class="mini" href="#" style="--cat: var(--cat-ocre)"><time class="mini__hora">10:30</time><span class="mini__cuerpo"><span class="mini__titulo">Llamada con el proveedor de internet</span></span></a></li>
+                    <li><a class="mini" href="#" style="--cat: var(--cat-azul)"><time class="mini__hora">11:00</time><span class="mini__cuerpo"><span class="mini__titulo">Preparar el reporte mensual de incidencias</span><span class="mini__estado"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-pospuesta"/></svg>Pospuesta</span></span></a></li>
+                    <li><a class="mini" href="#" style="--cat: var(--cat-grafito)"><time class="mini__hora">12:30</time><span class="mini__cuerpo"><span class="mini__titulo">Revisar los permisos de las carpetas compartidas</span></span></a></li>
+                    <li><a class="mini mini--omitida" href="#" style="--cat: var(--cat-petroleo)"><time class="mini__hora">16:00</time><span class="mini__cuerpo"><span class="mini__titulo">Respaldo semanal de los equipos del área</span><span class="mini__estado"><span class="sello sello--omitida">Omitida</span></span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Revisar las solicitudes de soporte pendientes</span></span></a></li>
+                    <li><a class="mini" href="#" style="--cat: var(--cat-ocre)"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Cotizar cables de red para la sala de juntas</span></span></a></li>
+                  </ul>
+                </section>
+                <section class="semana__dia" aria-labelledby="g1-d3">
+                  <h2 class="semana__cabeza" id="g1-d3"><span><span class="semana__nombre-largo">Miércoles</span><span class="semana__nombre-corto">mié</span></span><time class="semana__fecha" datetime="2026-11-18">18</time></h2>
+                  <ul class="semana__lista">
+                    <li><a class="mini" href="#" style="--cat: var(--cat-petroleo)"><time class="mini__hora">08:00</time><span class="mini__cuerpo"><span class="mini__titulo">Verificar el respaldo nocturno de la base de datos</span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><time class="mini__hora">09:00</time><span class="mini__cuerpo"><span class="mini__titulo">Reunión de seguimiento con el equipo</span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Revisar las solicitudes de soporte pendientes</span></span></a></li>
+                  </ul>
+                </section>
+                <section class="semana__dia" aria-labelledby="g1-d4">
+                  <h2 class="semana__cabeza" id="g1-d4"><span><span class="semana__nombre-largo">Jueves</span><span class="semana__nombre-corto">jue</span></span><time class="semana__fecha" datetime="2026-11-19">19</time></h2>
+                  <ul class="semana__lista">
+                    <li><a class="mini" href="#" style="--cat: var(--cat-petroleo)"><time class="mini__hora">08:00</time><span class="mini__cuerpo"><span class="mini__titulo">Verificar el respaldo nocturno de la base de datos</span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><time class="mini__hora">09:00</time><span class="mini__cuerpo"><span class="mini__titulo">Reunión de seguimiento con el equipo</span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Revisar las solicitudes de soporte pendientes</span></span></a></li>
+                  </ul>
+                </section>
+                <section class="semana__dia" aria-labelledby="g1-d5">
+                  <h2 class="semana__cabeza" id="g1-d5"><span><span class="semana__nombre-largo">Viernes</span><span class="semana__nombre-corto">vie</span></span><time class="semana__fecha" datetime="2026-11-20">20</time></h2>
+                  <ul class="semana__lista">
+                    <li><a class="mini" href="#" style="--cat: var(--cat-petroleo)"><time class="mini__hora">08:00</time><span class="mini__cuerpo"><span class="mini__titulo">Verificar el respaldo nocturno de la base de datos</span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><time class="mini__hora">09:00</time><span class="mini__cuerpo"><span class="mini__titulo">Reunión de seguimiento con el equipo</span></span></a></li>
+                    <li><a class="mini" href="#" style="--cat: var(--cat-grafito)"><time class="mini__hora">15:00</time><span class="mini__cuerpo"><span class="mini__titulo">Revisar el registro de errores del servidor de archivos</span></span></a></li>
+                    <li><a class="mini mini--sin-categoria" href="#"><span class="mini__hora mini__hora--sin"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></span><span class="mini__cuerpo"><span class="mini__titulo">Revisar las solicitudes de soporte pendientes</span></span></a></li>
+                  </ul>
+                </section>
+                <section class="semana__dia semana__dia--fin" aria-labelledby="g1-d6">
+                  <h2 class="semana__cabeza" id="g1-d6"><span><span class="semana__nombre-largo">Sábado</span><span class="semana__nombre-corto">sáb</span></span><time class="semana__fecha" datetime="2026-11-21">21</time></h2>
+                  <p class="semana__nada">Nada</p>
+                </section>
+                <section class="semana__dia semana__dia--fin" aria-labelledby="g1-d7">
+                  <h2 class="semana__cabeza" id="g1-d7"><span><span class="semana__nombre-largo">Domingo</span><span class="semana__nombre-corto">dom</span></span><time class="semana__fecha" datetime="2026-11-22">22</time></h2>
+                  <p class="semana__nada">Nada</p>
+                </section>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= H. Calendario · Mes ================= -->
+<section class="mq-seccion" id="seccion-mes" data-mq-seccion="mes" aria-labelledby="mq-h">
+  <h2 class="mq-seccion__titulo" id="mq-h">H · Calendario: Mes</h2>
+  <p class="mq-seccion__texto">Cuadrícula de seis semanas. Cada día dice cuántas hay de cada estado con glifo, cifra y palabra; en celular, con glifo y cifra (la leyenda explica los glifos y el lector de pantalla oye la frase completa). Hoy lleva su número impreso en tinta de acción; el día elegido, un marco de 2 px. Los días de los meses vecinos van atenuados sobre la charola. Debajo, la lista del día elegido (aquí, el lunes 16, para ver hoy y el elegido a la vez).</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">H1 · Noviembre de 2026, con el lunes 16 elegido</figcaption>
+      <div class="app app--calendario">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <div class="alcance">
+            <div class="alcance__interior">
+              <label class="alcance__etiqueta" for="h1-alcance">Viendo</label>
+              <span class="campo__seleccion alcance__control"><select class="campo__control" id="h1-alcance"><option selected>Mis actividades</option><optgroup label="Equipo Sistemas"><option>Todo el equipo</option><option>Paola Encinas</option><option>Iván Ruiz</option></optgroup></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+              
+            </div>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="cal-cabeza">
+                <div class="cal-cabeza__titulo">
+                  <h1>Noviembre de 2026</h1>
+                </div>
+                <div class="cal-mover">
+                  <a class="boton boton--secundario boton--cuadrado" href="#" aria-label="Mes anterior"><svg class="icono" aria-hidden="true"><use href="#i-izquierda"/></svg></a>
+                  <a class="boton boton--secundario" href="#">Hoy</a>
+                  <a class="boton boton--secundario boton--cuadrado" href="#" aria-label="Mes siguiente"><svg class="icono" aria-hidden="true"><use href="#i-derecha"/></svg></a>
+                </div>
+              </header>
+              <nav class="pestanas" aria-label="Vista del calendario">
+                <a class="pestanas__pestana" href="#">Día</a>
+                <a class="pestanas__pestana" href="#">Semana</a>
+                <a class="pestanas__pestana" href="#" aria-current="page">Mes</a>
+              </nav>
+              <div class="cal-charola">
+                <table class="mes">
+                  <caption class="solo-lector">Noviembre de 2026. Elige un día para ver su lista.</caption>
+                  <thead><tr><th scope="col"><abbr title="lunes">lun</abbr></th><th scope="col"><abbr title="martes">mar</abbr></th><th scope="col"><abbr title="miércoles">mié</abbr></th><th scope="col"><abbr title="jueves">jue</abbr></th><th scope="col"><abbr title="viernes">vie</abbr></th><th scope="col"><abbr title="sábado">sáb</abbr></th><th scope="col"><abbr title="domingo">dom</abbr></th></tr></thead>
+                  <tbody>
+                    <tr><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="lunes 26 de octubre: 3 hechas"><span class="mes__numero">26</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="martes 27 de octubre: 5 hechas"><span class="mes__numero">27</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">5</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="miércoles 28 de octubre: 3 hechas"><span class="mes__numero">28</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="jueves 29 de octubre: 3 hechas"><span class="mes__numero">29</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="viernes 30 de octubre: 4 hechas"><span class="mes__numero">30</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="sábado 31 de octubre: sin actividades"><span class="mes__numero">31</span></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="domingo 1 de noviembre: sin actividades"><span class="mes__numero">1</span></button></td></tr>
+                    <tr><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="lunes 2 de noviembre: 3 hechas"><span class="mes__numero">2</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="martes 3 de noviembre: 4 hechas, 1 omitida"><span class="mes__numero">3</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">hechas</span></li><li class="cuenta-dia cuenta-dia--omitida"><svg class="glifo" aria-hidden="true"><use href="#g-omitida"/></svg><span class="cuenta-dia__cifra">1</span><span class="cuenta-dia__palabra">omitida</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="miércoles 4 de noviembre: 3 hechas"><span class="mes__numero">4</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="jueves 5 de noviembre: 2 hechas, 1 omitida"><span class="mes__numero">5</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">2</span><span class="cuenta-dia__palabra">hechas</span></li><li class="cuenta-dia cuenta-dia--omitida"><svg class="glifo" aria-hidden="true"><use href="#g-omitida"/></svg><span class="cuenta-dia__cifra">1</span><span class="cuenta-dia__palabra">omitida</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="viernes 6 de noviembre: 4 hechas"><span class="mes__numero">6</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="sábado 7 de noviembre: sin actividades"><span class="mes__numero">7</span></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="domingo 8 de noviembre: sin actividades"><span class="mes__numero">8</span></button></td></tr>
+                    <tr><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="lunes 9 de noviembre: 3 hechas"><span class="mes__numero">9</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="martes 10 de noviembre: 4 hechas"><span class="mes__numero">10</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="miércoles 11 de noviembre: 3 hechas"><span class="mes__numero">11</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="jueves 12 de noviembre: 3 hechas"><span class="mes__numero">12</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="viernes 13 de noviembre: 3 hechas, 1 atrasada"><span class="mes__numero">13</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li><li class="cuenta-dia cuenta-dia--atrasada"><svg class="glifo" aria-hidden="true"><use href="#g-atrasada"/></svg><span class="cuenta-dia__cifra">1</span><span class="cuenta-dia__palabra">atrasada</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="sábado 14 de noviembre: sin actividades"><span class="mes__numero">14</span></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="domingo 15 de noviembre: sin actividades"><span class="mes__numero">15</span></button></td></tr>
+                    <tr><td><button class="mes__dia" type="button" aria-pressed="true" aria-label="lunes 16 de noviembre: 3 hechas, 1 atrasada"><span class="mes__numero">16</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">hechas</span></li><li class="cuenta-dia cuenta-dia--atrasada"><svg class="glifo" aria-hidden="true"><use href="#g-atrasada"/></svg><span class="cuenta-dia__cifra">1</span><span class="cuenta-dia__palabra">atrasada</span></li></ul></button></td><td><button class="mes__dia mes__dia--hoy" type="button" aria-pressed="false" aria-label="martes 17 de noviembre, hoy: 2 hechas, 6 pendientes, 1 omitida" aria-current="date"><span class="mes__numero">17</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span class="cuenta-dia__cifra">2</span><span class="cuenta-dia__palabra">hechas</span></li><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">6</span><span class="cuenta-dia__palabra">pendientes</span></li><li class="cuenta-dia cuenta-dia--omitida"><svg class="glifo" aria-hidden="true"><use href="#g-omitida"/></svg><span class="cuenta-dia__cifra">1</span><span class="cuenta-dia__palabra">omitida</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="miércoles 18 de noviembre: 3 pendientes"><span class="mes__numero">18</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="jueves 19 de noviembre: 3 pendientes"><span class="mes__numero">19</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="viernes 20 de noviembre: 4 pendientes"><span class="mes__numero">20</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="sábado 21 de noviembre: sin actividades"><span class="mes__numero">21</span></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="domingo 22 de noviembre: sin actividades"><span class="mes__numero">22</span></button></td></tr>
+                    <tr><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="lunes 23 de noviembre: 3 pendientes"><span class="mes__numero">23</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="martes 24 de noviembre: 5 pendientes"><span class="mes__numero">24</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">5</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="miércoles 25 de noviembre: 3 pendientes"><span class="mes__numero">25</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="jueves 26 de noviembre: 3 pendientes"><span class="mes__numero">26</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="viernes 27 de noviembre: 4 pendientes"><span class="mes__numero">27</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="sábado 28 de noviembre: sin actividades"><span class="mes__numero">28</span></button></td><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="domingo 29 de noviembre: sin actividades"><span class="mes__numero">29</span></button></td></tr>
+                    <tr><td><button class="mes__dia" type="button" aria-pressed="false" aria-label="lunes 30 de noviembre: 3 pendientes"><span class="mes__numero">30</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="martes 1 de diciembre: 5 pendientes"><span class="mes__numero">1</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">5</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="miércoles 2 de diciembre: 3 pendientes"><span class="mes__numero">2</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="jueves 3 de diciembre: 3 pendientes"><span class="mes__numero">3</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">3</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="viernes 4 de diciembre: 4 pendientes"><span class="mes__numero">4</span><ul class="cuentas"><li class="cuenta-dia cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg><span class="cuenta-dia__cifra">4</span><span class="cuenta-dia__palabra">pendientes</span></li></ul></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="sábado 5 de diciembre: sin actividades"><span class="mes__numero">5</span></button></td><td><button class="mes__dia mes__dia--fuera" type="button" aria-pressed="false" aria-label="domingo 6 de diciembre: sin actividades"><span class="mes__numero">6</span></button></td></tr>
+                  </tbody>
+                </table>
+                <ul class="leyenda" aria-label="Glifos">
+                  <li class="cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span style="color: var(--tinta-2)">Hechas</span></li>
+                  <li class="cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg>Pendientes</li>
+                  <li class="cuenta-dia--atrasada"><svg class="glifo" aria-hidden="true"><use href="#g-atrasada"/></svg><span style="color: var(--tinta-2)">Atrasadas</span></li>
+                  <li class="cuenta-dia--omitida"><svg class="glifo" aria-hidden="true"><use href="#g-omitida"/></svg><span style="color: var(--tinta-2)">Omitidas</span></li>
+                </ul>
+              </div>
+
+              <section class="separador mes-lista" aria-labelledby="h1-lista" tabindex="-1">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="h1-lista">Lunes 16 de noviembre <span class="separador__cuenta">4</span></h2>
+                </div>
+                <ul class="charola">
+                  <li class="tira tira--hecha" style="--cat: var(--cat-petroleo)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="h1-t1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">08:00</time><span>15 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="h1-t1">Verificar el respaldo nocturno de la base de datos</p>
+                      <div class="tira__pie"><div class="sello-grupo"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>08:05</time></p><ul class="tira__datos"><li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li><li class="categoria">Respaldos</li></ul></div><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="h1-t1-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="h1-t1-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div></div>
+                    </div>
+                  </li>
+                  <li class="tira tira--hecha tira--sin-categoria">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="h1-t2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">09:00</time><span>30 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="h1-t2">Reunión de seguimiento con el equipo</p>
+                      <div class="tira__pie"><div class="sello-grupo"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>09:31</time></p><ul class="tira__datos"><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li></ul></div><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="h1-t2-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="h1-t2-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div></div>
+                    </div>
+                  </li>
+                  <li class="subgrupo" aria-hidden="true">Sin hora</li>
+                  <li class="tira tira--atrasada" style="--cat: var(--cat-ocre)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="h1-t3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span><s class="tira__antes"><span class="solo-lector">fecha original </span>10 nov</s></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="h1-t3">Renovar la licencia del antivirus de las estaciones</p>
+                      <div class="tira__pie"><ul class="tira__datos"><li class="marca-atraso"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Atrasada</li><li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li><li class="categoria">Compras</li></ul><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="h1-t3-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="h1-t3-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button></div></div></div>
+                    </div>
+                  </li>
+                  <li class="tira tira--hecha tira--sin-categoria">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="h1-t4"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="h1-t4">Revisar las solicitudes de soporte pendientes</p>
+                      <div class="tira__pie"><div class="sello-grupo"><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>16:40</time></p><ul class="tira__datos"><li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li></ul></div><div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="h1-t4-menu" aria-label="Acciones"><svg class="icono" aria-hidden="true"><use href="#i-mas-acciones"/></svg></button><div class="menu" id="h1-t4-menu" role="menu" hidden><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-detalle"/></svg>Ver detalle</a><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-comentario"/></svg>Comentar</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg>Posponer…</button><button class="menu__opcion" role="menuitem" type="button"><svg class="icono" aria-hidden="true"><use href="#i-omitir"/></svg>Omitir…</button><hr class="menu__separador"><a class="menu__opcion" role="menuitem" href="#"><svg class="icono" aria-hidden="true"><use href="#i-editar"/></svg>Editar actividad</a></div></div></div>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= I. Categorías ================= -->
+<section class="mq-seccion" id="seccion-categorias" data-mq-seccion="categorias" aria-labelledby="mq-i">
+  <h2 class="mq-seccion__titulo" id="mq-i">I · Categorías</h2>
+  <p class="mq-seccion__texto">En Administración. La administradora elige el equipo; un jefe ve directamente "Categorías del Equipo …" sin ese selector. Cada fila muestra la señal, el nombre y el nombre del color. Al editar, el color se elige entre ocho opciones con su nombre (no solo la muestra); aquí con el error de nombre repetido. I2: confirmar antes de eliminar.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">I1 · Categorías de un equipo, una en edición</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Marta Quintero</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <div class="hoja">
+                <h1 class="separador__pestana">Categorías</h1>
+                <div class="hoja__tarjeta">
+                  <div class="admin__cabeza">
+                    <div class="campo" style="flex: 1 1 14rem; max-width: 22rem">
+                      <label class="campo__etiqueta" for="i1-equipo">Equipo</label>
+                      <span class="campo__seleccion"><select class="campo__control" id="i1-equipo"><option>Equipo Administración</option><option selected>Equipo Sistemas</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span>
+                    </div>
+                    <button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>Nueva categoría</button>
+                  </div>
+                  <p class="campo__ayuda">4 de 30 categorías. Al borrar una, sus actividades quedan sin categoría.</p>
+                  <ul class="lista">
+                    <li class="lista__fila">
+                      <span class="cat-fila__datos"><span class="muestra-cat" style="--cat: var(--cat-petroleo)" aria-hidden="true"></span><span class="cat-fila__nombre">Respaldos</span><span class="cat-fila__color">Petróleo</span></span>
+                      <span class="cat-fila__acciones"><button class="boton boton--texto" type="button">Editar</button><button class="boton boton--texto" type="button">Eliminar</button></span>
+                    </li>
+                    <li class="lista__fila lista__fila--abierta">
+                      <form class="cuenta-formulario" action="#" onsubmit="return false" aria-label="Editar la categoría Mantenimiento">
+                        <div class="campo">
+                          <label class="campo__etiqueta" for="i1-nombre">Nombre</label>
+                          <input class="campo__control" id="i1-nombre" type="text" maxlength="40" value="Reportes" aria-invalid="true" aria-describedby="i1-nombre-error">
+                          <p class="campo__error" id="i1-nombre-error"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-alerta"/></svg>Ya hay una categoría con ese nombre en este equipo.</p>
+                        </div>
+                        <fieldset class="colores">
+                          <legend class="campo__etiqueta">Color</legend>
+                          <div class="colores__lista">
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-azul)" aria-hidden="true"></span>Azul<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-verde)" aria-hidden="true"></span>Verde<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-ocre)" aria-hidden="true"></span>Ocre<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-ladrillo)" aria-hidden="true"></span>Ladrillo<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-ciruela)" aria-hidden="true"></span>Ciruela<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-petroleo)" aria-hidden="true"></span>Petróleo<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color"><span class="muestra-cat" style="--cat: var(--cat-rosa)" aria-hidden="true"></span>Rosa<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                            <label class="color"><input type="radio" name="i1-color" checked><span class="muestra-cat" style="--cat: var(--cat-grafito)" aria-hidden="true"></span>Grafito<svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg></label>
+                          </div>
+                        </fieldset>
+                        <div class="formulario__acciones">
+                          <button class="boton boton--primario" type="submit">Guardar</button>
+                          <button class="boton boton--texto" type="button">Cancelar</button>
+                        </div>
+                      </form>
+                    </li>
+                    <li class="lista__fila">
+                      <span class="cat-fila__datos"><span class="muestra-cat" style="--cat: var(--cat-azul)" aria-hidden="true"></span><span class="cat-fila__nombre">Reportes</span><span class="cat-fila__color">Azul</span></span>
+                      <span class="cat-fila__acciones"><button class="boton boton--texto" type="button">Editar</button><button class="boton boton--texto" type="button">Eliminar</button></span>
+                    </li>
+                    <li class="lista__fila">
+                      <span class="cat-fila__datos"><span class="muestra-cat" style="--cat: var(--cat-ocre)" aria-hidden="true"></span><span class="cat-fila__nombre">Compras</span><span class="cat-fila__color">Ocre</span></span>
+                      <span class="cat-fila__acciones"><button class="boton boton--texto" type="button">Editar</button><button class="boton boton--texto" type="button">Eliminar</button></span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">I2 · Confirmar antes de eliminar una categoría</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Marta Quintero</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido" aria-hidden="true">
+            <div class="app__columna"><div class="hoja"><p class="separador__pestana">Categorías</p></div></div>
+          </main>
+        </div>
+        <div class="mq-velo">
+          <div class="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="i2-titulo" aria-describedby="i2-texto">
+            <h2 class="dialogo__titulo" id="i2-titulo">¿Eliminar la categoría Compras?</h2>
+            <p class="dialogo__texto" id="i2-texto">Las actividades del Equipo Sistemas que la usan quedarán sin categoría. No se borra ninguna actividad.</p>
+            <div class="dialogo__acciones">
+              <button class="boton boton--secundario" type="button">Cancelar</button>
+              <button class="boton boton--primario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-eliminar"/></svg>Eliminar categoría</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= J. Piezas ================= -->
+<section class="mq-seccion" id="seccion-piezas" data-mq-seccion="piezas" aria-labelledby="mq-j">
+  <h2 class="mq-seccion__titulo" id="mq-j">J · Piezas: navegación por papel, estados y marcas</h2>
+  <p class="mq-seccion__texto">La barra según el papel (cuatro destinos para un miembro, cinco para jefes y administración), las marcas de estado juntas para compararlas, una pausa vigente con "Reanudar" y los estados vacío y de error del calendario.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">J1 · Barra de un miembro (4 destinos)</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Paola Encinas</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido"></main>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">J2 · Barra de la administración (5 destinos)</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Kairos</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Marta Quintero</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido"></main>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">J3 · Marcas de estado, lado a lado</figcaption>
+      <div class="app">
+        <div class="app__contenido">
+          <ul class="tira__datos" style="gap: var(--e-3) var(--e-5)">
+            <li><p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>08:41</time></p></li>
+            <li><p class="sello sello--omitida"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-omitir"/></svg>Omitida</p></li>
+            <li><span class="anotacion"><svg class="icono" aria-hidden="true"><use href="#i-pospuesta"/></svg><span class="anotacion__titulo"><strong>Pospuesta</strong> desde <time>jue 12 nov</time></span></span></li>
+            <li class="marca-atraso"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Atrasada</li>
+            <li><span class="ficha__iniciales">DR</span>&nbsp;Solo lectura</li>
+            <li><span class="anulada__caja"><svg class="icono" aria-hidden="true"><use href="#i-anular"/></svg></span>&nbsp;Casilla anulada</li>
+          </ul>
+          <ul class="leyenda" style="border-top: 0; padding-inline: 0">
+            <li class="cuenta-dia--hecha"><svg class="glifo" aria-hidden="true"><use href="#g-hecha"/></svg><span style="color: var(--tinta-2)">Hecha</span></li>
+            <li class="cuenta-dia--pendiente"><svg class="glifo" aria-hidden="true"><use href="#g-pendiente"/></svg>Pendiente</li>
+            <li class="cuenta-dia--atrasada"><svg class="glifo" aria-hidden="true"><use href="#g-atrasada"/></svg><span style="color: var(--tinta-2)">Atrasada</span></li>
+            <li class="cuenta-dia--omitida"><svg class="glifo" aria-hidden="true"><use href="#g-omitida"/></svg><span style="color: var(--tinta-2)">Omitida</span></li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">J4 · Pausa vigente</figcaption>
+      <div class="app">
+        <div class="app__contenido">
+          <ul class="lista">
+            <li class="lista__fila pausa"><span class="pausa__fechas">Desde <time datetime="2026-11-16">lun 16 nov 2026</time>, sin fin</span><span class="etiqueta etiqueta--impresa">Vigente</span><button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-reanudar"/></svg>Reanudar</button></li>
+          </ul>
+          <p class="campo__ayuda" style="margin-top: var(--e-2)">Reanudar cierra la pausa con fecha de ayer: lo de hoy vuelve a aparecer y lo pausado no cuenta como atrasado.</p>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">J5 · Calendario: día sin nada y fallo de carga</figcaption>
+      <div class="app app--calendario">
+        <div class="app__contenido">
+          <div class="app__columna" style="display: grid; gap: var(--e-5)">
+            <div class="cal-charola"><div class="vacio vacio--plano">
+              <p class="vacio__titulo">Nada para este día</p>
+              <p class="vacio__texto">No hay actividades el domingo 22 de noviembre.</p>
+              <a class="boton boton--secundario" href="#"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>Nueva actividad</a>
+            </div></div>
+            <div class="fallo" role="alert">
+              <p class="fallo__titulo"><svg class="icono" aria-hidden="true"><use href="#i-alerta"/></svg>No se pudo cargar el calendario</p>
+              <p class="fallo__texto">Revisa tu conexión a la red de la oficina e inténtalo de nuevo.</p>
+              <button class="boton boton--primario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-reintentar"/></svg>Reintentar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var raiz = document.documentElement;
+  var parametros = new URLSearchParams(location.hash.slice(1));
+
+  function marcar(atributo, valor) {
+    document.querySelectorAll('[' + atributo + ']').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute(atributo) === valor));
+    });
+  }
+  function tema(valor) { raiz.setAttribute('data-theme', valor); marcar('data-mq-tema', valor); }
+  function vista(valor) { raiz.setAttribute('data-vista', valor); marcar('data-mq-vista', valor); }
+  function fuentes(valor) {
+    if (valor === 'sistema') raiz.setAttribute('data-fuentes', 'sistema'); else raiz.removeAttribute('data-fuentes');
+    marcar('data-mq-fuentes', valor);
+  }
+
+  var oscuroSistema = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  tema(parametros.get('tema') === 'oscuro' ? 'dark' : parametros.get('tema') === 'claro' ? 'light' : (oscuroSistema ? 'dark' : 'light'));
+  vista(parametros.get('vista') === 'escritorio' ? 'escritorio' : 'celular');
+  fuentes(parametros.get('fuentes') === 'sistema' ? 'sistema' : 'atkinson');
+  if (parametros.has('captura')) raiz.setAttribute('data-captura', '');
+
+  var solo = parametros.get('solo');
+  if (solo) document.querySelectorAll('[data-mq-seccion]').forEach(function (s) {
+    s.classList.toggle('mq-oculto', s.getAttribute('data-mq-seccion') !== solo);
+  });
+
+  document.querySelectorAll('[data-mq-tema]').forEach(function (b) { b.addEventListener('click', function () { tema(b.getAttribute('data-mq-tema')); }); });
+  document.querySelectorAll('[data-mq-vista]').forEach(function (b) { b.addEventListener('click', function () { vista(b.getAttribute('data-mq-vista')); }); });
+  document.querySelectorAll('[data-mq-fuentes]').forEach(function (b) { b.addEventListener('click', function () { fuentes(b.getAttribute('data-mq-fuentes')); }); });
+  document.querySelectorAll('.tema').forEach(function (b) {
+    b.addEventListener('click', function () { tema(raiz.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); });
+  });
+
+  // Menús de acciones y listas de subtareas: un botón con aria-expanded abre lo que controla.
+  function cerrarMenus(excepto) {
+    document.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]').forEach(function (b) {
+      if (b === excepto) return;
+      b.setAttribute('aria-expanded', 'false');
+      document.getElementById(b.getAttribute('aria-controls')).hidden = true;
+    });
+  }
+  document.querySelectorAll('[aria-controls][aria-expanded]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var abierto = b.getAttribute('aria-expanded') !== 'true';
+      if (b.getAttribute('aria-haspopup') === 'menu') cerrarMenus(b);
+      b.setAttribute('aria-expanded', String(abierto));
+      var objetivo = document.getElementById(b.getAttribute('aria-controls'));
+      objetivo.hidden = !abierto;
+      if (abierto && b.getAttribute('aria-haspopup') === 'menu') objetivo.querySelector('.menu__opcion').focus();
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var abierto = document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
+    if (abierto) { cerrarMenus(); abierto.focus(); }
+  });
+
+  // Casillas de fila y de bloque: marcar sella en su lugar (ilustrativo).
+  document.querySelectorAll('.tira > .casilla .casilla__control, .bloque > .casilla .casilla__control').forEach(function (c) {
+    c.addEventListener('change', function () {
+      var fila = c.closest('.tira, .bloque');
+      fila.classList.toggle(fila.classList.contains('tira') ? 'tira--hecha' : 'bloque--hecha', c.checked);
+    });
+  });
+
+  // Mes: elegir un día.
+  document.querySelectorAll('.mes__dia').forEach(function (d) {
+    d.addEventListener('click', function () {
+      d.closest('.mes').querySelectorAll('.mes__dia').forEach(function (o) { o.setAttribute('aria-pressed', String(o === d)); });
+    });
+  });
+})();
+</script>
+</body>
+</html>

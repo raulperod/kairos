@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairos · maqueta: atrasadas por actividad</title>
+<!-- Maqueta de la crítica 2 (2026-12-01): Hoy con una fila por actividad atrasada. Se abre con
+     doble clic: enlaza los estilos reales de la app (web/src/estilos) y las fuentes
+     (web/node_modules). El HTML sigue al de la app (FilaActividad.tsx, Hoy.tsx) con los datos de
+     la jefa; lo nuevo es la anotación de atraso (maqueta.css). -->
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/700.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/500.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/700.css">
+<link rel="stylesheet" href="../../../web/src/estilos/tokens.css">
+<link rel="stylesheet" href="../../../web/src/estilos/base.css">
+<link rel="stylesheet" href="../../../web/src/estilos/componentes.css">
+<link rel="stylesheet" href="../../../web/src/estilos/acceso.css">
+<link rel="stylesheet" href="../../../web/src/estilos/app.css">
+<link rel="stylesheet" href="../../../web/src/estilos/formulario.css">
+<link rel="stylesheet" href="../../../web/src/estilos/cuenta.css">
+<link rel="stylesheet" href="../../../web/src/estilos/detalle.css">
+<link rel="stylesheet" href="../../../web/src/estilos/calendario.css">
+<link rel="stylesheet" href="../../../web/src/estilos/seguimiento.css">
+<link rel="stylesheet" href="maqueta.css">
+</head>
+<body>
+<div id="raiz"><div class="app app--pagina"><div class="app__marco">
+<a class="app__marca" href="#"><svg class="marca" viewBox="0 0 152 32" role="img" aria-label="Kairos" focusable="false"><g fill="currentColor"><path fill-rule="evenodd" d="M4 4h8v24H4z M14 14V9L26 2v9l-9 5 12 5v9l-15-8z"></path><g transform="translate(41 1)"><path d="M2 3v22 M17 3 3 16 M8 12l10 13 M37 10v15 M36 14c-3-8-15-6-15 4s12 11 15 3 M45 11v14 M54 25V11m0 6q2-8 9-7 M81 18c0-11-16-11-16 0s16 11 16 0z M99 12c-6-5-15-2-13 3 2 4 13 2 13 7 0 5-10 6-15 2" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="square" stroke-linejoin="round"></path><path d="M42 3l6-3v5l-6 3z"></path></g></g></svg></a>
+<nav class="nav" aria-label="Principal"><ul class="nav__lista">
+<li><a aria-current="page" class="nav__enlace active" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path><path d="M8 14h3v3H8z"></path></svg>Hoy</a></li>
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4M3 15.5h18M9 10v11M15 10v11"></path></svg>Calendario</a></li>
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16"></path><path d="M7.5 15l3.5-4 3 2.5L19 7.5"></path><path d="M15.5 7.5H19V11"></path></svg>Seguimiento</a></li>
+<li class="nav__nueva"><a aria-label="Nueva actividad" class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"></path></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"></circle><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"></path></svg>Cuenta</a></li>
+<li><a aria-label="Administración" class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4"></path></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+</ul></nav>
+<div class="app__usuario"><span>Sofía Jefa</span><button class="tema" type="button" aria-label="Usar tema oscuro"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg></button><button type="button" class="boton boton--texto">Cerrar sesión</button></div>
+
+<div class="alcance"><div class="alcance__interior"><label class="alcance__etiqueta" for="alcance">Viendo</label><span class="campo__seleccion alcance__control"><select class="campo__control" id="alcance"><option value="yo" selected>Mis actividades</option><optgroup label="Sistemas"><option>Todo el equipo</option><option>Diego Robles</option></optgroup></select><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"></path></svg></span></div></div>
+
+<main class="app__contenido"><div class="app__columna">
+
+<header class="dia">
+  <h1 class="dia__fecha" tabindex="-1"><time datetime="2026-12-01">Martes 1 de diciembre</time></h1>
+  <p class="dia__resumen">Traes <strong class="cuenta-atrasadas">3 atrasadas</strong> y <strong>2 pendientes</strong> para hoy.</p>
+  <p class="dia__hechas">1 de 3 de hoy ya está hecha.</p>
+</header>
+<p class="solo-lector" role="status"></p>
+
+<!-- ============ Atrasadas: una fila por actividad, la más antigua primero ============ -->
+<section class="separador separador--atrasadas" aria-labelledby="hoy-atrasadas">
+  <div class="separador__cabeza">
+    <h2 class="separador__pestana" id="hoy-atrasadas"><svg class="icono icono--chico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9A8 8 0 1 1 4 13"/><path d="M4 4v5h5"/><path d="M12 8v4.5l3 2"/></svg>Atrasadas <span class="separador__cuenta">3</span></h2>
+    <p class="separador__nota">La más antigua primero</p>
+  </div>
+  <ul class="charola">
+
+    <!-- Pospuesta y vencida: sigue suelta, sin atraso (es un compromiso explícito). -->
+    <li class="tira cat--azul tira--atrasada">
+      <span class="tira__jinete" aria-hidden="true"></span>
+      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f1-titulo f1-registro"><span class="casilla__caja"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+      <p class="tira__registro tira__desde" aria-hidden="true"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-27"><span class="tira__dia-semana">vie </span><span>27 nov</span></time><span>4 días</span><s class="tira__antes">20 nov</s></p>
+      <span class="solo-lector" id="f1-registro">desde 27 nov · 4 días</span>
+      <div class="tira__cuerpo">
+        <p class="tira__titulo" id="f1-titulo"><a class="tira__enlace" href="#" title="Renovar el certificado del portal de proveedores">Renovar el certificado del portal de proveedores</a></p>
+        <p class="anotacion"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7"/><path d="M3 10h17M8 3v4M15 3v4"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></svg><span class="anotacion__titulo"><strong>Pospuesta</strong> desde <time datetime="2026-11-20">vie 20 nov</time></span><span>Esperando la orden de compra.</span></p>
+        <div class="tira__pie">
+          <ul class="tira__datos">
+            <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+            <li class="categoria"><span class="solo-lector">Categoría: </span>Infraestructura</li>
+          </ul>
+          <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de «Renovar el certificado del portal de proveedores»"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></svg></button></div>
+        </div>
+      </div>
+    </li>
+
+    <!-- De una sola vez: una sola fecha, sin atraso. -->
+    <li class="tira tira--sin-categoria tira--atrasada">
+      <span class="tira__jinete" aria-hidden="true"></span>
+      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f2-titulo f2-registro"><span class="casilla__caja"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+      <p class="tira__registro tira__desde" aria-hidden="true"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-29"><span class="tira__dia-semana">dom </span><span>29 nov</span></time><span>2 días</span></p>
+      <span class="solo-lector" id="f2-registro">desde 29 nov · 2 días</span>
+      <div class="tira__cuerpo">
+        <p class="tira__titulo" id="f2-titulo"><a class="tira__enlace" href="#" title="Actualizar inventario de equipos">Actualizar inventario de equipos</a></p>
+        <div class="tira__pie">
+          <ul class="tira__datos">
+            <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+          </ul>
+          <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de «Actualizar inventario de equipos»"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></svg></button></div>
+        </div>
+      </div>
+    </li>
+
+    <!-- NUEVO: la serie diaria que nadie atendió. Una sola fila (la del 30 nov); el margen dice desde
+         cuándo va atrasada la serie (atraso.desde) y la anotación cuántas fechas lleva y cuál se marca. -->
+    <li class="tira cat--ladrillo tira--atrasada">
+      <span class="tira__jinete" aria-hidden="true"></span>
+      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="f3-titulo f3-registro"><span class="casilla__caja"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+      <p class="tira__registro tira__desde" aria-hidden="true"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-17"><span class="tira__dia-semana">mar </span><span>17 nov</span></time><span>14 días</span></p>
+      <span class="solo-lector" id="f3-registro">atrasada desde 17 nov · 14 fechas sin hacer</span>
+      <div class="tira__cuerpo">
+        <p class="tira__titulo" id="f3-titulo"><a class="tira__enlace" href="#" title="Conciliar accesos de usuarios del sistema de nómina con la lista de altas y bajas">Conciliar accesos de usuarios del sistema de nómina con la lista de altas y bajas</a></p>
+        <p class="anotacion anotacion--atraso" aria-hidden="true"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9A8 8 0 1 1 4 13"/><path d="M4 4v5h5"/><path d="M12 8v4.5l3 2"/></svg><span class="anotacion__titulo"><span class="anotacion__cifra">14</span> <strong>fechas sin hacer</strong></span></p>
+        <div class="tira__pie">
+          <ul class="tira__datos">
+            <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+            <li class="categoria"><span class="solo-lector">Categoría: </span>Seguridad</li>
+          </ul>
+          <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de «Conciliar accesos de usuarios del sistema de nómina con la lista de altas y bajas»"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></svg></button></div>
+        </div>
+      </div>
+    </li>
+
+  </ul>
+</section>
+
+<!-- ============ Hoy ============ -->
+<section class="separador" aria-labelledby="hoy-del-dia">
+  <div class="separador__cabeza">
+    <h2 class="separador__pestana" id="hoy-del-dia"><svg class="icono icono--chico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/></svg>Hoy <span class="separador__cuenta">3</span></h2>
+    <p class="separador__nota">Por hora</p>
+  </div>
+  <ul class="charola">
+
+    <li class="tira cat--azul tira--hecha">
+      <span class="tira__jinete" aria-hidden="true"></span>
+      <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="h1-titulo h1-registro"><span class="casilla__caja"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+      <p class="tira__registro" aria-hidden="true"><time class="tira__hora">08:00</time><span>15 min</span></p>
+      <span class="solo-lector" id="h1-registro">08:00 · 15 min</span>
+      <div class="tira__cuerpo">
+        <p class="tira__titulo" id="h1-titulo"><a class="tira__enlace" href="#" title="Verificar respaldo nocturno">Verificar respaldo nocturno</a></p>
+        <div class="tira__pie">
+          <div class="sello-grupo">
+            <p class="sello"><svg class="icono icono--chico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Hecha<time> 08:12</time></p>
+            <ul class="tira__datos">
+              <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+              <li><button class="subtareas__boton" type="button" aria-expanded="false"><svg class="icono icono--chico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.5" cy="18" r="1.5"/></svg><span><span class="solo-lector">Subtareas:</span> 2 de 2</span><svg class="icono icono--chico icono--chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg></button></li>
+              <li class="categoria"><span class="solo-lector">Categoría: </span>Infraestructura</li>
+            </ul>
+          </div>
+          <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de «Verificar respaldo nocturno»"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></svg></button></div>
+        </div>
+        <p class="tira__comentario"><svg class="icono icono--chico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9.5L5 20v-4H4z"/></svg><span><span class="solo-lector">Comentario: </span>Copia completa, 412 GB</span></p>
+      </div>
+    </li>
+
+    <!-- NUEVO: hoy toca y la serie trae atraso. No sale en Atrasadas: su fila de hoy lo dice.
+         Marcarla es retomar; el atraso deja de mostrarse. La casilla no va en ámbar: es la de hoy. -->
+    <li class="tira cat--ladrillo">
+      <span class="tira__jinete" aria-hidden="true"></span>
+      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="h2-titulo h2-registro"><span class="casilla__caja"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+      <p class="tira__registro" aria-hidden="true"><time class="tira__hora">10:30</time><span>30 min</span></p>
+      <span class="solo-lector" id="h2-registro">10:30 · 30 min; atrasada desde 26 nov · 4 fechas sin hacer</span>
+      <div class="tira__cuerpo">
+        <p class="tira__titulo" id="h2-titulo"><a class="tira__enlace" href="#" title="Revisar alertas del firewall">Revisar alertas del firewall</a></p>
+        <p class="anotacion anotacion--atraso" aria-hidden="true"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 9A8 8 0 1 1 4 13"/><path d="M4 4v5h5"/><path d="M12 8v4.5l3 2"/></svg><span class="anotacion__titulo"><strong>Atrasada</strong> desde <time datetime="2026-11-26"><span class="tira__dia-semana">jue </span>26 nov</time></span><span class="anotacion__punto">·</span><span><span class="anotacion__cifra">4</span> fechas sin hacer</span></p>
+        <div class="tira__pie">
+          <ul class="tira__datos">
+            <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+            <li class="categoria"><span class="solo-lector">Categoría: </span>Seguridad</li>
+          </ul>
+          <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de «Revisar alertas del firewall»"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></svg></button></div>
+        </div>
+      </div>
+    </li>
+
+    <li class="tira cat--ocre">
+      <span class="tira__jinete" aria-hidden="true"></span>
+      <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="h3-titulo h3-registro"><span class="casilla__caja"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+      <p class="tira__registro" aria-hidden="true"><time class="tira__hora">17:00</time></p>
+      <span class="solo-lector" id="h3-registro">17:00</span>
+      <div class="tira__cuerpo">
+        <p class="tira__titulo" id="h3-titulo"><a class="tira__enlace" href="#" title="Enviar reporte semanal a dirección">Enviar reporte semanal a dirección</a></p>
+        <div class="tira__pie">
+          <ul class="tira__datos">
+            <li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li>
+            <li class="categoria"><span class="solo-lector">Categoría: </span>Reportes</li>
+          </ul>
+          <div class="tira__acciones"><button class="boton-icono" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Acciones de «Enviar reporte semanal a dirección»"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><g stroke-width="2.6"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></g></svg></button></div>
+        </div>
+      </div>
+    </li>
+
+  </ul>
+</section>
+
+</div></main></div></div></div>
+</body>
+</html>

@@ -1,0 +1,523 @@
+/*
+ * Kairos · maqueta de la fase 4 (avisos por correo y sección "Avisos" de Mi cuenta).
+ * Importa lo aprobado en la fase 3 (que trae la 2, la 1 y ../tokens.css). Aquí solo va lo
+ * nuevo. Lo marcado "producción" se copió de web/src/estilos/cuenta.css para que Mi cuenta se
+ * vea como hoy. Usa solo las variables de tokens.css; ningún color nuevo. Las clases .mq-* son
+ * de la maqueta. Los correos viven aparte, en correos/, con estilos en línea.
+ */
+
+@import url("../fase-3/maqueta.css");
+
+/* ==========================================================================
+   Producción (cuenta.css): Mi cuenta
+   ========================================================================== */
+
+.cuenta__datos {
+  display: grid;
+  gap: var(--e-1);
+}
+
+.cuenta__nombre {
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+}
+
+.cuenta__correo {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+.cuenta__papel {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.cuenta__seccion {
+  display: grid;
+  gap: var(--e-4);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.cuenta__seccion .formulario__titulo {
+  float: none;
+  width: auto;
+  margin-bottom: 0;
+}
+
+.cuenta__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--e-2) var(--e-3);
+}
+
+.cuenta__explicacion {
+  flex: 1 1 18rem;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.cuenta__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-4);
+}
+
+/* ==========================================================================
+   Nuevo: sección "Avisos"
+   ========================================================================== */
+
+/* La explicación y la dirección a la que llegan, bajo el título. */
+.avisos__destino {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.avisos__destino .registro {
+  color: var(--tinta);
+}
+
+/* Los avisos son renglones de la charola: una hoja hundida con reglas entre ellos, como las
+   filas de Hoy, para que se lean como una lista de cosas que llegan y no como un formulario. */
+.avisos__lista {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+}
+
+.aviso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--e-1) var(--e-4);
+  padding: var(--e-4);
+}
+
+.aviso + .aviso {
+  border-top: var(--borde) solid var(--regla-suave);
+}
+
+.aviso__nombre {
+  grid-column: 1;
+  align-self: center;
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta);
+}
+
+.aviso__ayuda {
+  grid-column: 1;
+  max-width: 52ch;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.aviso__interruptor {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+/* Lo que se ajusta de un aviso encendido (hora, minutos) baja bajo su ayuda, a todo lo ancho;
+   apagado, no se muestra (se conserva lo elegido). */
+.aviso__ajuste {
+  grid-column: 1 / -1;
+  margin-top: var(--e-3);
+}
+
+.aviso--apagado .aviso__nombre {
+  color: var(--tinta-2);
+}
+
+/* La etiqueta "Jefes y administración" va en su propio renglón bajo el nombre. */
+.aviso__solo {
+  display: flex;
+  width: fit-content;
+  margin-top: var(--e-1);
+}
+
+/* La hora, tecleada: mono y del ancho de "07:30". */
+.campo__control--hora {
+  max-width: 9rem;
+  font-family: var(--fuente-registro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Interruptor ----------
+   Una pestaña que se corre, con radios del sistema (no una píldora). Encendido: pista en tinta
+   impresa y la pestaña clara con su palomita a la derecha. Apagado: pista hundida (campo) con
+   borde y la pestaña en tinta a la izquierda, sin palomita. Posición, palomita y relleno dicen
+   el estado; el color solo lo refuerza. El área táctil es de 44 px. */
+.interruptor {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.interruptor__control {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.interruptor__pista {
+  position: relative;
+  display: block;
+  width: 3rem;
+  height: 1.625rem;
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  transition: background-color 160ms ease-out, border-color 160ms ease-out;
+}
+
+.interruptor__pista::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: var(--radio-s);
+  background: var(--tinta-3);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease-out;
+}
+
+.interruptor__pista .icono {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: -0.4375rem;
+  stroke: var(--impresa);
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.interruptor__control:checked + .interruptor__pista {
+  border-color: var(--impresa);
+  background: var(--impresa);
+}
+
+.interruptor__control:checked + .interruptor__pista::before {
+  transform: translateX(1.375rem);
+  background: var(--sobre-impresa);
+}
+
+.interruptor__control:checked + .interruptor__pista .icono {
+  opacity: 1;
+}
+
+.interruptor:hover .interruptor__pista {
+  border-color: var(--tinta);
+}
+
+.interruptor__control:checked:hover + .interruptor__pista,
+.interruptor:hover .interruptor__control:checked + .interruptor__pista {
+  border-color: var(--impresa-fuerte);
+  background: var(--impresa-fuerte);
+}
+
+.interruptor__control:focus-visible + .interruptor__pista {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.interruptor__control:disabled + .interruptor__pista {
+  border-color: var(--regla-fuerte);
+  background: var(--campo);
+}
+
+.interruptor__control:disabled + .interruptor__pista::before {
+  background: var(--tinta-apagada);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interruptor__pista,
+  .interruptor__pista::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .interruptor__pista {
+    border-color: CanvasText;
+  }
+
+  .interruptor__pista::before {
+    background: CanvasText;
+  }
+
+  .interruptor__control:checked + .interruptor__pista {
+    background: Highlight;
+  }
+
+  .interruptor__control:checked + .interruptor__pista::before {
+    background: HighlightText;
+  }
+}
+
+/* ---------- Minutos del previo: radios con la forma de los atajos de periodo ----------
+   La elegida con marco interior sobre el tinte de acción (The Ring Not Frame Rule). */
+.minutos {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.minutos__opciones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 5.5rem));
+  gap: var(--e-2);
+}
+
+.minuto {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 var(--e-1);
+  white-space: nowrap;
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta);
+  cursor: pointer;
+}
+
+.minuto input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.minuto:hover {
+  border-color: var(--tinta);
+}
+
+.minuto:has(input:checked) {
+  border-color: var(--impresa);
+  background: var(--impresa-tinte);
+  box-shadow: inset 0 0 0 1px var(--impresa);
+  font-weight: var(--peso-fuerte);
+  color: var(--impresa-fuerte);
+}
+
+.minuto:has(input:focus-visible) {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+/* ---------- Guardar y correo de prueba ---------- */
+
+.avisos__guardar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-4);
+}
+
+.avisos__estado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.avisos__estado .icono {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.avisos__estado--guardado {
+  color: var(--tinta);
+}
+
+.avisos__estado--guardado .icono {
+  stroke: var(--impresa);
+}
+
+.avisos__estado--pendiente .icono {
+  stroke: var(--tinta-2);
+}
+
+.prueba {
+  display: grid;
+  gap: var(--e-3);
+  padding-top: var(--e-4);
+  border-top: var(--borde) dashed var(--regla);
+}
+
+.prueba__titulo {
+  font-size: var(--t-cuerpo);
+  font-weight: var(--peso-fuerte);
+}
+
+.prueba__texto {
+  max-width: 56ch;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.prueba__acciones {
+  display: grid;
+  gap: var(--e-2);
+  justify-items: start;
+}
+
+/* Cargando: la hoja de avisos con renglones vacíos (sin brillo animado), y la frase. */
+.avisos__cargando {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border: var(--borde) dashed var(--regla-fuerte);
+  border-radius: var(--radio-l);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+/* ==========================================================================
+   Maqueta: correos dentro de la página
+   ========================================================================== */
+
+.mq-correos {
+  display: grid;
+  gap: var(--e-6);
+}
+
+.mq-correo {
+  display: grid;
+  gap: var(--e-3);
+  margin: 0;
+}
+
+.mq-correo__asunto {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+.mq-correo__pares {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), max-content));
+  align-items: start;
+  gap: var(--e-4);
+}
+
+.mq-correo iframe {
+  display: block;
+  width: var(--mq-ancho, 600px);
+  max-width: 100%;
+  height: var(--mq-alto, 900px);
+  border: var(--borde) dashed var(--regla-fuerte);
+  background: var(--charola);
+}
+
+.mq-correo pre {
+  max-width: 36rem;
+  max-height: var(--mq-alto, 900px);
+  margin: 0;
+  padding: var(--e-4);
+  overflow: auto;
+  border: var(--borde) dashed var(--regla-fuerte);
+  background: var(--tarjeta-alzada);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  color: var(--tinta);
+}
+
+:root[data-vista="celular"] .mq-correo iframe {
+  --mq-ancho: 375px;
+}
+
+.mq-piezas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: var(--e-5);
+}
+
+.mq-pieza {
+  display: grid;
+  gap: var(--e-2);
+  margin: 0;
+}
+
+.mq-pieza > .hoja__tarjeta {
+  border-radius: var(--radio-l);
+}
+
+/* ---------- Hora del resumen: dos listas nativas en 24 h ---------- */
+.hora {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hora__listas {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.hora__lista {
+  width: 5.5rem;
+}
+
+.hora__lista .campo__control {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-cuerpo);
+  font-variant-numeric: tabular-nums;
+}
+
+.hora__dos {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-fila);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+/* En las piezas sueltas la sección no lleva la regla de arriba: ya está en su tarjeta. */
+.mq-pieza .cuenta__seccion {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* En las capturas no hay transiciones: el tema se pone al cargar y no debe quedar a medias. */
+:root[data-captura] *,
+:root[data-captura] *::before {
+  transition: none !important;
+}

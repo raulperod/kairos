@@ -1,0 +1,56 @@
+/*
+ * Kairos · maqueta de la crítica 2 (2026-12-01): atrasadas por actividad.
+ * Lo nuevo sobre los estilos reales de la app (web/src/estilos). Solo variables de tokens.css.
+ */
+
+/*
+ * La marca de atraso: una anotación como la de "Pospuesta", bajo el título y antes de los
+ * datos. Es una nota tecleada en la tarjeta, no una etiqueta más entre prioridad y categoría.
+ * Icono de reloj hacia atrás (el de la pestaña Atrasadas) + palabra en ámbar, fechas y cifra
+ * en mono. Solo la llevan las filas con atraso; las demás no cambian.
+ */
+.anotacion--atraso > .icono {
+  color: var(--aviso);
+}
+
+.anotacion--atraso .anotacion__titulo {
+  color: var(--aviso);
+}
+
+/* La fecha no se parte entre líneas ("26 / nov"). */
+.anotacion--atraso time {
+  white-space: nowrap;
+}
+
+/* La cifra de fechas sin hacer: tecleada, como las fechas. */
+.anotacion__cifra {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+}
+
+/* El punto que une las dos partes solo existe en una línea (escritorio). */
+.anotacion__punto {
+  display: none;
+}
+
+/* En escritorio cabe en una sola línea: "Atrasada desde 26 nov · 4 fechas sin hacer". */
+@container app (min-width: 48rem) {
+  .anotacion--atraso {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--e-2);
+  }
+
+  .anotacion--atraso > .icono {
+    align-self: flex-start;
+  }
+
+  .anotacion--atraso .anotacion__punto {
+    display: inline;
+    color: var(--tinta-3);
+  }
+}

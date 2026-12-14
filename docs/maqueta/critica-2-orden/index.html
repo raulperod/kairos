@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairos · maqueta: Administración y fila</title>
+<!-- Portada de la maqueta de la crítica 2, orden (2026-12-01). Enlaza los estilos reales de la app. -->
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/700.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/400.css">
+<link rel="stylesheet" href="../../../web/src/estilos/tokens.css">
+<link rel="stylesheet" href="../../../web/src/estilos/base.css">
+<link rel="stylesheet" href="../../../web/src/estilos/componentes.css">
+<link rel="stylesheet" href="../../../web/src/estilos/app.css">
+<link rel="stylesheet" href="../../../web/src/estilos/formulario.css">
+<link rel="stylesheet" href="../../../web/src/estilos/cuenta.css">
+<link rel="stylesheet" href="maqueta.css">
+<style>
+  /* Solo de la portada. */
+  .portada { max-width: 42rem; margin: 0 auto; padding: var(--e-5) var(--e-4); display: grid; gap: var(--e-5); }
+  .portada__iconos { display: flex; flex-wrap: wrap; gap: var(--e-5); }
+  .portada__icono { flex: 1 1 7rem; text-align: center; display: grid; justify-items: center; gap: var(--e-2); font-size: var(--t-dato); color: var(--tinta-2); }
+  .portada__icono .icono { width: 3rem; height: 3rem; color: var(--tinta); }
+  .portada a { color: var(--impresa-fuerte); }
+</style>
+</head>
+<body>
+<main class="portada">
+<div class="hoja">
+<h1 class="separador__pestana">Crítica 2: orden</h1>
+<div class="hoja__tarjeta">
+<section class="formulario__grupo admin__seccion" aria-labelledby="p-pantallas">
+<h2 class="formulario__titulo" id="p-pantallas">Pantallas</h2>
+<ul class="lista">
+<li class="lista__fila"><a href="administracion.html">Administración de la administradora</a><span class="campo__ayuda">Saltos, cuentas por equipo, equipos compactos</span></li>
+<li class="lista__fila"><a href="hoy.html">Hoy de la miembro</a><span class="campo__ayuda">Sin "Media", "asignada" como icono</span></li>
+</ul>
+</section>
+<section class="formulario__grupo admin__seccion" aria-labelledby="p-icono">
+<h2 class="formulario__titulo" id="p-icono">El icono de "asignada"</h2>
+<div class="portada__iconos">
+<div class="portada__icono"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 14v5h16v-5"/><path d="M12 3v11M8 10l4 4 4-4"/></svg>Antes (se lee "descargar")</div>
+<div class="portada__icono"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.6 3.6-5.5 6.5-5.5 1.6 0 3 .5 4.2 1.5"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></svg>Propuesta: de una persona</div>
+<div class="portada__icono"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>"Responsable", para comparar</div>
+<div class="portada__icono"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7"/><path d="M3 10h17M8 3v4M15 3v4"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></svg>"Pospuesta", misma flecha</div>
+</div>
+</section>
+</div>
+</div>
+</main>
+</body>
+</html>

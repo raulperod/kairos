@@ -1,0 +1,13 @@
+Asunto: Kairos · A las 08:00: Verificar respaldo nocturno
+
+Kairos · mar 17 nov · 07:45
+
+En 15 minutos, a las 08:00, te toca:
+
+  08:00  Verificar respaldo nocturno (Diaria)
+
+Abrir Kairos: https://kairos.example.com/
+
+--
+Te llega porque pediste un aviso 15 minutos antes de cada actividad con hora.
+Cambiar mis avisos: https://kairos.example.com/cuenta#avisos

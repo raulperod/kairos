@@ -1,0 +1,90 @@
+# PLANTILLA con valores de ejemplo: sirve tal cual para desarrollo local y para las pruebas.
+# Para desplegar tu propia instalación, copia este archivo a `mcp/wrangler.produccion.toml` (ignorado
+# por git), pon ahí tus dominios e identificadores y despliega con `npm run desplegar:mcp`. Ver
+# «Despliegue» en README.md. No despliegues con este archivo: sus valores no son de nadie.
+name = "kairos-mcp"
+main = "src/index.ts"
+compatibility_date = "2026-11-10"
+# nodejs_compat: `agents/mcp/server` usa AsyncLocalStorage. global_fetch_strictly_public: los
+# Client ID Metadata Documents se piden sin el ruteo heredado de la misma zona (protección SSRF);
+# sin ella el proveedor no los anuncia.
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+workers_dev = false
+preview_urls = false
+
+# Dominio propio, fuera de Cloudflare Access: lo llaman las IA desde internet.
+[[routes]]
+pattern = "mcp.example.com"
+custom_domain = true
+
+# Registros del Worker (Workers Logs) sin la consulta de las URL: `/autorizar/fin?…&ticket=…` lleva
+# el ticket de un solo uso y no debe quedar escrito. Se conservan las invocaciones (ruta, estado y
+# duración) y los `console.*`, que nunca imprimen el ticket.
+[observability]
+enabled = true
+redact_query_string = true
+
+[vars]
+# Web de Kairos: ahí está la pantalla de consentimiento `/conectar`.
+URL_KAIROS = "https://kairos.example.com"
+# Dirección pública de este Worker, sin barra final: la misma del dominio de [[routes]]. De ella
+# salen el emisor OAuth y el recurso de los tokens (`<URL_MCP>/mcp`). Debe ser igual a la
+# `URL_MCP` del Worker `kairos`.
+URL_MCP = "https://mcp.example.com"
+# MCP_INTERNO es un secreto (`npx wrangler secret put MCP_INTERNO -c mcp/wrangler.produccion.toml`): el mismo
+# valor que en el Worker `kairos`.
+
+# Grants, tokens y clientes del proveedor OAuth. Antes del primer despliegue se crea a mano
+# (`npx wrangler kv namespace create OAUTH_KV -c mcp/wrangler.produccion.toml`) y se pega su `id`
+# en ese archivo. `wrangler dev` usa uno local de todos modos, con el de ejemplo.
+[[kv_namespaces]]
+binding = "OAUTH_KV"
+id = "00000000000000000000000000000000"
+
+# La misma base D1 que Kairos (solicitudes y conexiones del MCP).
+[[d1_databases]]
+binding = "DB"
+database_name = "kairos"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# El Worker Rust `kairos`, al que se llama por las rutas /api/* en modo interno MCP.
+[[services]]
+binding = "KAIROS"
+service = "kairos"
+
+# Límites por minuto de /mcp (aproximados, por ubicación; el periodo solo puede ser 10 o 60 s).
+# Llaves: "<usuario>:<conexión>" por app y "<usuario>" por usuario. Los diarios los lleva Kairos.
+# `namespace_id` es un entero propio de la cuenta, distinto en cada limitador.
+[[ratelimits]]
+name = "LIMITE_APP_LECTURA"
+namespace_id = "6001"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "LIMITE_APP_ESCRITURA"
+namespace_id = "6002"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "LIMITE_USUARIO_LECTURA"
+namespace_id = "6003"
+simple = { limit = 120, period = 60 }
+
+[[ratelimits]]
+name = "LIMITE_USUARIO_ESCRITURA"
+namespace_id = "6004"
+simple = { limit = 30, period = 60 }
+
+# Límites por minuto por IP (llave "<ruta>:<CF-Connecting-IP>") de las rutas públicas sin
+# autenticar, antes de tocar D1 o KV: así nadie agota las cuotas que se comparten con Kairos.
+# /autorizar y /registro: 20 por ruta.
+[[ratelimits]]
+name = "LIMITE_IP_AUTORIZAR"
+namespace_id = "6005"
+simple = { limit = 20, period = 60 }
+
+# /token y /autorizar/fin: 30 por ruta.
+[[ratelimits]]
+name = "LIMITE_IP_TOKEN"
+namespace_id = "6006"
+simple = { limit = 30, period = 60 }

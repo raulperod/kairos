@@ -1,0 +1,25 @@
+Asunto: Kairos · Equipo Sistemas — semana del 9 al 15 nov
+
+Kairos · lun 16 nov
+Semana del lun 9 al dom 15 nov
+
+Equipo Sistemas
+Cumplimiento 89 % (semana anterior 84 %)
+
+POR PERSONA, DE PEOR A MEJOR
+  Iván Ruiz             78 %   4 atrasadas
+  Jorge Salas           85 %   2 atrasadas
+  Andrés Valdez         91 %
+  Paola Encinas         95 %
+
+NECESITAN ATENCIÓN (4)
+  · Revisar licencias de antivirus (Iván Ruiz) — atrasada desde el mar 10 nov
+  · Inventario de equipo de cómputo (Iván Ruiz) — atrasada desde el jue 12 nov
+  · Respaldo semanal del servidor (Jorge Salas) — omitida 2 veces
+  · Conciliar accesos de usuarios (Paola Encinas) — terminada tarde 3 veces
+
+Ver estadísticas: https://kairos.example.com/seguimiento/estadisticas?desde=2026-11-09&hasta=2026-11-15
+
+--
+Te llega cada lunes porque tienes activado el resumen semanal del equipo.
+Cambiar mis avisos: https://kairos.example.com/cuenta#avisos

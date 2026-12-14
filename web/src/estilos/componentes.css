@@ -1,0 +1,653 @@
+/*
+ * Componentes reutilizables: botones, campos, avisos, nota, interruptor de tema, pestaña y
+ * estados de arranque. Tomados de docs/maqueta/maqueta.css; lo marcado "nuevo" no está en la
+ * maqueta y se derivó de sus mismas reglas. Usa solo las variables de tokens.css.
+ */
+
+/* ---------- Marca ---------- */
+
+/* Símbolo y palabra en una sola tinta (docs/marca/): la impresa en claro y, en oscuro, la
+   versión negativa en tinta clara. El alto lo pone cada lugar con --marca-alto. */
+.marca {
+  display: block;
+  flex: none;
+  height: var(--marca-alto, 1.75rem);
+  width: auto;
+  aspect-ratio: 152 / 32;
+  color: var(--impresa);
+}
+
+:root[data-theme="dark"] .marca {
+  color: var(--tinta);
+}
+
+@media (forced-colors: active) {
+  .marca {
+    color: CanvasText;
+  }
+}
+
+/* ---------- Botones ---------- */
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-2);
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: var(--borde) solid transparent;
+  border-radius: var(--radio-m);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-justa);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color var(--d-rapida) var(--curva-salida),
+    border-color var(--d-rapida) var(--curva-salida);
+}
+
+.boton--primario {
+  background: var(--impresa);
+  color: var(--sobre-impresa);
+}
+
+.boton--primario:hover {
+  background: var(--impresa-fuerte);
+  color: var(--sobre-impresa);
+}
+
+.boton--secundario {
+  background: var(--tarjeta-alzada);
+  border-color: var(--campo-borde);
+  color: var(--tinta);
+}
+
+.boton--secundario:hover {
+  border-color: var(--impresa);
+}
+
+.boton--texto {
+  background: transparent;
+  color: var(--impresa);
+  padding: 0 var(--e-2);
+}
+
+.boton--texto:hover {
+  background: var(--impresa-tinte);
+}
+
+.boton--ancho {
+  width: 100%;
+}
+
+.boton:disabled,
+.boton[aria-disabled="true"] {
+  background: var(--campo);
+  border-color: var(--regla);
+  color: var(--tinta-apagada);
+  cursor: not-allowed;
+}
+
+/* Nuevo: un botón ocupado (enviando) no es un botón deshabilitado sin más. */
+.boton[aria-busy="true"] {
+  cursor: progress;
+}
+
+.boton--texto:disabled {
+  background: transparent;
+  border-color: transparent;
+}
+
+/* Nuevo: giro dentro del botón mientras se envía (mismo trazo que .casilla__giro). */
+.boton__giro {
+  width: var(--icono-chico);
+  height: var(--icono-chico);
+  flex: none;
+  border: var(--borde-foco) solid var(--regla-fuerte);
+  border-top-color: var(--impresa);
+  border-radius: var(--radio-pleno);
+  animation: girar var(--d-pulso) linear infinite;
+}
+
+/* ---------- Campos ---------- */
+
+.campo {
+  display: grid;
+  gap: var(--e-1);
+}
+
+.campo__etiqueta {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+}
+
+.campo__control {
+  width: 100%;
+  min-height: var(--tactil);
+  padding: var(--e-2) var(--e-3);
+  background: var(--campo);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  color: var(--tinta);
+  caret-color: var(--impresa);
+  transition: border-color var(--d-rapida) var(--curva-salida);
+}
+
+.campo__control::placeholder {
+  color: var(--tinta-3);
+}
+
+.campo__control:hover {
+  border-color: var(--tinta-3);
+}
+
+.campo__control:focus-visible {
+  outline-offset: 0;
+  border-color: var(--foco);
+}
+
+.campo__control[aria-invalid="true"] {
+  border-color: var(--peligro);
+}
+
+.campo__control:disabled {
+  color: var(--tinta-apagada);
+  border-color: var(--regla);
+  cursor: not-allowed;
+}
+
+/* Nuevo: el autocompletado del navegador conserva el fondo hundido y la tinta del tema. */
+.campo__control:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 var(--e-8) var(--campo) inset;
+  -webkit-text-fill-color: var(--tinta);
+  caret-color: var(--impresa);
+}
+
+.campo__ayuda {
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+/* Nuevo: el error de un campo, debajo de él, con icono y palabra (no solo color). */
+.campo__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--peligro);
+}
+
+.campo__error .icono {
+  margin-top: calc(var(--borde) * 1);
+}
+
+.campo__control--codigo {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-codigo);
+  letter-spacing: var(--espaciado-codigo);
+  text-align: center;
+  padding-inline: var(--e-2);
+}
+
+/* ---------- Avisos dentro de un formulario ---------- */
+
+.alerta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--e-1) var(--e-3);
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid currentColor;
+  border-radius: var(--radio-m);
+  color: var(--peligro);
+  background: var(--peligro-tinte);
+}
+
+.alerta__titulo {
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+}
+
+.alerta__texto {
+  grid-column: 2;
+  color: var(--tinta);
+  font-size: var(--t-dato);
+}
+
+/* Nota informativa. */
+.nota {
+  display: flex;
+  gap: var(--e-3);
+  align-items: flex-start;
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--impresa-tinte);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  line-height: var(--interlinea-fila);
+}
+
+.nota .icono {
+  color: var(--impresa);
+}
+
+/* ---------- Interruptor de tema ---------- */
+
+.tema {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: transparent;
+  color: var(--tinta-2);
+  cursor: pointer;
+}
+
+.tema:hover {
+  color: var(--tinta);
+  border-color: var(--campo-borde);
+}
+
+/* ---------- Pestaña de separador (la hoja de acceso la usa como encabezado) ---------- */
+
+.separador__pestana {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--e-6);
+  padding: var(--e-1) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-bottom: 0;
+  border-radius: var(--radio-l) var(--radio-l) 0 0;
+  background: var(--tarjeta);
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+}
+
+/* ---------- Estados de arranque ---------- */
+
+.fallo {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-3);
+  padding: var(--e-6) var(--e-5);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta);
+}
+
+.fallo__titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  font-size: var(--t-fila);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+  color: var(--peligro);
+}
+
+.fallo__texto {
+  color: var(--tinta-2);
+  max-width: 40ch;
+}
+
+/* Nuevo: indicador de carga del arranque. */
+.cargando {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.cargando__giro {
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  border: var(--borde-foco) solid var(--regla-fuerte);
+  border-top-color: var(--impresa);
+  border-radius: var(--radio-pleno);
+  animation: girar var(--d-pulso) linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boton__giro,
+  .cargando__giro {
+    animation: none;
+  }
+}
+
+/* ---------- Nuevo (Tarea 23): piezas de Mi cuenta y Administración ---------- */
+
+/* Etiqueta de estado: palabra en una caja de regla impresa (nunca solo color). */
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--e-5);
+  padding: 0 var(--e-2);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-justa);
+  white-space: nowrap;
+}
+
+/* "Activa": impresa en la tinta de acción (tinte + peso), como un día marcado. */
+.etiqueta--impresa {
+  border-color: var(--impresa);
+  background: var(--impresa-tinte);
+  color: var(--impresa-fuerte);
+  font-weight: var(--peso-fuerte);
+}
+
+.etiqueta--apagada {
+  border-style: dashed;
+  color: var(--tinta-3);
+}
+
+/* Copiar al portapapeles y su resultado junto al botón. */
+.copiar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+}
+
+.copiar__lugar {
+  display: inline-flex;
+}
+
+.copiar__resultado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.copiar__resultado--fallo {
+  color: var(--peligro);
+  font-weight: var(--peso-medio);
+}
+
+/* Secreto que se muestra una vez: tecleado en mono sobre la cartulina, seleccionable. */
+/* Va dentro de la caja del cuadro modal: solo el registro tecleado lleva la cartulina. */
+.secreto {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.secreto__lista,
+.secreto__valor {
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  background: var(--charola);
+}
+
+.secreto__titulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+}
+
+.secreto__titulo:focus,
+.activar__instruccion:focus {
+  outline: none;
+}
+
+.secreto__titulo:focus-visible,
+.activar__instruccion:focus-visible {
+  outline: var(--borde-foco) solid var(--foco);
+}
+
+.secreto__lista,
+.secreto__valor,
+.clave {
+  font-family: var(--fuente-registro);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+  user-select: all;
+}
+
+.secreto__lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: var(--e-2) var(--e-5);
+  padding-left: var(--e-7);
+  list-style: decimal-leading-zero;
+  font-size: var(--t-cuerpo);
+}
+
+.secreto__lista li::marker {
+  color: var(--tinta-3);
+  font-size: var(--t-registro);
+}
+
+.secreto__valor {
+  font-size: var(--t-encabezado);
+  overflow-wrap: anywhere;
+}
+
+.secreto__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+
+/* Código QR: siempre oscuro sobre claro, también en el tema oscuro (así lo leen las cámaras).
+   Por eso usa los valores fijos de `tinta` y `tarjeta-alzada` del tema claro. */
+.qr {
+  display: block;
+  flex: none;
+  width: 11rem;
+  height: 11rem;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+}
+
+.qr__fondo {
+  fill: #fbfcfb;
+}
+
+.qr__modulos {
+  fill: #16201c;
+}
+
+/* Diálogo de confirmación: la única pieza que flota, con la sombra de lo alzado. */
+/* El <dialog> modal ocupa toda la ventana y ES el velo: un clic fuera de la caja cae en él. */
+.dialogo__fondo {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: var(--e-4);
+  border: 0;
+  background: color-mix(in srgb, var(--charola) 72%, transparent);
+  color: var(--tinta);
+}
+
+.dialogo__fondo[open] {
+  display: grid;
+  place-items: center;
+}
+
+.dialogo__fondo::backdrop {
+  background: transparent;
+}
+
+/* Nuevo: un cuadro con un secreto puede pasar del alto de un celular: la caja se desplaza. */
+.dialogo {
+  display: grid;
+  gap: var(--e-3);
+  width: 100%;
+  max-width: 28rem;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--e-5);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+  box-shadow: var(--sombra-alzada);
+}
+
+.dialogo__titulo {
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+}
+
+.dialogo__texto {
+  color: var(--tinta-2);
+}
+
+.dialogo__acciones {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  gap: var(--e-2);
+  padding-top: var(--e-2);
+}
+
+.dialogo__acciones .boton {
+  flex: 1 1 auto;
+}
+
+/* ---------- Interruptor (fase 4, docs/maqueta/fase-4) ----------
+   Una pestaña que se corre, con radios del sistema (no una píldora). Encendido: pista en tinta
+   impresa y la pestaña clara con su palomita a la derecha. Apagado: pista hundida (campo) con
+   borde y la pestaña en tinta a la izquierda, sin palomita. Posición, palomita y relleno dicen
+   el estado; el color solo lo refuerza. El área táctil es de 44 px. */
+.interruptor {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 3.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.interruptor__control {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.interruptor__pista {
+  position: relative;
+  display: block;
+  /* Solo dibuja: el clic (también el de las pruebas) llega a la casilla, que cubre toda la caja. */
+  pointer-events: none;
+  width: 3rem;
+  height: 1.625rem;
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  transition: background-color 160ms ease-out, border-color 160ms ease-out;
+}
+
+.interruptor__pista::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: var(--radio-s);
+  background: var(--tinta-3);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 160ms ease-out;
+}
+
+.interruptor__pista .icono {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: -0.4375rem;
+  stroke: var(--impresa);
+  stroke-width: 3;
+  opacity: 0;
+}
+
+.interruptor__control:checked + .interruptor__pista {
+  border-color: var(--impresa);
+  background: var(--impresa);
+}
+
+.interruptor__control:checked + .interruptor__pista::before {
+  transform: translateX(1.375rem);
+  background: var(--sobre-impresa);
+}
+
+.interruptor__control:checked + .interruptor__pista .icono {
+  opacity: 1;
+}
+
+.interruptor:hover .interruptor__pista {
+  border-color: var(--tinta);
+}
+
+.interruptor__control:checked:hover + .interruptor__pista,
+.interruptor:hover .interruptor__control:checked + .interruptor__pista {
+  border-color: var(--impresa-fuerte);
+  background: var(--impresa-fuerte);
+}
+
+.interruptor__control:focus-visible + .interruptor__pista {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.interruptor__control:disabled + .interruptor__pista {
+  border-color: var(--regla-fuerte);
+  background: var(--campo);
+}
+
+.interruptor__control:disabled + .interruptor__pista::before {
+  background: var(--tinta-apagada);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .interruptor__pista,
+  .interruptor__pista::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .interruptor__pista {
+    border-color: CanvasText;
+  }
+
+  .interruptor__pista::before {
+    background: CanvasText;
+  }
+
+  .interruptor__control:checked + .interruptor__pista {
+    background: Highlight;
+  }
+
+  .interruptor__control:checked + .interruptor__pista::before {
+    background: HighlightText;
+  }
+}

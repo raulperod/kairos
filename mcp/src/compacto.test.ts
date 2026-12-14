@@ -1,0 +1,132 @@
+// Respuestas compactas de las herramientas: solo lo que la IA necesita.
+import { describe, expect, it } from "vitest";
+import { compactarDetalle, compactarItem, compactarSerie, hoyEnZona } from "./compacto";
+
+/** Un `Item` completo de `GET /api/hoy`, con datos de otras personas que no deben salir. */
+function item(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    serie_id: 41,
+    titulo: "Revisar facturas",
+    hora: "09:30",
+    duracion_min: 30,
+    prioridad: "alta",
+    fecha_original: "2026-11-10",
+    fecha_efectiva: "2026-11-12",
+    situacion: "pendiente",
+    a_tiempo: null,
+    pospuesta: true,
+    comentario: "nota privada",
+    completada_hora: null,
+    completada_por: null,
+    version: 3,
+    a_cargo: { tipo: "personas", personas: [{ id: 7, nombre: "Otra Persona" }] },
+    asignada: true,
+    creador_nombre: "Jefa",
+    categoria: { id: 2, nombre: "Soporte", color: "#00f" },
+    subtareas: [{ id: 1, titulo: "Paso", hecha: false }],
+    motivo: "viaje",
+    atraso: null,
+    puede_resolver: true,
+    puede_editar: false,
+    ...extra,
+  };
+}
+
+describe("compactarItem", () => {
+  it("deja solo actividad_id, titulo, fecha, estado, prioridad, hora y categoria", () => {
+    expect(compactarItem(item())).toEqual({
+      actividad_id: 41,
+      titulo: "Revisar facturas",
+      fecha: "2026-11-10",
+      estado: "pendiente",
+      prioridad: "alta",
+      hora: "09:30",
+      categoria: "Soporte",
+    });
+  });
+
+  it("omite hora y categoria cuando no hay", () => {
+    const compacto = compactarItem(item({ hora: null, categoria: null }));
+    expect(Object.keys(compacto).sort()).toEqual(["actividad_id", "estado", "fecha", "prioridad", "titulo"]);
+  });
+
+  it("también compacta una fila de la búsqueda", () => {
+    const fila = {
+      serie_id: 5, titulo: "Junta", fecha_original: "2026-11-01", fecha_efectiva: "2026-11-01", hora: null,
+      situacion: "completada", a_tiempo: true, pospuesta: false, prioridad: "media",
+      a_cargo: { tipo: "equipo", equipo: { id: 1, nombre: "Equipo" } }, equipo_nombre: "Equipo",
+      categoria: null, completada_el: "2026-11-01", completada_hora: "10:00",
+      completada_por: { id: 9, nombre: "Alguien" }, motivo: null, comentario: "x", serie_eliminada: false,
+    };
+    expect(compactarItem(fila)).toEqual({
+      actividad_id: 5, titulo: "Junta", fecha: "2026-11-01", estado: "completada", prioridad: "media",
+    });
+  });
+});
+
+describe("compactarSerie", () => {
+  it("la serie recién escrita: id, título, fecha de inicio, prioridad, hora, categoría y repetición", () => {
+    const serie = {
+      id: 8, titulo: "Pagar luz", descripcion: "notas", hora: null, duracion_min: null, prioridad: "media",
+      regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dias_semana: null, regla_dia_mes: 5,
+      regla_posicion: null, regla_mes: null, fecha_inicio: "2026-12-05", fecha_fin: null, arrastrar: true,
+      creador_id: 3, a_cargo: { tipo: "personas", personas: [{ id: 3, nombre: "Yo" }] }, equipo_id: 1,
+      creado_en: "2026-12-01T00:00:00Z", categoria: { id: 2, nombre: "Casa", color: "#000" },
+    };
+    expect(compactarSerie(serie)).toEqual({
+      actividad_id: 8, titulo: "Pagar luz", fecha: "2026-12-05", prioridad: "media", categoria: "Casa",
+      repeticion: "mensual_dia",
+    });
+  });
+});
+
+describe("compactarDetalle", () => {
+  it("notas, subtareas, repetición e historial; sin a_cargo ni ids de otras personas", () => {
+    const detalle = {
+      serie: {
+        id: 41, titulo: "Revisar facturas", descripcion: "<b>ojo</b>", hora: "09:30", duracion_min: 30,
+        prioridad: "alta", regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 5, regla_dia_mes: null,
+        regla_posicion: null, regla_mes: null, fecha_inicio: "2026-11-02", fecha_fin: null, arrastrar: true,
+        creador_id: 7, a_cargo: { tipo: "personas", personas: [{ id: 7, nombre: "Otra Persona" }] },
+        equipo_id: 1, creado_en: "x", categoria: { id: 2, nombre: "Soporte", color: "#00f" },
+        creador_nombre: "Otra Persona", asignada: false, eliminada: false, equipo_nombre: "Equipo",
+        serie_origen_id: null,
+      },
+      subtareas: [{ id: 1, titulo: "Paso uno", orden: 1 }],
+      pausas: [],
+      proximas: ["2026-11-12"],
+      ocurrencia: item(),
+      historial: [
+        {
+          fecha_original: "2026-11-03", fecha_efectiva: "2026-11-03", situacion: "completada", a_tiempo: true,
+          pospuesta: false, motivo: null, comentario: "listo", completada_hora: "10:00",
+          completada_el: "2026-11-03", completada_por_nombre: "Otra Persona",
+        },
+      ],
+      permisos: { editar: true, resolver: true, borrar_definitivo: false },
+      personas_del_equipo: null,
+    };
+    expect(compactarDetalle(detalle)).toEqual({
+      actividad_id: 41,
+      titulo: "Revisar facturas",
+      notas: "<b>ojo</b>",
+      prioridad: "alta",
+      hora: "09:30",
+      categoria: "Soporte",
+      repeticion: { tipo: "semanal", intervalo: 1, dias_semana: 5 },
+      fecha_inicio: "2026-11-02",
+      subtareas: ["Paso uno"],
+      proximas: ["2026-11-12"],
+      ocurrencia: compactarItem(item()),
+      historial: [{ fecha: "2026-11-03", estado: "completada", comentario: "listo", completada_por: "Otra Persona" }],
+    });
+  });
+});
+
+describe("hoyEnZona", () => {
+  it("la fecha en America/Hermosillo, aunque en UTC ya sea otro día", () => {
+    // 2026-11-11T02:00Z son las 19:00 del 10 en Hermosillo (UTC−7).
+    expect(hoyEnZona(new Date(Date.UTC(2026, 10, 11, 2, 0, 0)))).toBe("2026-11-10");
+    expect(hoyEnZona(new Date(Date.UTC(2026, 10, 11, 7, 0, 0)))).toBe("2026-11-11");
+  });
+});

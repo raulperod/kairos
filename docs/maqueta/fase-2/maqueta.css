@@ -1,0 +1,2172 @@
+/*
+ * Kairos · maqueta de la fase 2.
+ * Importa las variables (../tokens.css) y los componentes aprobados en la fase 1
+ * (../maqueta.css). Aquí solo va lo que la fase 2 agrega o ajusta. Lo marcado
+ * "producción" se copió de web/src/estilos/ para que la maqueta se vea como la
+ * aplicación real. Usa solo las variables de tokens.css. Las clases .mq-* son de la
+ * maqueta y no forman parte del diseño.
+ */
+
+@import url("../tokens.css");
+@import url("../maqueta.css");
+
+/* ==========================================================================
+   Piezas de producción que la maqueta de la fase 1 no tenía
+   ========================================================================== */
+
+/* Producción (componentes.css): error de un campo, con icono y palabra. */
+.campo__error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--peligro);
+}
+
+.campo__error .icono {
+  margin-top: var(--borde);
+}
+
+/* Producción (componentes.css): etiqueta de estado, palabra en una caja de regla. */
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--e-5);
+  padding: 0 var(--e-2);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-justa);
+  white-space: nowrap;
+}
+
+.etiqueta--impresa {
+  border-color: var(--impresa);
+  background: var(--impresa-tinte);
+  color: var(--impresa-fuerte);
+  font-weight: var(--peso-fuerte);
+}
+
+.etiqueta--apagada {
+  border-style: dashed;
+  color: var(--tinta-3);
+}
+
+/* Producción (componentes.css): cuadro de diálogo, la única pieza que flota. */
+.dialogo {
+  display: grid;
+  gap: var(--e-3);
+  width: 100%;
+  max-width: 28rem;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--e-5);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+  box-shadow: var(--sombra-alzada);
+}
+
+.dialogo__titulo {
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+}
+
+.dialogo__texto {
+  color: var(--tinta-2);
+}
+
+.dialogo__acciones {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  gap: var(--e-2);
+  padding-top: var(--e-2);
+}
+
+.dialogo__acciones .boton {
+  flex: 1 1 auto;
+}
+
+/* Producción (formulario.css): hoja con pestaña, grupos, lista desplegable, días, vista previa. */
+.hoja {
+  width: 100%;
+}
+
+.hoja__tarjeta {
+  display: grid;
+  gap: var(--e-5);
+  padding: var(--e-5) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);
+  background: var(--tarjeta);
+}
+
+.formulario__grupo {
+  display: grid;
+  gap: var(--e-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.formulario__grupo {
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.formulario__titulo {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e-4);
+  padding: 0;
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta);
+}
+
+.formulario__titulo + * {
+  clear: both;
+}
+
+.formulario__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.regla__fila {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--e-4);
+  align-items: start;
+}
+
+.campo__seleccion {
+  position: relative;
+  display: block;
+}
+
+.campo__seleccion .campo__control {
+  appearance: none;
+  padding-right: var(--e-7);
+  cursor: pointer;
+}
+
+.campo__seleccion > .icono {
+  position: absolute;
+  top: 50%;
+  right: var(--e-3);
+  transform: translateY(-50%);
+  color: var(--tinta-2);
+  pointer-events: none;
+}
+
+select.campo__control {
+  font: inherit;
+}
+
+select.campo__control option,
+select.campo__control optgroup {
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+}
+
+.campo__control[type="date"],
+.campo__control[type="time"] {
+  font-family: var(--fuente-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+:root[data-theme="dark"] .campo__control::-webkit-calendar-picker-indicator {
+  filter: invert(0.85);
+}
+
+.dias {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dias legend {
+  margin-bottom: var(--e-2);
+  padding: 0;
+}
+
+.dias__lista {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--e-1);
+}
+
+.dias__dia {
+  position: relative;
+  display: block;
+  cursor: pointer;
+}
+
+.dias__dia input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.dias__dia input + span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-2);
+  min-height: var(--tactil);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+}
+
+.dias__dia:hover input + span {
+  border-color: var(--impresa);
+}
+
+.dias__dia input:checked + span {
+  border-color: var(--impresa);
+  background: var(--impresa);
+  color: var(--sobre-impresa);
+  font-weight: var(--peso-fuerte);
+}
+
+.dias__dia input:focus-visible + span {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+.previa {
+  display: grid;
+  gap: var(--e-2);
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--charola);
+}
+
+.previa__titulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.previa__lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-4);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+}
+
+.previa__lista li {
+  white-space: nowrap;
+}
+
+.opcion {
+  display: grid;
+  grid-template-columns: var(--tactil) minmax(0, 1fr);
+  column-gap: var(--e-2);
+  align-items: start;
+}
+
+.opcion__texto {
+  display: grid;
+  gap: var(--e-1);
+  padding-top: var(--e-2);
+}
+
+.opcion__texto label {
+  cursor: pointer;
+  line-height: var(--interlinea-fila);
+}
+
+/* Una elección usa la tinta de acción: el azul del sello es solo "hecha". */
+.casilla--opcion .casilla__control:checked + .casilla__caja {
+  background: var(--impresa);
+  border-color: var(--impresa);
+  color: var(--sobre-impresa);
+}
+
+/* Producción (cuenta.css): lista de registro y caja de edición en una fila. */
+.lista {
+  border-block: var(--borde) solid var(--regla);
+}
+
+.lista__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-4);
+  min-height: var(--tactil);
+  padding: var(--e-2) 0;
+}
+
+.lista__fila + .lista__fila {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.cuenta-formulario {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.cuenta-formulario .formulario__acciones {
+  padding-top: var(--e-4);
+}
+
+/* ==========================================================================
+   Fase 2 · Marco: cinco destinos y el portaetiqueta del alcance
+   ========================================================================== */
+
+/* El alcance va en su propia franja, entre la barra y el contenido. */
+.app__marco {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "alcance"
+    "contenido"
+    "nav";
+}
+
+.app--calendario {
+  --columna: var(--ancho-calendario);
+}
+
+.app__columna {
+  max-width: var(--columna, var(--ancho-lectura));
+}
+
+/* Barra inferior: cada destino toma el ancho de su palabra y reparte el resto.
+   Así "Calendario" no se corta y ninguno baja de 44 px. */
+.nav__lista {
+  display: flex;
+}
+
+.nav__lista > li {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: var(--tactil);
+}
+
+.nav__lista > li > .nav__enlace {
+  flex: 1;
+  padding-inline: var(--e-1);
+  white-space: nowrap;
+}
+
+/* Portaetiqueta: el marbete del cajón que se está viendo. */
+.alcance {
+  grid-area: alcance;
+  padding: var(--e-2) var(--e-4);
+  border-bottom: var(--borde) solid var(--regla);
+  background: var(--tarjeta);
+}
+
+.alcance__interior {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+  width: 100%;
+  max-width: var(--columna, var(--ancho-lectura));
+  margin-inline: auto;
+}
+
+.alcance__etiqueta {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+}
+
+.alcance__control {
+  flex: 1 1 12rem;
+  max-width: 22rem;
+}
+
+.alcance__control .campo__control {
+  font-weight: var(--peso-medio);
+}
+
+.alcance .boton--texto {
+  font-size: var(--t-dato);
+}
+
+@container app (min-width: 48rem) {
+  .app__marco {
+    grid-template-rows: var(--barra-superior) auto auto;
+    grid-template-areas:
+      "marca nav usuario"
+      "alcance alcance alcance"
+      "contenido contenido contenido";
+  }
+
+  .nav__lista > li {
+    display: block;
+    flex: none;
+  }
+
+  .alcance {
+    padding-inline: var(--e-5);
+  }
+}
+
+/* ==========================================================================
+   Fase 2 · La tira: pie con acciones, subtareas, personas y estados nuevos
+   ========================================================================== */
+
+/* Sin categoría no hay jinete ni dato de categoría. */
+.tira--sin-categoria .tira__jinete {
+  display: none;
+}
+
+/* Pie de la tira: los datos (o el sello) a la izquierda y las acciones a la derecha.
+   El botón de 44 px se mete en el relleno de la tira para no alargar la fila. */
+.tira__pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+.tira__pie > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Acciones de la fila: un solo botón de 44 px en la esquina superior derecha de la
+   tarjeta. El título le deja su lugar; los datos usan todo el ancho por debajo. */
+.tira__acciones {
+  position: absolute;
+  top: 0;
+  right: var(--e-1);
+  display: flex;
+}
+
+.tira:has(.tira__acciones) .tira__titulo {
+  padding-right: calc(var(--tactil) - var(--e-3));
+}
+
+/* En celular el ancho es del título: el botón baja a la columna de la casilla, justo
+   debajo de ella (dos áreas de 44 px separadas, sin traslape), y el menú abre hacia la
+   derecha. */
+@container app (max-width: 47.99rem) {
+  .tira:has(.tira__acciones) {
+    min-height: calc(var(--tactil) * 2 + var(--e-4));
+  }
+
+  .tira__acciones {
+    top: calc(var(--e-3) + var(--tactil));
+    right: auto;
+    left: var(--e-1);
+  }
+
+  .tira:has(.tira__acciones) .tira__titulo {
+    padding-right: 0;
+  }
+
+  .tira__acciones .menu {
+    right: auto;
+    left: 0;
+  }
+}
+
+.tira__reabrir {
+  flex: none;
+  margin-block: calc((var(--tactil) - var(--e-5)) / -2);
+  font-size: var(--t-dato);
+}
+
+.boton-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radio-m);
+  background: transparent;
+  color: var(--tinta-2);
+  cursor: pointer;
+  transition: background-color var(--d-rapida) var(--curva-salida);
+}
+
+.boton-icono:hover,
+.boton-icono[aria-expanded="true"] {
+  background: var(--impresa-tinte);
+  color: var(--impresa);
+}
+
+/* Menú de acciones de una fila: flota sobre las tiras siguientes. */
+.menu {
+  position: absolute;
+  top: calc(100% - var(--e-1));
+  right: 0;
+  z-index: 5;
+  min-width: 13.5rem;
+  padding: var(--e-1) 0;
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  box-shadow: var(--sombra-alzada);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+.menu__opcion {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  width: 100%;
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: 0;
+  background: transparent;
+  color: var(--tinta);
+  font-size: var(--t-cuerpo);
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.menu__opcion .icono {
+  color: var(--tinta-2);
+}
+
+.menu__opcion:hover,
+.menu__opcion:focus-visible {
+  background: var(--impresa-tinte);
+  color: var(--tinta);
+}
+
+.menu__opcion:focus-visible {
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+.menu__separador {
+  height: var(--borde);
+  margin: var(--e-1) 0;
+  border: 0;
+  background: var(--regla);
+}
+
+/* Subtareas: el avance es un botón que despliega la lista dentro de la tira. */
+.subtareas__boton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--tactil);
+  margin-block: calc((var(--tactil) - var(--e-5)) / -2);
+  margin-left: calc(var(--e-2) * -1);
+  padding: 0 var(--e-2);
+  border: 0;
+  border-radius: var(--radio-m);
+  background: transparent;
+  color: var(--impresa);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  cursor: pointer;
+}
+
+.subtareas__boton:hover {
+  background: var(--impresa-tinte);
+}
+
+.subtareas__boton .icono--chevron {
+  transition: transform var(--d-rapida) var(--curva-salida);
+}
+
+.subtareas__boton[aria-expanded="true"] .icono--chevron {
+  transform: rotate(180deg);
+}
+
+.subtareas {
+  grid-column: 2 / -1;
+  margin-top: var(--e-2);
+  border-top: var(--borde) dashed var(--regla-fuerte);
+}
+
+.subtareas[hidden] {
+  display: none;
+}
+
+.subtareas__fila {
+  display: grid;
+  grid-template-columns: var(--tactil) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--e-1);
+  min-height: var(--tactil);
+  margin-left: calc(var(--e-3) * -1);
+}
+
+.subtareas__fila .casilla {
+  align-items: center;
+  padding-top: 0;
+}
+
+.subtareas__texto {
+  font-size: var(--t-cuerpo);
+  line-height: var(--interlinea-fila);
+  cursor: pointer;
+}
+
+.subtareas__fila:has(:checked) .subtareas__texto {
+  color: var(--tinta-3);
+}
+
+@container app (min-width: 48rem) {
+  .subtareas {
+    grid-column: 3;
+  }
+}
+
+/* Personas: quién la tiene y quién la asignó, con icono y nombre. */
+.persona .icono,
+.asignada .icono {
+  color: var(--tinta-3);
+}
+
+/* Fila de solo lectura: en lugar de la casilla, la ficha con las iniciales del
+   responsable. No se puede marcar, y se ve que no se puede. */
+.ficha {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding-top: var(--e-2);
+}
+
+.ficha__iniciales {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--e-6);
+  height: var(--caja-casilla);
+  padding: 0 var(--e-1);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  background: var(--charola);
+  color: var(--tinta-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1;
+}
+
+.separador--atrasadas .ficha__iniciales {
+  background: var(--tarjeta);
+}
+
+/* Pospuesta: corrección tecleada. La fecha original va tachada al margen y una
+   anotación dice desde cuándo y por qué. Tinta normal, ningún color nuevo. */
+.tira__antes {
+  color: var(--tinta-2);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.anotacion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--e-2);
+  font-size: var(--t-dato);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta-2);
+  overflow-wrap: anywhere;
+}
+
+.anotacion > .icono {
+  grid-row: span 2;
+  margin-top: var(--borde-foco);
+  color: var(--tinta-2);
+}
+
+.anotacion__titulo {
+  color: var(--tinta);
+}
+
+.anotacion__titulo strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.anotacion time,
+.registro {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+/* Omitida: tachada en la tarjeta y sellada con un sello punteado en tinta.
+   La casilla se anula (caja punteada con raya); se reabre con su botón. */
+.tira--omitida .tira__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.tira--omitida .tira__hora {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.sello--omitida {
+  border-style: dashed;
+  color: var(--tinta-2);
+}
+
+.anulada {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: var(--tactil);
+  height: var(--tactil);
+  padding-top: var(--e-2);
+}
+
+.anulada__caja {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  border: var(--borde-foco) dashed var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  color: var(--tinta-3);
+}
+
+.anulada__caja .icono {
+  width: var(--icono-chico);
+  height: var(--icono-chico);
+}
+
+/* Atrasada fuera de "Hoy" (Día, Semana, Mes): la palabra con su icono, en ámbar. */
+.marca-atraso {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  color: var(--aviso);
+  font-weight: var(--peso-fuerte);
+}
+
+/* ==========================================================================
+   Fase 2 · Encabezado de Hoy con alcance de otra persona o de equipo
+   ========================================================================== */
+
+.dia__de-quien {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* ==========================================================================
+   Fase 2 · Cuadros de diálogo dentro de la maqueta
+   ========================================================================== */
+
+/* En la aplicación el velo es el <dialog> modal a pantalla completa; aquí se dibuja
+   dentro del marco para verlo junto a la pantalla que tapa. */
+.mq-velo {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  padding: var(--e-4);
+  background: color-mix(in srgb, var(--charola) 72%, transparent);
+}
+
+.dialogo__actividad {
+  padding: var(--e-3) var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta);
+}
+
+.dialogo__actividad-titulo {
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+}
+
+.dialogo__actividad-fecha {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.dialogo__formulario {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.dialogo__lista {
+  display: grid;
+  gap: var(--e-2);
+  padding-left: var(--e-5);
+  list-style: disc;
+  color: var(--tinta-2);
+}
+
+.dialogo__lista li::marker {
+  color: var(--tinta-3);
+}
+
+.cuenta-letras {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+/* ==========================================================================
+   Fase 2 · Formulario ampliado
+   ========================================================================== */
+
+/* Prioridad: tres opciones con sus barras y su palabra. Elegida, se imprime en la
+   tinta de acción (es una elección, no un color de prioridad). */
+.segmentos__lista {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--e-1);
+}
+
+.dias__dia input:checked + span .prioridad__barras > span {
+  background: color-mix(in srgb, var(--sobre-impresa) 35%, transparent);
+}
+
+.dias__dia input:checked + span .prioridad--alta .prioridad__barras > span,
+.dias__dia input:checked + span.prioridad--alta .prioridad__barras > span,
+.dias__dia input:checked + span.prioridad--media .prioridad__barras > span:nth-child(-n + 2),
+.dias__dia input:checked + span.prioridad--baja .prioridad__barras > span:nth-child(1) {
+  background: var(--sobre-impresa);
+}
+
+.dias__dia input:checked + span.prioridad--alta,
+.dias__dia input:checked + span.prioridad--media,
+.dias__dia input:checked + span.prioridad--baja {
+  color: var(--sobre-impresa);
+}
+
+/* Categoría: la lista desplegable lleva la señal de la elegida dentro del control. */
+.campo__seleccion--categoria .campo__control {
+  padding-left: calc(var(--e-3) + var(--jinete-ancho) + var(--e-2));
+}
+
+.campo__seleccion--categoria .muestra-cat {
+  position: absolute;
+  top: 50%;
+  left: var(--e-3);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+/* Editor de subtareas: número tecleado, campo y botones de mover y quitar. */
+.editor-sub {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.editor-sub__fila {
+  display: grid;
+  grid-template-columns: var(--e-5) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.editor-sub__num {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+  text-align: right;
+}
+
+.editor-sub__botones {
+  display: flex;
+}
+
+/* En celular los botones bajan para que el texto de la subtarea se lea completo. */
+@container app (max-width: 29.99rem) {
+  .editor-sub__fila {
+    grid-template-columns: var(--e-5) minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .editor-sub__botones {
+    grid-column: 2;
+    justify-self: end;
+  }
+}
+
+.boton-icono:disabled {
+  background: transparent;
+  color: var(--tinta-apagada);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.editor-sub__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-3);
+}
+
+.editor-sub__cuenta {
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+/* Elegir qué se edita: dos opciones grandes con su explicación. */
+.alternativas {
+  display: grid;
+  gap: var(--e-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.alternativa {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--caja-casilla) minmax(0, 1fr);
+  column-gap: var(--e-3);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  cursor: pointer;
+}
+
+.alternativa > input {
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+  margin: var(--borde) 0 0;
+  accent-color: var(--impresa);
+  cursor: pointer;
+}
+
+.alternativa:has(> input:checked) {
+  border-color: var(--impresa);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+  background: var(--impresa-tinte);
+}
+
+.alternativa__titulo {
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+}
+
+.alternativa__texto {
+  grid-column: 2;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.alternativa__extra {
+  grid-column: 2;
+  margin-top: var(--e-3);
+}
+
+/* ==========================================================================
+   Fase 2 · Detalle de la actividad
+   ========================================================================== */
+
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+  min-height: var(--tactil);
+  margin: calc(var(--e-3) * -1) 0 var(--e-2) calc(var(--e-2) * -1);
+  padding: 0 var(--e-2);
+  border-radius: var(--radio-m);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+}
+
+.volver:hover {
+  background: var(--impresa-tinte);
+}
+
+.detalle__cabeza {
+  display: grid;
+  gap: var(--e-3);
+  margin-bottom: var(--e-6);
+}
+
+/* La categoría como marbete: el jinete en el canto y el nombre escrito debajo. */
+.marbete {
+  --cat: var(--cat-grafito);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--e-6);
+  padding: var(--e-1) var(--e-3) 0;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-s);
+  background: var(--tarjeta);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+}
+
+.marbete::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: var(--e-3);
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.detalle__titulo {
+  font-size: var(--t-resumen);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-encabezado);
+  line-height: var(--interlinea-justa);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.ficha-datos {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--e-2) var(--e-4);
+  margin: 0;
+}
+
+.ficha-datos dt {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+  line-height: var(--interlinea-texto);
+}
+
+.ficha-datos dd {
+  margin: 0;
+  min-width: 0;
+}
+
+@container app (max-width: 29.99rem) {
+  .ficha-datos {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .ficha-datos dd + dt {
+    margin-top: var(--e-2);
+  }
+}
+
+.detalle__seccion {
+  display: grid;
+  gap: var(--e-3);
+  margin-top: var(--e-6);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.detalle__subtitulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+}
+
+.detalle__seccion-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-3);
+}
+
+.detalle__nota {
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+.descripcion {
+  max-width: 65ch;
+  color: var(--tinta);
+}
+
+/* La ocurrencia de la fecha: la tarjeta sacada de la charola. */
+.ocurrencia {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-4);
+}
+
+.ocurrencia__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.ocurrencia .subtareas {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.ocurrencia .subtareas__fila {
+  margin-left: calc(var(--e-3) * -1);
+}
+
+.ocurrencia__subtitulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.botonera {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Historial: una bitácora con la fecha tecleada al margen. */
+.bitacora {
+  border-block: var(--borde) solid var(--regla);
+}
+
+.bitacora__fila {
+  display: grid;
+  grid-template-columns: var(--registro-ancho) minmax(0, 1fr);
+  column-gap: var(--e-3);
+  padding: var(--e-3) 0;
+}
+
+.bitacora__fila + .bitacora__fila {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.bitacora__fecha {
+  padding-top: var(--borde-foco);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-texto);
+  color: var(--tinta-2);
+}
+
+.bitacora__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.bitacora__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+}
+
+.bitacora__quien {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.bitacora__mas {
+  justify-self: start;
+}
+
+@container app (min-width: 48rem) {
+  .bitacora__fila {
+    grid-template-columns: var(--registro-ancho-amplio) minmax(0, 1fr);
+  }
+}
+
+/* Pausas. */
+.pausa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+}
+
+.pausa__fechas {
+  flex: 1 1 14rem;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.detalle__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  margin-top: var(--e-6);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Eliminar se aparta de las demás para no tocarlo por error. */
+.detalle__acciones .boton--apartado {
+  margin-left: auto;
+}
+
+/* ==========================================================================
+   Fase 2 · Calendario: periodo, pestañas Día / Semana / Mes
+   ========================================================================== */
+
+.cal-cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e-3) var(--e-4);
+  margin-bottom: var(--e-5);
+}
+
+.cal-cabeza__titulo {
+  flex: 1 1 16rem;
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-encabezado);
+  line-height: var(--interlinea-justa);
+}
+
+.cal-cabeza__titulo h1 {
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.cal-cabeza__resumen {
+  display: block;
+  margin-top: var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-normal);
+  letter-spacing: 0;
+  color: var(--tinta-2);
+}
+
+.cal-mover {
+  display: flex;
+  gap: var(--e-2);
+}
+
+.boton--cuadrado {
+  width: var(--tactil);
+  padding: 0;
+}
+
+/* Pestañas de tarjetero: la elegida se une a la charola de abajo. */
+.pestanas {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: var(--e-1);
+}
+
+.pestanas__pestana {
+  display: inline-flex;
+  flex: 0 1 7rem;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-bottom: 0;
+  border-radius: var(--radio-l) var(--radio-l) 0 0;
+  background: var(--charola);
+  color: var(--tinta-2);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+}
+
+.pestanas__pestana:hover {
+  color: var(--tinta);
+  background: var(--tarjeta);
+}
+
+.pestanas__pestana[aria-current="page"] {
+  margin-bottom: calc(var(--borde) * -1);
+  padding-bottom: var(--borde);
+  border-color: var(--regla-fuerte);
+  background: var(--tarjeta);
+  color: var(--impresa);
+  font-weight: var(--peso-fuerte);
+  box-shadow: inset 0 var(--borde-foco) 0 var(--impresa);
+}
+
+.pestanas__pestana:focus-visible {
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+.cal-charola {
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);
+  background: var(--tarjeta);
+}
+
+@container app (max-width: 47.99rem) {
+  .pestanas__pestana {
+    flex: 1 1 0;
+    padding-inline: var(--e-2);
+  }
+}
+
+/* ---------- Día: agenda por horas más "Sin hora" ---------- */
+
+.dia-cal {
+  display: grid;
+}
+
+.dia-cal__sin-hora {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.dia-cal__sin-hora > .subgrupo {
+  border-top: 0;
+}
+
+.dia-cal__sin-hora .tira:first-of-type {
+  border-top: var(--borde) solid var(--regla);
+}
+
+@container app (min-width: 64rem) {
+  .dia-cal {
+    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  }
+
+  .dia-cal__sin-hora {
+    border-top: 0;
+    border-left: var(--borde) solid var(--regla);
+  }
+}
+
+.agenda {
+  display: grid;
+  grid-template-columns: 3.75rem minmax(0, 1fr);
+  padding: var(--e-5) var(--e-3) var(--e-5) 0;
+}
+
+.agenda__horas {
+  position: relative;
+}
+
+.agenda__horas li {
+  height: var(--hora-alto);
+  padding-right: var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1;
+  color: var(--tinta-2);
+  text-align: right;
+  transform: translateY(-0.5em);
+}
+
+.agenda__horas li:last-child {
+  height: 0;
+}
+
+.agenda__horas .agenda__ahora-hora {
+  position: absolute;
+  top: calc(var(--inicio) * var(--hora-alto) / 60);
+  right: 0;
+  height: auto;
+  padding: var(--borde) var(--e-2) var(--borde) var(--e-1);
+  background: var(--tarjeta);
+  color: var(--impresa);
+  font-weight: var(--peso-fuerte);
+}
+
+.agenda__lienzo {
+  position: relative;
+  height: calc(var(--horas) * var(--hora-alto));
+  border-bottom: var(--borde) solid var(--regla);
+  background-image:
+    linear-gradient(to bottom, var(--regla) var(--borde), transparent var(--borde)),
+    linear-gradient(to bottom, var(--regla-suave) var(--borde), transparent var(--borde));
+  background-size:
+    100% var(--hora-alto),
+    100% calc(var(--hora-alto) / 2);
+}
+
+.agenda__ahora {
+  position: absolute;
+  top: calc(var(--inicio) * var(--hora-alto) / 60);
+  right: 0;
+  left: calc(var(--e-3) * -1);
+  z-index: 0;
+  height: 0;
+  border-top: var(--borde-foco) solid var(--impresa);
+  pointer-events: none;
+}
+
+/* Un bloque por actividad: la hora define la altura; sin duración o muy corta, 44 px. */
+.bloque {
+  --cat: var(--cat-grafito);
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--inicio) * var(--hora-alto) / 60);
+  left: calc(var(--carril, 0) * 100% / var(--carriles, 1));
+  display: grid;
+  grid-template-columns: var(--tactil) minmax(0, 1fr);
+  align-items: start;
+  width: calc(100% / var(--carriles, 1) - var(--e-1));
+  height: max(calc(var(--tactil) + var(--borde) * 2), calc(var(--duracion) * var(--hora-alto) / 60 - var(--borde-foco)));
+  overflow: hidden;
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.bloque::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(var(--tactil) + var(--e-1));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.bloque--sin-categoria::before {
+  display: none;
+}
+
+.bloque .casilla,
+.bloque .anulada {
+  position: relative;
+  z-index: 1;
+  padding-top: var(--e-2);
+}
+
+/* Todo el bloque, salvo la casilla, abre el detalle. */
+.bloque__titulo::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 var(--tactil);
+}
+
+.bloque__cuerpo {
+  display: grid;
+  align-content: start;
+  gap: var(--borde-foco);
+  min-width: 0;
+  padding: var(--e-2) var(--e-2) var(--e-1) 0;
+}
+
+.bloque__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lineas, 2);
+  line-clamp: var(--lineas, 2);
+  overflow: hidden;
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.bloque__titulo .icono {
+  margin-right: var(--e-1);
+  vertical-align: -0.125em;
+  color: var(--tinta-2);
+}
+
+a.bloque__titulo:hover {
+  text-decoration: underline;
+}
+
+.bloque__hora {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.bloque__hora .icono {
+  width: var(--icono-chico);
+  height: var(--icono-chico);
+}
+
+.bloque--corto {
+  --lineas: 1;
+}
+
+.bloque--corto .bloque__hora {
+  display: none;
+}
+
+.bloque--hecha {
+  background: var(--tarjeta);
+  border-color: var(--regla);
+}
+
+.bloque--hecha .bloque__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.bloque--omitida {
+  background: var(--tarjeta);
+  border-style: dashed;
+}
+
+.bloque--omitida .bloque__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+/* ---------- Semana: siete columnas; en celular, lista por día ---------- */
+
+.semana {
+  display: grid;
+}
+
+.semana__dia {
+  min-width: 0;
+}
+
+.semana__dia + .semana__dia {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.semana__cabeza {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e-2);
+  padding: var(--e-3) var(--e-4) var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.semana__nombre-corto {
+  display: none;
+}
+
+.semana__fecha {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.semana__cuenta {
+  font-weight: var(--peso-normal);
+  color: var(--tinta-2);
+}
+
+.semana__dia--hoy .semana__cabeza {
+  color: var(--impresa);
+}
+
+.semana__hoy {
+  font-weight: var(--peso-fuerte);
+}
+
+.semana__lista {
+  display: grid;
+  align-content: start;
+  gap: var(--e-2);
+  padding: var(--e-2) var(--e-3) var(--e-3);
+}
+
+.semana__nada {
+  padding: 0 var(--e-4) var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+/* Mini tarjeta: la misma orilla en pequeño. Abre el detalle con su fecha. */
+.mini {
+  --cat: var(--cat-grafito);
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.25rem minmax(0, 1fr);
+  column-gap: var(--e-2);
+  align-items: start;
+  min-height: var(--tactil);
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+  text-decoration: none;
+}
+
+.mini:hover {
+  border-color: var(--impresa);
+  color: var(--tinta);
+}
+
+.mini::before {
+  content: "";
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(4.25rem + var(--e-3) + var(--e-2));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.mini--sin-categoria::before {
+  display: none;
+}
+
+.mini__hora {
+  padding-top: var(--borde-foco);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+}
+
+.mini__hora--sin {
+  font-weight: var(--peso-normal);
+  color: var(--tinta-2);
+}
+
+.mini__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.mini__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  overflow-wrap: anywhere;
+}
+
+.mini__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.mini__estado .sello {
+  padding: 0 var(--e-1);
+}
+
+.mini--hecha {
+  background: var(--tarjeta);
+}
+
+.mini--hecha .mini__titulo,
+.mini--hecha .mini__hora {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+}
+
+.mini--omitida {
+  background: var(--tarjeta);
+  border-style: dashed;
+  border-color: var(--regla-fuerte);
+}
+
+.mini--omitida .mini__titulo {
+  color: var(--tinta-3);
+  font-weight: var(--peso-normal);
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.mini--atrasada {
+  border-color: var(--aviso-senal);
+}
+
+@container app (min-width: 48rem) {
+  .semana {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .semana__dia + .semana__dia {
+    border-top: 0;
+    border-left: var(--borde) solid var(--regla);
+  }
+
+  .semana__cabeza {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    min-height: 4.25rem;
+    padding: var(--e-3);
+    border-bottom: var(--borde) solid var(--regla);
+  }
+
+  .semana__nombre-largo {
+    display: none;
+  }
+
+  .semana__nombre-corto {
+    display: inline;
+  }
+
+  .semana__fecha {
+    font-size: var(--t-encabezado);
+    font-weight: var(--peso-fuerte);
+    color: var(--tinta);
+  }
+
+  .semana__dia--hoy .semana__cabeza {
+    box-shadow: inset 0 var(--borde-foco) 0 var(--impresa);
+  }
+
+  .semana__dia--hoy .semana__fecha {
+    color: var(--impresa);
+  }
+
+  .semana__dia--fin {
+    background: var(--charola);
+  }
+
+  .semana__lista {
+    padding: var(--e-2);
+  }
+
+  .semana__nada {
+    padding: var(--e-3);
+  }
+
+  .mini {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--e-1);
+    padding: var(--e-2) var(--e-2) var(--e-2);
+  }
+
+  .mini::before {
+    left: var(--e-2);
+  }
+
+  .mini__hora {
+    padding-top: var(--e-1);
+  }
+}
+
+/* ---------- Mes: cuadrícula con contadores y la lista del día elegido ---------- */
+
+.mes {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.mes caption {
+  padding: 0;
+}
+
+.mes th {
+  padding: var(--e-2) var(--e-1);
+  border-bottom: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+.mes abbr {
+  text-decoration: none;
+}
+
+.mes td {
+  padding: 0;
+  border: var(--borde) solid var(--regla);
+  vertical-align: top;
+}
+
+.mes tr > :first-child {
+  border-left: 0;
+}
+
+.mes tr > :last-child {
+  border-right: 0;
+}
+
+.mes tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mes__dia {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--e-1);
+  width: 100%;
+  min-height: 4.75rem;
+  padding: var(--e-1);
+  border: 0;
+  background: transparent;
+  color: var(--tinta);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mes__dia:hover {
+  background: var(--charola);
+}
+
+.mes__dia:focus-visible {
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+.mes__numero {
+  align-self: flex-start;
+  min-width: var(--e-5);
+  padding: 0 var(--e-1);
+  border-radius: var(--radio-s);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1.6;
+  text-align: center;
+}
+
+/* Hoy: el número impreso en la tinta del lugar actual. */
+.mes__dia--hoy .mes__numero {
+  background: var(--impresa);
+  color: var(--sobre-impresa);
+}
+
+/* Elegido: marco de 2 px en la tinta de acción. */
+.mes__dia[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 var(--borde-foco) var(--impresa);
+}
+
+/* Días del mes vecino: atenuados, sobre la charola. */
+.mes__dia--fuera {
+  background: var(--charola);
+  color: var(--tinta-3);
+}
+
+.mes__dia--fuera .mes__numero {
+  font-weight: var(--peso-normal);
+}
+
+.cuentas {
+  display: grid;
+  gap: var(--borde-foco);
+}
+
+.cuenta-dia {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  font-size: var(--t-registro);
+  line-height: var(--interlinea-justa);
+  white-space: nowrap;
+}
+
+.cuenta-dia__cifra {
+  font-weight: var(--peso-fuerte);
+}
+
+.cuenta-dia__palabra {
+  display: none;
+}
+
+.cuenta-dia--hecha {
+  color: var(--exito);
+}
+
+.cuenta-dia--pendiente {
+  color: var(--tinta-2);
+}
+
+.cuenta-dia--atrasada {
+  color: var(--aviso);
+}
+
+.cuenta-dia--omitida {
+  color: var(--tinta-3);
+}
+
+/* Glifos de estado: forma propia para cada uno, además de la palabra y el color. */
+.glifo {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2) var(--e-4);
+  padding: var(--e-3) var(--e-4);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.leyenda > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.mes-lista {
+  margin-top: var(--e-6);
+}
+
+@container app (min-width: 48rem) {
+  .mes__dia {
+    min-height: 7rem;
+    padding: var(--e-2);
+  }
+
+  .cuenta-dia__palabra {
+    display: inline;
+  }
+
+  .cuenta-dia {
+    font-size: var(--t-dato);
+  }
+
+  .glifo {
+    width: var(--icono-chico);
+    height: var(--icono-chico);
+  }
+}
+
+/* ==========================================================================
+   Fase 2 · Categorías
+   ========================================================================== */
+
+.admin__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+
+.cat-fila__datos {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 0;
+}
+
+.cat-fila__nombre {
+  font-weight: var(--peso-medio);
+}
+
+.cat-fila__color {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.cat-fila__acciones {
+  display: flex;
+  gap: var(--e-1);
+}
+
+.lista__fila--abierta {
+  display: grid;
+  justify-content: stretch;
+  padding-block: var(--e-3);
+}
+
+/* Colores: ocho radios con su muestra y su nombre. */
+.colores {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.colores legend {
+  margin-bottom: var(--e-2);
+  padding: 0;
+}
+
+.colores__lista {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e-2);
+}
+
+.color {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--tactil);
+  padding: 0 var(--e-3);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  cursor: pointer;
+}
+
+.color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.color:hover {
+  border-color: var(--impresa);
+}
+
+.color .icono {
+  margin-left: auto;
+  color: var(--impresa);
+  opacity: 0;
+}
+
+.color:has(input:checked) {
+  border-color: var(--impresa);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+  background: var(--impresa-tinte);
+  font-weight: var(--peso-fuerte);
+}
+
+.color:has(input:checked) .icono {
+  opacity: 1;
+}
+
+.color:has(input:focus-visible) {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+@container app (min-width: 48rem) {
+  .colores__lista {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Fase 2 · Estados del calendario
+   ========================================================================== */
+
+.vacio--plano {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* ==========================================================================
+   Maqueta: modo de captura (sin barra ni textos, el marco a todo lo ancho)
+   ========================================================================== */
+
+.mq-marco {
+  position: relative;
+}
+
+/* La barra inferior es fija abajo; en una captura de página completa se deja al pie
+   de su marco para que no tape el contenido a media imagen. */
+:root[data-captura] .nav {
+  position: static;
+}
+
+:root[data-captura] .mq-barra,
+:root[data-captura] .mq-nota,
+:root[data-captura] .mq-seccion__texto,
+:root[data-captura] .mq-seccion__titulo {
+  display: none;
+}
+
+:root[data-captura] .mq-lienzo {
+  padding: 0;
+}
+
+:root[data-captura] .mq-seccion {
+  margin-bottom: 0;
+}
+
+:root[data-captura] .mq-rejilla {
+  gap: var(--e-5);
+}
+
+:root[data-captura] .mq-marco {
+  width: 100%;
+}
+
+:root[data-captura] .mq-marco > .app {
+  border: 0;
+  border-block: var(--borde) dashed var(--regla-fuerte);
+}
+
+:root[data-captura] .mq-rotulo {
+  margin: 0;
+  padding: var(--e-2) var(--e-4);
+}
+
+.mq-nota {
+  max-width: 70ch;
+  margin-top: var(--e-3);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}

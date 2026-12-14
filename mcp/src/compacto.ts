@@ -1,0 +1,109 @@
+// Respuestas compactas de las herramientas: solo lo que la IA necesita, sin datos de otras
+// personas más allá del nombre de quien completó. Las notas y subtareas, solo en el detalle.
+
+/** Zona en la que Kairos interpreta todas las fechas (`ZONA_HORARIA` del Worker `kairos`). */
+export const ZONA_KAIROS = "America/Hermosillo";
+
+type Objeto = Record<string, unknown>;
+
+/** Una ocurrencia en las listas: la `fecha` es la que piden completar y reabrir. */
+export interface ItemCompacto {
+  actividad_id: number;
+  titulo: string;
+  fecha: string;
+  estado: string;
+  prioridad: string;
+  hora?: string;
+  categoria?: string;
+}
+
+/** Nombre de la categoría (`{id, nombre, color}`) o `undefined`. */
+function nombreDeCategoria(categoria: unknown): string | undefined {
+  const nombre = (categoria as Objeto | null | undefined)?.nombre;
+  return typeof nombre === "string" ? nombre : undefined;
+}
+
+/** Copia `valor` en `destino[clave]` solo si no es null ni undefined. */
+function siHay<T extends object>(destino: T, clave: string, valor: unknown): T {
+  if (valor !== null && valor !== undefined) (destino as Objeto)[clave] = valor;
+  return destino;
+}
+
+/** Un `Item` de Hoy, de la ocurrencia o una fila de la búsqueda, compacto. */
+export function compactarItem(item: Objeto): ItemCompacto {
+  const compacto: ItemCompacto = {
+    actividad_id: item.serie_id as number,
+    titulo: item.titulo as string,
+    fecha: item.fecha_original as string,
+    estado: item.situacion as string,
+    prioridad: item.prioridad as string,
+  };
+  siHay(compacto, "hora", item.hora);
+  return siHay(compacto, "categoria", nombreDeCategoria(item.categoria));
+}
+
+/** La serie que responde Kairos al crear o editar, compacta. */
+export function compactarSerie(serie: Objeto): Objeto {
+  const compacto: Objeto = {
+    actividad_id: serie.id,
+    titulo: serie.titulo,
+    fecha: serie.fecha_inicio,
+    prioridad: serie.prioridad,
+  };
+  siHay(compacto, "hora", serie.hora);
+  siHay(compacto, "categoria", nombreDeCategoria(serie.categoria));
+  return siHay(compacto, "repeticion", serie.regla_tipo);
+}
+
+/** Los campos de la regla que el tipo usa (los `regla_*` sin el prefijo). */
+function repeticion(serie: Objeto): Objeto {
+  const regla: Objeto = { tipo: serie.regla_tipo };
+  for (const campo of ["intervalo", "dias_semana", "dia_mes", "posicion", "mes"]) {
+    siHay(regla, campo, serie[`regla_${campo}`]);
+  }
+  return regla;
+}
+
+/** Una entrada del historial: fecha, estado, comentario y quién la completó. */
+function entradaDeHistorial(entrada: Objeto): Objeto {
+  const compacta: Objeto = { fecha: entrada.fecha_original, estado: entrada.situacion };
+  siHay(compacta, "comentario", entrada.comentario);
+  return siHay(compacta, "completada_por", entrada.completada_por_nombre);
+}
+
+/** El detalle de `GET /api/series/:id`: notas, subtareas, repetición, ocurrencia e historial. */
+export function compactarDetalle(detalle: Objeto): Objeto {
+  const serie = (detalle.serie ?? {}) as Objeto;
+  const compacto: Objeto = { actividad_id: serie.id, titulo: serie.titulo };
+  siHay(compacto, "notas", serie.descripcion);
+  compacto.prioridad = serie.prioridad;
+  siHay(compacto, "hora", serie.hora);
+  siHay(compacto, "categoria", nombreDeCategoria(serie.categoria));
+  compacto.repeticion = repeticion(serie);
+  compacto.fecha_inicio = serie.fecha_inicio;
+  siHay(compacto, "fecha_fin", serie.fecha_fin);
+  if (serie.eliminada === true) compacto.eliminada = true;
+  compacto.subtareas = ((detalle.subtareas ?? []) as Objeto[]).map((s) => s.titulo);
+  compacto.proximas = detalle.proximas ?? [];
+  if (detalle.ocurrencia) compacto.ocurrencia = compactarItem(detalle.ocurrencia as Objeto);
+  compacto.historial = ((detalle.historial ?? []) as Objeto[]).map(entradaDeHistorial);
+  return compacto;
+}
+
+/** Fecha `AAAA-MM-DD` de `instante` en la zona de Kairos. */
+export function hoyEnZona(instante: Date = new Date()): string {
+  // `en-CA` escribe las fechas como AAAA-MM-DD.
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: ZONA_KAIROS,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instante);
+}
+
+/** `fecha` (`AAAA-MM-DD`) movida `dias` días. */
+export function sumarDias(fecha: string, dias: number): string {
+  const instante = new Date(`${fecha}T00:00:00Z`);
+  instante.setUTCDate(instante.getUTCDate() + dias);
+  return instante.toISOString().slice(0, 10);
+}

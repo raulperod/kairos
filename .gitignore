@@ -1,0 +1,20 @@
+target/
+node_modules/
+.wrangler/
+.dev.vars
+api/build/
+web/dist/
+web/capturas/
+*.sql.tmp
+.superpowers/
+/herramientas/
+test-results/
+playwright-report/
+respaldos/
+
+# Configuración real de cada instalación (dominios e identificadores): solo local.
+wrangler.produccion.toml
+
+# Bitácora interna de trabajo (planes, decisiones de despliegue, críticas): solo local.
+docs/superpowers/plans/
+.impeccable/

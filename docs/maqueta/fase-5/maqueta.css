@@ -1,0 +1,338 @@
+/*
+ * Kairos · maqueta de la fase 5 (notificaciones push).
+ * Importa lo aprobado en la fase 4 (que trae la 3, la 2, la 1 y ../tokens.css). Aquí solo va
+ * lo nuevo: los dos canales por aviso, la tarjeta "Este equipo", las pruebas y las
+ * notificaciones de cada sistema. Usa solo las variables de tokens.css, salvo el marco de las
+ * notificaciones, que imita al sistema operativo (no es Kairos). Las clases .mq-* son de la maqueta.
+ */
+
+@import url("../fase-4/maqueta.css");
+
+/* ==========================================================================
+   Avisos con dos canales
+   ========================================================================== */
+
+/* Una sola columna de 56 px por canal, compartida por el encabezado y los renglones. */
+.avisos__tabla {
+  --col-canal: 4.75rem;
+  display: grid;
+  gap: 0;
+}
+
+.avisos__cabeza {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--col-canal) var(--col-canal);
+  align-items: end;
+  padding: 0 var(--e-4) var(--e-2);
+}
+
+.avisos__col {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+.avisos__col .icono {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.aviso--dos {
+  grid-template-columns: minmax(0, 1fr) var(--col-canal) var(--col-canal);
+}
+
+.aviso--dos .aviso__canal {
+  grid-row: 1;
+  justify-self: center;
+  align-self: start;
+}
+
+.aviso--dos .aviso__canal--correo {
+  grid-column: 2;
+}
+
+.aviso--dos .aviso__canal--noti {
+  grid-column: 3;
+}
+
+/* El nombre comparte renglón con los interruptores; la ayuda va debajo, a todo lo ancho. */
+.aviso--dos .aviso__nombre {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.aviso--dos .aviso__ayuda {
+  grid-column: 1 / -1;
+  max-width: 60ch;
+}
+
+/* ==========================================================================
+   Este equipo
+   ========================================================================== */
+
+.equipo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+}
+
+.equipo--activo {
+  border-color: var(--impresa);
+  box-shadow: inset 0 0 0 1px var(--impresa);
+}
+
+.equipo--bloqueado {
+  border-style: dashed;
+  border-color: var(--regla-fuerte);
+}
+
+.equipo__icono {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 2px;
+  stroke: var(--tinta-2);
+}
+
+.equipo--activo .equipo__icono {
+  stroke: var(--impresa);
+}
+
+.equipo__cuerpo {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+}
+
+.equipo__titulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.equipo__estado {
+  font-size: var(--t-cuerpo);
+  color: var(--tinta);
+}
+
+.equipo__texto {
+  max-width: 56ch;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.equipo__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.equipo__pasos {
+  display: grid;
+  gap: var(--e-1);
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.icono--linea {
+  width: 1.125rem;
+  height: 1.125rem;
+  vertical-align: -0.2em;
+}
+
+.pruebas__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* ==========================================================================
+   Las notificaciones (imitan al sistema operativo; no son Kairos)
+   ========================================================================== */
+
+.mq-notis {
+  display: grid;
+  gap: var(--e-6);
+}
+
+.mq-noti {
+  display: grid;
+  gap: var(--e-3);
+  margin: 0;
+}
+
+.mq-noti__trio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: var(--e-4);
+}
+
+.mq-noti__so {
+  margin-bottom: var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+.mq-noti__ios {
+  padding: var(--e-4) var(--e-3);
+  border-radius: 18px;
+  background: linear-gradient(160deg, #3b4a63, #1d2433);
+}
+
+.mq-noti__ios .mq-noti__so {
+  color: #e8ecf3;
+}
+
+.noti {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+
+.noti__k {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.noti__titulo {
+  font-weight: 600;
+}
+
+.noti__cuerpo {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Windows 11 */
+.noti--windows {
+  max-width: 22.5rem;
+  padding: 12px 14px 14px;
+  border: 1px solid #3d3d3d;
+  border-radius: 8px;
+  background: #2b2b2b;
+  color: #ffffff;
+  font-size: 14px;
+  line-height: 20px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.noti--windows .noti__app {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  color: #d6d6d6;
+}
+
+.noti--windows .noti__origen {
+  overflow: hidden;
+  color: #a8a8a8;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.noti--windows .noti__x {
+  margin-left: auto;
+  color: #a8a8a8;
+}
+
+.noti--windows .noti__cuerpo {
+  color: #d6d6d6;
+}
+
+/* Android 14 */
+.noti--android {
+  max-width: 24rem;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: #e9eef6;
+  color: #1b1b1f;
+  font-family: Roboto, system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.noti--android .noti__app {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: #44474e;
+}
+
+.noti--android .noti__k {
+  width: 16px;
+  height: 16px;
+}
+
+.noti--android .noti__cuerpo {
+  color: #44474e;
+}
+
+/* iOS 17, pantalla bloqueada */
+.noti--ios {
+  display: flex;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  background: rgba(245, 245, 247, 0.78);
+  color: #1c1c1e;
+  font-family: -apple-system, "SF Pro Text", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 20px;
+  backdrop-filter: blur(20px);
+}
+
+.noti--ios .noti__k {
+  width: 36px;
+  height: 36px;
+}
+
+.noti__texto {
+  min-width: 0;
+}
+
+.noti__fila {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.noti--ios .noti__titulo {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.noti__hora {
+  font-size: 13px;
+  color: #6c6c70;
+}
+
+.noti--windows .noti__x {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.equipo__pasos {
+  list-style: decimal;
+}

@@ -1,0 +1,1739 @@
+/*
+ * Kairos · maqueta de la fase 3 (Seguimiento, estadísticas, reportes y bitácora).
+ * Importa lo aprobado en la fase 2 (que a su vez trae ../tokens.css y la fase 1). Aquí solo
+ * va lo que la fase 3 agrega o ajusta. Lo marcado "producción" se copió de web/src/estilos/
+ * para que la maqueta se vea como la aplicación de hoy (marca nueva, barra flexible). Usa solo
+ * las variables de tokens.css; ningún color nuevo. Las clases .mq-* son de la maqueta.
+ */
+
+@import url("../fase-2/maqueta.css");
+
+/* Fuentes: las mismas de producción (@fontsource), tomadas de web/node_modules. Sin ellas
+   (repositorio sin instalar) se ven las de respaldo del sistema. Sin CDN. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/files/atkinson-hyperlegible-mono-latin-700-normal.woff2") format("woff2");
+}
+
+/* ==========================================================================
+   Producción: la marca nueva (componentes.css y app.css)
+   ========================================================================== */
+
+.marca {
+  display: block;
+  flex: none;
+  height: var(--marca-alto, 1.75rem);
+  width: auto;
+  aspect-ratio: 152 / 32;
+  color: var(--impresa);
+}
+
+:root[data-theme="dark"] .marca {
+  color: var(--tinta);
+}
+
+@media (forced-colors: active) {
+  .marca {
+    color: CanvasText;
+  }
+}
+
+@container app (min-width: 48rem) {
+  .app__marca {
+    --marca-alto: 1.625rem;
+  }
+}
+
+/* Botón "Cerrar sesión" de la barra a la altura del dato (producción). */
+@container app (min-width: 48rem) {
+  .app__usuario .boton {
+    font-size: var(--t-dato);
+  }
+
+  /* Producción: "Nueva actividad" elegida se marca con regla interior clara. */
+  .nav__nueva .nav__enlace[aria-current="page"] {
+    box-shadow: inset 0 calc(var(--borde-foco) * -1) 0 var(--sobre-impresa);
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Barra con "Seguimiento": seis destinos para jefes y administración
+   ========================================================================== */
+
+/* Con seis destinos, el relleno a cada lado de la palabra baja de 4 a 2 px y el bloque de
+   "Nueva" mide 40 px (su área de toque sigue siendo de 44). Medido en Edge con Atkinson a
+   13 px: de 336 px (21 rem) en adelante caben los seis sin cortar ni abreviar nada (a 360 px,
+   44·74·88·50·52·52; el más angosto, 44). A 320 px faltan 2 px, así que por debajo de 21 rem
+   "Admin." sale de la barra y la administración se abre desde Cuenta (propuesta para Raul). */
+.nav__lista:has(> li:nth-child(6)) > li > .nav__enlace {
+  padding-inline: calc(var(--e-1) / 2);
+}
+
+.nav__lista:has(> li:nth-child(6)) > .nav__nueva .icono {
+  width: calc(var(--tactil) - var(--e-1));
+}
+
+@container app (max-width: 20.99rem) {
+  .nav__lista:has(> li:nth-child(6)) > li:nth-child(6) {
+    display: none;
+  }
+}
+
+/* Barra superior. Con "Seguimiento" ya no caben marca, destinos y el bloque de la persona
+   (nombre, tema y "Cerrar sesión") por debajo de 80 rem (medido: con seis destinos chocan
+   hasta unos 1 200 px). Entre 48 y 80 rem ese bloque vive en Cuenta, como en celular, y
+   "Nueva" y "Admin." usan su texto corto; entre 48 y 64 rem, además, rellenos más justos. */
+@container app (min-width: 48rem) {
+  .nav__lista:has(> li:nth-child(6)) > li > .nav__enlace {
+    padding-inline: var(--e-3);
+  }
+
+  .nav__lista:has(> li:nth-child(6)) > .nav__nueva .nav__enlace {
+    padding: 0 var(--e-4) 0 var(--e-3);
+  }
+
+  .nav__lista:has(> li:nth-child(6)) > .nav__nueva .icono {
+    width: var(--icono);
+  }
+
+  /* El nombre largo no empuja la barra: se corta con puntos suspensivos. */
+  .app__usuario > span {
+    max-width: 12rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+@container app (min-width: 48rem) and (max-width: 79.99rem) {
+  .app__usuario,
+  .app__marco .app__usuario {
+    display: none;
+  }
+
+  .nav__lista > li > .nav__enlace .nav__texto-corto,
+  .nav__nueva .nav__enlace .nav__texto-corto {
+    display: inline;
+  }
+
+  .nav__lista > li > .nav__enlace .nav__texto-amplio,
+  .nav__nueva .nav__enlace .nav__texto-amplio {
+    display: none;
+  }
+}
+
+@container app (min-width: 48rem) and (max-width: 63.99rem) {
+  .app__marca {
+    padding-left: var(--e-4);
+  }
+
+  .nav,
+  .nav:has(.nav__lista > li:nth-child(6)) {
+    padding-inline: var(--e-3);
+  }
+
+  .nav__lista > li > .nav__enlace,
+  .nav__lista:has(> li:nth-child(6)) > li > .nav__enlace {
+    padding-inline: var(--e-2);
+  }
+
+  .nav__lista:has(> li:nth-child(6)) > .nav__nueva .nav__enlace,
+  .nav__nueva .nav__enlace {
+    padding: 0 var(--e-3) 0 var(--e-2);
+  }
+}
+
+/* Seguimiento usa el ancho del calendario: filtros en una fila y lista con columnas. */
+.app--seguimiento {
+  --columna: var(--ancho-calendario);
+}
+
+/* ==========================================================================
+   Fase 3 · Encabezado de Seguimiento
+   ========================================================================== */
+
+.seg-cabeza {
+  margin-bottom: var(--e-4);
+}
+
+/* ==========================================================================
+   Fase 3 · Filtros de seguimiento
+   ========================================================================== */
+
+/* Una hoja de filtros en tarjeta: búsqueda siempre a la vista; en celular, periodo,
+   categoría y estado se despliegan con "Periodo y filtros" y debajo se resumen en texto. */
+.filtros {
+  display: grid;
+  gap: var(--e-3);
+  margin-bottom: var(--e-4);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta);
+}
+
+.filtros__buscar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--e-2);
+  align-items: end;
+}
+
+/* Campo de búsqueda con lupa dentro. */
+.campo__buscar {
+  position: relative;
+  display: block;
+}
+
+.campo__buscar > .icono {
+  position: absolute;
+  top: 50%;
+  left: var(--e-3);
+  transform: translateY(-50%);
+  color: var(--tinta-2);
+  pointer-events: none;
+}
+
+.campo__buscar .campo__control {
+  padding-left: calc(var(--e-3) + var(--icono) + var(--e-2));
+}
+
+input[type="search"].campo__control::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+
+.filtros__abrir {
+  justify-self: stretch;
+}
+
+.filtros__abrir .icono--chevron {
+  margin-left: auto;
+  transition: transform var(--d-media) var(--curva-salida);
+}
+
+.filtros__abrir[aria-expanded="true"] .icono--chevron {
+  transform: rotate(180deg);
+}
+
+/* Cuántos filtros hay puestos, tecleado en una cajita. */
+.filtros__cuantos {
+  min-width: 1.5rem;
+  padding: 0 var(--e-1);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  line-height: var(--interlinea-texto);
+  text-align: center;
+}
+
+.filtros__resumen {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.filtros__resumen strong {
+  font-weight: var(--peso-medio);
+  color: var(--tinta);
+}
+
+.filtros__mas {
+  display: grid;
+  gap: var(--e-4);
+  padding-top: var(--e-3);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.filtros__mas[hidden] {
+  display: none;
+}
+
+.filtros__periodo {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.filtros__periodo legend {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--e-2);
+  padding: 0;
+}
+
+.filtros__periodo legend + * {
+  clear: both;
+}
+
+/* Atajos del periodo: la elegida, marco interior de 2 px sobre impresa-tinte
+   (The Ring Not Frame Rule) y palabra en negrita. */
+.atajos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.atajo {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  padding: 0 var(--e-3);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  cursor: pointer;
+}
+
+.atajo:hover {
+  border-color: var(--impresa);
+}
+
+.atajo[aria-pressed="true"] {
+  border-color: var(--impresa);
+  background: var(--impresa-tinte);
+  color: var(--impresa-fuerte);
+  font-weight: var(--peso-fuerte);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+}
+
+.filtros__fechas,
+.filtros__listas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--e-3);
+}
+
+.filtros__fechas {
+  align-items: start;
+}
+
+.filtros__fechas .campo__control {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-dato);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.filtros__pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+}
+
+/* Escritorio: todo a la vista, sin el botón ni el resumen. */
+@container app (min-width: 48rem) {
+  .filtros {
+    padding: var(--e-4) var(--e-5);
+  }
+
+  .filtros__abrir,
+  .filtros__resumen {
+    display: none;
+  }
+
+  .filtros__mas,
+  .filtros__mas[hidden] {
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--e-4) var(--e-5);
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .filtros__periodo {
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: var(--e-3) var(--e-5);
+  }
+
+  .filtros__periodo legend {
+    grid-column: 1 / -1;
+  }
+
+  .filtros__fechas {
+    grid-template-columns: repeat(2, minmax(9rem, 11rem));
+    justify-content: end;
+  }
+
+  .filtros__buscar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Barra de resultado y botones de descarga
+   ========================================================================== */
+
+.seg-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3) var(--e-4);
+  margin-bottom: var(--e-5);
+}
+
+.seg-barra__cuenta {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.seg-barra__cuenta strong {
+  font-family: var(--fuente-registro);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+/* Exportar: dos botones secundarios. "Generando…" deja el botón con su foco
+   (aria-disabled, no disabled), con un giro en el lugar del icono. El error va justo debajo. */
+.exportar {
+  display: grid;
+  gap: var(--e-2);
+  flex: 1 1 100%;
+}
+
+.exportar__botones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: var(--e-2);
+}
+
+.exportar__botones .boton {
+  padding-inline: var(--e-3);
+  white-space: nowrap;
+}
+
+.exportar__error {
+  max-width: 60ch;
+}
+
+@container app (min-width: 48rem) {
+  .exportar {
+    flex: 0 1 auto;
+    justify-items: end;
+  }
+
+  .exportar__botones {
+    display: flex;
+  }
+}
+
+.boton[aria-busy="true"] {
+  background: var(--campo);
+  border-color: var(--regla-fuerte);
+  color: var(--tinta-2);
+  cursor: progress;
+}
+
+.giro {
+  width: var(--icono);
+  height: var(--icono);
+  flex: none;
+  border: var(--borde-foco) solid var(--regla-fuerte);
+  border-top-color: var(--impresa);
+  border-radius: var(--radio-pleno);
+  animation: giro 900ms linear infinite;
+}
+
+@keyframes giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .giro {
+    animation: none;
+    border-top-color: var(--regla-fuerte);
+    border-right-color: var(--impresa);
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Pestañas Historial / Estadísticas y la charola
+   ========================================================================== */
+
+.seg-pestanas .pestanas__pestana {
+  flex-basis: 9.5rem;
+  gap: var(--e-2);
+}
+
+.seg-charola {
+  padding: 0;
+  overflow: clip;
+}
+
+/* Aviso de "más de 500": informativo, en tinte de tinta impresa (no ámbar: no es un atraso). */
+.seg-aviso {
+  margin: var(--e-3) var(--e-3) 0;
+}
+
+.seg-aviso strong {
+  font-family: var(--fuente-registro);
+}
+
+@container app (min-width: 48rem) {
+  .seg-aviso {
+    margin: var(--e-4) var(--e-5) 0;
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Historial: lista agrupada por fecha
+   ========================================================================== */
+
+.hist-dia + .hist-dia {
+  margin-top: 0;
+}
+
+.hist-dia__cabeza {
+  display: flex;
+  align-items: baseline;
+  gap: var(--e-2);
+  padding: var(--e-5) var(--e-4) var(--e-2);
+  border-bottom: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.hist-dia__hoy {
+  color: var(--impresa);
+}
+
+.hist-dia__cuenta {
+  margin-left: auto;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+}
+
+/* Un renglón del historial: glifo de estado en la columna de la casilla (no se marca desde
+   aquí; The Shape Per State Rule), hora tecleada al margen, cuerpo y estado. */
+.hist {
+  --cat: var(--cat-grafito);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--tactil) var(--registro-ancho) minmax(0, 1fr);
+  /* En celular la línea de estado toma también el margen: un sello con fecha y hora
+     ("Hecha 17 nov 10:20") no cabe en la columna del título sin partirse. */
+  grid-template-areas:
+    "glifo registro cuerpo"
+    "glifo estado estado";
+  column-gap: var(--e-2);
+  row-gap: var(--e-2);
+  padding: var(--e-3) var(--e-4) var(--e-3) var(--e-1);
+  border-top: var(--borde) solid var(--regla);
+}
+
+.hist-dia__cabeza + .hist-lista > .hist:first-child {
+  border-top: 0;
+}
+
+.hist--sin-categoria .hist__jinete {
+  display: none;
+}
+
+.hist__jinete {
+  position: absolute;
+  top: calc(var(--borde) * -1);
+  left: calc(var(--tactil) + var(--registro-ancho) + var(--e-3));
+  width: var(--jinete-ancho);
+  height: var(--jinete-alto);
+  border-radius: 0 0 var(--radio-s) var(--radio-s);
+  background: var(--cat);
+}
+
+.hist-dia__cabeza + .hist-lista > .hist:first-child .hist__jinete {
+  top: 0;
+}
+
+.hist__glifo {
+  grid-area: glifo;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--e-2);
+}
+
+.hist__glifo .glifo {
+  width: var(--icono);
+  height: var(--icono);
+}
+
+.hist--hecha .hist__glifo {
+  color: var(--exito);
+}
+
+.hist--pendiente .hist__glifo {
+  color: var(--tinta-2);
+}
+
+.hist--atrasada .hist__glifo {
+  color: var(--aviso);
+}
+
+.hist--omitida .hist__glifo {
+  color: var(--tinta-3);
+}
+
+.hist__registro {
+  grid-area: registro;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  padding-top: var(--e-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
+.hist__hora {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+.hist__cuerpo {
+  grid-area: cuerpo;
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+  padding-top: var(--e-1);
+}
+
+.hist__titulo {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  justify-self: start;
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.hist__titulo:hover {
+  color: var(--impresa-fuerte);
+  text-decoration: underline;
+  text-decoration-thickness: var(--borde);
+  text-underline-offset: 0.18em;
+}
+
+/* Toda la fila responde al toque del título (el enlace cubre el renglón). */
+a.hist__titulo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+a.hist__titulo:focus-visible {
+  outline: 0;
+}
+
+a.hist__titulo:focus-visible::after {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: calc(var(--borde-foco) * -1 - var(--separacion-foco));
+}
+
+.hist:has(a.hist__titulo:hover) {
+  background: var(--tarjeta-alzada);
+}
+
+.hist--hecha .hist__titulo,
+.hist--omitida .hist__titulo {
+  color: var(--tinta-2);
+  font-weight: var(--peso-normal);
+}
+
+.hist--omitida .hist__titulo {
+  text-decoration: line-through;
+  text-decoration-thickness: var(--borde);
+}
+
+.hist--hecha .hist__hora,
+.hist--omitida .hist__hora {
+  color: var(--tinta-2);
+  font-weight: var(--peso-normal);
+}
+
+.hist .tira__datos .etiqueta {
+  white-space: normal;
+}
+
+.hist__estado {
+  grid-area: estado;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-2);
+}
+
+/* Lo encontrado por el texto: tinte de acción y subrayado (no solo color). */
+mark {
+  padding: 0 0.08em;
+  border-radius: var(--radio-s);
+  background: var(--impresa-tinte);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--impresa);
+  text-decoration-thickness: var(--borde-foco);
+  text-underline-offset: 0.16em;
+}
+
+.hist-fin {
+  padding: var(--e-4);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* Escritorio: el estado pasa a su propia columna, alineada como en un libro de registro. */
+@container app (min-width: 48rem) {
+  .hist {
+    grid-template-columns: var(--tactil) var(--registro-ancho-amplio) minmax(0, 1fr) 16rem;
+    grid-template-areas: "glifo registro cuerpo estado";
+    column-gap: var(--e-3);
+    padding-right: var(--e-5);
+  }
+
+  .hist__jinete {
+    left: calc(var(--tactil) + var(--registro-ancho-amplio) + var(--e-4) + var(--e-1));
+  }
+
+  .hist__estado {
+    align-content: flex-start;
+    align-self: start;
+    padding-top: var(--e-1);
+  }
+
+  .hist-dia__cabeza {
+    padding-inline: var(--e-5);
+  }
+
+  .hist-fin {
+    padding-inline: var(--e-5);
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Estadísticas
+   ========================================================================== */
+
+.estad {
+  display: grid;
+  gap: 0;
+}
+
+.estad__bloque {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-5) var(--e-4);
+}
+
+.estad__bloque + .estad__bloque,
+.estad__rejilla {
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Resumen en frase, como el de Hoy: la cifra va en negrita dentro de la oración,
+   nunca sola en grande con una etiqueta. */
+.resumen-seg {
+  max-width: 34ch;
+  font-size: var(--t-resumen);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+  text-wrap: balance;
+}
+
+.resumen-seg strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.resumen-seg__nota {
+  max-width: 60ch;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.resumen-seg__nota .registro {
+  color: var(--tinta);
+}
+
+.estad__rejilla {
+  display: grid;
+}
+
+.estad__rejilla > * {
+  padding: var(--e-5) var(--e-4);
+}
+
+.estad__rejilla > * + * {
+  border-top: var(--borde) solid var(--regla);
+}
+
+@container app (min-width: 48rem) {
+  .estad__bloque {
+    padding: var(--e-6) var(--e-5);
+  }
+
+  .estad__cabeza {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: var(--e-7);
+  }
+
+  .estad__rejilla {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .estad__rejilla > * {
+    padding: var(--e-6) var(--e-5);
+  }
+
+  .estad__rejilla > * + * {
+    border-top: 0;
+  }
+
+  /* Reglas de libro: una vertical entre columnas y una horizontal entre filas. */
+  .estad__rejilla > :nth-child(even) {
+    border-left: var(--borde) solid var(--regla);
+  }
+
+  .estad__rejilla > :nth-child(n + 3) {
+    border-top: var(--borde) solid var(--regla);
+  }
+
+  .estad__rejilla > .estad__ancha {
+    grid-column: 1 / -1;
+    border-left: 0;
+  }
+}
+
+/* ---------- Gráfica con su tabla ---------- */
+
+.grafica {
+  display: grid;
+  align-content: start;
+  gap: var(--e-3);
+  min-width: 0;
+  margin: 0;
+}
+
+.grafica__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-3);
+}
+
+.grafica__titulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+}
+
+.grafica__nota {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.grafica__cifras-boton {
+  margin-right: calc(var(--e-2) * -1);
+  font-size: var(--t-dato);
+}
+
+/* Clave: cada serie con su muestra (forma) y su palabra. */
+.clave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-4);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.clave > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.clave .seg {
+  width: var(--e-5);
+  height: var(--e-3);
+  flex: none;
+}
+
+/* Las tres formas de las series: a tiempo, lleno en sello; tarde, rayado en sello;
+   sin resolver, hueco con borde. Omitidas no entran en la barra (no cuentan). */
+.seg {
+  display: block;
+  min-width: 0;
+  height: 100%;
+}
+
+.seg--a-tiempo {
+  background: var(--exito);
+}
+
+.seg--tarde {
+  border: var(--borde) solid var(--exito);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--exito) 0 1.5px,
+    transparent 1.5px 5px
+  );
+}
+
+.seg--sin {
+  border: var(--borde) solid var(--tinta-3);
+  background: var(--campo);
+}
+
+/* Renglones de cumplimiento: una barra por tramo o grupo. Su largo total es lo que contaba
+   (esperadas menos omitidas); lo lleno es lo completado. Así lo lleno ES el porcentaje. */
+.renglones {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.renglon {
+  display: grid;
+  grid-template-columns: 6.75rem minmax(0, 1fr) 4.25rem;
+  align-items: center;
+  column-gap: var(--e-3);
+  min-height: var(--e-6);
+}
+
+.renglon__etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-width: 0;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta-2);
+  white-space: nowrap;
+}
+
+.renglon__barra {
+  display: flex;
+  height: var(--e-5);
+}
+
+.renglon__barra > .seg {
+  flex: var(--v) 1 0;
+}
+
+.renglon__barra > .seg + .seg {
+  border-left-width: 0;
+}
+
+.renglon__barra > .seg--a-tiempo + .seg--tarde {
+  border-left-width: var(--borde);
+}
+
+.renglon__barra > :first-child {
+  border-radius: var(--radio-s) 0 0 var(--radio-s);
+}
+
+.renglon__barra > :last-child {
+  border-radius: 0 var(--radio-s) var(--radio-s) 0;
+}
+
+.renglon__barra > :only-child {
+  border-radius: var(--radio-s);
+}
+
+.renglon__sin-datos {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding-inline: var(--e-2);
+  border: var(--borde) dashed var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+.renglon__cifra {
+  display: grid;
+  justify-items: end;
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+  white-space: nowrap;
+}
+
+.renglon__cifra strong {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+.renglon--curso .renglon__etiqueta {
+  color: var(--impresa);
+  font-weight: var(--peso-fuerte);
+}
+
+/* Personas y categorías: el nombre arriba de la barra en celular, al lado en escritorio. */
+.renglones--nombres .renglon {
+  grid-template-columns: minmax(0, 1fr) 4.25rem;
+  grid-template-areas:
+    "etiqueta etiqueta"
+    "barra cifra";
+  row-gap: var(--e-1);
+}
+
+.renglones--nombres .renglon__etiqueta {
+  grid-area: etiqueta;
+  font-family: var(--fuente-texto);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  letter-spacing: 0;
+  color: var(--tinta);
+  white-space: normal;
+}
+
+.renglones--nombres .renglon__barra {
+  grid-area: barra;
+}
+
+.renglones--nombres .renglon__cifra {
+  grid-area: cifra;
+}
+
+.renglon__etiqueta .muestra-cat {
+  flex: none;
+  width: var(--e-3);
+  height: var(--e-3);
+}
+
+.muestra-cat--ninguna {
+  border: var(--borde) dashed var(--tinta-3);
+  background: transparent;
+}
+
+@container app (min-width: 64rem) {
+  .renglones--nombres .renglon {
+    grid-template-columns: 9.5rem minmax(0, 1fr) 4.25rem;
+    grid-template-areas: "etiqueta barra cifra";
+  }
+}
+
+/* La cinta: a tiempo contra tarde del total, una sola barra con la cifra al pie. */
+.cinta {
+  display: flex;
+  height: var(--e-6);
+}
+
+.cinta > .seg {
+  flex: var(--v) 1 0;
+}
+
+.cinta > :first-child {
+  border-radius: var(--radio-s) 0 0 var(--radio-s);
+}
+
+.cinta > :last-child {
+  border-radius: 0 var(--radio-s) var(--radio-s) 0;
+}
+
+.cinta__pie {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-4);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.cinta__pie li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.cinta__pie .seg {
+  width: var(--e-5);
+  height: var(--e-3);
+}
+
+.cinta__pie strong {
+  font-family: var(--fuente-registro);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+/* La tabla de cifras: siempre en el documento (para lector de pantalla); "Ver cifras" la
+   muestra. En celular se desliza dentro de su caja, nunca la página. */
+.cifras:not(.cifras--visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.cifras--visible {
+  max-width: 100%;
+  overflow-x: auto;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.cifras--visible:focus-visible {
+  outline-offset: var(--separacion-foco);
+}
+
+.tabla-cifras {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-dato);
+  white-space: nowrap;
+}
+
+.tabla-cifras th,
+.tabla-cifras td {
+  padding: var(--e-2) var(--e-2);
+  border-bottom: var(--borde) solid var(--regla);
+  text-align: right;
+}
+
+.tabla-cifras thead th {
+  font-size: var(--t-registro);
+  font-weight: var(--peso-medio);
+  color: var(--tinta-2);
+  vertical-align: bottom;
+  white-space: normal;
+}
+
+.tabla-cifras th[scope="row"],
+.tabla-cifras thead th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--tarjeta-alzada);
+  text-align: left;
+}
+
+.tabla-cifras th[scope="row"] {
+  font-weight: var(--peso-medio);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.tabla-cifras--nombres th[scope="row"] {
+  font-family: var(--fuente-texto);
+  font-size: var(--t-dato);
+  letter-spacing: 0;
+}
+
+.tabla-cifras td {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+}
+
+.tabla-cifras td:last-child {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+.tabla-cifras tfoot th,
+.tabla-cifras tfoot td {
+  border-bottom: 0;
+  border-top: var(--borde) solid var(--regla-fuerte);
+  font-weight: var(--peso-fuerte);
+}
+
+/* ---------- Rachas ---------- */
+
+.rachas {
+  display: grid;
+}
+
+.racha {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--e-4);
+  padding: var(--e-3) 0;
+  border-top: var(--borde) solid var(--regla);
+}
+
+.racha:last-child {
+  border-bottom: var(--borde) solid var(--regla);
+}
+
+.racha__cuerpo {
+  display: grid;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.racha__titulo {
+  justify-self: start;
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.racha__titulo:hover {
+  color: var(--impresa-fuerte);
+  text-decoration: underline;
+}
+
+.racha__quien {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.racha__dias {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.racha__dias strong {
+  font-size: var(--t-cuerpo);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
+/* La que llegó al tope: "más de un año" en palabras, sin cifra (no se sabe cuánto más). */
+.racha--tope .racha__dias strong {
+  font-family: var(--fuente-texto);
+  font-size: var(--t-dato);
+  letter-spacing: 0;
+}
+
+/* ==========================================================================
+   Fase 3 · Bitácora de auditoría
+   ========================================================================== */
+
+.bita-cuenta {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.bita-dia__cabeza {
+  display: flex;
+  align-items: baseline;
+  gap: var(--e-2);
+  padding: var(--e-2) 0;
+  border-bottom: var(--borde) solid var(--regla-fuerte);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.bita-dia + .bita-dia {
+  margin-top: var(--e-5);
+}
+
+/* Entrada de bitácora: hora tecleada al margen, icono del tipo y la frase. Quién, en
+   negrita; la actividad, por número y con enlace si existe. */
+.entrada {
+  display: grid;
+  grid-template-columns: 3.25rem var(--icono) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--e-3);
+  padding: var(--e-3) 0;
+  border-top: var(--borde) solid var(--regla);
+}
+
+.bita-dia__cabeza + .bita-lista > .entrada:first-child {
+  border-top: 0;
+}
+
+.entrada__hora {
+  padding-top: var(--borde-foco);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  letter-spacing: var(--espaciado-registro);
+  line-height: var(--interlinea-texto);
+  color: var(--tinta-2);
+}
+
+.entrada > .icono {
+  margin-top: var(--borde-foco);
+  color: var(--tinta-2);
+}
+
+.entrada__frase {
+  min-width: 0;
+  line-height: var(--interlinea-fila);
+  overflow-wrap: anywhere;
+}
+
+.entrada__frase strong {
+  font-weight: var(--peso-fuerte);
+}
+
+.entrada__frase .registro {
+  color: var(--tinta);
+}
+
+.entrada__detalle {
+  display: block;
+  margin-top: var(--e-1);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* Lo que pide atención (intento fallido, bloqueo) va en negrita con su icono; sin rojo,
+   porque no es un error de la aplicación. */
+.entrada--atencion > .icono {
+  color: var(--tinta);
+}
+
+.entrada--atencion .entrada__frase > strong:first-child {
+  text-decoration: underline;
+  text-decoration-thickness: var(--borde);
+  text-underline-offset: 0.18em;
+}
+
+.bita-mas {
+  display: grid;
+  justify-items: center;
+  gap: var(--e-2);
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.bita-lista + .bita-mas,
+.bita-dia:last-of-type + .bita-mas {
+  margin-top: var(--e-2);
+}
+
+@container app (min-width: 48rem) {
+  .entrada {
+    grid-template-columns: 4rem var(--icono) minmax(0, 1fr);
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Estados (carga, vacío, error) y error de un campo de fecha
+   ========================================================================== */
+
+.seg-vacio {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.esqueleto--hist {
+  padding: var(--e-4);
+  gap: var(--e-5);
+}
+
+.esqueleto__renglon {
+  display: grid;
+  grid-template-columns: var(--tactil) var(--registro-ancho) minmax(0, 1fr);
+  column-gap: var(--e-2);
+  align-items: start;
+}
+
+.esqueleto__renglon > :last-child {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.esqueleto__glifo {
+  justify-self: center;
+  width: var(--icono);
+  height: var(--icono);
+  border-radius: var(--radio-s);
+  background: var(--regla);
+  animation: pulso var(--d-pulso) ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto__glifo {
+    animation: none;
+  }
+}
+
+.nota--estad {
+  margin: var(--e-4) var(--e-4) 0;
+}
+
+@container app (min-width: 48rem) {
+  .nota--estad {
+    margin: var(--e-5) var(--e-5) 0;
+  }
+}
+
+/* ==========================================================================
+   Fase 3 · Muestra del PDF, tamaño carta (8.5 × 11 in)
+   ========================================================================== */
+
+/* La hoja escala con su ancho (unidades de contenedor): a 816 px es tamaño real a 96 ppp.
+   Imita lo que hará jsPDF: Helvetica, tinta oscura sobre blanco, márgenes de 0.6 in. */
+.pdf-mesa {
+  display: grid;
+  justify-items: center;
+  padding: var(--e-5) var(--e-4);
+}
+
+.pdf-hoja {
+  --pdf-tinta: #16201c;
+  --pdf-tinta-2: #3c4a44;
+  --pdf-regla: #c9d2cd;
+  --pdf-tinte: #eef2ef;
+  --pdf-impresa: #1b5a51;
+  --pdf-sello: #33388f;
+  container: hoja / inline-size;
+  width: min(100%, 8.5in);
+  aspect-ratio: 8.5 / 11;
+  overflow: hidden;
+  background: #ffffff;
+  color: var(--pdf-tinta);
+  box-shadow: var(--sombra-alzada);
+  font-family: Helvetica, Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdf {
+  display: flex;
+  flex-direction: column;
+  gap: 2.2cqw;
+  height: 100%;
+  padding: 7.06cqw;            /* 0.6 in */
+  font-size: 1.23cqw;          /* 7.5 pt */
+  line-height: 1.35;
+}
+
+.pdf__cabeza {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 3cqw;
+  padding-bottom: 1.6cqw;
+  border-bottom: 0.18cqw solid var(--pdf-tinta);
+}
+
+.pdf__marca {
+  height: 3.2cqw;
+  width: auto;
+  aspect-ratio: 152 / 32;
+  color: var(--pdf-impresa);
+}
+
+.pdf__titulos {
+  display: grid;
+  justify-items: end;
+  gap: 0.4cqw;
+  text-align: right;
+}
+
+.pdf__titulo {
+  font-size: 2.3cqw;           /* 14 pt */
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.pdf__subtitulo {
+  font-size: 1.47cqw;          /* 9 pt */
+  color: var(--pdf-tinta-2);
+}
+
+.pdf__filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4cqw 2cqw;
+  color: var(--pdf-tinta-2);
+}
+
+.pdf__filtros b {
+  color: var(--pdf-tinta);
+}
+
+.pdf__resumen {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 0.12cqw solid var(--pdf-regla);
+}
+
+.pdf__resumen > div {
+  display: grid;
+  gap: 0.3cqw;
+  padding: 1cqw 1.2cqw;
+}
+
+.pdf__resumen > div + div {
+  border-left: 0.12cqw solid var(--pdf-regla);
+}
+
+.pdf__resumen dt {
+  color: var(--pdf-tinta-2);
+}
+
+.pdf__resumen dd {
+  margin: 0;
+  font-size: 1.47cqw;
+  font-weight: 700;
+}
+
+.pdf__frase {
+  font-size: 1.64cqw;          /* 10 pt */
+}
+
+.pdf__graficas {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 3cqw;
+}
+
+.pdf__grafica {
+  display: grid;
+  align-content: start;
+  gap: 0.8cqw;
+  margin: 0;
+}
+
+.pdf__grafica figcaption {
+  font-weight: 700;
+  font-size: 1.31cqw;
+}
+
+.pdf__grafica svg {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+/* Las gráficas del PDF: las mismas formas que en pantalla, en tinta de impresión. */
+.pdf-renglones {
+  display: grid;
+  gap: 0.55cqw;
+}
+
+.pdf-renglones li {
+  display: grid;
+  grid-template-columns: 8cqw minmax(0, 1fr) 4.5cqw;
+  align-items: center;
+  column-gap: 1cqw;
+  font-size: 1.07cqw;
+}
+
+.pdf-renglones b {
+  text-align: right;
+}
+
+.pdf-barra {
+  display: flex;
+  height: 1.5cqw;
+}
+
+.pdf-barra--cinta {
+  height: 2.6cqw;
+}
+
+.pdf-seg {
+  display: block;
+  flex: var(--v, 1) 1 0;
+  min-width: 0;
+}
+
+.pdf-seg--a {
+  background: var(--pdf-sello);
+}
+
+.pdf-seg--t {
+  border: 0.1cqw solid var(--pdf-sello);
+  background: repeating-linear-gradient(135deg, var(--pdf-sello) 0 0.18cqw, transparent 0.18cqw 0.6cqw);
+}
+
+.pdf-seg--s {
+  border: 0.1cqw solid var(--pdf-tinta-2);
+  background: #ffffff;
+}
+
+.pdf-clave {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4cqw 2cqw;
+  font-size: 1.07cqw;
+  color: var(--pdf-tinta-2);
+}
+
+.pdf-clave span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6cqw;
+}
+
+.pdf-clave .pdf-seg {
+  flex: none;
+  width: 2.4cqw;
+  height: 1.1cqw;
+}
+
+.pdf-clave b {
+  color: var(--pdf-tinta);
+}
+
+.pdf-clave--cinta {
+  display: grid;
+}
+
+.pdf__tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1.07cqw;          /* 6.5 pt */
+}
+
+.pdf__tabla th,
+.pdf__tabla td {
+  padding: 0.55cqw 0.7cqw;
+  border-bottom: 0.1cqw solid var(--pdf-regla);
+  text-align: left;
+  vertical-align: top;
+}
+
+.pdf__tabla thead th {
+  background: var(--pdf-tinta);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.pdf__tabla tbody tr:nth-child(even) td {
+  background: var(--pdf-tinte);
+}
+
+.pdf__tabla .pdf__num {
+  white-space: nowrap;
+}
+
+.pdf__pie {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 1cqw;
+  border-top: 0.1cqw solid var(--pdf-regla);
+  color: var(--pdf-tinta-2);
+}
+
+.pdf__sigue {
+  color: var(--pdf-tinta-2);
+  font-style: italic;
+}
+
+@page {
+  size: letter portrait;
+  margin: 0;
+}
+
+@media print {
+  .mq-barra,
+  .mq-seccion:not([data-mq-seccion="pdf"]),
+  .mq-seccion__texto,
+  .mq-seccion__titulo,
+  .mq-rotulo {
+    display: none;
+  }
+
+  .mq-lienzo,
+  .pdf-mesa {
+    padding: 0;
+  }
+
+  .pdf-hoja {
+    width: 8.5in;
+    box-shadow: none;
+  }
+}
+
+/* ==========================================================================
+   Maqueta: marcos de ancho fijo para medir la barra (también en modo captura)
+   ========================================================================== */
+
+.mq-marco--fijo,
+:root[data-captura] .mq-marco--fijo,
+:root[data-vista="celular"] .mq-marco--fijo {
+  width: min(var(--mq-fijo), 100%);
+}
+
+.mq-medida {
+  margin-top: var(--e-2);
+  font-family: var(--fuente-sistema-mono);
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+}
+
+.mq-marco--fijo .nav {
+  position: static;
+}

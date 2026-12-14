@@ -1,0 +1,256 @@
+// Las cuatro herramientas de escritura: esquemas de entrada y lo que mandan a Kairos.
+import { describe, expect, it } from "vitest";
+import { AMBOS, entornoDePrueba, llamar } from "../../test/entorno";
+import { HERRAMIENTAS_ESCRITURA } from "./escritura";
+
+function esquema(nombre: string) {
+  const h = HERRAMIENTAS_ESCRITURA.find((x) => x.nombre === nombre);
+  if (!h) throw new Error(`sin ${nombre}`);
+  return h.entrada;
+}
+
+const SERIE = {
+  id: 41, titulo: "Nueva", descripcion: null, hora: null, duracion_min: null, prioridad: "media",
+  regla_tipo: "unica", regla_intervalo: null, regla_dias_semana: null, regla_dia_mes: null, regla_posicion: null,
+  regla_mes: null, fecha_inicio: "2026-11-10", fecha_fin: null, arrastrar: false, creador_id: 5,
+  a_cargo: { tipo: "personas", personas: [{ id: 5, nombre: "Yo" }] }, equipo_id: 1, creado_en: "x",
+};
+
+const ITEM = {
+  serie_id: 41, titulo: "Nueva", hora: null, prioridad: "media", fecha_original: "2026-11-10",
+  fecha_efectiva: "2026-11-10", situacion: "completada", categoria: null, version: 2,
+};
+
+describe("esquemas", () => {
+  const crear = esquema("crear_pendiente");
+
+  it("crear_pendiente acepta lo válido", () => {
+    expect(crear.safeParse({ titulo: "a".repeat(120), fecha: "2026-02-28", hora: "23:59", prioridad: "alta" }).success).toBe(true);
+  });
+
+  it("rechaza titulo de 121 caracteres, fecha 2026-13-01 y hora 25:00", () => {
+    expect(crear.safeParse({ titulo: "a".repeat(121), fecha: "2026-11-10" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "", fecha: "2026-11-10" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-13-01" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-02-30" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "10/11/2026" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", hora: "25:00" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", hora: "9:00" }).success).toBe(false);
+    expect(esquema("editar_pendiente").safeParse({ actividad_id: 1, hora: "25:00" }).success).toBe(false);
+    expect(esquema("completar_pendiente").safeParse({ actividad_id: 1, fecha: "2026-13-01" }).success).toBe(false);
+  });
+
+  it("notas ≤ 2 000, comentario ≤ 500, prioridad alta|media|baja, recurrencia con tipo conocido", () => {
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", notas: "n".repeat(2001) }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", prioridad: "urgente" }).success).toBe(false);
+    expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", recurrencia: { tipo: "horaria" } }).success).toBe(false);
+    expect(
+      crear.safeParse({ titulo: "x", fecha: "2026-11-10", recurrencia: { tipo: "semanal", dias_semana: 5 } }).success,
+    ).toBe(true);
+    const completar = esquema("completar_pendiente");
+    expect(completar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario: "c".repeat(501) }).success).toBe(false);
+    expect(completar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario: "c".repeat(500) }).success).toBe(true);
+  });
+
+  it.each([
+    ["crear_pendiente", { titulo: "x", fecha: "2026-11-10", a_cargo: { personas: [9] } }],
+    ["crear_pendiente", { titulo: "x", fecha: "2026-11-10", recurrencia: { tipo: "diaria", usuario: 9 } }],
+    ["editar_pendiente", { actividad_id: 1, titulo: "x", responsable_id: 9 }],
+    ["completar_pendiente", { actividad_id: 1, fecha: "2026-11-10", usuario: 9 }],
+    ["reabrir_pendiente", { actividad_id: 1, fecha: "2026-11-10", version: 3 }],
+  ])("%s rechaza un campo que no existe (%o), en vez de ignorarlo", (nombre, args) => {
+    expect(esquema(nombre).safeParse(args).success).toBe(false);
+  });
+
+  it("un campo desconocido no llega a Kairos: error de validación", async () => {
+    const { env, llamadas } = entornoDePrueba({});
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "x", fecha: "2026-11-10", a_cargo: { equipo: 1 } });
+    expect(r.esError || r.mensaje.error !== undefined).toBe(true);
+    expect(llamadas).toEqual([]);
+  });
+
+  it("un título de 10 000 caracteres no llega a Kairos", async () => {
+    const { env, llamadas } = entornoDePrueba({});
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "x".repeat(10_000), fecha: "2026-11-10" });
+    expect(r.esError || r.mensaje.error !== undefined).toBe(true);
+    expect(llamadas).toEqual([]);
+  });
+});
+
+describe("crear_pendiente", () => {
+  it("única por omisión, con la categoría resuelta por nombre y sin a_cargo", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({
+      "GET /api/categorias": () => Response.json([{ id: 3, equipo_id: 1, nombre: "Soporte", color: "#000" }]),
+      "POST /api/series": () => Response.json(SERIE, { status: 201 }),
+    });
+    const r = await llamar(env, AMBOS, "crear_pendiente", {
+      titulo: "Nueva", fecha: "2026-11-10", categoria: "SOPORTE", notas: "Detalle", prioridad: "alta", hora: "08:00",
+    });
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual(["GET /api/categorias", "POST /api/series"]);
+    expect(cuerpos[1]).toEqual({
+      titulo: "Nueva", fecha_inicio: "2026-11-10", regla_tipo: "unica", descripcion: "Detalle", prioridad: "alta",
+      hora: "08:00", categoria_id: 3,
+    });
+    expect(r.datos).toEqual({
+      actividad_id: 41, titulo: "Nueva", fecha: "2026-11-10", prioridad: "media", categoria: "Soporte", repeticion: "unica",
+    });
+  });
+
+  it("con recurrencia: intervalo 1 por omisión y sus campos regla_*", async () => {
+    const { env, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
+    await llamar(env, AMBOS, "crear_pendiente", {
+      titulo: "Semanal", fecha: "2026-11-10", recurrencia: { tipo: "semanal", dias_semana: 5, fecha_fin: "2026-12-31" },
+    });
+    expect(cuerpos[0]).toEqual({
+      titulo: "Semanal", fecha_inicio: "2026-11-10", regla_tipo: "semanal", regla_intervalo: 1,
+      regla_dias_semana: 5, fecha_fin: "2026-12-31",
+    });
+  });
+
+  it("la validación de Kairos (422) llega como el mensaje de Kairos", async () => {
+    const { env } = entornoDePrueba({
+      "POST /api/series": () =>
+        Response.json(
+          { error: { codigo: "validacion", mensaje: "El título no puede tener saltos de línea ni caracteres de control", campo: "titulo" } },
+          { status: 422 },
+        ),
+    });
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "a\u0007b", fecha: "2026-11-10" });
+    expect(r.esError).toBe(true);
+    expect(r.texto).toBe("El título no puede tener saltos de línea ni caracteres de control");
+  });
+});
+
+describe("completar_pendiente y reabrir_pendiente", () => {
+  it("completar: PUT de la ocurrencia con accion y comentario (sin versión: la pone Kairos)", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({
+      "PUT /api/series/41/ocurrencias/2026-11-10": () => Response.json(ITEM),
+    });
+    const r = await llamar(env, AMBOS, "completar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Hecho" });
+    expect(llamadas).toEqual(["PUT /api/series/41/ocurrencias/2026-11-10"]);
+    expect(cuerpos[0]).toEqual({ accion: "completar", comentario: "Hecho" });
+    expect(r.datos).toEqual({ actividad_id: 41, titulo: "Nueva", fecha: "2026-11-10", estado: "completada", prioridad: "media" });
+  });
+
+  it("reabrir: accion reabrir", async () => {
+    const { env, cuerpos } = entornoDePrueba({
+      "PUT /api/series/41/ocurrencias/2026-11-10": () => Response.json({ ...ITEM, situacion: "pendiente" }),
+    });
+    const r = await llamar(env, AMBOS, "reabrir_pendiente", { actividad_id: 41, fecha: "2026-11-10" });
+    expect(cuerpos[0]).toEqual({ accion: "reabrir" });
+    expect(r.datos.estado).toBe("pendiente");
+  });
+});
+
+describe("editar_pendiente", () => {
+  /** "Hoy" según Kairos (`X-Kairos-Hoy`), a propósito distinto del reloj de la máquina. */
+  const HOY_KAIROS = "2031-05-06";
+
+  function rutas(serie: Record<string, unknown>, historial: Array<Record<string, unknown>> = []) {
+    return {
+      "GET /api/series/41": () =>
+        Response.json(
+          { serie, subtareas: [], historial, proximas: [], ocurrencia: null },
+          { headers: { "X-Kairos-Hoy": HOY_KAIROS } },
+        ),
+      "POST /api/series/41/cortar": () => Response.json({ ...serie, hora: "09:00", subtareas: [] }),
+      "PATCH /api/series/41": () => Response.json({ ...serie, titulo: "Otro", subtareas: [] }),
+    };
+  }
+
+  it("solo título, notas y prioridad → un PATCH con esos campos", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba(rutas(SERIE));
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, titulo: "Otro", notas: "N", prioridad: "baja" });
+    expect(llamadas).toEqual(["PATCH /api/series/41"]);
+    expect(cuerpos[0]).toEqual({ titulo: "Otro", descripcion: "N", prioridad: "baja" });
+    expect(r.datos).toMatchObject({ actividad_id: 41, titulo: "Otro" });
+  });
+
+  it("la hora de una única → corte en su fecha de inicio (en sitio)", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba(rutas(SERIE));
+    await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, hora: "09:00" });
+    expect(llamadas).toEqual(["GET /api/series/41", "POST /api/series/41/cortar"]);
+    expect(cuerpos[1]).toEqual({ desde: "2026-11-10", hora: "09:00" });
+  });
+
+  it("recurrente que ya empezó → corte desde el hoy de Kairos (Kairos responde que tiene historial)", async () => {
+    const { env, cuerpos } = entornoDePrueba(rutas({ ...SERIE, regla_tipo: "diaria", fecha_inicio: "2020-01-01" }));
+    await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, fecha_fin: "2040-01-01" });
+    expect(cuerpos[1]).toEqual({ desde: HOY_KAIROS, fecha_fin: "2040-01-01" });
+  });
+
+  it("recurrente que aún no empieza, con PATCH → primero el PATCH y luego el corte en su fecha de inicio", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba(rutas({ ...SERIE, regla_tipo: "diaria", fecha_inicio: "2999-01-01" }));
+    await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, hora: null, titulo: "Otro" });
+    expect(llamadas).toEqual(["GET /api/series/41", "PATCH /api/series/41", "POST /api/series/41/cortar"]);
+    expect(cuerpos[1]).toEqual({ titulo: "Otro" });
+    expect(cuerpos[2]).toEqual({ desde: "2999-01-01", hora: null });
+  });
+
+  it("PATCH y un corte que dejaría historial → el error de historial sin escribir nada", async () => {
+    const { env, llamadas } = entornoDePrueba(rutas({ ...SERIE, regla_tipo: "diaria", fecha_inicio: "2020-01-01" }));
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, titulo: "Otro", hora: "09:00" });
+    expect(r.esError).toBe(true);
+    expect(r.texto).toBe("Esta actividad tiene historial; cambia la hora o la fecha de fin desde Kairos");
+    expect(llamadas).toEqual(["GET /api/series/41"]);
+  });
+
+  it.each([
+    [
+      "fecha_fin anterior al inicio",
+      { ...SERIE, regla_tipo: "diaria", fecha_inicio: "2999-01-01" },
+      [],
+      { fecha_fin: "2998-12-31" },
+      "La fecha de fin no puede ser anterior a la de inicio.",
+    ],
+    [
+      "quitar la hora con duración",
+      { ...SERIE, hora: "08:00", duracion_min: 30 },
+      [],
+      { hora: null },
+      "Para indicar la duración, indica también la hora",
+    ],
+    [
+      "una única ya resuelta",
+      SERIE,
+      [{ fecha_original: "2026-11-10", fecha_efectiva: "2026-11-10", situacion: "completada" }],
+      { hora: "09:00" },
+      "Ya hay fechas resueltas desde ese día. La primera fecha posible es el 2026-11-11",
+    ],
+  ])("PATCH y un corte que Kairos rechazaría (%s) → su error, sin escribir nada", async (_caso, serie, historial, corte, mensaje) => {
+    const { env, llamadas } = entornoDePrueba(rutas(serie, historial));
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, titulo: "Otro", ...corte });
+    expect(r.esError).toBe(true);
+    expect(r.texto).toBe(mensaje);
+    expect(llamadas).toEqual(["GET /api/series/41"]);
+  });
+
+  it("PATCH y un corte válido de una única con historial de su cadena anterior → sí escribe", async () => {
+    // Las filas de antes del inicio son de la serie anterior (la cadena): no cuentan.
+    const historial = [{ fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", situacion: "completada" }];
+    const { env, llamadas } = entornoDePrueba(rutas(SERIE, historial));
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, titulo: "Otro", hora: "09:00" });
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual(["GET /api/series/41", "PATCH /api/series/41", "POST /api/series/41/cortar"]);
+  });
+
+  it("si el PATCH falla, el corte no se intenta", async () => {
+    const { env, llamadas } = entornoDePrueba({
+      ...rutas({ ...SERIE, regla_tipo: "diaria", fecha_inicio: "2999-01-01" }),
+      "PATCH /api/series/41": () =>
+        Response.json({ error: { codigo: "sin_permiso", mensaje: "Por el MCP solo puedes editar tus actividades personales" } }, { status: 403 }),
+    });
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, titulo: "Otro", hora: "09:00" });
+    expect(r.esError).toBe(true);
+    expect(llamadas).toEqual(["GET /api/series/41", "PATCH /api/series/41"]);
+  });
+
+  it("sin ningún campo → error sin llamar a Kairos", async () => {
+    const { env, llamadas } = entornoDePrueba(rutas(SERIE));
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41 });
+    expect(r.esError).toBe(true);
+    expect(r.texto).toBe("Indica al menos un campo para cambiar");
+    expect(llamadas).toEqual([]);
+  });
+});

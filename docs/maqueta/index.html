@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="es" data-vista="celular">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maqueta · Gestor de actividades</title>
+  <!-- Fuentes en línea solo para la maqueta; sin red se ven las de respaldo. -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" media="print" onload="this.media='all'"
+    href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;500;700&family=Atkinson+Hyperlegible+Next:wght@400;500;700&display=swap">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="maqueta.css">
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <symbol id="i-marca" viewBox="0 0 24 24"><path d="M3 9h18v11H3z"/><path d="M6 9V5.5h6V9"/><path d="M6 14h8"/></symbol>
+  <symbol id="i-hoy" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cuenta" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-subtareas" viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11"/><circle cx="5.5" cy="18" r="1.5"/></symbol>
+  <symbol id="i-comentario" viewBox="0 0 24 24"><path d="M4 5h16v11H9.5L5 20v-4H4z"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-candado" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-reintentar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-atraso" viewBox="0 0 24 24"><path d="M4.5 9A8 8 0 1 1 4 13"/><path d="M4 4v5h5"/><path d="M12 8v4.5l3 2"/></symbol>
+</svg>
+
+<header class="mq-barra">
+  <p class="mq-barra__titulo">Maqueta de la dirección visual · no forma parte del diseño</p>
+  <fieldset class="mq-barra__grupo">
+    <legend>Tema</legend>
+    <button type="button" data-mq-tema="light" aria-pressed="false">Claro</button>
+    <button type="button" data-mq-tema="dark" aria-pressed="false">Oscuro</button>
+  </fieldset>
+  <fieldset class="mq-barra__grupo">
+    <legend>Vista</legend>
+    <button type="button" data-mq-vista="celular" aria-pressed="true">Celular</button>
+    <button type="button" data-mq-vista="escritorio" aria-pressed="false">Escritorio</button>
+  </fieldset>
+  <fieldset class="mq-barra__grupo">
+    <legend>Fuentes</legend>
+    <button type="button" data-mq-fuentes="atkinson" aria-pressed="true">Atkinson</button>
+    <button type="button" data-mq-fuentes="sistema" aria-pressed="false">Del sistema</button>
+  </fieldset>
+  <nav aria-label="Secciones de la maqueta" class="mq-barra__grupo">
+    <a href="#seccion-acceso">A</a>
+    <a href="#seccion-hoy">B</a>
+    <a href="#seccion-estados">Estados</a>
+    <a href="#seccion-componentes">Componentes</a>
+  </nav>
+</header>
+
+<div class="mq-lienzo">
+
+<!-- ================= A. Inicio de sesión ================= -->
+<section class="mq-seccion" id="seccion-acceso" data-mq-seccion="acceso" aria-labelledby="mq-a">
+  <h2 class="mq-seccion__titulo" id="mq-a">A · Inicio de sesión</h2>
+  <p class="mq-seccion__texto">Cuatro estados de la misma pantalla: correo y contraseña, credenciales incorrectas, cuenta bloqueada y segundo paso con el código de verificación.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">A1 · Correo y contraseña</figcaption>
+      <div class="app">
+        <div class="acceso">
+          <p class="acceso__marca"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</p>
+          <div class="acceso__hoja">
+            <h1 class="separador__pestana">Iniciar sesión</h1>
+            <form class="acceso__tarjeta" action="#" onsubmit="return false">
+            <div class="campo">
+              <label class="campo__etiqueta" for="a1-correo">Correo</label>
+              <input class="campo__control" id="a1-correo" type="email" autocomplete="username" placeholder="nombre@ejemplo.mx">
+            </div>
+            <div class="campo">
+              <label class="campo__etiqueta" for="a1-clave">Contraseña</label>
+              <input class="campo__control" id="a1-clave" type="password" autocomplete="current-password">
+            </div>
+            <button class="boton boton--primario boton--ancho" type="submit">Entrar</button>
+          </form>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">A2 · Correo o contraseña incorrectos</figcaption>
+      <div class="app">
+        <div class="acceso">
+          <p class="acceso__marca"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</p>
+          <div class="acceso__hoja">
+            <h1 class="separador__pestana">Iniciar sesión</h1>
+            <form class="acceso__tarjeta" action="#" onsubmit="return false">
+            <div class="alerta" role="alert" id="a2-error">
+              <svg class="icono" aria-hidden="true"><use href="#i-alerta"/></svg>
+              <p class="alerta__titulo">Correo o contraseña incorrectos</p>
+              <p class="alerta__texto">Revisa los datos y vuelve a intentarlo.</p>
+            </div>
+            <div class="campo">
+              <label class="campo__etiqueta" for="a2-correo">Correo</label>
+              <input class="campo__control" id="a2-correo" type="email" autocomplete="username" value="ana.lopez@ejemplo.mx" aria-invalid="true" aria-describedby="a2-error">
+            </div>
+            <div class="campo">
+              <label class="campo__etiqueta" for="a2-clave">Contraseña</label>
+              <input class="campo__control" id="a2-clave" type="password" autocomplete="current-password" aria-invalid="true" aria-describedby="a2-error">
+            </div>
+            <button class="boton boton--primario boton--ancho" type="submit">Entrar</button>
+          </form>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">A3 · Cuenta bloqueada</figcaption>
+      <div class="app">
+        <div class="acceso">
+          <p class="acceso__marca"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</p>
+          <div class="acceso__hoja">
+            <h1 class="separador__pestana">Iniciar sesión</h1>
+            <form class="acceso__tarjeta" action="#" onsubmit="return false">
+            <div class="alerta" role="alert" id="a3-error">
+              <svg class="icono" aria-hidden="true"><use href="#i-candado"/></svg>
+              <p class="alerta__titulo">La cuenta está bloqueada temporalmente</p>
+              <p class="alerta__texto">Hubo demasiados intentos fallidos. Podrás intentarlo de nuevo en 15 minutos.</p>
+            </div>
+            <div class="campo">
+              <label class="campo__etiqueta" for="a3-correo">Correo</label>
+              <input class="campo__control" id="a3-correo" type="email" autocomplete="username" value="ana.lopez@ejemplo.mx" disabled>
+            </div>
+            <div class="campo">
+              <label class="campo__etiqueta" for="a3-clave">Contraseña</label>
+              <input class="campo__control" id="a3-clave" type="password" autocomplete="current-password" disabled>
+            </div>
+            <button class="boton boton--primario boton--ancho" type="submit" disabled>Entrar</button>
+          </form>
+          </div>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">A4 · Segundo paso: código de verificación</figcaption>
+      <div class="app">
+        <div class="acceso">
+          <p class="acceso__marca"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</p>
+          <div class="acceso__hoja">
+            <h1 class="separador__pestana">Código de verificación</h1>
+            <form class="acceso__tarjeta" action="#" onsubmit="return false">
+            <p class="acceso__texto">Escribe el código de 6 dígitos que muestra tu aplicación de autenticación.</p>
+            <p class="acceso__cuenta">ana.lopez@ejemplo.mx</p>
+            <div class="campo">
+              <label class="campo__etiqueta" for="a4-codigo">Código</label>
+              <input class="campo__control campo__control--codigo" id="a4-codigo" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" aria-describedby="a4-ayuda">
+              <p class="campo__ayuda" id="a4-ayuda">El código cambia cada 30 segundos.</p>
+            </div>
+            <button class="boton boton--primario boton--ancho" type="submit">Verificar</button>
+            <div class="acceso__pie">
+              <button class="boton boton--texto" type="button">Usar un código de recuperación</button>
+              <button class="boton boton--texto" type="button">Volver</button>
+            </div>
+          </form>
+          </div>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= B. Hoy ================= -->
+<section class="mq-seccion" id="seccion-hoy" data-mq-seccion="hoy" aria-labelledby="mq-b">
+  <h2 class="mq-seccion__titulo" id="mq-b">B · Hoy</h2>
+  <p class="mq-seccion__texto">Vista de un administrador (por eso ve Administración). Contiene todos los estados de fila: atrasada, pendiente, hecha con y sin comentario, guardando y el comentario de evidencia que se ofrece al completar. Las casillas se pueden marcar y desmarcar. Las categorías y las subtareas llegan en fases posteriores; aquí se ve dónde irán.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">B1 · Hoy con datos</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Ana López</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+          </div>
+
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="dia">
+                <h1 class="dia__fecha"><time datetime="2026-11-10">Martes 10 de noviembre</time></h1>
+                <p class="dia__resumen" aria-live="polite" data-resumen>Traes <strong class="cuenta-atrasadas"><span data-cuenta="atrasadas">3</span> atrasadas</strong> y <strong><span data-cuenta="pendientes">5</span> pendientes</strong> para hoy.</p>
+                <p class="dia__hechas"><span data-cuenta="hechas">3</span> de <span data-cuenta="total">8</span> de hoy ya están hechas.</p>
+              </header>
+
+              <section class="separador separador--atrasadas" aria-labelledby="b1-atrasadas">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="b1-atrasadas"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-atraso"/></svg>Atrasadas <span class="separador__cuenta" data-cuenta="atrasadas">3</span></h2>
+                  <p class="separador__nota">La más antigua primero</p>
+                </div>
+                <ul class="charola" data-lista="atrasadas">
+                  <li class="tira tira--atrasada" style="--cat: var(--cat-azul)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t1"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-02"><span class="tira__dia-semana">lun </span>2 nov</time><span>8 días</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t1">Conciliar el reporte semanal de pagos</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+                        <li class="categoria">Finanzas</li>
+                        <li>Semanal</li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="tira tira--atrasada" style="--cat: var(--cat-ciruela)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t2"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-05"><span class="tira__dia-semana">jue </span>5 nov</time><span>5 días</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t2">Enviar la minuta de la reunión de coordinación</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+                        <li class="categoria">Reuniones</li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="tira tira--atrasada" style="--cat: var(--cat-petroleo)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t3"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro tira__desde"><span>desde</span><time class="tira__desde-fecha" datetime="2026-11-09"><span class="tira__dia-semana">lun </span>9 nov</time><span>ayer</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t3">Revisar la bandeja de solicitudes pendientes</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+                        <li><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>1 de 4</span></li>
+                        <li class="categoria">Atención</li>
+                        <li>Diaria</li>
+                      </ul>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <section class="separador" aria-labelledby="b1-hoy">
+                <div class="separador__cabeza">
+                  <h2 class="separador__pestana" id="b1-hoy"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy <span class="separador__cuenta" data-cuenta="total">8</span></h2>
+                  <p class="separador__nota">Por hora</p>
+                </div>
+                <ul class="charola" data-lista="hoy">
+                  <li class="tira tira--hecha" style="--cat: var(--cat-petroleo)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="t4"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">08:30</time><span>15 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t4">Revisar el correo del turno y asignar solicitudes</p>
+                      <div class="sello-grupo">
+                        <p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>08:41</time></p>
+                        <ul class="tira__datos">
+                          <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+                          <li class="categoria">Atención</li>
+                        </ul>
+                      </div>
+                      <p class="tira__comentario"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-comentario"/></svg><span><span class="solo-lector">Comentario: </span>Asignadas 6 solicitudes al equipo.</span></p>
+                    </div>
+                  </li>
+                  <li class="tira tira--hecha" style="--cat: var(--cat-ciruela)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="t5"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">09:00</time><span>30 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t5">Reunión diaria de seguimiento</p>
+                      <div class="sello-grupo">
+                        <p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>09:32</time></p>
+                        <ul class="tira__datos">
+                          <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+                          <li class="categoria">Reuniones</li>
+                        </ul>
+                      </div>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-ocre)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t6"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">10:00</time><span>1 h</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t6" title="Actualizar el tablero de control de indicadores mensuales del área y compartirlo con la coordinación antes del cierre de la semana">Actualizar el tablero de control de indicadores mensuales del área y compartirlo con la coordinación antes del cierre de la semana</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+                        <li><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>2 de 5</span></li>
+                        <li class="categoria">Indicadores</li>
+                        <li>Mensual</li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="tira tira--guardando" style="--cat: var(--cat-ladrillo)" aria-busy="true">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked disabled aria-labelledby="t7"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span><span class="casilla__giro" aria-hidden="true"></span></label>
+                    <p class="tira__registro"><time class="tira__hora">12:30</time><span>45 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t7">Revisar los contratos de servicio por vencer</p>
+                      <ul class="tira__datos">
+                        <li class="tira__guardando" role="status">Guardando…</li>
+                        <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+                        <li class="categoria">Contratos</li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="tira tira--hecha" style="--cat: var(--cat-grafito)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" checked aria-labelledby="t8"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><time class="tira__hora">16:00</time><span>20 min</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t8">Respaldar las carpetas compartidas del área</p>
+                      <div class="sello-grupo">
+                        <p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>10:12</time></p>
+                        <ul class="tira__datos">
+                          <li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li>
+                          <li class="categoria">Sistemas</li>
+                        </ul>
+                      </div>
+                    </div>
+                    <form class="evidencia" action="#" onsubmit="return false" aria-label="Comentario de evidencia">
+                      <div class="campo">
+                        <label class="campo__etiqueta" for="t8-comentario">Comentario de evidencia (opcional)</label>
+                        <textarea class="campo__control" id="t8-comentario" rows="2" maxlength="500" placeholder="Por ejemplo: respaldo verificado" aria-describedby="t8-ayuda"></textarea>
+                        <p class="campo__ayuda" id="t8-ayuda">Lo verá tu jefe de equipo y puede ir en los correos de aviso.</p>
+                      </div>
+                      <div class="evidencia__acciones">
+                        <button class="boton boton--primario" type="submit">Guardar comentario</button>
+                        <button class="boton boton--texto" type="button">Omitir</button>
+                      </div>
+                    </form>
+                  </li>
+                  <li class="subgrupo" aria-hidden="true">Sin hora</li>
+                  <li class="tira" style="--cat: var(--cat-verde)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t9"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t9">Preparar la lista de pendientes para mañana</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+                        <li><svg class="icono icono--chico" aria-hidden="true"><use href="#i-subtareas"/></svg><span><span class="solo-lector">Subtareas: </span>0 de 3</span></li>
+                        <li class="categoria">Planeación</li>
+                        <li>Diaria</li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-azul)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t10"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t10">Archivar los documentos digitalizados de la semana</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li>
+                        <li class="categoria">Archivo</li>
+                      </ul>
+                    </div>
+                  </li>
+                  <li class="tira" style="--cat: var(--cat-rosa)">
+                    <span class="tira__jinete" aria-hidden="true"></span>
+                    <label class="casilla"><input class="casilla__control" type="checkbox" aria-labelledby="t11"><span class="casilla__caja"><svg class="icono" aria-hidden="true"><use href="#i-check"/></svg></span></label>
+                    <p class="tira__registro"><span class="solo-lector">Sin hora</span><span aria-hidden="true">—</span></p>
+                    <div class="tira__cuerpo">
+                      <p class="tira__titulo" id="t11">Llamar al proveedor de papelería para confirmar la entrega</p>
+                      <ul class="tira__datos">
+                        <li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li>
+                        <li class="categoria">Compras</li>
+                      </ul>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= Estados de la vista Hoy ================= -->
+<section class="mq-seccion" id="seccion-estados" data-mq-seccion="estados" aria-labelledby="mq-c">
+  <h2 class="mq-seccion__titulo" id="mq-c">B · Estados de la vista Hoy</h2>
+  <p class="mq-seccion__texto">Cargando (esqueleto, sin animación si el sistema pide movimiento reducido), sin actividades y error con reintento.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">B2 · Cargando</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Ana López</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+          </div>
+          <main class="app__contenido" aria-busy="true">
+            <div class="app__columna">
+              <p class="solo-lector" role="status">Cargando tus actividades…</p>
+              <div class="dia esqueleto" aria-hidden="true">
+                <span class="esqueleto__barra esqueleto__barra--fecha"></span>
+                <span class="esqueleto__barra esqueleto__barra--resumen"></span>
+              </div>
+              <div class="separador" aria-hidden="true">
+                <div class="separador__cabeza"><span class="separador__pestana">Hoy</span></div>
+                <ul class="charola">
+                  <li class="tira esqueleto"><span></span><span class="tira__registro"><span class="esqueleto__barra esqueleto__barra--registro"></span></span><span class="tira__cuerpo"><span class="esqueleto__barra esqueleto__barra--titulo"></span><span class="esqueleto__barra esqueleto__barra--corta"></span></span></li>
+                  <li class="tira esqueleto"><span></span><span class="tira__registro"><span class="esqueleto__barra esqueleto__barra--registro"></span></span><span class="tira__cuerpo"><span class="esqueleto__barra esqueleto__barra--titulo"></span><span class="esqueleto__barra esqueleto__barra--corta"></span></span></li>
+                  <li class="tira esqueleto"><span></span><span class="tira__registro"><span class="esqueleto__barra esqueleto__barra--registro"></span></span><span class="tira__cuerpo"><span class="esqueleto__barra esqueleto__barra--titulo"></span><span class="esqueleto__barra esqueleto__barra--corta"></span></span></li>
+                </ul>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">B3 · Sin actividades</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Ana López</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="dia">
+                <h1 class="dia__fecha"><time datetime="2026-11-10">Martes 10 de noviembre</time></h1>
+                <p class="dia__resumen">Nada atrasado y nada pendiente.</p>
+              </header>
+              <section class="separador" aria-labelledby="b3-hoy">
+                <div class="separador__cabeza"><h2 class="separador__pestana" id="b3-hoy"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy <span class="separador__cuenta">0</span></h2></div>
+                <div class="vacio">
+                  <p class="vacio__titulo">No tienes actividades para hoy</p>
+                  <p class="vacio__texto">Lo que te asignen o captures para esta fecha aparecerá aquí.</p>
+                  <a class="boton boton--secundario" href="#"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg>Nueva actividad</a>
+                </div>
+              </section>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">B4 · Error al cargar</figcaption>
+      <div class="app">
+        <div class="app__marco">
+          <a class="app__marca" href="#"><svg class="icono" aria-hidden="true"><use href="#i-marca"/></svg>Gestor de actividades</a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Ana López</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <header class="dia">
+                <h1 class="dia__fecha"><time datetime="2026-11-10">Martes 10 de noviembre</time></h1>
+              </header>
+              <div class="fallo" role="alert">
+                <p class="fallo__titulo"><svg class="icono" aria-hidden="true"><use href="#i-alerta"/></svg>No se pudo cargar tu lista</p>
+                <p class="fallo__texto">Revisa tu conexión a la red de la oficina e inténtalo de nuevo. Tus cambios anteriores ya están guardados.</p>
+                <button class="boton boton--primario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-reintentar"/></svg>Reintentar</button>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= Componentes sueltos ================= -->
+<section class="mq-seccion" id="seccion-componentes" data-mq-seccion="componentes" aria-labelledby="mq-d">
+  <h2 class="mq-seccion__titulo" id="mq-d">Componentes de referencia</h2>
+  <p class="mq-seccion__texto">La nota informativa que llevarán los formularios de actividad, las tres prioridades y las ocho señales de categoría.</p>
+
+  <div class="mq-rejilla">
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">Nota informativa · formularios</figcaption>
+      <div class="app">
+        <div class="app__contenido">
+          <p class="nota"><svg class="icono" aria-hidden="true"><use href="#i-info"/></svg><span>No captures datos sensibles de casos u operaciones en títulos y comentarios.</span></p>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">Prioridad · forma y palabra, no solo color</figcaption>
+      <div class="app">
+        <div class="app__contenido">
+          <ul class="muestras">
+            <li class="prioridad prioridad--alta"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Alta</li>
+            <li class="prioridad prioridad--media"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Media</li>
+            <li class="prioridad prioridad--baja"><span class="prioridad__barras" aria-hidden="true"><span></span><span></span><span></span></span>Baja</li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+
+    <figure class="mq-marco">
+      <figcaption class="mq-rotulo">Señales de categoría · siempre con su nombre</figcaption>
+      <div class="app">
+        <div class="app__contenido">
+          <ul class="muestras">
+            <li><span class="muestra-cat" style="--cat: var(--cat-azul)"></span>Azul</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-verde)"></span>Verde</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-ocre)"></span>Ocre</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-ladrillo)"></span>Ladrillo</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-ciruela)"></span>Ciruela</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-petroleo)"></span>Petróleo</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-rosa)"></span>Rosa</li>
+            <li><span class="muestra-cat" style="--cat: var(--cat-grafito)"></span>Grafito</li>
+          </ul>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var raiz = document.documentElement;
+  var parametros = new URLSearchParams(location.hash.slice(1));
+
+  function marcar(atributo, valor) {
+    document.querySelectorAll('[' + atributo + ']').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute(atributo) === valor));
+    });
+  }
+  function tema(valor) { raiz.setAttribute('data-theme', valor); marcar('data-mq-tema', valor); }
+  function vista(valor) { raiz.setAttribute('data-vista', valor); marcar('data-mq-vista', valor); }
+  function fuentes(valor) {
+    if (valor === 'sistema') raiz.setAttribute('data-fuentes', 'sistema'); else raiz.removeAttribute('data-fuentes');
+    marcar('data-mq-fuentes', valor);
+  }
+
+  var oscuroSistema = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  tema(parametros.get('tema') === 'oscuro' ? 'dark' : parametros.get('tema') === 'claro' ? 'light' : (oscuroSistema ? 'dark' : 'light'));
+  vista(parametros.get('vista') === 'escritorio' ? 'escritorio' : 'celular');
+  fuentes(parametros.get('fuentes') === 'sistema' ? 'sistema' : 'atkinson');
+
+  var solo = parametros.get('solo');
+  if (solo) document.querySelectorAll('[data-mq-seccion]').forEach(function (s) {
+    s.classList.toggle('mq-oculto', s.getAttribute('data-mq-seccion') !== solo);
+  });
+
+  document.querySelectorAll('[data-mq-tema]').forEach(function (b) { b.addEventListener('click', function () { tema(b.getAttribute('data-mq-tema')); }); });
+  document.querySelectorAll('[data-mq-vista]').forEach(function (b) { b.addEventListener('click', function () { vista(b.getAttribute('data-mq-vista')); }); });
+  document.querySelectorAll('[data-mq-fuentes]').forEach(function (b) { b.addEventListener('click', function () { fuentes(b.getAttribute('data-mq-fuentes')); }); });
+  document.querySelectorAll('.tema').forEach(function (b) {
+    b.addEventListener('click', function () { tema(raiz.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); });
+  });
+
+  // Casillas ilustrativas: marcar sella la fila en su lugar; desmarcar la regresa.
+  function hora() {
+    var d = new Date();
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  function recontar(app) {
+    var resumen = app.querySelector('[data-resumen]');
+    if (!resumen) return;
+    var atrasadas = app.querySelectorAll('[data-lista="atrasadas"] .tira:not(.tira--hecha)').length;
+    var hoy = app.querySelectorAll('[data-lista="hoy"] .tira');
+    var hechas = app.querySelectorAll('[data-lista="hoy"] .tira--hecha').length;
+    app.querySelectorAll('[data-cuenta="atrasadas"]').forEach(function (n) { n.textContent = atrasadas; });
+    app.querySelectorAll('[data-cuenta="pendientes"]').forEach(function (n) { n.textContent = hoy.length - hechas; });
+    app.querySelectorAll('[data-cuenta="hechas"]').forEach(function (n) { n.textContent = hechas; });
+  }
+  document.querySelectorAll('.tira .casilla__control').forEach(function (casilla) {
+    casilla.addEventListener('change', function () {
+      var tira = casilla.closest('.tira');
+      var cuerpo = tira.querySelector('.tira__cuerpo');
+      var grupo = cuerpo.querySelector('.sello-grupo');
+      tira.classList.toggle('tira--hecha', casilla.checked);
+      if (casilla.checked && !grupo) {
+        grupo = document.createElement('div');
+        grupo.className = 'sello-grupo';
+        grupo.innerHTML = '<p class="sello"><svg class="icono icono--chico" aria-hidden="true"><use href="#i-check"/></svg>Hecha <time>' + hora() + '</time></p>';
+        var datos = cuerpo.querySelector('.tira__datos');
+        cuerpo.insertBefore(grupo, datos);
+        grupo.appendChild(datos);
+      }
+      if (grupo) grupo.querySelector('.sello').hidden = !casilla.checked;
+      recontar(tira.closest('.app'));
+    });
+  });
+})();
+</script>
+</body>
+</html>

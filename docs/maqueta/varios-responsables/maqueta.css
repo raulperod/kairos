@@ -1,0 +1,218 @@
+/*
+ * Kairos · maqueta "Varios responsables y equipo entero" (2026-12-02).
+ * Lo nuevo sobre los estilos reales de la app (web/src/estilos). Solo variables de tokens.css;
+ * no se agregan tokens ni colores.
+ */
+
+/* ---------- "A cargo de" en el formulario ----------
+   Las dos opciones grandes de Editar (.alternativa): "Personas" y "Todo el equipo". La lista de
+   personas vive dentro de la opción elegida, como "Desde" dentro de "Desde una fecha en adelante". */
+
+.a-cargo__lista {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* El equipo a la izquierda y la cuenta tecleada a la derecha: "3 elegidas". */
+.a-cargo__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--e-1) var(--e-3);
+  padding-bottom: var(--e-1);
+  border-bottom: var(--borde) solid var(--regla);
+  font-size: var(--t-dato);
+}
+
+.a-cargo__equipo {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.a-cargo__cuenta {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  color: var(--tinta);
+}
+
+/* Una persona por renglón de 44 px; en escritorio, dos columnas. */
+.a-cargo__personas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0 var(--e-3);
+}
+
+.a-cargo__personas .opcion__texto label {
+  overflow-wrap: anywhere;
+}
+
+/* "Tú (Marta Vega)": el nombre propio, un paso abajo. */
+.a-cargo__nombre {
+  color: var(--tinta-2);
+}
+
+/* Error de campo: las cajas vacías toman el borde de error, además del mensaje con icono. */
+.a-cargo__personas--error .casilla__caja {
+  border-color: var(--peligro);
+}
+
+/* Ayuda bajo el bloque, con el icono de lo que describe (varias personas o el equipo). */
+.a-cargo__ayuda {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-2);
+}
+
+.a-cargo__ayuda .icono {
+  margin-top: 0.15em;
+  color: var(--tinta-3);
+}
+
+/* Editar: qué pasa con lo anterior al cortar la serie. */
+.a-cargo__corte .registro {
+  white-space: nowrap;
+}
+
+/* ---------- El dato "a cargo de" en las filas ----------
+   Reusa .persona (icono en tinta 3, texto en tinta 2). Varias personas: icono de dos personas;
+   todo el equipo: icono de tres. Nada de color: forma y palabra. */
+
+.persona--varias > span[aria-hidden="true"],
+.persona--equipo > span[aria-hidden="true"] {
+  white-space: nowrap;
+}
+
+/* ---------- Sello con quién la marcó ----------
+   "Hecha 08:05" no cambia; a su lado, en tinta 2, "por Iván". El sello azul sigue siendo solo "hecha". */
+.sello-firma {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.sello-firma__por {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* ---------- La ficha de solo lectura ----------
+   Una persona: sus iniciales (igual que hoy). Varias: las iniciales de la primera sobre una pila de
+   fichas (otra tarjeta asoma detrás, arriba a la derecha) y "+N" tecleado debajo. Todo el equipo: el
+   icono de equipo dentro de la ficha. */
+
+/* Cabe en los 44 px de la casilla: en celular el botón de la fila va justo debajo. */
+.ficha--varias {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding-top: var(--e-1);
+}
+
+.pila {
+  position: relative;
+  display: inline-flex;
+  isolation: isolate;
+  margin-top: 3px;
+  margin-right: 3px;
+}
+
+/* La tarjeta de atrás: el mismo borde y fondo, corrida 3 px. No es una sombra: es otra ficha. */
+.pila::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -3px -3px 3px 3px;
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  background: var(--tarjeta-alzada);
+}
+
+.pila > .ficha__iniciales {
+  position: relative;
+}
+
+.ficha__mas {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  letter-spacing: var(--espaciado-registro);
+  line-height: 1;
+  color: var(--tinta-2);
+}
+
+.ficha__iniciales--equipo .icono {
+  color: var(--tinta-2);
+}
+
+/* En la mini tarjeta de la Semana: "AR +2" en un renglón, junto a la hora. */
+.mini__ficha-grupo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.mini__ficha-grupo .pila {
+  margin-top: 3px;
+}
+
+/* ---------- Bloque del Día ---------- */
+
+/* El icono de varias o de equipo encabeza el título (lo hereda de .bloque__titulo .icono). */
+
+/* En la línea de la hora, el texto compacto en la letra del texto, no tecleado: no es un registro. */
+.bloque__quien {
+  font-family: var(--fuente-texto);
+  letter-spacing: normal;
+}
+
+/* La línea de la hora puede llevar el sello: "08:00–09:00  HECHA 08:05". */
+.bloque__hora .sello {
+  padding: 0 var(--e-1);
+}
+
+/* ---------- Detalle ---------- */
+
+/* Bajo los nombres, qué quiere decir compartirla. */
+.ficha-datos__nota {
+  display: block;
+  margin-top: var(--e-1);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* ---------- Alto contraste de Windows ---------- */
+@media (forced-colors: active) {
+  .pila::before {
+    border-color: CanvasText;
+    background: Canvas;
+  }
+
+  .ficha__iniciales--equipo .icono,
+  .a-cargo__ayuda .icono {
+    color: CanvasText;
+  }
+
+  .a-cargo__personas--error .casilla__caja {
+    border-color: CanvasText;
+    border-style: dashed;
+  }
+}
+
+/* ---------- Solo de la maqueta ---------- */
+
+.lamina-nota {
+  margin: var(--e-3) 0;
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) dashed var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}

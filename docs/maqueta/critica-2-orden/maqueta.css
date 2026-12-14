@@ -1,0 +1,120 @@
+/*
+ * Kairos · maqueta de la crítica 2, orden (2026-12-01): Administración ordenada y la fila sin ruido.
+ * Lo nuevo sobre los estilos reales de la app (web/src/estilos). Solo variables de tokens.css,
+ * sin tokens nuevos.
+ */
+
+/* ---------- Administración: saltos y acceso a la Bitácora ---------- */
+
+/* Arriba de todo: los tres saltos de la página (la forma de `cuenta__indice` de Mi cuenta) y, en
+   el mismo renglón, el acceso a la Bitácora, que es otra página y por eso lleva su flecha. */
+.admin__arriba {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+/* En Mi cuenta los saltos se ocultan en escritorio porque la página cabe. Aquí no cabe ni a
+   1 280 px, y el acceso a la Bitácora vive en este renglón: se quedan siempre. */
+.cuenta__indice.admin__indice {
+  display: flex;
+}
+
+.admin__bitacora {
+  gap: var(--e-2);
+}
+
+.admin__bitacora .icono:last-child {
+  margin-right: calc(-1 * var(--e-2));
+  color: var(--tinta-2);
+}
+
+/* Las anclas no quedan pegadas al borde al saltar. */
+.admin__seccion[id] {
+  scroll-margin-top: var(--e-4);
+}
+
+/* ---------- Cuentas agrupadas ---------- */
+
+/* Cada grupo: el subtítulo de Mi cuenta (dato, fuerte, tinta 2) y su lista. Más aire arriba del
+   subtítulo que debajo: el grupo se lee pegado a su título. */
+.admin__grupo {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.admin__grupo + .admin__grupo {
+  margin-top: var(--e-3);
+}
+
+/* La fila de la cuenta: los datos a la izquierda y "Editar" arriba a la derecha, sin bajar de
+   renglón a 375 px (antes caía a su propia línea). */
+.cuenta-fila.lista__fila {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.cuenta-fila .cuenta-fila__datos {
+  flex: 1 1 0;
+  gap: 0;
+}
+
+.cuenta-fila > .boton {
+  flex: none;
+  margin-block: calc(-1 * var(--e-2));
+}
+
+/* Primera línea: nombre y correo. Si no caben juntos (375 px), el correo baja solo. */
+.cuenta-fila__linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--e-3);
+}
+
+.cuenta-fila__linea .acceso__cuenta {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cuenta-fila .etiquetas {
+  margin-top: var(--e-2);
+}
+
+/* ---------- Equipos compactos ---------- */
+
+/* "Cambiar nombre" siempre en el renglón del nombre: el nombre largo se parte, el botón no baja. */
+.equipo-fila.lista__fila {
+  flex-wrap: nowrap;
+}
+
+.equipo-fila .lista__nombre {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.equipo-fila > .boton {
+  flex: none;
+}
+
+/* ---------- Fila de actividad: "asignada" solo con icono ---------- */
+
+/* El icono lleva el nombre accesible y el `title`; a la vista no hay texto. */
+.asignada__icono {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ---------- Solo de la maqueta ---------- */
+
+/* Nota de la maqueta (no es parte de la app). */
+.lamina-nota {
+  margin: var(--e-3) 0;
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) dashed var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}

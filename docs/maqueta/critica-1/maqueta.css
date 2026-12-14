@@ -1,0 +1,102 @@
+/*
+ * Kairos · maqueta de la crítica del 2026-11-27, paso 4: Mi cuenta en celular.
+ * Lo nuevo sobre los estilos reales de la app (web/src/estilos). Solo variables de tokens.css.
+ */
+
+/* El tema y "Cerrar sesión", junto a la identidad. En escritorio ya están en la barra. */
+.cuenta__rapido {
+  margin-top: var(--e-3);
+}
+
+@container app (min-width: 80rem) {
+  .cuenta__rapido {
+    display: none;
+  }
+}
+
+/* Índice de la página: tres saltos con la forma de los atajos de minutos. */
+.cuenta__indice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.cuenta__salto {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+}
+
+.cuenta__salto:hover {
+  border-color: var(--tinta);
+}
+
+/* Seguridad: dos subsecciones bajo un solo título. */
+.cuenta__subseccion {
+  display: grid;
+  gap: var(--e-3);
+}
+
+.cuenta__subseccion + .cuenta__subseccion {
+  padding-top: var(--e-4);
+  border-top: var(--borde) dashed var(--regla);
+}
+
+/* Más chico que el título de la sección (que manda), en tinta 2: la jerarquía se lee sola. */
+.cuenta__subtitulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+/* Pruebas plegadas: el resumen dice para qué son; la flecha gira al abrir. */
+.plegable__resumen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+  min-height: var(--tactil);
+  cursor: pointer;
+  list-style: none;
+}
+
+.plegable__resumen::-webkit-details-marker {
+  display: none;
+}
+
+.plegable__titulo {
+  font-weight: var(--peso-fuerte);
+}
+
+.plegable__texto {
+  grid-column: 1;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.plegable__flecha {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--tinta-2);
+  transition: transform 160ms ease-out;
+}
+
+.plegable[open] .plegable__flecha {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plegable__flecha {
+    transition: none;
+  }
+}

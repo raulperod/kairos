@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairos · maqueta: Editar: qué quieres cambiar</title>
+<!-- Editar actividad, primer paso, con el texto de «Desde una fecha en adelante» al día.
+     Varios responsables y equipo entero (2026-12-02). Enlaza los estilos reales de la app
+     (web/src/estilos) y sus fuentes (web/node_modules); lo nuevo está en maqueta.css y marcado NUEVO aquí. -->
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/700.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/500.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/700.css">
+<link rel="stylesheet" href="../../../web/src/estilos/tokens.css">
+<link rel="stylesheet" href="../../../web/src/estilos/base.css">
+<link rel="stylesheet" href="../../../web/src/estilos/componentes.css">
+<link rel="stylesheet" href="../../../web/src/estilos/acceso.css">
+<link rel="stylesheet" href="../../../web/src/estilos/app.css">
+<link rel="stylesheet" href="../../../web/src/estilos/formulario.css">
+<link rel="stylesheet" href="../../../web/src/estilos/cuenta.css">
+<link rel="stylesheet" href="../../../web/src/estilos/detalle.css">
+<link rel="stylesheet" href="../../../web/src/estilos/calendario.css">
+<link rel="stylesheet" href="../../../web/src/estilos/seguimiento.css">
+<link rel="stylesheet" href="maqueta.css">
+</head>
+<body>
+<div id="raiz"><div class="app app--pagina"><div class="app__marco">
+<a class="app__marca" href="index.html"><svg class="marca" viewBox="0 0 152 32" role="img" aria-label="Kairos" focusable="false"><g fill="currentColor"><path fill-rule="evenodd" d="M4 4h8v24H4z M14 14V9L26 2v9l-9 5 12 5v9l-15-8z"></path><g transform="translate(41 1)"><path d="M2 3v22 M17 3 3 16 M8 12l10 13 M37 10v15 M36 14c-3-8-15-6-15 4s12 11 15 3 M45 11v14 M54 25V11m0 6q2-8 9-7 M81 18c0-11-16-11-16 0s16 11 16 0z M99 12c-6-5-15-2-13 3 2 4 13 2 13 7 0 5-10 6-15 2" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="square" stroke-linejoin="round"></path><path d="M42 3l6-3v5l-6 3z"></path></g></g></svg></a>
+<nav class="nav" aria-label="Principal"><ul class="nav__lista">
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/></svg>Hoy</a></li>
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M3 15.5h18M9 10v11M15 10v11"/></svg>Calendario</a></li>
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4v16h16"/><path d="M7.5 15l3.5-4 3 2.5L19 7.5"/><path d="M15.5 7.5H19V11"/></svg>Seguimiento</a></li>
+<li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+<li><a class="nav__enlace" href="#"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Cuenta</a></li>
+<li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+</ul></nav>
+<div class="app__usuario"><span>Marta Vega</span><button class="tema" type="button" aria-label="Usar tema oscuro"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button><button type="button" class="boton boton--texto">Cerrar sesión</button></div>
+
+<main class="app__contenido"><div class="app__columna">
+<a class="volver" href="detalle.html"><svg class="icono" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 6l-6 6 6 6"/></svg>Volver al detalle</a>
+<div class="hoja">
+<h1 class="separador__pestana" id="editar-encabezado">Editar actividad</h1>
+<form class="hoja__tarjeta formulario" aria-labelledby="editar-encabezado" novalidate>
+<p class="detalle__titulo editar__titulo">Revisar alertas del antivirus</p>
+<fieldset class="alternativas">
+<legend class="campo__etiqueta">¿Qué quieres cambiar?</legend>
+<div class="alternativa"><input type="radio" name="editar-modo" id="editar-modo-toda" aria-describedby="editar-modo-toda-texto"><label class="alternativa__titulo" for="editar-modo-toda">Toda la actividad</label><p class="alternativa__texto" id="editar-modo-toda-texto">Título, descripción, categoría, prioridad y subtareas. Las fechas no cambian.</p></div>
+<!-- NUEVO: "responsable" pasa a "quién la lleva". -->
+<div class="alternativa"><input type="radio" name="editar-modo" id="editar-modo-desde" checked aria-describedby="editar-modo-desde-texto"><label class="alternativa__titulo" for="editar-modo-desde">Desde una fecha en adelante</label><p class="alternativa__texto" id="editar-modo-desde-texto">Quién la lleva, regla, hora, duración y arrastre. Lo anterior a esa fecha queda como estaba.</p><div class="alternativa__extra"><div class="campo"><label class="campo__etiqueta" for="editar-desde">Desde</label><input class="campo__control" id="editar-desde" type="date" value="2026-12-03"></div></div></div>
+</fieldset>
+<div class="formulario__acciones"><a class="boton boton--primario" href="editar.html">Continuar</a><button class="boton boton--texto" type="button">Cancelar</button></div>
+</form>
+</div>
+</div></main></div></div></div>
+</body>
+</html>

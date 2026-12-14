@@ -1,0 +1,1119 @@
+/*
+ * Mi cuenta y Administración. No están en la maqueta: todo es "nuevo", armado con la hoja de
+ * "Nueva actividad" (pestaña sobre una tarjeta sin sombra), sus grupos separados por la regla
+ * impresa de 1 px, los campos hundidos de siempre y las filas con regla de la charola. Las
+ * piezas reutilizables (etiqueta, secreto, QR, diálogo) están en componentes.css.
+ * Usa solo las variables de tokens.css.
+ */
+
+/* ---------- Mi cuenta ---------- */
+
+.cuenta__datos {
+  display: grid;
+  gap: var(--e-1);
+}
+
+.cuenta__nombre {
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+}
+
+.cuenta__papel {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+/* El tema y "Cerrar sesión", bajo los datos (crítica del 2026-11-27, docs/maqueta/critica-1). */
+.cuenta__rapido {
+  margin-top: var(--e-3);
+}
+
+/* Las anclas de Mi cuenta no quedan bajo el borde de arriba al saltar. */
+.cuenta__seccion[id] {
+  scroll-margin-top: var(--e-4);
+}
+
+/* Índice de la página: tres saltos con la forma de los atajos de minutos. */
+.cuenta__indice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.cuenta__salto {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  padding: 0 var(--e-4);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  text-decoration: none;
+}
+
+.cuenta__salto:hover {
+  border-color: var(--tinta);
+}
+
+/* Solo en el celular: en escritorio la página cabe casi entera (maqueta aprobada). Va aquí, tras
+   su `display: flex`, para que no lo pise. */
+@container app (min-width: 80rem) {
+  .cuenta__indice {
+    display: none;
+  }
+}
+
+/* Seguridad: dos subsecciones bajo un solo título. */
+.cuenta__subseccion {
+  display: grid;
+  gap: var(--e-3);
+}
+
+.cuenta__subseccion + .cuenta__subseccion {
+  padding-top: var(--e-4);
+  border-top: var(--borde) dashed var(--regla);
+}
+
+/* Más chico que el título de la sección (que manda), en tinta 2: la jerarquía se lee sola. */
+.cuenta__subtitulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+/* Pruebas plegadas: el resumen dice para qué son; la flecha gira al abrir. */
+.plegable__resumen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+  min-height: var(--tactil);
+  cursor: pointer;
+  list-style: none;
+}
+
+.plegable__resumen::-webkit-details-marker {
+  display: none;
+}
+
+.plegable__titulo {
+  font-weight: var(--peso-fuerte);
+}
+
+.plegable__texto {
+  grid-column: 1;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.plegable__flecha {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--tinta-2);
+  transition: transform 160ms ease-out;
+}
+
+.plegable[open] .plegable__flecha {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plegable__flecha {
+    transition: none;
+  }
+}
+
+/* Cada sección se separa con la regla impresa, como los grupos del formulario. */
+.cuenta__seccion {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.cuenta__seccion,
+.admin__seccion + .admin__seccion {
+  padding-top: var(--e-5);
+  border-top: var(--borde) solid var(--regla);
+}
+
+/* Los campos del formulario de contraseña van en un fieldset que se deshabilita entero. */
+.cuenta__campos {
+  display: grid;
+  gap: var(--e-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.cuenta__formulario {
+  display: grid;
+  gap: var(--e-4);
+  max-width: 26rem;
+}
+
+.cuenta__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+.cuenta__estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--e-2) var(--e-3);
+}
+
+.cuenta__explicacion {
+  flex: 1 1 18rem;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+/* "Tus sesiones": la fecha hasta la que se confía en este navegador, en mono y en tinta plena. */
+.cuenta__explicacion .registro {
+  color: var(--tinta);
+}
+
+/* El código de verificación: mono grande, del ancho de seis dígitos y no de toda la fila. */
+.campo__control--corto-codigo {
+  max-width: var(--ancho-boton-codigo);
+}
+
+/* ---------- Activar: dos pasos ---------- */
+
+.activar {
+  display: grid;
+  gap: var(--e-5);
+}
+
+.activar__paso {
+  display: grid;
+  gap: var(--e-3);
+}
+
+.activar__qr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-4) var(--e-5);
+}
+
+.activar__clave {
+  display: grid;
+  flex: 1 1 14rem;
+  gap: var(--e-2);
+  justify-items: start;
+}
+
+.clave {
+  font-size: var(--t-fila);
+  word-spacing: 0.15em;
+}
+
+/* ---------- Administración ---------- */
+
+.admin__seccion {
+  display: grid;
+  gap: var(--e-4);
+}
+
+/* Las secciones son rejillas con su propio espacio: el título no flota ni suma margen
+   (así hay más aire arriba, sobre la regla, que debajo). */
+.cuenta__seccion .formulario__titulo,
+.admin__seccion .formulario__titulo {
+  float: none;
+  width: auto;
+  margin-bottom: 0;
+}
+
+.admin__cabeza {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-3);
+}
+
+.admin__vacio {
+  color: var(--tinta-2);
+}
+
+/* Arriba de todo (crítica 2, docs/maqueta/critica-2-orden): los tres saltos de la página (la
+   forma de `cuenta__indice` de Mi cuenta) y, en el mismo renglón, el acceso a la Bitácora, que
+   es otra página y por eso lleva su flecha. A 375 px la Bitácora baja a un segundo renglón. */
+.admin__arriba {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+}
+
+/* En Mi cuenta los saltos se ocultan en escritorio porque la página cabe. Aquí no cabe ni a
+   1 280 px, y el acceso a la Bitácora vive en este renglón: se quedan siempre (gana por
+   especificidad a la regla de escritorio de `cuenta__indice`). */
+.cuenta__indice.admin__indice {
+  display: flex;
+}
+
+.admin__bitacora {
+  gap: var(--e-2);
+}
+
+.admin__bitacora .icono:last-child {
+  margin-right: calc(-1 * var(--e-2));
+  color: var(--tinta-2);
+}
+
+/* Las anclas no quedan pegadas al borde al saltar. */
+.admin__seccion[id] {
+  scroll-margin-top: var(--e-4);
+}
+
+/* Lista de registro: filas separadas por la regla de la charola, sin caja alrededor. */
+.lista {
+  border-block: var(--borde) solid var(--regla);
+}
+
+.lista__fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-4);
+  min-height: var(--tactil);
+  padding: var(--e-2) 0;
+}
+
+.lista__fila + .lista__fila {
+  border-top: var(--borde) solid var(--regla);
+}
+
+.lista__fila--abierta {
+  display: grid;
+  justify-content: stretch;
+}
+
+.lista__nombre {
+  font-weight: var(--peso-medio);
+}
+
+/* Equipos compactos: "Cambiar nombre" siempre en el renglón del nombre; el nombre largo se
+   parte, el botón no baja (375 px). */
+.equipo-fila.lista__fila {
+  flex-wrap: nowrap;
+}
+
+.equipo-fila .lista__nombre {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.equipo-fila > .boton {
+  flex: none;
+}
+
+/* Alta y cambio de nombre en línea: el campo y su botón en la misma fila cuando caben. */
+.alta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e-3);
+}
+
+.alta > .campo {
+  flex: 1 1 14rem;
+}
+
+.alta > .alerta {
+  flex-basis: 100%;
+}
+
+.alta__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Con error bajo el campo, el botón se queda a la altura del control, no del mensaje. */
+.alta:has(.campo__error) {
+  align-items: flex-start;
+}
+
+.alta:has(.campo__error) > .boton,
+.alta:has(.campo__error) > .alta__acciones {
+  margin-top: calc(var(--t-dato) * var(--interlinea-texto) + var(--e-1));
+}
+
+/* ---------- Cuentas ---------- */
+
+/* Cada grupo (la administración sin equipo, o un equipo): el subtítulo de Mi cuenta (dato,
+   fuerte, tinta 2) y su lista. Más aire arriba del subtítulo que debajo: el grupo se lee pegado
+   a su título. */
+.admin__grupo {
+  display: grid;
+  gap: var(--e-2);
+}
+
+.admin__grupo + .admin__grupo {
+  margin-top: var(--e-3);
+}
+
+.cuenta-fila {
+  padding-block: var(--e-3);
+}
+
+/* Los datos a la izquierda y "Editar" arriba a la derecha, sin renglón propio ni a 375 px (con
+   el formulario abierto la fila es rejilla: `lista__fila--abierta`). */
+.cuenta-fila.lista__fila {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.cuenta-fila > .boton {
+  flex: none;
+  margin-block: calc(-1 * var(--e-2));
+}
+
+.cuenta-fila__datos {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Primera línea: nombre y correo. Si no caben juntos (375 px), el correo baja solo. */
+.cuenta-fila__linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--e-3);
+}
+
+.cuenta-fila__linea .acceso__cuenta {
+  min-width: 0;
+}
+
+.cuenta-fila__nombre {
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+}
+
+.cuenta-fila__tu {
+  color: var(--tinta-2);
+  font-weight: var(--peso-normal);
+}
+
+.cuenta-fila__papel {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.cuenta-fila--inactiva .cuenta-fila__nombre {
+  color: var(--tinta-3);
+}
+
+/* Las etiquetas de excepción de una cuenta, un poco separadas del papel. */
+.etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-1) var(--e-2);
+  margin-top: var(--e-2);
+}
+
+/* El formulario abierto en una fila: la caja alzada del comentario de evidencia de "Hoy". */
+.cuenta-formulario {
+  display: grid;
+  gap: var(--e-4);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+}
+
+.cuenta-formulario__titulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+}
+
+.cuenta-formulario__correo {
+  display: flex;
+  align-items: center;
+  min-height: var(--tactil);
+}
+
+.cuenta-formulario .formulario__acciones {
+  padding-top: var(--e-4);
+}
+
+/* ---------- Categorías ---------- */
+.admin__cabeza--abajo {
+  align-items: flex-end;
+}
+
+.admin__selector {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+.cat-fila__datos {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 0;
+}
+
+.cat-fila__nombre {
+  font-weight: var(--peso-medio);
+  overflow-wrap: anywhere;
+}
+
+.cat-fila__color {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.cat-fila__acciones {
+  display: flex;
+  gap: var(--e-1);
+}
+
+/* La muestra de la lista y la de los radios van en el flujo (en el control de categoría de
+   la actividad es absoluta, dentro de la lista desplegable). */
+.cat-fila__datos .muestra-cat,
+.color .muestra-cat {
+  position: static;
+  flex: none;
+  transform: none;
+}
+
+.lista__fila--abierta {
+  padding-block: var(--e-3);
+}
+
+/* Colores: ocho radios con su muestra y su nombre (el color nunca va solo). */
+.colores {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.colores legend {
+  margin-bottom: var(--e-2);
+  padding: 0;
+}
+
+.colores__lista {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--e-2);
+}
+
+.color {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--tactil);
+  padding: 0 var(--e-3);
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--campo);
+  color: var(--tinta);
+  font-size: var(--t-dato);
+  cursor: pointer;
+}
+
+.color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.color:hover {
+  border-color: var(--impresa);
+}
+
+.color .icono {
+  margin-left: auto;
+  color: var(--impresa);
+  opacity: 0;
+}
+
+.color:has(input:checked) {
+  border-color: var(--impresa);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+  background: var(--impresa-tinte);
+  font-weight: var(--peso-fuerte);
+}
+
+.color:has(input:checked) .icono {
+  opacity: 1;
+}
+
+.color:has(input:focus-visible) {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+@container app (min-width: 48rem) {
+  .colores__lista {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ==========================================================================
+   Avisos (fase 4 y 5, docs/maqueta/fase-4 y fase-5): la sección de Mi cuenta.
+   El interruptor está en componentes.css.
+   ========================================================================== */
+
+/* La explicación y la dirección a la que llegan, bajo el título. */
+.avisos__destino {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.avisos__destino .registro {
+  color: var(--tinta);
+}
+
+/* Los avisos son renglones de la charola: una hoja hundida con reglas entre ellos, como las
+   filas de Hoy, para que se lean como una lista de cosas que llegan y no como un formulario. */
+.avisos__lista {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+}
+
+.aviso {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--e-1) var(--e-4);
+  padding: var(--e-4);
+}
+
+.aviso + .aviso {
+  border-top: var(--borde) solid var(--regla-suave);
+}
+
+.aviso__nombre {
+  grid-column: 1;
+  align-self: center;
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-justa);
+  color: var(--tinta);
+}
+
+.aviso__ayuda {
+  grid-column: 1;
+  max-width: 52ch;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.aviso__interruptor {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+}
+
+/* Lo que se ajusta de un aviso encendido (hora, minutos) baja bajo su ayuda, a todo lo ancho;
+   apagado, no se muestra (se conserva lo elegido). */
+.aviso__ajuste {
+  grid-column: 1 / -1;
+  margin-top: var(--e-3);
+}
+
+.aviso--apagado .aviso__nombre {
+  color: var(--tinta-2);
+}
+
+/* La etiqueta "Jefes y administración" va en su propio renglón bajo el nombre. */
+.aviso__solo {
+  display: flex;
+  width: fit-content;
+  margin-top: var(--e-1);
+}
+
+
+/* ---------- Avisos con dos canales (fase 5, docs/maqueta/fase-5) ----------
+   Una columna fija por canal, compartida por el encabezado y los renglones. */
+.avisos__tabla {
+  --col-canal: 4.75rem;
+  display: grid;
+  gap: 0;
+}
+
+.avisos__cabeza {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--col-canal) var(--col-canal);
+  align-items: end;
+  padding: 0 var(--e-4) var(--e-2);
+}
+
+.avisos__col {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: var(--t-registro);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+  text-align: center;
+}
+
+.avisos__col .icono {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.aviso--dos {
+  grid-template-columns: minmax(0, 1fr) var(--col-canal) var(--col-canal);
+}
+
+.aviso--dos .aviso__canal {
+  grid-row: 1;
+  justify-self: center;
+  align-self: start;
+}
+
+.aviso--dos .aviso__canal--correo {
+  grid-column: 2;
+}
+
+.aviso--dos .aviso__canal--noti {
+  grid-column: 3;
+}
+
+/* El nombre comparte renglón con los interruptores; la ayuda va debajo, a todo lo ancho. */
+.aviso--dos .aviso__nombre {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.aviso--dos .aviso__ayuda {
+  grid-column: 1 / -1;
+  max-width: 60ch;
+}
+
+/* ---------- Este equipo (fase 5) ----------
+   Activadas: borde y marco interior en tinta impresa (The Ring Not Frame Rule). Bloqueadas:
+   borde punteado. El estado va además en palabra (negrita) e icono. */
+.equipo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border: var(--borde) solid var(--regla);
+  border-radius: var(--radio-l);
+  background: var(--tarjeta-alzada);
+}
+
+.equipo--activo {
+  border-color: var(--impresa);
+  box-shadow: inset 0 0 0 1px var(--impresa);
+}
+
+.equipo--bloqueado {
+  border-style: dashed;
+  border-color: var(--regla-fuerte);
+}
+
+.equipo__icono {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-top: 2px;
+  stroke: var(--tinta-2);
+}
+
+.equipo--activo .equipo__icono {
+  stroke: var(--impresa);
+}
+
+.equipo__cuerpo {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+}
+
+.equipo__titulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+.equipo__estado {
+  font-size: var(--t-cuerpo);
+  color: var(--tinta);
+}
+
+.equipo__estado--cargando {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  color: var(--tinta-2);
+}
+
+.equipo__texto {
+  max-width: 56ch;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.equipo__acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+.equipo__pasos {
+  display: grid;
+  gap: var(--e-1);
+  margin: 0;
+  padding-left: 1.25rem;
+  list-style: decimal;
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* El icono de Compartir dentro del texto de un paso, a la altura de la letra. */
+.icono--linea {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-right: 0.25em;
+  vertical-align: -0.2em;
+}
+
+/* Ocupado ("Esperando el permiso…", "Desactivando…"), como "Guardando…". */
+.equipo__acciones .boton[aria-busy="true"] {
+  background: var(--campo);
+  border-color: var(--regla-fuerte);
+  color: var(--tinta-2);
+  cursor: progress;
+}
+
+.equipo__acciones .boton--texto[aria-busy="true"] {
+  background: transparent;
+  border-color: transparent;
+}
+
+.pruebas__botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* ---------- Minutos del previo: radios con la forma de los atajos de periodo ----------
+   La elegida con marco interior sobre el tinte de acción (The Ring Not Frame Rule). */
+.minutos {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.minutos__opciones {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 5.5rem));
+  gap: var(--e-2);
+}
+
+.minuto {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 var(--e-1);
+  white-space: nowrap;
+  border: var(--borde) solid var(--campo-borde);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  font-variant-numeric: tabular-nums;
+  color: var(--tinta);
+  cursor: pointer;
+}
+
+.minuto input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.minuto:hover {
+  border-color: var(--tinta);
+}
+
+.minuto:has(input:checked) {
+  border-color: var(--impresa);
+  background: var(--impresa-tinte);
+  box-shadow: inset 0 0 0 1px var(--impresa);
+  font-weight: var(--peso-fuerte);
+  color: var(--impresa-fuerte);
+}
+
+.minuto:has(input:focus-visible) {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: var(--separacion-foco);
+}
+
+/* ---------- Guardar y correo de prueba ---------- */
+
+.avisos__guardar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-4);
+  /* Los estados (al momento, guardando, guardado, error) se turnan sin mover lo de abajo. */
+  min-height: 1.5rem;
+}
+
+.avisos__estado {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+.avisos__estado .icono {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.avisos__estado--guardado {
+  color: var(--tinta);
+}
+
+.avisos__estado--guardado .icono {
+  stroke: var(--impresa);
+}
+
+.prueba {
+  display: grid;
+  gap: var(--e-3);
+  padding-top: var(--e-4);
+  border-top: var(--borde) dashed var(--regla);
+}
+
+.prueba__titulo {
+  font-size: var(--t-cuerpo);
+  font-weight: var(--peso-fuerte);
+}
+
+.prueba__texto {
+  max-width: 56ch;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.prueba__acciones {
+  display: grid;
+  gap: var(--e-2);
+  justify-items: start;
+}
+
+/* Cargando: la hoja de avisos con renglones vacíos (sin brillo animado), y la frase. */
+.avisos__cargando {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  padding: var(--e-4);
+  border: var(--borde) dashed var(--regla-fuerte);
+  border-radius: var(--radio-l);
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+/* ---------- Hora del resumen: dos listas nativas en 24 h ---------- */
+.hora {
+  display: grid;
+  gap: var(--e-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.hora__listas {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+}
+
+.hora__lista {
+  width: 5.5rem;
+}
+
+.hora__lista .campo__control {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-cuerpo);
+  font-variant-numeric: tabular-nums;
+}
+
+.hora__dos {
+  font-family: var(--fuente-registro);
+  font-size: var(--t-fila);
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta-2);
+}
+
+/* Ocupado ("Guardando…", "Enviando…"): como "Generando…" de Seguimiento, no un botón
+   deshabilitado sin más (gana a `.boton[aria-disabled]` de componentes.css). */
+.pruebas__botones .boton[aria-busy="true"] {
+  background: var(--campo);
+  border-color: var(--regla-fuerte);
+  color: var(--tinta-2);
+  cursor: progress;
+}
+
+/* ---------- Apps conectadas ----------
+   Filas de la lista de cuentas: nombre y permisos en la primera línea, las fechas debajo
+   (tecleadas) y "Revocar" arriba a la derecha. */
+.app-fila__usos .registro {
+  color: var(--tinta);
+  font-size: var(--t-registro);
+}
+
+/* Cada dato lleva su "·" delante; el renglón se corre a la izquierda lo que mide el punto y la
+   caja recorta lo que sobra: el del primer dato de cada línea queda fuera y nunca cuelga al final. */
+.app-fila__usos {
+  overflow: hidden;
+}
+
+.app-fila__renglon {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -1.25em;
+}
+
+.app-fila__uso::before {
+  content: "·" / "";
+  display: inline-block;
+  width: 1.25em;
+  text-align: center;
+}
+
+/* "Conectar una IA", al pie de "Apps conectadas": una subsección tras la regla punteada (como las
+   de Seguridad), la dirección tecleada sobre la cartulina con su botón y los pasos plegados. */
+.conectar-ia {
+  display: grid;
+  gap: var(--e-3);
+  padding-top: var(--e-4);
+  border-top: var(--borde) dashed var(--regla);
+}
+
+.conectar-ia__texto {
+  max-width: 62ch;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.conectar-ia__texto strong {
+  color: var(--tinta);
+}
+
+.conectar-ia__direccion {
+  display: grid;
+  gap: var(--e-2);
+  justify-items: start;
+}
+
+/* La dirección y "Copiar dirección" en un renglón; en el celular el botón baja. */
+.conectar-ia__copiar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-3);
+}
+
+/* La dirección: registro tecleado (se copia tal cual), seleccionable de un toque; se parte en la
+   barra o el punto si no cabe, nunca desborda. */
+.conectar-ia__url {
+  max-width: 100%;
+  padding: var(--e-2) var(--e-3);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-m);
+  background: var(--charola);
+  font-size: var(--t-cuerpo);
+  overflow-wrap: anywhere;
+}
+
+.conectar-ia__cliente {
+  border-top: var(--borde) solid var(--regla-suave);
+}
+
+.conectar-ia__cliente[open] {
+  padding-bottom: var(--e-2);
+}
+
+.conectar-ia__pasos {
+  display: grid;
+  gap: var(--e-2);
+  max-width: 62ch;
+  margin: var(--e-2) 0 var(--e-3);
+  padding-left: 1.5rem;
+  list-style: decimal;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.conectar-ia__pasos li::marker {
+  color: var(--tinta-3);
+  font-weight: var(--peso-fuerte);
+}
+
+.conectar-ia__pasos strong,
+.conectar-ia__nota strong {
+  color: var(--tinta);
+}
+
+.conectar-ia__nota {
+  max-width: 62ch;
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+/* Un camino de menús no se parte entre un paso y su flecha. */
+.conectar-ia__menu-paso {
+  white-space: nowrap;
+}
+
+.conectar-ia__flecha {
+  margin: 0 0.2em;
+  color: var(--tinta-3);
+}
+
+/* En el celular la dirección baja a tamaño de dato para caber en un renglón. */
+@container app (max-width: 30rem) {
+  .conectar-ia__url {
+    font-size: var(--t-dato);
+  }
+}

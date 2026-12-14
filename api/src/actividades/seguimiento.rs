@@ -1,0 +1,368 @@
+//! Seguimiento: una fila por fecha de actividad del periodo, la búsqueda sobre ellas y el
+//! reporte de un periodo.
+
+use super::a_cargo::ACargo;
+use super::estadisticas::{Estadisticas, PersonaPeriodos, estadisticas, juntar_descartadas};
+use super::filas::{FilaOcurrencia, FilaSerie};
+use super::filtros::{FiltroCategoria, FiltroEstado, Filtros, normalizar};
+use super::vista::{
+    Cargado, CategoriaItem, Indice, Item, Preparada, QuienCompleto, SituacionItem, orden_del_dia,
+};
+use crate::entrada;
+use crate::error::Resultado;
+use crate::recurrencia::{Ocurrencia, ocurrencias};
+use crate::reloj;
+use chrono::NaiveDate;
+use serde::Serialize;
+use std::cmp::Reverse;
+
+/// Filas como máximo en la búsqueda en pantalla.
+pub const FILAS_MAXIMAS_BUSQUEDA: usize = 500;
+/// Filas como máximo en un reporte.
+pub const FILAS_MAXIMAS_REPORTE: usize = 20_000;
+
+/// Una fecha de una actividad, tal como la ven la búsqueda, las estadísticas y los reportes.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct FilaSeguimiento {
+    pub serie_id: i64,
+    pub titulo: String,
+    pub fecha_original: NaiveDate,
+    pub fecha_efectiva: NaiveDate,
+    pub hora: Option<String>,
+    pub situacion: SituacionItem,
+    pub a_tiempo: Option<bool>,
+    pub pospuesta: bool,
+    /// Personas o equipo a cargo (el Contrato).
+    pub a_cargo: ACargo,
+    pub equipo_nombre: Option<String>,
+    pub categoria: Option<CategoriaItem>,
+    pub prioridad: String,
+    pub completada_el: Option<NaiveDate>,
+    pub completada_hora: Option<String>,
+    /// Quién la completó (`{id, nombre}`); `null` si no está completada.
+    pub completada_por: Option<QuienCompleto>,
+    pub motivo: Option<String>,
+    pub comentario: Option<String>,
+    pub serie_eliminada: bool,
+}
+
+/// Respuesta de la búsqueda.
+#[derive(Debug, Serialize)]
+pub struct Busqueda {
+    pub desde: NaiveDate,
+    pub hasta: NaiveDate,
+    pub hoy: NaiveDate,
+    pub total: usize,
+    pub truncada: bool,
+    pub filas: Vec<FilaSeguimiento>,
+    /// Series omitidas por datos que no se pudieron convertir (id y motivo): van a la bitácora.
+    #[serde(skip)]
+    pub descartadas: Vec<(i64, String)>,
+}
+
+/// Datos del reporte que no salen de las filas; los arma quien llama.
+#[derive(Debug, Serialize)]
+pub struct EncabezadoReporte {
+    pub de_quien: String,
+    pub desde: NaiveDate,
+    pub hasta: NaiveDate,
+    /// "Texto: revisión", "Estado: tarde"…
+    pub filtros: Vec<String>,
+    /// "13/11/2026 13:45"
+    pub generado: String,
+}
+
+/// `detalle` de la entrada `reporte.exportar` de la bitácora: formato (`xlsx` o `pdf`), de
+/// quién es, periodo, filtros y cuántas filas salieron.
+pub fn detalle_exportacion(formato: &str, encabezado: &EncabezadoReporte, filas: usize) -> String {
+    serde_json::json!({
+        "formato": formato,
+        "de_quien": encabezado.de_quien,
+        "desde": encabezado.desde.to_string(),
+        "hasta": encabezado.hasta.to_string(),
+        "filtros": encabezado.filtros,
+        "filas": filas,
+    })
+    .to_string()
+}
+
+/// Reporte de un periodo: encabezado, estadísticas y filas.
+#[derive(Debug, Serialize)]
+pub struct Reporte {
+    pub encabezado: EncabezadoReporte,
+    pub estadisticas: Estadisticas,
+    pub filas: Vec<FilaSeguimiento>,
+    /// Series omitidas al armar las filas o las estadísticas (id y motivo, sin repetir el id):
+    /// van a la bitácora.
+    #[serde(skip)]
+    pub descartadas: Vec<(i64, String)>,
+}
+
+/// Filas en orden cronológico y estadísticas del periodo ("por persona", de
+/// `personas_del_alcance`). Más de `FILAS_MAXIMAS_REPORTE`
+/// filas es 422 en `hasta`.
+pub fn armar_reporte(
+    periodo: &Cargado,
+    para_rachas: &Cargado,
+    personas_del_alcance: &[PersonaPeriodos],
+    filtros: &Filtros,
+    encabezado: EncabezadoReporte,
+    hoy: NaiveDate,
+    zona: &str,
+) -> Resultado<Reporte> {
+    let (filas, mut descartadas) = filas_y_descartadas(periodo, filtros, hoy, zona);
+    if filas.len() > FILAS_MAXIMAS_REPORTE {
+        return Err(entrada::validacion(
+            "Acota el periodo o los filtros: el reporte pasa de 20 000 filas",
+            "hasta",
+        ));
+    }
+    let estadisticas = estadisticas(
+        periodo,
+        para_rachas,
+        personas_del_alcance,
+        filtros,
+        hoy,
+        zona,
+    );
+    juntar_descartadas(&mut descartadas, estadisticas.descartadas.clone());
+    Ok(Reporte {
+        encabezado,
+        estadisticas,
+        filas,
+        descartadas,
+    })
+}
+
+/// Filtros de la lista para el encabezado del reporte, en este orden: "Texto: …" (`texto` es el
+/// parámetro tal como llegó, recortado), "Categoría: …" (el nombre que trae alguna serie de
+/// `periodo`, "Sin categoría" o "n.º {id}" si ninguna lo trae) y "Estado: …".
+pub fn filtros_del_encabezado(
+    filtros: &Filtros,
+    texto: Option<&str>,
+    periodo: &Cargado,
+) -> Vec<String> {
+    let mut lista = Vec::new();
+    if let Some(texto) = texto.map(str::trim).filter(|t| !t.is_empty()) {
+        lista.push(format!("Texto: {texto}"));
+    }
+    match filtros.categoria {
+        None => {}
+        Some(FiltroCategoria::Ninguna) => lista.push("Categoría: Sin categoría".to_string()),
+        Some(FiltroCategoria::Una(id)) => {
+            let nombre = periodo
+                .series
+                .iter()
+                .filter(|serie| serie.categoria_id == Some(id))
+                .find_map(|serie| serie.categoria_nombre.clone())
+                .unwrap_or_else(|| format!("n.º {id}"));
+            lista.push(format!("Categoría: {nombre}"));
+        }
+    }
+    if let Some(estado) = filtros.estado {
+        let nombre = match estado {
+            FiltroEstado::Pendiente => "pendiente",
+            FiltroEstado::Atrasada => "atrasada",
+            FiltroEstado::SinResolver => "sin resolver",
+            FiltroEstado::Completada => "completada",
+            FiltroEstado::ATiempo => "a tiempo",
+            FiltroEstado::Tarde => "tarde",
+            FiltroEstado::Pospuesta => "pospuesta",
+            FiltroEstado::Omitida => "omitida",
+        };
+        lista.push(format!("Estado: {nombre}"));
+    }
+    lista
+}
+
+/// Todas las filas del periodo que pasan los filtros, en orden cronológico
+/// (fecha efectiva, luego el orden del día). Aplica la regla de visibilidad de
+/// las series eliminadas. Las series con datos inválidos se descartan como en el calendario.
+pub fn filas_de(
+    cargado: &Cargado,
+    filtros: &Filtros,
+    hoy: NaiveDate,
+    zona: &str,
+) -> Vec<FilaSeguimiento> {
+    filas_y_descartadas(cargado, filtros, hoy, zona).0
+}
+
+/// [`filas_de`] y las series descartadas (id y motivo).
+fn filas_y_descartadas(
+    cargado: &Cargado,
+    filtros: &Filtros,
+    hoy: NaiveDate,
+    zona: &str,
+) -> (Vec<FilaSeguimiento>, Vec<(i64, String)>) {
+    let (mut pares, descartadas): (Vec<(Item, FilaSeguimiento)>, _) =
+        recorrer(cargado, filtros, hoy, zona, |serie, preparada, lista| {
+            de_una_serie(serie, preparada, &lista, filtros, zona)
+        });
+    // `orden_del_dia` termina en `serie_id` y `fecha_original`: el orden es total y estable.
+    pares.sort_by(|(a, _), (b, _)| {
+        a.fecha_efectiva
+            .cmp(&b.fecha_efectiva)
+            .then_with(|| orden_del_dia(a, b))
+    });
+    let filas = pares.into_iter().map(|(_, fila)| fila).collect();
+    (filas, descartadas)
+}
+
+/// Las más recientes primero (fecha efectiva descendente) y hasta 500.
+pub fn buscar(cargado: &Cargado, filtros: &Filtros, hoy: NaiveDate, zona: &str) -> Busqueda {
+    let (mut filas, descartadas) = filas_y_descartadas(cargado, filtros, hoy, zona);
+    // El ordenamiento es estable: dentro de un día se conserva el orden del día.
+    filas.sort_by_key(|fila| Reverse(fila.fecha_efectiva));
+    let total = filas.len();
+    filas.truncate(FILAS_MAXIMAS_BUSQUEDA);
+    Busqueda {
+        desde: filtros.desde,
+        hasta: filtros.hasta,
+        hoy,
+        total,
+        truncada: total > FILAS_MAXIMAS_BUSQUEDA,
+        filas,
+        descartadas,
+    }
+}
+
+/// Recorre las series que pasan el filtro de categoría con sus ocurrencias visibles de
+/// `[desde, hasta]` (con la regla de las series eliminadas) y junta lo que devuelve `cada`.
+/// Del filtro usa solo el rango y la categoría. Una serie con datos inválidos, o para la que
+/// `cada` falla, se descarta entera y queda en la segunda lista (id y motivo).
+pub(super) fn recorrer<'a, T>(
+    cargado: &Cargado<'a>,
+    filtros: &Filtros,
+    hoy: NaiveDate,
+    zona: &str,
+    mut cada: impl FnMut(&'a FilaSerie, &Preparada<'_>, Vec<Ocurrencia>) -> Resultado<Vec<T>>,
+) -> (Vec<T>, Vec<(i64, String)>) {
+    let indice = Indice::de(cargado);
+    let mut juntas = Vec::new();
+    let mut descartadas = Vec::new();
+    for serie in cargado
+        .series
+        .iter()
+        .filter(|serie| pasa_categoria(serie, filtros.categoria))
+    {
+        let preparada = match Preparada::de_lectura(serie, &indice, hoy, zona) {
+            Ok(preparada) => preparada,
+            Err(error) => {
+                descartadas.push((serie.id, format!("{error:?}")));
+                continue;
+            }
+        };
+        let mut lista = ocurrencias(
+            &preparada.serie,
+            &preparada.registros,
+            filtros.desde,
+            filtros.hasta,
+            hoy,
+        );
+        lista.retain(|o| preparada.visible(o));
+        match cada(serie, &preparada, lista) {
+            Ok(de_la_serie) => juntas.extend(de_la_serie),
+            Err(error) => descartadas.push((serie.id, format!("{error:?}"))),
+        }
+    }
+    (juntas, descartadas)
+}
+
+/// Filas (con su `Item`, para ordenarlas) de una serie que pasan los filtros de estado y
+/// texto; cualquier dato inválido es `Interno`.
+fn de_una_serie(
+    serie: &FilaSerie,
+    preparada: &Preparada,
+    lista: &[Ocurrencia],
+    filtros: &Filtros,
+    zona: &str,
+) -> Resultado<Vec<(Item, FilaSeguimiento)>> {
+    let mut filas = Vec::new();
+    for ocurrencia in lista {
+        let item = preparada.item(ocurrencia, zona)?;
+        if !pasa_estado(&item, filtros.estado) || !pasa_texto(serie, &item, &filtros.texto) {
+            continue;
+        }
+        let guardada = preparada.guardada(ocurrencia.fecha_original);
+        let fila = fila_de(serie, &item, guardada, zona)?;
+        filas.push((item, fila));
+    }
+    Ok(filas)
+}
+
+/// La fila de un `Item`; lo de quién y cuándo se completó solo si está completada.
+fn fila_de(
+    serie: &FilaSerie,
+    item: &Item,
+    guardada: Option<&FilaOcurrencia>,
+    zona: &str,
+) -> Resultado<FilaSeguimiento> {
+    let hecha = guardada.filter(|_| item.situacion == SituacionItem::Completada);
+    let completada_el = hecha
+        .and_then(|o| o.completada_en.as_deref())
+        .map(|instante| reloj::fecha_local(instante, zona))
+        .transpose()?;
+    Ok(FilaSeguimiento {
+        serie_id: item.serie_id,
+        titulo: item.titulo.clone(),
+        fecha_original: item.fecha_original,
+        fecha_efectiva: item.fecha_efectiva,
+        hora: item.hora.clone(),
+        situacion: item.situacion,
+        a_tiempo: item.a_tiempo,
+        pospuesta: item.pospuesta,
+        a_cargo: item.a_cargo.clone(),
+        equipo_nombre: serie.equipo_nombre.clone(),
+        categoria: item.categoria.clone(),
+        prioridad: item.prioridad.clone(),
+        completada_el,
+        completada_hora: item.completada_hora.clone(),
+        completada_por: hecha.and(item.completada_por.clone()),
+        motivo: item.motivo.clone(),
+        comentario: item.comentario.clone(),
+        serie_eliminada: serie.eliminada(),
+    })
+}
+
+/// La categoría de la serie es la pedida (o no tiene, con `Ninguna`).
+pub(super) fn pasa_categoria(serie: &FilaSerie, filtro: Option<FiltroCategoria>) -> bool {
+    match filtro {
+        None => true,
+        Some(FiltroCategoria::Una(id)) => serie.categoria_id.is_some_and(|c| c == id),
+        Some(FiltroCategoria::Ninguna) => serie.categoria_id.is_none(),
+    }
+}
+
+/// `pendiente`/`atrasada`/`sin_resolver`/`omitida`/`completada` por situación, `a_tiempo`/`tarde` por
+/// `a_tiempo` y `pospuesta` por la marca, en cualquier situación.
+fn pasa_estado(item: &Item, filtro: Option<FiltroEstado>) -> bool {
+    match filtro {
+        None => true,
+        Some(FiltroEstado::Pendiente) => item.situacion == SituacionItem::Pendiente,
+        Some(FiltroEstado::Atrasada) => item.situacion == SituacionItem::Atrasada,
+        Some(FiltroEstado::SinResolver) => item.situacion == SituacionItem::SinResolver,
+        Some(FiltroEstado::Omitida) => item.situacion == SituacionItem::Omitida,
+        Some(FiltroEstado::Completada) => item.situacion == SituacionItem::Completada,
+        Some(FiltroEstado::ATiempo) => item.a_tiempo == Some(true),
+        Some(FiltroEstado::Tarde) => item.a_tiempo == Some(false),
+        Some(FiltroEstado::Pospuesta) => item.pospuesta,
+    }
+}
+
+/// El texto (ya normalizado) está en el título, la descripción, el comentario o el motivo,
+/// comparando con cada campo normalizado igual. Es una búsqueda literal: `%` o `_` no son
+/// comodines.
+fn pasa_texto(serie: &FilaSerie, item: &Item, texto: &Option<String>) -> bool {
+    let Some(texto) = texto else {
+        return true;
+    };
+    [
+        Some(serie.titulo.as_str()),
+        serie.descripcion.as_deref(),
+        item.comentario.as_deref(),
+        item.motivo.as_deref(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|campo| normalizar(campo).contains(texto.as_str()))
+}

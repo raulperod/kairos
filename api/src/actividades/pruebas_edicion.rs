@@ -1,0 +1,844 @@
+//! Pruebas de la edición de toda la serie, el corte, las pausas y la eliminación.
+
+use super::a_cargo::{ACargo, ACargoPedido, ResponsableSerie};
+use super::edicion::*;
+use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
+use crate::error::ErrorApi;
+use crate::recurrencia::{Pausa, Regla, fechas};
+use chrono::NaiveDate;
+use serde_json::{Value, json};
+
+fn f(texto: &str) -> NaiveDate {
+    NaiveDate::parse_from_str(texto, "%Y-%m-%d").expect("fecha de prueba inválida")
+}
+
+/// Campo (y mensaje) de un error de validación; falla si no lo es.
+fn campo_de<T: std::fmt::Debug>(resultado: Result<T, ErrorApi>) -> (Option<String>, String) {
+    match resultado {
+        Err(ErrorApi::Validacion { campo, mensaje }) => (campo, mensaje),
+        otro => panic!("se esperaba validación: {otro:?}"),
+    }
+}
+
+fn campo(resultado: Result<impl std::fmt::Debug, ErrorApi>) -> String {
+    campo_de(resultado).0.expect("se esperaba un campo")
+}
+
+/// Diaria cada 3 días desde el 1 de noviembre, a las 08:00 por 30 minutos, del 7.
+fn fila() -> FilaSerie {
+    FilaSerie {
+        id: 5,
+        titulo: "Regar".to_string(),
+        descripcion: None,
+        prioridad: "media".to_string(),
+        hora: Some("08:00".to_string()),
+        duracion_min: Some(30),
+        regla_tipo: "diaria".to_string(),
+        regla_intervalo: Some(3),
+        regla_dias_semana: None,
+        regla_dia_mes: None,
+        regla_posicion: None,
+        regla_mes: None,
+        fecha_inicio: "2026-11-01".to_string(),
+        fecha_fin: None,
+        arrastrar: 0,
+        creador_id: 7,
+        equipo_id: Some(3),
+        creado_en: "2026-11-01T15:00:00Z".to_string(),
+        equipo_nombre: None,
+        categoria_id: None,
+        categoria_nombre: None,
+        categoria_color: None,
+        creador_nombre: String::new(),
+        eliminada_en: None,
+        serie_origen_id: None,
+        para_equipo: 0,
+        a_cargo: Some(ACargo::Personas(vec![ResponsableSerie {
+            id: 7,
+            nombre: String::new(),
+            equipo_id: Some(3),
+        }])),
+    }
+}
+
+fn pausa(id: i64, desde: &str, hasta: Option<&str>) -> FilaPausa {
+    FilaPausa {
+        id,
+        serie_id: 5,
+        desde: desde.to_string(),
+        hasta: hasta.map(str::to_string),
+    }
+}
+
+fn corte(cuerpo: Value) -> PedidoCorte {
+    pedido_corte(&cuerpo).unwrap()
+}
+
+// --- Edición de toda la serie ---
+
+#[test]
+fn cuerpo_vacio_es_422() {
+    assert!(matches!(
+        edicion_serie(&json!({})),
+        Err(ErrorApi::Validacion { campo: None, .. })
+    ));
+    assert_eq!(campo(edicion_serie(&json!({ "hora": "08:00" }))), "hora");
+    let titulo = edicion_serie(&json!({ "titulo": "  Regar plantas " })).unwrap();
+    assert_eq!(titulo.titulo.as_deref(), Some("Regar plantas"));
+    assert_eq!(titulo.prioridad, None);
+    assert_eq!(campo(edicion_serie(&json!({ "titulo": "  " }))), "titulo");
+    assert_eq!(campo(edicion_serie(&json!({ "titulo": null }))), "titulo");
+    assert_eq!(
+        campo(edicion_serie(&json!({ "prioridad": "urgente" }))),
+        "prioridad"
+    );
+    assert_eq!(
+        campo(edicion_serie(&json!({ "prioridad": null }))),
+        "prioridad"
+    );
+    let prioridad = edicion_serie(&json!({ "prioridad": "baja" })).unwrap();
+    assert_eq!(prioridad.prioridad.as_deref(), Some("baja"));
+}
+
+#[test]
+fn descripcion_null_la_borra_y_ausente_la_conserva() {
+    let borra = edicion_serie(&json!({ "descripcion": null })).unwrap();
+    assert_eq!(borra.descripcion, Some(None));
+    let vacia = edicion_serie(&json!({ "descripcion": "   " })).unwrap();
+    assert_eq!(vacia.descripcion, Some(None));
+    let nueva = edicion_serie(&json!({ "descripcion": " Con agua " })).unwrap();
+    assert_eq!(nueva.descripcion, Some(Some("Con agua".to_string())));
+    let ausente = edicion_serie(&json!({ "titulo": "Regar" })).unwrap();
+    assert_eq!(ausente.descripcion, None);
+    assert_eq!(
+        campo(edicion_serie(&json!({ "descripcion": 3 }))),
+        "descripcion"
+    );
+}
+
+#[test]
+fn categoria_null_la_quita() {
+    let quita = edicion_serie(&json!({ "categoria_id": null })).unwrap();
+    assert_eq!(quita.categoria_id, Some(None));
+    let pone = edicion_serie(&json!({ "categoria_id": 9 })).unwrap();
+    assert_eq!(pone.categoria_id, Some(Some(9)));
+    assert_eq!(
+        edicion_serie(&json!({ "titulo": "x" }))
+            .unwrap()
+            .categoria_id,
+        None
+    );
+    for mala in [json!(0), json!("9"), json!(-2)] {
+        assert_eq!(
+            campo(edicion_serie(&json!({ "categoria_id": mala.clone() }))),
+            "categoria_id",
+            "{mala}"
+        );
+    }
+}
+
+#[test]
+fn subtareas_con_id_repetido_es_422() {
+    let lista = edicion_serie(&json!({ "subtareas": [
+        { "id": 4, "titulo": " Abrir " }, { "titulo": "Nueva" }, { "id": 2, "titulo": "Cerrar" },
+    ] }))
+    .unwrap();
+    assert_eq!(
+        lista.subtareas,
+        Some(vec![
+            SubtareaEditada {
+                id: Some(4),
+                titulo: "Abrir".to_string()
+            },
+            SubtareaEditada {
+                id: None,
+                titulo: "Nueva".to_string()
+            },
+            SubtareaEditada {
+                id: Some(2),
+                titulo: "Cerrar".to_string()
+            },
+        ])
+    );
+    let vacia = edicion_serie(&json!({ "subtareas": [] })).unwrap();
+    assert_eq!(vacia.subtareas, Some(Vec::new()));
+    let repetido = json!({ "subtareas": [
+        { "id": 4, "titulo": "Abrir" }, { "id": 4, "titulo": "Otra" },
+    ] });
+    assert_eq!(
+        campo_de(edicion_serie(&repetido)),
+        (
+            Some("subtareas".to_string()),
+            "Una subtarea aparece dos veces".to_string()
+        )
+    );
+    let veintiuna: Vec<Value> = (1..=21)
+        .map(|i| json!({ "titulo": format!("P{i}") }))
+        .collect();
+    for mala in [
+        json!(veintiuna),
+        json!([{ "titulo": "  " }]),
+        json!([{ "id": 0, "titulo": "x" }]),
+        json!([{ "id": "4", "titulo": "x" }]),
+        json!([{ "titulo": "x", "hecha": true }]),
+        json!(["x"]),
+        json!(null),
+    ] {
+        assert_eq!(
+            campo(edicion_serie(&json!({ "subtareas": mala.clone() }))),
+            "subtareas",
+            "{mala}"
+        );
+    }
+}
+
+#[test]
+fn campos_dice_los_que_vinieron_en_orden_fijo() {
+    let dos = edicion_serie(&json!({ "prioridad": "alta", "titulo": "Regar" })).unwrap();
+    assert_eq!(dos.campos(), vec!["titulo", "prioridad"]);
+    let todos = edicion_serie(&json!({
+        "subtareas": [], "categoria_id": null, "descripcion": null, "prioridad": "baja", "titulo": "R",
+    }))
+    .unwrap();
+    assert_eq!(
+        todos.campos(),
+        vec![
+            "titulo",
+            "descripcion",
+            "prioridad",
+            "categoria_id",
+            "subtareas"
+        ]
+    );
+}
+
+fn subtarea(id: i64, serie_id: i64, titulo: &str, orden: i64) -> FilaSubtarea {
+    FilaSubtarea {
+        id,
+        serie_id,
+        titulo: titulo.to_string(),
+        orden,
+    }
+}
+
+#[test]
+fn subtarea_con_id_ajeno_a_la_serie_es_422() {
+    let existentes = [subtarea(2, 5, "Abrir", 1), subtarea(4, 5, "Cerrar", 2)];
+    let editadas = |ids: &[Option<i64>]| -> Vec<SubtareaEditada> {
+        ids.iter()
+            .map(|id| SubtareaEditada {
+                id: *id,
+                titulo: "T".to_string(),
+            })
+            .collect()
+    };
+    assert!(subtareas_de_la_serie(&editadas(&[Some(4), None, Some(2)]), &existentes).is_ok());
+    assert!(subtareas_de_la_serie(&editadas(&[]), &existentes).is_ok());
+    assert_eq!(
+        campo(subtareas_de_la_serie(
+            &editadas(&[Some(2), Some(9)]),
+            &existentes
+        )),
+        "subtareas"
+    );
+}
+
+#[test]
+fn serie_con_subtareas_es_la_del_detalle_con_sus_subtareas_en_orden() {
+    let valor = serie_con_subtareas(
+        &fila(),
+        &[subtarea(4, 5, "Cerrar", 2), subtarea(2, 5, "Abrir", 1)],
+    )
+    .unwrap();
+    let Value::Object(mapa) = &valor else {
+        panic!("se esperaba un objeto: {valor}");
+    };
+    let Value::Object(detalle) = fila().json_detalle().unwrap() else {
+        panic!("json_detalle no es un objeto");
+    };
+    for (clave, esperado) in &detalle {
+        assert_eq!(mapa.get(clave), Some(esperado), "{clave}");
+    }
+    assert_eq!(mapa.len(), detalle.len() + 1);
+    assert_eq!(
+        mapa.get("subtareas"),
+        Some(&json!([
+            { "id": 2, "titulo": "Abrir", "orden": 1 },
+            { "id": 4, "titulo": "Cerrar", "orden": 2 },
+        ]))
+    );
+}
+
+// --- Corte "esta y las siguientes" ---
+
+#[test]
+fn desde_igual_al_inicio_es_en_sitio() {
+    let pedido = corte(json!({ "desde": "2026-11-01", "hora": "09:00" }));
+    let cortada = planear_corte(&fila(), &[], &pedido, None).unwrap();
+    assert!(cortada.en_sitio);
+    assert_eq!(cortada.fin_anterior, None);
+    assert_eq!(cortada.serie.fecha_inicio, f("2026-11-01"));
+    assert_eq!(cortada.hora.as_deref(), Some("09:00"));
+}
+
+#[test]
+fn desde_posterior_parte_y_termina_la_anterior_el_dia_previo() {
+    let pedido = corte(json!({ "desde": "2026-11-12", "responsable_id": 8 }));
+    let cortada = planear_corte(&fila(), &[], &pedido, Some(f("2026-11-10"))).unwrap();
+    assert!(!cortada.en_sitio);
+    assert_eq!(cortada.fin_anterior, Some(f("2026-11-11")));
+    assert_eq!(cortada.serie.fecha_inicio, f("2026-11-12"));
+    assert_eq!(cortada.a_cargo, ACargoPedido::Personas(vec![8]));
+    // Hasta el fin de la serie, inclusive.
+    let con_fin = FilaSerie {
+        fecha_fin: Some("2026-11-20".to_string()),
+        ..fila()
+    };
+    let ultimo = planear_corte(
+        &con_fin,
+        &[],
+        &corte(json!({ "desde": "2026-11-20", "arrastrar": true })),
+        None,
+    )
+    .unwrap();
+    assert_eq!(ultimo.fin_anterior, Some(f("2026-11-19")));
+    assert_eq!(ultimo.serie.fecha_fin, Some(f("2026-11-20")));
+    let despues = planear_corte(
+        &con_fin,
+        &[],
+        &corte(json!({ "desde": "2026-11-21", "arrastrar": true })),
+        None,
+    );
+    assert_eq!(campo(despues), "desde");
+}
+
+#[test]
+fn desde_antes_del_inicio_es_422() {
+    let pedido = corte(json!({ "desde": "2026-10-31", "hora": "09:00" }));
+    assert_eq!(campo(planear_corte(&fila(), &[], &pedido, None)), "desde");
+    for malo in [
+        json!({ "hora": "09:00" }),
+        json!({ "desde": "2026-02-30", "hora": "09:00" }),
+    ] {
+        assert_eq!(campo(pedido_corte(&malo)), "desde", "{malo}");
+    }
+}
+
+#[test]
+fn con_fecha_resuelta_en_o_despues_de_desde_es_422_y_dice_la_primera_fecha_posible() {
+    let pedido = corte(json!({ "desde": "2026-11-12", "hora": "09:00" }));
+    for (ultima, primera) in [("2026-11-12", "2026-11-13"), ("2026-11-15", "2026-11-16")] {
+        assert_eq!(
+            campo_de(planear_corte(&fila(), &[], &pedido, Some(f(ultima)))),
+            (
+                Some("desde".to_string()),
+                format!(
+                    "Ya hay fechas resueltas desde ese día. La primera fecha posible es el {primera}"
+                )
+            )
+        );
+    }
+    assert!(planear_corte(&fila(), &[], &pedido, Some(f("2026-11-11"))).is_ok());
+}
+
+#[test]
+fn hereda_lo_que_no_viene() {
+    let con_fin = FilaSerie {
+        fecha_fin: Some("2026-12-31".to_string()),
+        ..fila()
+    };
+    let cortada = planear_corte(
+        &con_fin,
+        &[],
+        &corte(json!({ "desde": "2026-11-12", "arrastrar": true })),
+        None,
+    )
+    .unwrap();
+    assert_eq!(cortada.serie.regla, Regla::Diaria { intervalo: 3 });
+    assert_eq!(cortada.serie.fecha_fin, Some(f("2026-12-31")));
+    assert!(cortada.serie.arrastrar);
+    assert_eq!(cortada.hora.as_deref(), Some("08:00"));
+    assert_eq!(cortada.duracion_min, Some(30));
+    assert_eq!(cortada.a_cargo, ACargoPedido::Personas(vec![7]));
+    // Lo que viene en `null` se quita.
+    let sin_hora = planear_corte(
+        &con_fin,
+        &[],
+        &corte(
+            json!({ "desde": "2026-11-12", "hora": null, "duracion_min": null,
+                       "fecha_fin": null }),
+        ),
+        None,
+    )
+    .unwrap();
+    assert_eq!(sin_hora.hora, None);
+    assert_eq!(sin_hora.duracion_min, None);
+    assert_eq!(sin_hora.serie.fecha_fin, None);
+    assert!(!sin_hora.serie.arrastrar);
+    // Quitar la hora sin quitar la duración heredada es 422.
+    let duracion_sola = planear_corte(
+        &con_fin,
+        &[],
+        &corte(json!({ "desde": "2026-11-12", "hora": null })),
+        None,
+    );
+    assert_eq!(campo(duracion_sola), "duracion_min");
+    // Un fin anterior a `desde` es 422 en `fecha_fin`.
+    let fin_previo = planear_corte(
+        &con_fin,
+        &[],
+        &corte(json!({ "desde": "2026-11-12", "fecha_fin": "2026-11-11" })),
+        None,
+    );
+    assert_eq!(campo(fin_previo), "fecha_fin");
+}
+
+#[test]
+fn regla_incompleta_es_422_en_su_campo() {
+    let casos = [
+        (json!({ "regla_intervalo": 2 }), "regla_tipo"),
+        (
+            json!({ "regla_tipo": "semanal", "regla_intervalo": 1 }),
+            "regla_dias_semana",
+        ),
+        (json!({ "regla_tipo": "diaria" }), "regla_intervalo"),
+        (
+            json!({ "regla_tipo": "anual", "regla_mes": 2 }),
+            "regla_dia_mes",
+        ),
+        (json!({ "regla_tipo": "quincenal" }), "regla_tipo"),
+        (
+            json!({ "regla_tipo": "diaria", "regla_intervalo": "2" }),
+            "regla_intervalo",
+        ),
+    ];
+    for (regla, esperado) in casos {
+        let mut cuerpo = regla.clone();
+        cuerpo["desde"] = json!("2026-11-12");
+        assert_eq!(campo(pedido_corte(&cuerpo)), esperado, "{regla}");
+    }
+    let semanal = corte(json!({
+        "desde": "2026-11-12", "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 1,
+    }));
+    assert!(matches!(semanal.regla, Some(Regla::Semanal { .. })));
+    assert_eq!(
+        campo(pedido_corte(
+            &json!({ "desde": "2026-11-12", "titulo": "x" })
+        )),
+        "titulo"
+    );
+}
+
+#[test]
+fn sin_cambios_es_422() {
+    for cuerpo in [
+        json!({ "desde": "2026-11-12" }),
+        json!({ "desde": "2026-11-12", "regla_intervalo": null }),
+    ] {
+        assert_eq!(campo(pedido_corte(&cuerpo)), "desde", "{cuerpo}");
+    }
+    let (_, mensaje) = campo_de(pedido_corte(&json!({ "desde": "2026-11-12" })));
+    assert_eq!(mensaje, "Indica al menos un cambio además de la fecha");
+}
+
+#[test]
+fn corte_con_solo_el_mismo_responsable_es_sin_cambios() {
+    // `fila()` es de la persona 7: pedirla a ella misma no cambia nada.
+    let mismo = corte(json!({ "desde": "2026-11-13", "responsable_id": 7 }));
+    assert_eq!(
+        campo_de(planear_corte(&fila(), &[], &mismo, None)),
+        (
+            Some("desde".to_string()),
+            "Indica al menos un cambio además de la fecha".to_string()
+        )
+    );
+    // Con otro cambio, o con otro responsable, sí se planea.
+    let con_hora = corte(json!({ "desde": "2026-11-13", "responsable_id": 7, "hora": "09:00" }));
+    assert!(planear_corte(&fila(), &[], &con_hora, None).is_ok());
+    let otro = corte(json!({ "desde": "2026-11-13", "responsable_id": 8 }));
+    assert!(planear_corte(&fila(), &[], &otro, None).is_ok());
+}
+
+#[test]
+fn la_pausa_abierta_pasa_a_la_nueva_recortada() {
+    let abierta = pausa(1, "2026-11-05", None);
+    let cruza = pausa(2, "2026-11-03", Some("2026-11-12"));
+    let futura = pausa(3, "2026-11-20", Some("2026-11-25"));
+    let cortada = planear_corte(
+        &fila(),
+        &[&cruza, &futura, &abierta],
+        &corte(json!({ "desde": "2026-11-12", "hora": "09:00" })),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        cortada.serie.pausas,
+        vec![
+            Pausa {
+                desde: f("2026-11-12"),
+                hasta: Some(f("2026-11-12"))
+            },
+            Pausa {
+                desde: f("2026-11-20"),
+                hasta: Some(f("2026-11-25"))
+            },
+            Pausa {
+                desde: f("2026-11-12"),
+                hasta: None
+            },
+        ]
+    );
+}
+
+#[test]
+fn la_pausa_ya_cerrada_antes_de_desde_no_pasa() {
+    let cerrada = pausa(1, "2026-11-03", Some("2026-11-11"));
+    let cortada = planear_corte(
+        &fila(),
+        &[&cerrada],
+        &corte(json!({ "desde": "2026-11-12", "hora": "09:00" })),
+        None,
+    )
+    .unwrap();
+    assert!(cortada.serie.pausas.is_empty());
+}
+
+#[test]
+fn intervalo_de_la_nueva_cuenta_desde_desde() {
+    let cortada = planear_corte(
+        &fila(),
+        &[],
+        &corte(json!({ "desde": "2026-11-12", "hora": "09:00" })),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        fechas(&cortada.serie, f("2026-11-12"), f("2026-11-19")),
+        ["2026-11-12", "2026-11-15", "2026-11-18"].map(f)
+    );
+}
+
+/// Única del 15 de noviembre (guarda `fecha_fin` NULL, como en el alta).
+fn unica() -> FilaSerie {
+    FilaSerie {
+        regla_tipo: "unica".to_string(),
+        regla_intervalo: None,
+        fecha_inicio: "2026-11-15".to_string(),
+        arrastrar: 1,
+        ..fila()
+    }
+}
+
+#[test]
+fn cortar_una_unica_despues_de_su_fecha_es_422_en_desde() {
+    for desde in ["2026-11-16", "2026-12-01"] {
+        let pedido = corte(json!({ "desde": desde, "hora": "09:00" }));
+        assert_eq!(
+            campo_de(planear_corte(&unica(), &[], &pedido, None)),
+            (
+                Some("desde".to_string()),
+                "Una actividad de una sola vez solo se puede cambiar desde su fecha".to_string()
+            ),
+            "{desde}"
+        );
+    }
+    // También si el corte la volvería recurrente.
+    let recurrente = corte(json!({
+        "desde": "2026-11-20", "regla_tipo": "diaria", "regla_intervalo": 1,
+    }));
+    assert_eq!(
+        campo(planear_corte(&unica(), &[], &recurrente, None)),
+        "desde"
+    );
+}
+
+#[test]
+fn cortar_una_unica_en_sitio_puede_volverla_recurrente() {
+    let pedido = corte(json!({
+        "desde": "2026-11-15", "regla_tipo": "diaria", "regla_intervalo": 1, "hora": "07:00",
+    }));
+    let cortada = planear_corte(&unica(), &[], &pedido, None).unwrap();
+    assert!(cortada.en_sitio);
+    assert_eq!(cortada.fin_anterior, None);
+    assert_eq!(cortada.serie.regla, Regla::Diaria { intervalo: 1 });
+    assert_eq!(cortada.serie.fecha_inicio, f("2026-11-15"));
+    assert_eq!(cortada.hora.as_deref(), Some("07:00"));
+    assert_eq!(
+        fechas(&cortada.serie, f("2026-11-15"), f("2026-11-17")),
+        ["2026-11-15", "2026-11-16", "2026-11-17"].map(f)
+    );
+}
+
+// --- Pausas ---
+
+#[test]
+fn pausa_invertida_es_422() {
+    let cuerpo = json!({ "desde": "2026-11-10", "hasta": "2026-11-09" });
+    assert_eq!(campo(nueva_pausa(&cuerpo, &[])), "hasta");
+    let un_dia = nueva_pausa(
+        &json!({ "desde": "2026-11-10", "hasta": "2026-11-10" }),
+        &[],
+    )
+    .unwrap();
+    assert_eq!(
+        un_dia,
+        NuevaPausa {
+            desde: f("2026-11-10"),
+            hasta: Some(f("2026-11-10"))
+        }
+    );
+    let abierta = nueva_pausa(&json!({ "desde": "2026-11-10", "hasta": null }), &[]).unwrap();
+    assert_eq!(abierta.hasta, None);
+    for (malo, esperado) in [
+        (json!({ "hasta": "2026-11-10" }), "desde"),
+        (json!({ "desde": "2026-02-30" }), "desde"),
+        (json!({ "desde": "2026-11-10", "otro": 1 }), "otro"),
+    ] {
+        assert_eq!(campo(nueva_pausa(&malo, &[])), esperado, "{malo}");
+    }
+    assert_eq!(
+        campo(nueva_pausa(
+            &json!({ "desde": "2026-11-10", "hasta": "x" }),
+            &[]
+        )),
+        "hasta"
+    );
+}
+
+#[test]
+fn pausa_traslapada_es_422() {
+    let existentes = [Pausa {
+        desde: f("2026-11-10"),
+        hasta: Some(f("2026-11-15")),
+    }];
+    for (desde, hasta) in [
+        ("2026-11-15", Some("2026-11-20")),
+        ("2026-11-05", Some("2026-11-10")),
+        ("2026-11-11", Some("2026-11-12")),
+        ("2026-11-01", None),
+    ] {
+        let cuerpo = json!({ "desde": desde, "hasta": hasta });
+        assert_eq!(
+            campo_de(nueva_pausa(&cuerpo, &existentes)),
+            (
+                Some("desde".to_string()),
+                "Se traslapa con otra pausa de la serie".to_string()
+            ),
+            "{cuerpo}"
+        );
+    }
+    let antes = json!({ "desde": "2026-11-01", "hasta": "2026-11-09" });
+    assert!(nueva_pausa(&antes, &existentes).is_ok());
+    let despues = json!({ "desde": "2026-11-16" });
+    assert!(nueva_pausa(&despues, &existentes).is_ok());
+}
+
+#[test]
+fn pausa_abierta_traslapa_con_todo_lo_posterior() {
+    let existentes = [Pausa {
+        desde: f("2026-11-10"),
+        hasta: None,
+    }];
+    for desde in ["2026-11-10", "2026-11-11", "2027-06-01"] {
+        let cuerpo = json!({ "desde": desde, "hasta": "2027-12-31" });
+        assert_eq!(campo(nueva_pausa(&cuerpo, &existentes)), "desde", "{desde}");
+    }
+    let antes = json!({ "desde": "2026-11-01", "hasta": "2026-11-09" });
+    assert!(nueva_pausa(&antes, &existentes).is_ok());
+}
+
+#[test]
+fn cierre_antes_del_inicio_es_422() {
+    let abierta = Pausa {
+        desde: f("2026-11-10"),
+        hasta: None,
+    };
+    assert_eq!(
+        campo(cierre_de_pausa(&json!({ "hasta": "2026-11-08" }), &abierta)),
+        "hasta"
+    );
+    assert_eq!(
+        cierre_de_pausa(&json!({ "hasta": "2026-11-09" }), &abierta).unwrap(),
+        f("2026-11-09")
+    );
+    assert_eq!(
+        cierre_de_pausa(&json!({ "hasta": "2026-11-20" }), &abierta).unwrap(),
+        f("2026-11-20")
+    );
+    for malo in [
+        json!({}),
+        json!({ "hasta": null }),
+        json!({ "hasta": "2026-13-01" }),
+    ] {
+        assert_eq!(campo(cierre_de_pausa(&malo, &abierta)), "hasta", "{malo}");
+    }
+}
+
+#[test]
+fn cerrar_el_dia_anterior_al_inicio_quita_la_pausa() {
+    let abierta = Pausa {
+        desde: f("2026-11-10"),
+        hasta: None,
+    };
+    assert_eq!(
+        cerrar_pausa(&json!({ "hasta": "2026-11-09" }), &abierta, &[]).unwrap(),
+        CierrePausa::Quitar
+    );
+    assert_eq!(
+        cerrar_pausa(&json!({ "hasta": "2026-11-10" }), &abierta, &[]).unwrap(),
+        CierrePausa::Cerrar(f("2026-11-10"))
+    );
+    assert_eq!(
+        campo(cerrar_pausa(
+            &json!({ "hasta": "2026-11-08" }),
+            &abierta,
+            &[]
+        )),
+        "hasta"
+    );
+}
+
+#[test]
+fn cerrar_sin_traslapar_con_otra_pausa() {
+    let cerrada = Pausa {
+        desde: f("2026-11-01"),
+        hasta: Some(f("2026-11-05")),
+    };
+    let siguiente = Pausa {
+        desde: f("2026-11-20"),
+        hasta: None,
+    };
+    // Alargar la cerrada hasta tocar la siguiente: 422 en `hasta`.
+    for hasta in ["2026-11-20", "2026-12-31"] {
+        assert_eq!(
+            campo_de(cerrar_pausa(
+                &json!({ "hasta": hasta }),
+                &cerrada,
+                std::slice::from_ref(&siguiente)
+            )),
+            (
+                Some("hasta".to_string()),
+                "Se traslapa con otra pausa de la serie".to_string()
+            ),
+            "{hasta}"
+        );
+    }
+    assert_eq!(
+        cerrar_pausa(&json!({ "hasta": "2026-11-19" }), &cerrada, &[siguiente]).unwrap(),
+        CierrePausa::Cerrar(f("2026-11-19"))
+    );
+    // Quitarla nunca traslapa.
+    let otra = Pausa {
+        desde: f("2026-10-01"),
+        hasta: None,
+    };
+    assert_eq!(
+        cerrar_pausa(&json!({ "hasta": "2026-10-31" }), &cerrada, &[otra]).unwrap(),
+        CierrePausa::Quitar
+    );
+}
+
+// --- Eliminación ---
+
+#[test]
+fn definitivo_solo_vale_uno() {
+    assert!(!definitivo(None).unwrap());
+    assert!(definitivo(Some("1")).unwrap());
+    for malo in ["0", "true", "", "2", "sí"] {
+        assert_eq!(campo(definitivo(Some(malo))), "definitivo", "{malo}");
+    }
+}
+
+#[test]
+fn terminar_pone_hoy_sin_alargar_ni_quedar_antes_del_inicio() {
+    let hoy = f("2026-11-10");
+    // Sin fin, o con fin después de hoy: termina hoy.
+    assert_eq!(fin_al_terminar(f("2026-11-01"), None, hoy), hoy);
+    assert_eq!(
+        fin_al_terminar(f("2026-11-01"), Some(f("2026-12-31")), hoy),
+        hoy
+    );
+    // Ya había terminado: se conserva.
+    assert_eq!(
+        fin_al_terminar(f("2026-11-01"), Some(f("2026-11-05")), hoy),
+        f("2026-11-05")
+    );
+    // Empieza después de hoy: el fin no puede quedar antes del inicio.
+    assert_eq!(fin_al_terminar(f("2026-11-20"), None, hoy), f("2026-11-20"));
+}
+
+#[test]
+fn sin_registros_se_borra() {
+    assert_eq!(planear_eliminacion(false, false), Eliminacion::Borrar);
+}
+
+#[test]
+fn con_registros_se_termina() {
+    assert_eq!(planear_eliminacion(true, false), Eliminacion::Terminar);
+}
+
+#[test]
+fn definitivo_con_registros_se_borra() {
+    assert_eq!(planear_eliminacion(true, true), Eliminacion::Borrar);
+    assert_eq!(planear_eliminacion(false, true), Eliminacion::Borrar);
+}
+
+// --- A cargo de varias personas ---
+
+/// `fila()` a cargo de 7 (Ana) y 8 (Iván).
+fn de_dos() -> FilaSerie {
+    FilaSerie {
+        a_cargo: Some(ACargo::Personas(vec![
+            ResponsableSerie {
+                id: 8,
+                nombre: "Iván".to_string(),
+                equipo_id: Some(3),
+            },
+            ResponsableSerie {
+                id: 7,
+                nombre: "Ana".to_string(),
+                equipo_id: Some(3),
+            },
+        ])),
+        ..fila()
+    }
+}
+
+#[test]
+fn misma_lista_en_otro_orden_es_sin_cambios() {
+    let sin_cambios = (
+        Some("desde".to_string()),
+        "Indica al menos un cambio además de la fecha".to_string(),
+    );
+    for lista in [json!([8, 7]), json!([7, 8]), json!([8, 7, 8])] {
+        let pedido = corte(json!({ "desde": "2026-11-13", "a_cargo": { "personas": lista } }));
+        assert_eq!(
+            campo_de(planear_corte(&de_dos(), &[], &pedido, None)),
+            sin_cambios
+        );
+    }
+    // Otra lista, o el equipo, sí es un cambio.
+    let otra = corte(json!({ "desde": "2026-11-13", "a_cargo": { "personas": [7, 8, 9] } }));
+    let cortada = planear_corte(&de_dos(), &[], &otra, None).unwrap();
+    assert_eq!(cortada.a_cargo, ACargoPedido::Personas(vec![7, 8, 9]));
+    let equipo = corte(json!({ "desde": "2026-11-13", "a_cargo": { "equipo": 3 } }));
+    let cortada = planear_corte(&de_dos(), &[], &equipo, None).unwrap();
+    assert_eq!(cortada.a_cargo, ACargoPedido::Equipo(3));
+    // Sin `a_cargo`, se hereda la lista ordenada.
+    let con_hora = corte(json!({ "desde": "2026-11-13", "hora": "09:00" }));
+    let cortada = planear_corte(&de_dos(), &[], &con_hora, None).unwrap();
+    assert_eq!(cortada.a_cargo, ACargoPedido::Personas(vec![7, 8]));
+}
+
+#[test]
+fn corte_con_a_cargo_y_responsable_id_es_422() {
+    let ambos =
+        json!({ "desde": "2026-11-13", "a_cargo": { "personas": [8] }, "responsable_id": 8 });
+    assert_eq!(campo(pedido_corte(&ambos)), "a_cargo");
+    // `a_cargo` solo ya es un cambio.
+    let solo = json!({ "desde": "2026-11-13", "a_cargo": { "equipo": 3 } });
+    assert_eq!(
+        pedido_corte(&solo).unwrap().a_cargo,
+        Some(ACargoPedido::Equipo(3))
+    );
+}

@@ -1,0 +1,517 @@
+<!doctype html>
+<html lang="es" data-vista="celular">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maqueta · Kairos · fase 4</title>
+  <!-- Fuentes: las de producción, desde web/node_modules (ver ../fase-3/maqueta.css). Sin CDN. -->
+  <link rel="stylesheet" href="maqueta.css">
+</head>
+<body>
+
+<svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <!-- La marca de Kairos: trazos de web/src/componentes/Marca.tsx, una sola tinta. -->
+  <symbol id="marca" viewBox="0 0 152 32">
+    <g fill="currentColor">
+      <path fill-rule="evenodd" d="M4 4h8v24H4z M14 14V9L26 2v9l-9 5 12 5v9l-15-8z"/>
+      <g transform="translate(41 1)">
+        <path d="M2 3v22 M17 3 3 16 M8 12l10 13 M37 10v15 M36 14c-3-8-15-6-15 4s12 11 15 3 M45 11v14 M54 25V11m0 6q2-8 9-7 M81 18c0-11-16-11-16 0s16 11 16 0z M99 12c-6-5-15-2-13 3 2 4 13 2 13 7 0 5-10 6-15 2" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="square" stroke-linejoin="round"/>
+        <path d="M42 3l6-3v5l-6 3z"/>
+      </g>
+    </g>
+  </symbol>
+  <symbol id="i-hoy" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="M8 14h3v3H8z"/></symbol>
+  <symbol id="i-calendario" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M3 15.5h18M9 10v11M15 10v11"/></symbol>
+  <!-- Nuevo: Seguimiento, un eje con la línea de avance. -->
+  <symbol id="i-seguimiento" viewBox="0 0 24 24"><path d="M4 4v16h16"/><path d="M7.5 15l3.5-4 3 2.5L19 7.5"/><path d="M15.5 7.5H19V11"/></symbol>
+  <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-cuenta" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-comentario" viewBox="0 0 24 24"><path d="M4 5h16v11H9.5L5 20v-4H4z"/></symbol>
+  <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 3.5l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-reintentar" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-atraso" viewBox="0 0 24 24"><path d="M4.5 9A8 8 0 1 1 4 13"/><path d="M4 4v5h5"/><path d="M12 8v4.5l3 2"/></symbol>
+  <symbol id="i-abajo" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-izquierda" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-pospuesta" viewBox="0 0 24 24"><path d="M20 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7"/><path d="M3 10h17M8 3v4M15 3v4"/><path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5"/></symbol>
+  <symbol id="i-omitir" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></symbol>
+  <symbol id="i-detalle" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/></symbol>
+  <symbol id="i-editar" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-eliminar" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-quitar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <!-- Nuevos de la fase 3, con el mismo trazo. -->
+  <symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L20.5 20.5"/></symbol>
+  <symbol id="i-filtros" viewBox="0 0 24 24"><path d="M4 5h16l-6.2 7.6V19l-3.6-1.8v-4.6z"/></symbol>
+  <symbol id="i-hoja-calculo" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M4 9h16M4 15h16M10 3v18"/></symbol>
+  <symbol id="i-documento" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13.5l2.5 2.5L15 12"/></symbol>
+  <symbol id="i-tabla" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16M9 6v12"/></symbol>
+  <symbol id="i-llave" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4"/><path d="M12 12h9M18 12v3M21 12v2.5"/></symbol>
+  <symbol id="i-candado" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-tarjeta" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="1.5"/><path d="M6 7V4.5h6V7"/><path d="M7 12h10M7 16h6"/></symbol>
+  <symbol id="i-etiqueta" viewBox="0 0 24 24"><path d="M3.5 12.5V4h8.5l8.5 8.5-8.5 8.5z"/><circle cx="8" cy="8.5" r="1.3"/></symbol>
+  <symbol id="g-hecha" viewBox="0 0 16 16"><rect x="1.5" y="1.5" width="13" height="13" rx="2" style="fill: currentColor; stroke: none"/><path d="M4.6 8.3l2.2 2.2 4.6-4.9" style="stroke: var(--tarjeta); stroke-width: 2"/></symbol>
+  <symbol id="g-pendiente" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2"/></symbol>
+  <symbol id="g-atrasada" viewBox="0 0 16 16"><path d="M3.2 6A5.5 5.5 0 1 1 2.6 9"/><path d="M2.5 2.5v3.6h3.6"/><path d="M8 5.2v3.1l2 1.4"/></symbol>
+  <symbol id="g-omitida" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" stroke-dasharray="2.4 2"/><path d="M4.8 11.2l6.4-6.4"/></symbol>
+  <!-- Nuevos de la fase 4, con el mismo trazo. -->
+  <symbol id="i-sobre" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="1.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/></symbol>
+  <symbol id="i-guardado" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-lapiz-pendiente" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+</svg>
+
+
+<header class="mq-barra">
+  <p class="mq-barra__titulo">Maqueta de la fase 4 · no forma parte del diseño</p>
+  <fieldset class="mq-barra__grupo">
+    <legend>Tema</legend>
+    <button type="button" data-mq-tema="light" aria-pressed="false">Claro</button>
+    <button type="button" data-mq-tema="dark" aria-pressed="false">Oscuro</button>
+  </fieldset>
+  <fieldset class="mq-barra__grupo">
+    <legend>Vista</legend>
+    <button type="button" data-mq-vista="celular" aria-pressed="true">Celular</button>
+    <button type="button" data-mq-vista="escritorio" aria-pressed="false">Escritorio</button>
+  </fieldset>
+  <fieldset class="mq-barra__grupo">
+    <legend>Fuentes</legend>
+    <button type="button" data-mq-fuentes="atkinson" aria-pressed="true">Atkinson</button>
+    <button type="button" data-mq-fuentes="sistema" aria-pressed="false">Del sistema</button>
+  </fieldset>
+  <nav aria-label="Secciones de la maqueta" class="mq-barra__grupo">
+    <a href="#seccion-correos">Correos</a>
+    <a href="#seccion-avisos">Avisos</a>
+    <a href="#seccion-piezas">Piezas</a>
+  </nav>
+</header>
+
+<div class="mq-lienzo">
+
+<!-- ================= A. Correos ================= -->
+<section class="mq-seccion" id="seccion-correos" data-mq-seccion="correos" aria-labelledby="mq-a">
+  <h2 class="mq-seccion__titulo" id="mq-a">A · Los correos</h2>
+  <p class="mq-seccion__texto">Seis correos en HTML apto para correo (tablas, estilos en línea, 600 px como máximo, sin imágenes) y su versión de texto plano. La vista "Celular" los muestra a 375 px y "Escritorio" a 600 px; el tema de la maqueta no los cambia: los correos declaran solo tema claro (ver LEEME, "Modo oscuro"). Llevan solo títulos, fechas, horas y nombres de personas y de equipo; nunca descripciones, comentarios, motivos, notas ni subtareas.</p>
+  <div class="mq-correos">
+    <figure class="mq-correo" id="correo-resumen">
+      <figcaption class="mq-rotulo">Resumen del día</figcaption>
+      <p class="mq-seccion__texto">Iván Ruiz, a las 07:30. Lo atrasado en su separador ámbar, con desde cuándo; lo de hoy con su hora al margen (las que no tienen hora, después).</p>
+      <p class="mq-correo__asunto">Asunto: Kairos · Tu día — martes 17 nov: 2 atrasadas, 4 para hoy</p>
+      <div class="mq-correo__pares" style="--mq-alto: 980px">
+        <iframe src="correos/resumen.html" title="Resumen del día, en HTML" loading="lazy"></iframe>
+        <pre aria-label="Resumen del día, en texto plano" data-texto="correos/resumen.txt">Abre correos/resumen.txt (el navegador no deja leerlo desde un archivo local sin servidor).</pre>
+      </div>
+    </figure>
+    <figure class="mq-correo" id="correo-asignacion">
+      <figcaption class="mq-rotulo">Nueva asignación</figcaption>
+      <p class="mq-seccion__texto">Paola Encinas, en la pasada siguiente a que Andrés le asignó la actividad. Dice quién, cuándo empieza y cómo se repite; el botón abre el detalle en esa fecha. Igual para una reasignación: nombra a quien hizo el cambio.</p>
+      <p class="mq-correo__asunto">Asunto: Kairos · Andrés Valdez te asignó «Conciliar accesos de usuarios»</p>
+      <div class="mq-correo__pares" style="--mq-alto: 720px">
+        <iframe src="correos/asignacion.html" title="Nueva asignación, en HTML" loading="lazy"></iframe>
+        <pre aria-label="Nueva asignación, en texto plano" data-texto="correos/asignacion.txt">Abre correos/asignacion.txt (el navegador no deja leerlo desde un archivo local sin servidor).</pre>
+      </div>
+    </figure>
+    <figure class="mq-correo" id="correo-semanal-equipo">
+      <figcaption class="mq-rotulo">Resumen semanal de un equipo</figcaption>
+      <p class="mq-seccion__texto">Andrés Valdez, jefe del Equipo Sistemas, el lunes 16 a las 07:30. Arriba la frase con la comparación; luego por persona de peor a mejor (la barra llena es el porcentaje, en tinta de sello; en celular se quita y quedan cifra y palabra) y "Necesitan atención" (hasta 10 líneas).</p>
+      <p class="mq-correo__asunto">Asunto: Kairos · Equipo Sistemas — semana del 9 al 15 nov</p>
+      <div class="mq-correo__pares" style="--mq-alto: 1400px">
+        <iframe src="correos/semanal-equipo.html" title="Resumen semanal de un equipo, en HTML" loading="lazy"></iframe>
+        <pre aria-label="Resumen semanal de un equipo, en texto plano" data-texto="correos/semanal-equipo.txt">Abre correos/semanal-equipo.txt (el navegador no deja leerlo desde un archivo local sin servidor).</pre>
+      </div>
+    </figure>
+    <figure class="mq-correo" id="correo-semanal-admin">
+      <figcaption class="mq-rotulo">Resumen semanal de la administración</figcaption>
+      <p class="mq-seccion__texto">Marta Quintero, administradora: un solo correo, primero el índice con el porcentaje de cada equipo y luego una sección por equipo con la misma forma. Sofía Navarro no tuvo nada que contar: "sin datos" y una barra punteada.</p>
+      <p class="mq-correo__asunto">Asunto: Kairos · Tus 2 equipos — semana del 9 al 15 nov</p>
+      <div class="mq-correo__pares" style="--mq-alto: 2300px">
+        <iframe src="correos/semanal-admin.html" title="Resumen semanal de la administración, en HTML" loading="lazy"></iframe>
+        <pre aria-label="Resumen semanal de la administración, en texto plano" data-texto="correos/semanal-admin.txt">Abre correos/semanal-admin.txt (el navegador no deja leerlo desde un archivo local sin servidor).</pre>
+      </div>
+    </figure>
+    <figure class="mq-correo" id="correo-previo">
+      <figcaption class="mq-rotulo">Aviso previo</figcaption>
+      <p class="mq-seccion__texto">Iván Ruiz, con el aviso de 15 minutos activado. Una sola actividad, con su hora en grande dentro de la frase.</p>
+      <p class="mq-correo__asunto">Asunto: Kairos · A las 08:00: Verificar respaldo nocturno</p>
+      <div class="mq-correo__pares" style="--mq-alto: 640px">
+        <iframe src="correos/previo.html" title="Aviso previo, en HTML" loading="lazy"></iframe>
+        <pre aria-label="Aviso previo, en texto plano" data-texto="correos/previo.txt">Abre correos/previo.txt (el navegador no deja leerlo desde un archivo local sin servidor).</pre>
+      </div>
+    </figure>
+    <figure class="mq-correo" id="correo-prueba">
+      <figcaption class="mq-rotulo">Correo de prueba</figcaption>
+      <p class="mq-seccion__texto">El que se pide desde Mi cuenta. Confirma a dónde llega, qué avisos están activados y qué hacer si cayó en spam.</p>
+      <p class="mq-correo__asunto">Asunto: Kairos · Correo de prueba</p>
+      <div class="mq-correo__pares" style="--mq-alto: 820px">
+        <iframe src="correos/prueba.html" title="Correo de prueba, en HTML" loading="lazy"></iframe>
+        <pre aria-label="Correo de prueba, en texto plano" data-texto="correos/prueba.txt">Abre correos/prueba.txt (el navegador no deja leerlo desde un archivo local sin servidor).</pre>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= B. Mi cuenta › Avisos ================= -->
+<section class="mq-seccion" id="seccion-avisos" data-mq-seccion="avisos" aria-labelledby="mq-b">
+  <h2 class="mq-seccion__titulo" id="mq-b">B · Mi cuenta › Avisos por correo</h2>
+  <p class="mq-seccion__texto">La sección nueva va justo bajo los datos de la persona, antes de la verificación en dos pasos: es lo que más se va a tocar. Cada aviso es un renglón con su nombre, una línea que dice cuándo llega y un interruptor; encendido, el resumen muestra su hora y el previo sus minutos. Se guarda con un botón (la API recibe las seis preferencias juntas) y abajo queda el correo de prueba. B1: Andrés, jefe, en escritorio, recién guardado (ve el semanal). B2: Iván, miembro, en celular, con el aviso previo recién encendido y sin guardar (no ve el semanal).</p>
+  <div class="mq-rejilla">
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">B1 · Jefe, recién guardado</figcaption>
+      <div class="app app--cuenta">
+        <div class="app__marco">
+          <a class="app__marca" href="#" aria-label="Kairos, ir a Hoy"><svg class="marca" viewBox="0 0 152 32" role="img" aria-label="Kairos" focusable="false"><use href="#marca"/></svg></a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-seguimiento"/></svg>Seguimiento</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              <li><a class="nav__enlace" href="#" aria-label="Administración"><svg class="icono" aria-hidden="true"><use href="#i-admin"/></svg><span class="nav__texto-corto">Admin.</span><span class="nav__texto-amplio">Administración</span></a></li>
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Andrés Valdez</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <div class="hoja">
+                <h1 class="separador__pestana" id="b1-titulo">Mi cuenta</h1>
+                <div class="hoja__tarjeta cuenta">
+                <section class="cuenta__datos" aria-label="Tus datos">
+                  <p class="cuenta__nombre">Andrés Valdez</p>
+                  <p class="cuenta__correo">andres.valdez@ejemplo.com</p>
+                  <p class="cuenta__papel">Jefe de equipo · Equipo Sistemas</p>
+                </section>
+                <section class="formulario__grupo cuenta__seccion" id="b1-avisos" aria-labelledby="b1-avisos-t">
+                  <h2 class="formulario__titulo" id="b1-avisos-t">Avisos por correo</h2>
+                  <p class="avisos__destino">Llegan a <span class="registro">andres.valdez@ejemplo.com</span>, el correo con que entras.</p>
+                  <ul class="avisos__lista">
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="b1-resumen-n">Resumen del día</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b1-resumen" type="checkbox" role="switch" checked aria-labelledby="b1-resumen-n" aria-describedby="b1-resumen-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b1-resumen-a">Lo atrasado y lo de hoy, cada mañana. Si no tienes nada, no llega.</p>
+                      <div class="aviso__ajuste"><fieldset class="hora" aria-describedby="b1-hora-ayuda"><legend class="campo__etiqueta">Hora del resumen</legend><div class="hora__listas"><span class="campo__seleccion hora__lista"><select class="campo__control" aria-label="Hora"><option>00</option><option>01</option><option>02</option><option>03</option><option>04</option><option>05</option><option>06</option><option selected>07</option><option>08</option><option>09</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option><option>17</option><option>18</option><option>19</option><option>20</option><option>21</option><option>22</option><option>23</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span><span class="hora__dos" aria-hidden="true">:</span><span class="campo__seleccion hora__lista"><select class="campo__control" aria-label="Minutos"><option>00</option><option>05</option><option>10</option><option>15</option><option>20</option><option>25</option><option selected>30</option><option>35</option><option>40</option><option>45</option><option>50</option><option>55</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span></div><span class="campo__ayuda" id="b1-hora-ayuda">Puede llegar hasta 5 minutos después.</span></fieldset></div>
+                    </li>
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="b1-asignacion-n">Nueva asignación</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b1-asignacion" type="checkbox" role="switch" checked aria-labelledby="b1-asignacion-n" aria-describedby="b1-asignacion-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b1-asignacion-a">Cuando alguien te deja una actividad a tu cargo. Llega en unos minutos.</p>
+                      
+                    </li>
+                    <li class="aviso aviso--apagado">
+                      <span class="aviso__nombre" id="b1-previo-n">Antes de una actividad</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b1-previo" type="checkbox" role="switch" aria-labelledby="b1-previo-n" aria-describedby="b1-previo-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b1-previo-a">Solo para las que tienen hora, un aviso por cada una.</p>
+                      
+                    </li>
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="b1-semanal-n">Resumen semanal del equipo<span class="etiqueta etiqueta--apagada aviso__solo">Jefes y administración</span></span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b1-semanal" type="checkbox" role="switch" checked aria-labelledby="b1-semanal-n" aria-describedby="b1-semanal-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b1-semanal-a">Los lunes a las <span class="registro">07:30</span>, cómo le fue a tu equipo la semana anterior.</p>
+                      
+                    </li>
+                  </ul>
+                  <div class="avisos__guardar"><button class="boton boton--primario" type="button">Guardar avisos</button><p class="avisos__estado avisos__estado--guardado" role="status"><svg class="icono" aria-hidden="true"><use href="#i-guardado"/></svg>Guardado a las <span class="registro">10:42</span></p></div>
+                  <div class="prueba">
+                    <h3 class="prueba__titulo">Correo de prueba</h3>
+                    <p class="prueba__texto">Para comprobar que tus avisos llegan a tu bandeja, sin esperar a mañana. Usa lo último que guardaste.</p>
+                    <div class="prueba__acciones"><button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-sobre"/></svg>Enviarme un correo de prueba</button></div>
+                  </div>
+                </section>
+                <section class="formulario__grupo cuenta__seccion" aria-labelledby="b1-totp-t">
+                  <h2 class="formulario__titulo" id="b1-totp-t">Verificación en dos pasos</h2>
+                  <p class="cuenta__estado"><span class="etiqueta etiqueta--impresa">Activa</span><span class="cuenta__explicacion">Al entrar te pedimos, además de la contraseña, el código de tu aplicación de autenticación.</span></p>
+                </section>
+                <section class="formulario__grupo cuenta__seccion" aria-labelledby="b1-pw-t">
+                  <h2 class="formulario__titulo" id="b1-pw-t">Contraseña</h2>
+                  <p class="cuenta__explicacion">(Sin cambios en esta fase.)</p>
+                </section>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+    <figure class="mq-marco mq-marco--alto">
+      <figcaption class="mq-rotulo">B2 · Miembro, con cambios sin guardar</figcaption>
+      <div class="app app--cuenta">
+        <div class="app__marco">
+          <a class="app__marca" href="#" aria-label="Kairos, ir a Hoy"><svg class="marca" viewBox="0 0 152 32" role="img" aria-label="Kairos" focusable="false"><use href="#marca"/></svg></a>
+          <nav class="nav" aria-label="Principal">
+            <ul class="nav__lista">
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-hoy"/></svg>Hoy</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-calendario"/></svg>Calendario</a></li>
+              <li><a class="nav__enlace" href="#"><svg class="icono" aria-hidden="true"><use href="#i-seguimiento"/></svg>Seguimiento</a></li>
+              <li class="nav__nueva"><a class="nav__enlace" href="#" aria-label="Nueva actividad"><svg class="icono" aria-hidden="true"><use href="#i-mas"/></svg><span class="nav__texto-corto">Nueva</span><span class="nav__texto-amplio">Nueva actividad</span></a></li>
+              <li><a class="nav__enlace" href="#" aria-current="page"><svg class="icono" aria-hidden="true"><use href="#i-cuenta"/></svg>Cuenta</a></li>
+              
+            </ul>
+          </nav>
+          <div class="app__usuario">
+            <span>Iván Ruiz</span>
+            <button class="tema" type="button" aria-label="Cambiar tema claro u oscuro"><svg class="icono icono--sol" aria-hidden="true"><use href="#i-sol"/></svg><svg class="icono icono--luna" aria-hidden="true"><use href="#i-luna"/></svg></button>
+            <button class="boton boton--texto" type="button">Cerrar sesión</button>
+          </div>
+          <main class="app__contenido">
+            <div class="app__columna">
+              <div class="hoja">
+                <h1 class="separador__pestana" id="b2-titulo">Mi cuenta</h1>
+                <div class="hoja__tarjeta cuenta">
+                <section class="cuenta__datos" aria-label="Tus datos">
+                  <p class="cuenta__nombre">Iván Ruiz</p>
+                  <p class="cuenta__correo">ivan.ruiz@ejemplo.com</p>
+                  <p class="cuenta__papel">Miembro · Equipo Sistemas</p>
+                </section>
+                <section class="formulario__grupo cuenta__seccion" id="b2-avisos" aria-labelledby="b2-avisos-t">
+                  <h2 class="formulario__titulo" id="b2-avisos-t">Avisos por correo</h2>
+                  <p class="avisos__destino">Llegan a <span class="registro">ivan.ruiz@ejemplo.com</span>, el correo con que entras.</p>
+                  <ul class="avisos__lista">
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="b2-resumen-n">Resumen del día</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b2-resumen" type="checkbox" role="switch" checked aria-labelledby="b2-resumen-n" aria-describedby="b2-resumen-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b2-resumen-a">Lo atrasado y lo de hoy, cada mañana. Si no tienes nada, no llega.</p>
+                      <div class="aviso__ajuste"><fieldset class="hora" aria-describedby="b2-hora-ayuda"><legend class="campo__etiqueta">Hora del resumen</legend><div class="hora__listas"><span class="campo__seleccion hora__lista"><select class="campo__control" aria-label="Hora"><option>00</option><option>01</option><option>02</option><option>03</option><option>04</option><option>05</option><option>06</option><option>07</option><option selected>08</option><option>09</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option><option>17</option><option>18</option><option>19</option><option>20</option><option>21</option><option>22</option><option>23</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span><span class="hora__dos" aria-hidden="true">:</span><span class="campo__seleccion hora__lista"><select class="campo__control" aria-label="Minutos"><option>00</option><option>05</option><option>10</option><option selected>15</option><option>20</option><option>25</option><option>30</option><option>35</option><option>40</option><option>45</option><option>50</option><option>55</option></select><svg class="icono" aria-hidden="true"><use href="#i-abajo"/></svg></span></div><span class="campo__ayuda" id="b2-hora-ayuda">Puede llegar hasta 5 minutos después.</span></fieldset></div>
+                    </li>
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="b2-asignacion-n">Nueva asignación</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b2-asignacion" type="checkbox" role="switch" checked aria-labelledby="b2-asignacion-n" aria-describedby="b2-asignacion-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b2-asignacion-a">Cuando alguien te deja una actividad a tu cargo. Llega en unos minutos.</p>
+                      
+                    </li>
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="b2-previo-n">Antes de una actividad</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="b2-previo" type="checkbox" role="switch" checked aria-labelledby="b2-previo-n" aria-describedby="b2-previo-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="b2-previo-a">Solo para las que tienen hora, un aviso por cada una.</p>
+                      <div class="aviso__ajuste"><fieldset class="minutos"><legend class="campo__etiqueta">Cuánto antes</legend><div class="minutos__opciones"><label class="minuto"><input type="radio" name="b2-min" value="5">5 min</label><label class="minuto"><input type="radio" name="b2-min" value="15" checked>15 min</label><label class="minuto"><input type="radio" name="b2-min" value="30">30 min</label><label class="minuto"><input type="radio" name="b2-min" value="60">60 min</label></div></fieldset></div>
+                    </li>
+                  </ul>
+                  <div class="avisos__guardar"><button class="boton boton--primario" type="button">Guardar avisos</button><p class="avisos__estado avisos__estado--pendiente" role="status"><svg class="icono" aria-hidden="true"><use href="#i-lapiz-pendiente"/></svg>Tienes cambios sin guardar</p></div>
+                  <div class="prueba">
+                    <h3 class="prueba__titulo">Correo de prueba</h3>
+                    <p class="prueba__texto">Para comprobar que tus avisos llegan a tu bandeja, sin esperar a mañana. Usa lo último que guardaste.</p>
+                    <div class="prueba__acciones"><button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-sobre"/></svg>Enviarme un correo de prueba</button></div>
+                  </div>
+                </section>
+                <section class="formulario__grupo cuenta__seccion" aria-labelledby="b2-totp-t">
+                  <h2 class="formulario__titulo" id="b2-totp-t">Verificación en dos pasos</h2>
+                  <p class="cuenta__estado"><span class="etiqueta etiqueta--impresa">Activa</span><span class="cuenta__explicacion">Al entrar te pedimos, además de la contraseña, el código de tu aplicación de autenticación.</span></p>
+                </section>
+                <section class="formulario__grupo cuenta__seccion" aria-labelledby="b2-pw-t">
+                  <h2 class="formulario__titulo" id="b2-pw-t">Contraseña</h2>
+                  <p class="cuenta__explicacion">(Sin cambios en esta fase.)</p>
+                </section>
+                </div>
+              </div>
+            </div>
+          </main>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= C. Piezas ================= -->
+<section class="mq-seccion" id="seccion-piezas" data-mq-seccion="piezas" aria-labelledby="mq-c">
+  <h2 class="mq-seccion__titulo" id="mq-c">C · Estados de la sección</h2>
+  <p class="mq-seccion__texto">Cargando, error de carga, guardando y error al guardar; y el correo de prueba enviando, enviado (con el aviso de esperar 10 minutos para otro), en espera y con fallo. Los botones ocupados conservan el foco (aria-busy y aria-disabled, no disabled), como "Descargar PDF" en la fase 3.</p>
+  <div class="mq-piezas">
+    <figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C1 · Cargando</figcaption>
+      <div class="hoja__tarjeta"><section class="formulario__grupo cuenta__seccion" id="c1-avisos" aria-labelledby="c1-avisos-t">
+                  <h2 class="formulario__titulo" id="c1-avisos-t">Avisos por correo</h2>
+                  <p class="avisos__destino">Llegan a <span class="registro">andres.valdez@ejemplo.com</span>, el correo con que entras.</p>
+                  <p class="avisos__cargando" role="status"><span class="giro" aria-hidden="true"></span>Cargando tus avisos…</p>
+                </section></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C2 · No se pudieron cargar</figcaption>
+      <div class="hoja__tarjeta"><section class="formulario__grupo cuenta__seccion" id="c2-avisos" aria-labelledby="c2-avisos-t">
+                  <h2 class="formulario__titulo" id="c2-avisos-t">Avisos por correo</h2>
+                  <p class="avisos__destino">Llegan a <span class="registro">andres.valdez@ejemplo.com</span>, el correo con que entras.</p>
+                  <div class="alerta" role="alert"><svg class="icono" aria-hidden="true"><use href="#i-alerta"/></svg><div><p class="alerta__titulo">No se pudieron cargar tus avisos.</p><p class="alerta__texto">Revisa tu conexión.</p></div></div><div><button class="boton boton--secundario" type="button"><svg class="icono" aria-hidden="true"><use href="#i-reintentar"/></svg>Reintentar</button></div>
+                </section></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C3 · Guardando</figcaption>
+      <div class="hoja__tarjeta"><section class="formulario__grupo cuenta__seccion" id="c3-avisos" aria-labelledby="c3-avisos-t">
+                  <h2 class="formulario__titulo" id="c3-avisos-t">Avisos por correo</h2>
+                  <p class="avisos__destino">Llegan a <span class="registro">andres.valdez@ejemplo.com</span>, el correo con que entras.</p>
+                  <ul class="avisos__lista">
+                    <li class="aviso aviso--apagado">
+                      <span class="aviso__nombre" id="c3-resumen-n">Resumen del día</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="c3-resumen" type="checkbox" role="switch" aria-labelledby="c3-resumen-n" aria-describedby="c3-resumen-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="c3-resumen-a">Lo atrasado y lo de hoy, cada mañana. Si no tienes nada, no llega.</p>
+                      
+                    </li>
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="c3-asignacion-n">Nueva asignación</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="c3-asignacion" type="checkbox" role="switch" checked aria-labelledby="c3-asignacion-n" aria-describedby="c3-asignacion-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="c3-asignacion-a">Cuando alguien te deja una actividad a tu cargo. Llega en unos minutos.</p>
+                      
+                    </li>
+                    <li class="aviso aviso--apagado">
+                      <span class="aviso__nombre" id="c3-previo-n">Antes de una actividad</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="c3-previo" type="checkbox" role="switch" aria-labelledby="c3-previo-n" aria-describedby="c3-previo-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="c3-previo-a">Solo para las que tienen hora, un aviso por cada una.</p>
+                      
+                    </li>
+                  </ul><div class="avisos__guardar"><button class="boton boton--primario" type="button" aria-busy="true" aria-disabled="true"><span class="giro" aria-hidden="true"></span>Guardando…</button><p class="solo-lector" role="status">Guardando tus avisos…</p></div>
+                </section></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C4 · No se guardaron</figcaption>
+      <div class="hoja__tarjeta"><section class="formulario__grupo cuenta__seccion" id="c4-avisos" aria-labelledby="c4-avisos-t">
+                  <h2 class="formulario__titulo" id="c4-avisos-t">Avisos por correo</h2>
+                  <p class="avisos__destino">Llegan a <span class="registro">andres.valdez@ejemplo.com</span>, el correo con que entras.</p>
+                  <ul class="avisos__lista">
+                    <li class="aviso aviso--apagado">
+                      <span class="aviso__nombre" id="c4-resumen-n">Resumen del día</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="c4-resumen" type="checkbox" role="switch" aria-labelledby="c4-resumen-n" aria-describedby="c4-resumen-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="c4-resumen-a">Lo atrasado y lo de hoy, cada mañana. Si no tienes nada, no llega.</p>
+                      
+                    </li>
+                    <li class="aviso">
+                      <span class="aviso__nombre" id="c4-asignacion-n">Nueva asignación</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="c4-asignacion" type="checkbox" role="switch" checked aria-labelledby="c4-asignacion-n" aria-describedby="c4-asignacion-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="c4-asignacion-a">Cuando alguien te deja una actividad a tu cargo. Llega en unos minutos.</p>
+                      
+                    </li>
+                    <li class="aviso aviso--apagado">
+                      <span class="aviso__nombre" id="c4-previo-n">Antes de una actividad</span>
+                      <label class="interruptor aviso__interruptor"><input class="interruptor__control" id="c4-previo" type="checkbox" role="switch" aria-labelledby="c4-previo-n" aria-describedby="c4-previo-a"><span class="interruptor__pista" aria-hidden="true"><svg class="icono"><use href="#i-check"/></svg></span></label>
+                      <p class="aviso__ayuda" id="c4-previo-a">Solo para las que tienen hora, un aviso por cada una.</p>
+                      
+                    </li>
+                  </ul><div class="avisos__guardar"><button class="boton boton--primario" type="button" aria-describedby="g-err">Guardar avisos</button></div><p class="campo__error" id="g-err"><svg class="icono" aria-hidden="true"><use href="#i-alerta"/></svg>No se guardaron tus avisos. Revisa tu conexión e inténtalo de nuevo; lo que elegiste sigue aquí.</p>
+                </section></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C5 · Correo de prueba: enviando</figcaption>
+      <div class="hoja__tarjeta"><div class="prueba">
+                    <h3 class="prueba__titulo">Correo de prueba</h3>
+                    <p class="prueba__texto">Para comprobar que tus avisos llegan a tu bandeja, sin esperar a mañana. Usa lo último que guardaste.</p>
+                    <div class="prueba__acciones"><button class="boton boton--secundario" type="button" aria-busy="true" aria-disabled="true"><span class="giro" aria-hidden="true"></span>Enviando…</button><p class="solo-lector" role="status">Enviando el correo de prueba…</p></div>
+                  </div></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C6 · Correo de prueba: enviado</figcaption>
+      <div class="hoja__tarjeta"><div class="prueba">
+                    <h3 class="prueba__titulo">Correo de prueba</h3>
+                    <p class="prueba__texto">Para comprobar que tus avisos llegan a tu bandeja, sin esperar a mañana. Usa lo último que guardaste.</p>
+                    <div class="prueba__acciones"><button class="boton boton--secundario" type="button" aria-disabled="true" aria-describedby="c6-espera"><svg class="icono" aria-hidden="true"><use href="#i-sobre"/></svg>Enviarme un correo de prueba</button><p class="nota" role="status"><svg class="icono" aria-hidden="true"><use href="#i-info"/></svg><span>Te lo enviamos a las <span class="registro">10:42</span>. Puede tardar unos minutos; si no lo ves, revisa spam y promociones.</span></p><p class="campo__ayuda" id="c6-espera">Puedes pedir otro desde las <span class="registro">10:52</span>.</p></div>
+                  </div></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C7 · Correo de prueba: hay que esperar</figcaption>
+      <div class="hoja__tarjeta"><div class="prueba">
+                    <h3 class="prueba__titulo">Correo de prueba</h3>
+                    <p class="prueba__texto">Para comprobar que tus avisos llegan a tu bandeja, sin esperar a mañana. Usa lo último que guardaste.</p>
+                    <div class="prueba__acciones"><button class="boton boton--secundario" type="button" aria-disabled="true" aria-describedby="c7-espera"><svg class="icono" aria-hidden="true"><use href="#i-sobre"/></svg>Enviarme un correo de prueba</button><p class="campo__ayuda" id="c7-espera">Ya te enviamos uno a las <span class="registro">10:42</span>. Puedes pedir otro desde las <span class="registro">10:52</span>.</p></div>
+                  </div></div>
+    </figure><figure class="mq-pieza">
+      <figcaption class="mq-rotulo">C8 · Correo de prueba: falló</figcaption>
+      <div class="hoja__tarjeta"><div class="prueba">
+                    <h3 class="prueba__titulo">Correo de prueba</h3>
+                    <p class="prueba__texto">Para comprobar que tus avisos llegan a tu bandeja, sin esperar a mañana. Usa lo último que guardaste.</p>
+                    <div class="prueba__acciones"><button class="boton boton--secundario" type="button" aria-describedby="c8-fallo"><svg class="icono" aria-hidden="true"><use href="#i-sobre"/></svg>Enviarme un correo de prueba</button><p class="campo__error" id="c8-fallo"><svg class="icono" aria-hidden="true"><use href="#i-alerta"/></svg>No se pudo enviar: el servicio de correo no respondió. Inténtalo en unos minutos.</p></div>
+                  </div></div>
+    </figure>
+  </div>
+</section>
+
+</div>
+
+<script>
+(function () {
+  var raiz = document.documentElement;
+  var parametros = new URLSearchParams(location.hash.slice(1));
+
+  function marcar(atributo, valor) {
+    document.querySelectorAll('[' + atributo + ']').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.getAttribute(atributo) === valor));
+    });
+  }
+  function tema(valor) { raiz.setAttribute('data-theme', valor); marcar('data-mq-tema', valor); }
+  function vista(valor) { raiz.setAttribute('data-vista', valor); marcar('data-mq-vista', valor); }
+  function fuentes(valor) {
+    if (valor === 'sistema') raiz.setAttribute('data-fuentes', 'sistema'); else raiz.removeAttribute('data-fuentes');
+    marcar('data-mq-fuentes', valor);
+  }
+
+  var oscuroSistema = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches;
+  tema(parametros.get('tema') === 'oscuro' ? 'dark' : parametros.get('tema') === 'claro' ? 'light' : (oscuroSistema ? 'dark' : 'light'));
+  vista(parametros.get('vista') === 'escritorio' ? 'escritorio' : 'celular');
+  fuentes(parametros.get('fuentes') === 'sistema' ? 'sistema' : 'atkinson');
+  if (parametros.has('captura')) raiz.setAttribute('data-captura', '');
+
+  var solo = parametros.get('solo');
+  if (solo) document.querySelectorAll('[data-mq-seccion]').forEach(function (s) {
+    s.classList.toggle('mq-oculto', s.getAttribute('data-mq-seccion') !== solo);
+  });
+
+  document.querySelectorAll('[data-mq-tema]').forEach(function (b) { b.addEventListener('click', function () { tema(b.getAttribute('data-mq-tema')); }); });
+  document.querySelectorAll('[data-mq-vista]').forEach(function (b) { b.addEventListener('click', function () { vista(b.getAttribute('data-mq-vista')); medir(); }); });
+  document.querySelectorAll('[data-mq-fuentes]').forEach(function (b) { b.addEventListener('click', function () { fuentes(b.getAttribute('data-mq-fuentes')); setTimeout(medir, 50); }); });
+  document.querySelectorAll('.tema').forEach(function (b) {
+    b.addEventListener('click', function () { tema(raiz.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); });
+  });
+
+  // "Periodo y filtros": abre y cierra lo que controla.
+  document.querySelectorAll('.filtros__abrir').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var abierto = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(abierto));
+      document.getElementById(b.getAttribute('aria-controls')).hidden = !abierto;
+    });
+  });
+
+  // Atajos del periodo: uno elegido por grupo.
+  document.querySelectorAll('.atajos').forEach(function (g) {
+    g.querySelectorAll('.atajo').forEach(function (a) {
+      a.addEventListener('click', function () {
+        g.querySelectorAll('.atajo').forEach(function (o) { o.setAttribute('aria-pressed', String(o === a)); });
+      });
+    });
+  });
+
+  // "Ver cifras": la tabla siempre está en el documento; el botón solo la muestra u oculta.
+  document.querySelectorAll('.grafica__cifras-boton').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var abierto = b.getAttribute('aria-expanded') !== 'true';
+      b.setAttribute('aria-expanded', String(abierto));
+      document.getElementById(b.getAttribute('aria-controls')).classList.toggle('cifras--visible', abierto);
+      b.lastChild.textContent = abierto ? 'Ocultar cifras' : 'Ver cifras';
+    });
+  });
+
+  // Medidas de la barra (sección D): ancho de cada destino, el más angosto y si algo se desborda.
+  function medir() {
+    document.querySelectorAll('[data-mq-medir]').forEach(function (p) {
+      var lista = p.parentElement.querySelector('.nav__lista');
+      var anchos = Array.prototype.map.call(lista.children, function (li) { return Math.round(li.getBoundingClientRect().width); }).filter(function (a) { return a > 0; });
+      var desborda = Array.prototype.some.call(lista.querySelectorAll('.nav__enlace'), function (a) { return a.scrollWidth > a.clientWidth + 1; }) || lista.scrollWidth > lista.clientWidth + 1;
+      p.textContent = 'Anchos: ' + anchos.join(' · ') + ' px. Más angosto: ' + Math.min.apply(null, anchos) + ' px. ' + (desborda ? 'SE DESBORDA.' : 'Nada se corta ni se desborda.');
+    });
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(medir); else medir();
+})();
+</script>
+<script>
+(function () {
+  document.querySelectorAll('pre[data-texto]').forEach(function (pre) {
+    fetch(pre.getAttribute('data-texto')).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+      .then(function (t) { pre.textContent = t; }).catch(function () {});
+  });
+  document.querySelectorAll('.interruptor__control').forEach(function (c) {
+    c.addEventListener('change', function () {
+      var aviso = c.closest('.aviso');
+      if (aviso) aviso.classList.toggle('aviso--apagado', !c.checked);
+      var ajuste = aviso && aviso.querySelector('.aviso__ajuste');
+      if (ajuste) ajuste.hidden = !c.checked;
+    });
+  });
+})();
+</script>
+</body>
+</html>

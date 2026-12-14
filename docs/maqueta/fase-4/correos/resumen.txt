@@ -1,0 +1,21 @@
+Asunto: Kairos · Tu día — martes 17 nov: 2 atrasadas, 4 para hoy
+
+Kairos · martes 17 nov
+
+Traes 2 atrasadas y 4 pendientes para hoy.
+
+ATRASADAS (2)
+  · Revisar licencias de antivirus — desde el viernes
+  · Inventario de equipo de cómputo — desde ayer
+
+HOY (4)
+  08:00  Verificar respaldo nocturno
+  10:30  Revisar correo de alertas
+         Actualizar inventario de consumibles
+         Preparar reporte mensual de soporte
+
+Abrir Kairos: https://kairos.example.com/
+
+--
+Te llega porque tienes el resumen del día a las 07:30.
+Cambiar mis avisos: https://kairos.example.com/cuenta#avisos

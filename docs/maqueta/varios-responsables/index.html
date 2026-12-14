@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kairos · maqueta: Varios responsables</title>
+<!-- Maqueta "Varios responsables y equipo entero" (2026-12-02): portada con los iconos y las fichas
+     nuevas, la regla del texto compacto y los enlaces a cada pantalla. Las pantallas usan los
+     estilos reales de la app; lo nuevo está en maqueta.css y marcado NUEVO en el HTML. -->
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/500.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-next/700.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/400.css">
+<link rel="stylesheet" href="../../../web/node_modules/@fontsource/atkinson-hyperlegible-mono/700.css">
+<link rel="stylesheet" href="../../../web/src/estilos/tokens.css">
+<link rel="stylesheet" href="../../../web/src/estilos/base.css">
+<link rel="stylesheet" href="../../../web/src/estilos/componentes.css">
+<link rel="stylesheet" href="../../../web/src/estilos/app.css">
+<link rel="stylesheet" href="../../../web/src/estilos/detalle.css">
+<link rel="stylesheet" href="../../../web/src/estilos/calendario.css">
+<link rel="stylesheet" href="maqueta.css">
+<style>
+  .lamina { max-width: 48rem; margin: 0 auto; padding: var(--e-6) var(--e-4) var(--e-8); display: grid; gap: var(--e-6); }
+  .lamina h1 { font-size: var(--t-encabezado); }
+  .lamina h2 { font-size: var(--t-pestana); margin-bottom: var(--e-3); }
+  .lamina p { max-width: 65ch; color: var(--tinta-2); }
+  .muestras { display: grid; border: var(--borde) solid var(--regla); border-radius: var(--radio-l); background: var(--tarjeta); overflow: hidden; }
+  .muestras__fila { display: grid; grid-template-columns: 3rem 3.5rem minmax(0, 1fr); align-items: center; gap: var(--e-3); padding: var(--e-3) var(--e-4); border-top: var(--borde) solid var(--regla); }
+  .muestras__fila:first-child { border-top: 0; }
+  .muestras__fila .icono--grande { width: 2rem; height: 2rem; stroke-width: 1.4; color: var(--tinta-2); }
+  .muestras__fila .ficha { width: auto; height: auto; padding: 0; justify-content: flex-start; }
+  .muestras__fila strong { display: block; color: var(--tinta); }
+  .muestras__nota { font-size: var(--t-dato); color: var(--tinta-2); }
+  .muestras__fila--nuevo { background: var(--impresa-tinte); }
+  .reglas { width: 100%; border-collapse: collapse; font-size: var(--t-dato); }
+  .reglas th, .reglas td { padding: var(--e-2) var(--e-3) var(--e-2) 0; border-bottom: var(--borde) solid var(--regla); text-align: left; vertical-align: top; }
+  .reglas th { color: var(--tinta-2); font-weight: var(--peso-fuerte); }
+  .reglas td:first-child { color: var(--tinta-2); }
+  .reglas__tabla { overflow-x: auto; }
+  .pantallas { display: grid; gap: var(--e-2); }
+  .pantallas a { font-weight: var(--peso-fuerte); }
+</style>
+</head>
+<body>
+<main class="lamina">
+<header>
+  <h1>Varios responsables y equipo entero</h1>
+  <p>Una actividad puede estar a cargo de una persona, de varias o de todo el equipo. Es una sola tarea compartida: la marca cualquiera y queda hecha para todos. Datos de ejemplo: Equipo Soporte (Marta Vega, jefa; Ana Ruiz, Iván Soto, Luis Mora y Rosa Díaz), visto el miércoles 2 de diciembre de 2026.</p>
+</header>
+
+<section aria-labelledby="t-iconos">
+  <h2 id="t-iconos">Iconos y fichas</h2>
+  <div class="muestras">
+    <div class="muestras__fila"><svg class="icono icono--grande" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span class="ficha"><span class="ficha__iniciales">AR</span></span><div><strong>Una persona</strong><span class="muestras__nota">El icono y la ficha de siempre, sin cambios.</span></div></div>
+    <div class="muestras__fila muestras__fila--nuevo"><svg class="icono icono--grande" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c1-3.6 3.5-5.5 6.5-5.5s5.5 1.9 6.5 5.5"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6"/><path d="M18.2 15c1.6.8 2.7 2.4 3.3 5"/></svg><span class="ficha ficha--varias"><span class="pila"><span class="ficha__iniciales">AR</span></span><span class="ficha__mas">+2</span></span><div><strong>Varias personas (nuevo)</strong><span class="muestras__nota">Dos personas, la de atrás asomando. La ficha: las iniciales de la primera sobre una pila de fichas y cuántas más.</span></div></div>
+    <div class="muestras__fila muestras__fila--nuevo"><svg class="icono icono--grande" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6.5 20c.8-3.2 2.8-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="5" cy="10.5" r="2.2"/><path d="M1.8 18.5c.4-2 1.5-3.3 3.2-3.6"/><circle cx="19" cy="10.5" r="2.2"/><path d="M22.2 18.5c-.4-2-1.5-3.3-3.2-3.6"/></svg><span class="ficha"><span class="ficha__iniciales ficha__iniciales--equipo"><svg class="icono icono--chico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M6.5 20c.8-3.2 2.8-5 5.5-5s4.7 1.8 5.5 5"/><circle cx="5" cy="10.5" r="2.2"/><path d="M1.8 18.5c.4-2 1.5-3.3 3.2-3.6"/><circle cx="19" cy="10.5" r="2.2"/><path d="M22.2 18.5c-.4-2-1.5-3.3-3.2-3.6"/></svg></span></span><div><strong>Todo el equipo (nuevo)</strong><span class="muestras__nota">Tres personas en hilera. Dentro de la ficha, el mismo icono en lugar de iniciales.</span></div></div>
+  </div>
+  <p>A la izquierda, al doble del tamaño de la fila. El trazo y las puntas son los de los demás iconos. Se distinguen por forma (una, dos o tres cabezas), no por color: los tres van en tinta 3.</p>
+</section>
+
+<section aria-labelledby="t-texto">
+  <h2 id="t-texto">El texto compacto</h2>
+  <div class="reglas__tabla">
+  <table class="reglas">
+    <thead><tr><th scope="col">Quiénes</th><th scope="col">Viendo lo propio</th><th scope="col">Viendo al equipo o a otra persona</th></tr></thead>
+    <tbody>
+      <tr><td>Solo yo</td><td>(nada)</td><td>Ana Ruiz</td></tr>
+      <tr><td>Otra persona</td><td>(no pasa: no sería mía)</td><td>Luis Mora</td></tr>
+      <tr><td>2 o 3 personas</td><td>con Iván y Luis</td><td>Ana, Iván y Luis · Tú y Rosa</td></tr>
+      <tr><td>4 o más</td><td>con Iván, Luis +1</td><td>Ana, Iván +2</td></tr>
+      <tr><td>Todo el equipo</td><td>Equipo Soporte</td><td>Equipo Soporte</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>Con varias personas se usan los nombres de pila; hasta tres caben enteros y desde cuatro van dos y "+N". "Tú" va siempre primero. El lector de pantalla oye la lista completa: "A cargo de Ana Ruiz, Iván Soto y Luis Mora"; "A cargo de todo el equipo: Equipo Soporte".</p>
+</section>
+
+<section aria-labelledby="t-pantallas">
+  <h2 id="t-pantallas">Pantallas</h2>
+  <ul class="pantallas">
+    <li><a href="nueva.html">Nueva actividad, varias personas</a> (la jefa, tres elegidas)</li>
+    <li><a href="nueva-equipo.html">Nueva actividad, todo el equipo</a></li>
+    <li><a href="nueva-admin.html">Nueva actividad, administración</a> (con "Equipo" arriba y el error "Elige al menos una persona.")</li>
+    <li><a href="editar-elegir.html">Editar, primer paso</a> y <a href="editar.html">desde una fecha en adelante</a> (suma a una persona y corta la serie)</li>
+    <li><a href="hoy.html">Hoy de Ana</a> (miembro: propia, compartida, compartida hecha por otro y del equipo atrasada)</li>
+    <li><a href="hoy-equipo.html">Hoy de la jefa, «Todo el equipo»</a> (fichas; cada compartida una sola vez)</li>
+    <li><a href="semana.html">Calendario › Semana</a> (la jefa, todo el equipo) y <a href="dia.html">Día</a> (Ana)</li>
+    <li><a href="detalle.html">Detalle de una compartida</a> y <a href="detalle-equipo.html">de una del equipo</a></li>
+    <li><a href="seguimiento.html">Seguimiento › Historial</a> (la jefa, todo el equipo)</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
