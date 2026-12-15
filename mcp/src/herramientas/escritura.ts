@@ -12,6 +12,7 @@ import {
   hora,
   nombreDeCategoria,
   notas,
+  plazoDias,
   prioridad,
   recurrencia,
   titulo,
@@ -24,12 +25,21 @@ const CON_INTERVALO = new Set(["diaria", "semanal", "mensual_dia", "mensual_posi
 
 const ANOTACIONES_IDEMPOTENTE = { destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
+/** Días de `inicio` a `limite`, contando los dos (`plazo_dias`); error si no cabe en 1 a 31. */
+function plazoHasta(inicio: string, limite: string): number {
+  const dias = Math.round((Date.parse(`${limite}T00:00:00Z`) - Date.parse(`${inicio}T00:00:00Z`)) / 86_400_000);
+  if (dias < 0) throw new ErrorDeHerramienta("La fecha límite no puede ser anterior a la fecha de inicio");
+  if (dias + 1 > 31) throw new ErrorDeHerramienta("El plazo es de 1 a 31 días");
+  return dias + 1;
+}
+
 const crearPendiente = definir({
   nombre: "crear_pendiente",
   titulo: "Crear pendiente",
   descripcion:
     "Crea una actividad personal del usuario (él es el único responsable). Sin `recurrencia` es de una " +
-    "sola vez en `fecha`; con ella, `fecha` es el inicio de la repetición. La categoría va por nombre.",
+    "sola vez en `fecha`; con ella, `fecha` es el inicio de la repetición. La categoría va por nombre. " +
+    "Si tiene varios días para terminarse, `plazo_dias`, o `fecha_limite` en las de una sola vez (no los dos).",
   tipo: "escritura",
   anotaciones: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   entrada: z.strictObject({
@@ -40,11 +50,21 @@ const crearPendiente = definir({
     prioridad: prioridad.optional().describe("media por omisión"),
     hora: hora.optional().describe("Hora (HH:MM, 24 h)"),
     recurrencia: recurrencia.optional(),
+    plazo_dias: plazoDias.optional(),
+    fecha_limite: fecha.optional().describe("Solo en las de una sola vez: último día para terminarla (AAAA-MM-DD), no anterior a `fecha`"),
   }),
   async ejecutar(kairos, args) {
-    const categoria = args.categoria === undefined ? undefined : await kairos.categoria(args.categoria);
     const regla = args.recurrencia;
     const tipo = regla?.tipo ?? "unica";
+    // Se valida antes de tocar Kairos: un plazo inválido no deja nada a medias.
+    if (args.plazo_dias !== undefined && args.fecha_limite !== undefined) {
+      throw new ErrorDeHerramienta("Indica plazo_dias o fecha_limite, no los dos");
+    }
+    if (args.fecha_limite !== undefined && tipo !== "unica") {
+      throw new ErrorDeHerramienta("fecha_limite solo sirve en actividades de una sola vez; usa plazo_dias");
+    }
+    const plazo = args.fecha_limite === undefined ? args.plazo_dias : plazoHasta(args.fecha, args.fecha_limite);
+    const categoria = args.categoria === undefined ? undefined : await kairos.categoria(args.categoria);
     const cuerpo: Objeto = {
       titulo: args.titulo,
       fecha_inicio: args.fecha,
@@ -55,6 +75,7 @@ const crearPendiente = definir({
       regla_posicion: regla?.posicion,
       regla_mes: regla?.mes,
       fecha_fin: regla?.fecha_fin,
+      plazo_dias: plazo,
       descripcion: args.notas,
       prioridad: args.prioridad,
       hora: args.hora,
@@ -71,7 +92,8 @@ const editarPendiente = definir({
   titulo: "Editar pendiente",
   descripcion:
     "Cambia solo los campos enviados de una actividad personal del usuario. La hora y la fecha de fin " +
-    "solo cambian en actividades de una sola vez o que aún no empiezan; la repetición no se cambia aquí.",
+    "solo cambian en actividades de una sola vez o que aún no empiezan; la repetición no se cambia aquí. " +
+    "El plazo se da en `plazo_dias` o, en las de una sola vez, en `fecha_limite` (no los dos).",
   tipo: "escritura",
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({
@@ -82,6 +104,10 @@ const editarPendiente = definir({
     categoria: nombreDeCategoria.nullable().optional().describe("Nombre de la categoría; null la quita"),
     hora: hora.nullable().optional().describe("HH:MM; null la quita"),
     fecha_fin: fecha.nullable().optional().describe("AAAA-MM-DD; null quita el fin"),
+    plazo_dias: plazoDias.optional(),
+    fecha_limite: fecha
+      .optional()
+      .describe("Solo en las de una sola vez: último día para terminarla (AAAA-MM-DD), no anterior a su fecha"),
   }),
   async ejecutar(kairos, args) {
     const parche: Objeto = {};
@@ -91,7 +117,17 @@ const editarPendiente = definir({
     const corte: Objeto = {};
     if (args.hora !== undefined) corte.hora = args.hora;
     if (args.fecha_fin !== undefined) corte.fecha_fin = args.fecha_fin;
-    if (args.categoria === undefined && Object.keys(parche).length === 0 && Object.keys(corte).length === 0) {
+    if (args.plazo_dias !== undefined && args.fecha_limite !== undefined) {
+      throw new ErrorDeHerramienta("Indica plazo_dias o fecha_limite, no los dos");
+    }
+    if (args.plazo_dias !== undefined) parche.plazo_dias = args.plazo_dias;
+    const hayLimite = args.fecha_limite !== undefined;
+    if (
+      args.categoria === undefined &&
+      !hayLimite &&
+      Object.keys(parche).length === 0 &&
+      Object.keys(corte).length === 0
+    ) {
       throw new ErrorDeHerramienta("Indica al menos un campo para cambiar");
     }
     // La categoría se resuelve antes de escribir nada: un nombre equivocado no deja nada a medias.
@@ -100,12 +136,24 @@ const editarPendiente = definir({
     }
     const ruta = `/api/series/${args.actividad_id}`;
     const hayCorte = Object.keys(corte).length > 0;
-    const hayParche = Object.keys(parche).length > 0;
     let desde: string | undefined;
-    if (hayCorte) {
+    let detalle: { serie: Objeto; historial?: Objeto[] } | undefined;
+    let hoy = "";
+    // La serie se lee solo si hace falta: para el corte o para la fecha de inicio de `fecha_limite`.
+    if (hayCorte || hayLimite) {
       const respuesta = await kairos.pedir("GET", ruta);
-      const detalle = respuesta.cuerpo as { serie: Objeto; historial?: Objeto[] };
-      desde = desdeDelCorte(detalle.serie, respuesta.hoy ?? hoyEnZona());
+      detalle = respuesta.cuerpo as { serie: Objeto; historial?: Objeto[] };
+      hoy = respuesta.hoy ?? hoyEnZona();
+    }
+    if (hayLimite && detalle) {
+      if (detalle.serie.regla_tipo !== "unica") {
+        throw new ErrorDeHerramienta("fecha_limite solo sirve en actividades de una sola vez; usa plazo_dias");
+      }
+      parche.plazo_dias = plazoHasta(detalle.serie.fecha_inicio as string, args.fecha_limite as string);
+    }
+    const hayParche = Object.keys(parche).length > 0;
+    if (hayCorte && detalle) {
+      desde = desdeDelCorte(detalle.serie, hoy);
       // Con los dos cambios va primero el PATCH: si el corte fuera a dar un 422 previsible («tiene
       // historial» o los de `planear_corte`, con las mismas reglas que Kairos), se avisa antes de
       // escribir nada. Solo con el corte, lo responde Kairos.

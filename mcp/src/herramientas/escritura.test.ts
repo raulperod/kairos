@@ -78,6 +78,8 @@ describe("esquemas", () => {
 });
 
 describe("crear_pendiente", () => {
+  const crearEsquema = () => esquema("crear_pendiente");
+
   it("única por omisión, con la categoría resuelta por nombre y sin a_cargo", async () => {
     const { env, llamadas, cuerpos } = entornoDePrueba({
       "GET /api/categorias": () => Response.json([{ id: 3, equipo_id: 1, nombre: "Soporte", color: "#000" }]),
@@ -106,6 +108,49 @@ describe("crear_pendiente", () => {
       titulo: "Semanal", fecha_inicio: "2026-11-10", regla_tipo: "semanal", regla_intervalo: 1,
       regla_dias_semana: 5, fecha_fin: "2026-12-31",
     });
+  });
+
+  it("fecha_limite 2026-11-11 con fecha 2026-11-09 envía plazo_dias 3", async () => {
+    const { env, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "Nueva", fecha: "2026-11-09", fecha_limite: "2026-11-11" });
+    expect(r.esError).toBe(false);
+    expect(cuerpos[0]).toMatchObject({ fecha_inicio: "2026-11-09", regla_tipo: "unica", plazo_dias: 3 });
+  });
+
+  it("plazo_dias va tal cual a Kairos, y sin él no se manda", async () => {
+    const { env, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
+    await llamar(env, AMBOS, "crear_pendiente", {
+      titulo: "Semanal", fecha: "2026-11-10", plazo_dias: 3, recurrencia: { tipo: "diaria", intervalo: 5 },
+    });
+    await llamar(env, AMBOS, "crear_pendiente", { titulo: "Otra", fecha: "2026-11-10" });
+    expect(cuerpos[0]).toMatchObject({ plazo_dias: 3 });
+    expect(cuerpos[1]).not.toHaveProperty("plazo_dias");
+  });
+
+  it("plazo_dias fuera de 1 a 31 o no entero es error de validación", () => {
+    for (const plazo of [0, 32, 1.5]) {
+      expect(crearEsquema().safeParse({ titulo: "x", fecha: "2026-11-10", plazo_dias: plazo }).success).toBe(false);
+    }
+  });
+
+  it.each([
+    ["plazo_dias y fecha_limite juntos", { plazo_dias: 2, fecha_limite: "2026-11-11" }],
+    ["fecha_limite con recurrencia semanal", { fecha_limite: "2026-11-11", recurrencia: { tipo: "semanal", dias_semana: 1 } }],
+    ["fecha_limite antes de la fecha", { fecha_limite: "2026-11-09" }],
+    ["fecha_limite a más de 31 días", { fecha_limite: "2026-12-11" }],
+  ])("%s → error de validación y no llega a Kairos", async (_caso, extra) => {
+    const { env, llamadas } = entornoDePrueba({});
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "x", fecha: "2026-11-10", ...extra });
+    expect(r.esError).toBe(true);
+    expect(llamadas).toEqual([]);
+  });
+
+  it("fecha_limite con recurrencia unica sí vale", async () => {
+    const { env, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
+    await llamar(env, AMBOS, "crear_pendiente", {
+      titulo: "x", fecha: "2026-11-10", fecha_limite: "2026-11-10", recurrencia: { tipo: "unica" },
+    });
+    expect(cuerpos[0]).toMatchObject({ plazo_dias: 1 });
   });
 
   it("la validación de Kairos (422) llega como el mensaje de Kairos", async () => {
@@ -165,6 +210,31 @@ describe("editar_pendiente", () => {
     expect(llamadas).toEqual(["PATCH /api/series/41"]);
     expect(cuerpos[0]).toEqual({ titulo: "Otro", descripcion: "N", prioridad: "baja" });
     expect(r.datos).toMatchObject({ actividad_id: 41, titulo: "Otro" });
+  });
+
+  it("plazo_dias → un PATCH con plazo_dias, sin leer la serie", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba(rutas(SERIE));
+    await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, plazo_dias: 4 });
+    expect(llamadas).toEqual(["PATCH /api/series/41"]);
+    expect(cuerpos[0]).toEqual({ plazo_dias: 4 });
+  });
+
+  it("fecha_limite de una única → PATCH con los días desde su fecha de inicio", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba(rutas(SERIE));
+    await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, fecha_limite: "2026-11-12" });
+    expect(llamadas).toEqual(["GET /api/series/41", "PATCH /api/series/41"]);
+    expect(cuerpos[1]).toEqual({ plazo_dias: 3 });
+  });
+
+  it.each([
+    ["una que se repite", { ...SERIE, regla_tipo: "diaria" }, { fecha_limite: "2026-11-12" }],
+    ["anterior al inicio", SERIE, { fecha_limite: "2026-11-09" }],
+    ["con plazo_dias", SERIE, { fecha_limite: "2026-11-12", plazo_dias: 3 }],
+  ])("fecha_limite %s → error de validación sin escribir", async (_caso, serie, args) => {
+    const { env, llamadas } = entornoDePrueba(rutas(serie));
+    const r = await llamar(env, AMBOS, "editar_pendiente", { actividad_id: 41, ...args });
+    expect(r.esError).toBe(true);
+    expect(llamadas.filter((l) => !l.startsWith("GET"))).toEqual([]);
   });
 
   it("la hora de una única → corte en su fecha de inicio (en sitio)", async () => {

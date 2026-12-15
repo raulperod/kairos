@@ -29,6 +29,13 @@ export const prioridad = z.enum(["alta", "media", "baja"]);
 
 export const nombreDeCategoria = z.string().min(1).max(100);
 
+export const plazoDias = z
+  .number()
+  .int()
+  .min(1)
+  .max(31)
+  .describe("Días para terminarla, contando el de inicio (1 a 31); 1 por omisión");
+
 export const comentario = z.string().max(500, "El comentario no puede pasar de 500 caracteres");
 
 /** Tipos de repetición de Kairos. */

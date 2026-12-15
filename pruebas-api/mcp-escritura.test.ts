@@ -84,6 +84,27 @@ describe("MCP: crear solo actividades personales", () => {
     expect(detalleWeb).not.toHaveProperty("conexion_id");
   });
 
+  it("crear_pendiente con plazo_dias 3 y pendientes_de_hoy lo devuelve con vence", async () => {
+    const [p] = await personas([{}]);
+    const c = sembrarConexion(p.id);
+    const titulo = tituloUnico("Con plazo");
+    const r = await mcp(p.id, c, "crear_pendiente", "POST", "/api/series", {
+      titulo,
+      regla_tipo: "unica",
+      fecha_inicio: "2026-11-09",
+      plazo_dias: 3,
+    });
+    expect(r.status).toBe(201);
+    expect(((await r.json()) as Serie).plazo_dias).toBe(3);
+    // Hoy es el martes 10: sigue dentro del plazo del lunes 9 y vence el miércoles 11.
+    const hoy = await mcp(p.id, c, "pendientes_de_hoy", "GET", "/api/hoy");
+    expect(hoy.status).toBe(200);
+    const vista: { atrasadas: Item[]; del_dia: Item[] } = await hoy.json();
+    const item = vista.del_dia.find((i) => i.titulo === titulo);
+    expect(item).toMatchObject({ fecha_original: "2026-11-09", vence: "2026-11-11", plazo_dias: 3, situacion: "pendiente" });
+    expect(vista.atrasadas.find((i) => i.titulo === titulo)).toBeUndefined();
+  });
+
   it("crear con a_cargo de otra persona o del equipo → 403, aunque sea su jefe", async () => {
     const equipo = sembrarEquipo("Equipo MCP crear");
     const [jefe, miembro] = await personas([

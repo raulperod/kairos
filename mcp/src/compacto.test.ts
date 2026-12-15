@@ -45,6 +45,14 @@ describe("compactarItem", () => {
     });
   });
 
+  it("item con vence distinto de la fecha trae vence; igual no lo trae", () => {
+    expect(compactarItem(item({ vence: "2026-11-12", plazo_dias: 3 }))).toMatchObject({ fecha: "2026-11-10", vence: "2026-11-12" });
+    const igual = compactarItem(item({ vence: "2026-11-10", plazo_dias: 1 }));
+    expect(igual).not.toHaveProperty("vence");
+    expect(igual).not.toHaveProperty("plazo_dias");
+    expect(compactarItem(item({ vence: "2026-11-13", plazo_dias: 4 }))).not.toHaveProperty("plazo_dias");
+  });
+
   it("omite hora y categoria cuando no hay", () => {
     const compacto = compactarItem(item({ hora: null, categoria: null }));
     expect(Object.keys(compacto).sort()).toEqual(["actividad_id", "estado", "fecha", "prioridad", "titulo"]);

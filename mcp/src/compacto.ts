@@ -15,6 +15,8 @@ export interface ItemCompacto {
   prioridad: string;
   hora?: string;
   categoria?: string;
+  /** Último día para terminarla; solo cuando no es la misma `fecha`. */
+  vence?: string;
 }
 
 /** Nombre de la categoría (`{id, nombre, color}`) o `undefined`. */
@@ -39,7 +41,10 @@ export function compactarItem(item: Objeto): ItemCompacto {
     prioridad: item.prioridad as string,
   };
   siHay(compacto, "hora", item.hora);
-  return siHay(compacto, "categoria", nombreDeCategoria(item.categoria));
+  siHay(compacto, "categoria", nombreDeCategoria(item.categoria));
+  // Con plazo de un día `vence` es la misma fecha: no se repite.
+  if (typeof item.vence === "string" && item.vence !== compacto.fecha) compacto.vence = item.vence;
+  return compacto;
 }
 
 /** La serie que responde Kairos al crear o editar, compacta. */
