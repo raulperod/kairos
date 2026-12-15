@@ -28,7 +28,8 @@ pub struct Serie {
 pub enum ErrorPlazo {
     /// Fuera de 1 a 31 días.
     FueraDeRango,
-    /// Alcanza la siguiente fecha de la regla; `siguiente` es la que genera después del inicio.
+    /// Alcanza la siguiente fecha de la regla; `siguiente` es la segunda fecha que genera desde
+    /// el inicio (la que chocaría con el plazo de la primera), `None` si no hay.
     MayorQueElHueco {
         maximo: u32,
         siguiente: Option<NaiveDate>,
@@ -68,10 +69,8 @@ impl Serie {
         }
         let maximo = plazo_maximo(&self.regla);
         if plazo_dias > maximo {
-            let siguiente = self
-                .fecha_inicio
-                .succ_opt()
-                .and_then(|manana| proximas(&self, manana, 1).first().copied());
+            // La segunda fecha desde el inicio: la que chocaría con el plazo de la primera.
+            let siguiente = proximas(&self, self.fecha_inicio, 2).get(1).copied();
             return Err(ErrorPlazo::MayorQueElHueco { maximo, siguiente });
         }
         Ok(Serie { plazo_dias, ..self })
@@ -133,6 +132,29 @@ mod pruebas {
             })
         );
         assert_eq!(lunes.con_plazo(7).map(|s| s.plazo_dias), Ok(7));
+    }
+
+    #[test]
+    fn siguiente_es_la_que_choca_aunque_el_inicio_no_se_genere() {
+        // Lunes desde el martes 10: la primera es el lunes 16 y la que choca, el 23.
+        let desde_martes = Serie::nueva(
+            Regla::Semanal {
+                intervalo: 1,
+                dias: DiasSemana::de(&[Weekday::Mon]),
+            },
+            f("2026-11-10"),
+            None,
+            vec![],
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            desde_martes.con_plazo(8).err(),
+            Some(ErrorPlazo::MayorQueElHueco {
+                maximo: 7,
+                siguiente: Some(f("2026-11-23")),
+            })
+        );
     }
 
     #[test]
