@@ -173,6 +173,10 @@ npm run desplegar       # compila la interfaz y despliega el Worker kairos
 npm run desplegar:mcp   # despliega el Worker kairos-mcp
 ```
 
+Un cambio en el esquema (una migración nueva) se aplica con `npm run migrar:remoto` **antes** de
+`npm run desplegar`: el Worker nuevo ya espera las columnas nuevas. Si cambió el servidor MCP,
+despliégalo también con `npm run desplegar:mcp`.
+
 Los tres usan los archivos de producción con `-c`. Un `npx wrangler deploy` a secas tomaría la
 plantilla: no lo uses para desplegar.
 

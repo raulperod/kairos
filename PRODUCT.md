@@ -82,6 +82,11 @@ restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
   permite, escribe sus pendientes con OAuth 2.1; se acepta en Kairos con el código de
   verificación, y las conexiones se revisan y revocan en Mi cuenta > Apps conectadas. La
   IA crea y edita solo actividades personales y no borra nada (`docs/mcp/LEEME.md`).
+- Plazo en días: una actividad puede tener varios días (naturales, de 1 a 31) para terminarse.
+  Durante el plazo aparece en Hoy como pendiente, con su vencimiento ("vence mié 16"); solo
+  después se cuenta como atrasada o sin resolver, y si se completa dentro del plazo cuenta a
+  tiempo. En las series que se repiten el máximo es lo que separa una fecha de la siguiente; en
+  una sola vez se puede fijar una fecha límite.
 - Fuera de alcance: días hábiles y festivos, uso sin conexión (el service worker solo
   muestra notificaciones), recuperación de contraseña por correo (la restablece la
   administración) y adjuntos.
