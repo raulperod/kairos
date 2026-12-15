@@ -277,6 +277,9 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
             "/api/series/:id/ocurrencias/:fecha/subtareas/:subtarea_id",
             |req, ctx| manejar(ocurrencias::marcar_subtarea(req, ctx)),
         )
+        .put_async("/api/subtareas/:id/ocurrencias/:fecha", |req, ctx| {
+            manejar(ocurrencias::marcar_por_subtarea(req, ctx))
+        })
         .post_async("/api/series/:id/subtareas", |req, ctx| {
             manejar(subtareas::agregar(req, ctx))
         })

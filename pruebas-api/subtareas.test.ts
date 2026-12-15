@@ -289,3 +289,62 @@ describe("por el MCP", () => {
     ]);
   });
 });
+
+describe("marcar por subtarea", () => {
+  const marcarPor = (usuario: number, conexion: number, subtareaId: number, fecha: string, cuerpo: unknown) =>
+    mcp(usuario, conexion, "editar_subtarea", "PUT", `/api/subtareas/${subtareaId}/ocurrencias/${fecha}`, cuerpo);
+
+  it("por el MCP sin version marca y desmarca; devuelve el Item", async () => {
+    const [p] = await personas([{}]);
+    const s = await conSubtareas(p, ["Uno", "Dos"]);
+    const [uno, dos] = await subtareasDe(p, s.id);
+    const c = sembrarConexion(p.id);
+    const marcada = await marcarPor(p.id, c, uno.id, "2026-11-10", { hecha: true });
+    expect(marcada.status).toBe(200);
+    const item = await marcada.json();
+    expect(item.subtareas).toEqual([
+      { id: uno.id, titulo: "Uno", hecha: true },
+      { id: dos.id, titulo: "Dos", hecha: false },
+    ]);
+    const desmarcada = await marcarPor(p.id, c, uno.id, "2026-11-10", { hecha: false });
+    expect(desmarcada.status).toBe(200);
+    expect((await desmarcada.json()).subtareas.map((x: { hecha: boolean }) => x.hecha)).toEqual([false, false]);
+  });
+
+  it("serie a cargo pero no personal: marcar → 200, renombrar → 403", async () => {
+    const [admin, creador] = await personas([{ rol: "admin" }, {}]);
+    const s = await conSubtareas(admin, ["Uno"]);
+    sql(`UPDATE series SET creador_id = ${lit(creador.id)} WHERE id = ${lit(s.id)}`);
+    const [uno] = await subtareasDe(admin, s.id);
+    const c = sembrarConexion(admin.id);
+    const ok = await marcarPor(admin.id, c, uno.id, "2026-11-10", { hecha: true });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()).subtareas[0].hecha).toBe(true);
+    const renombrar = await mcp(admin.id, c, "editar_subtarea", "PATCH", `/api/subtareas/${uno.id}`, { titulo: "X" });
+    expect(renombrar.status).toBe(403);
+  });
+
+  it("por el MCP: serie no a cargo, subtarea inexistente o fecha que no genera → 404", async () => {
+    const [duena, otra] = await personas([{}, {}]);
+    const s = await conSubtareas(duena, ["Uno"]);
+    const [uno] = await subtareasDe(duena, s.id);
+    const c = sembrarConexion(otra.id);
+    expect((await marcarPor(otra.id, c, uno.id, "2026-11-10", { hecha: true })).status).toBe(404);
+    const cd = sembrarConexion(duena.id);
+    expect((await marcarPor(duena.id, cd, 999999999, "2026-11-10", { hecha: true })).status).toBe(404);
+    // Antes de `fecha_inicio` la serie no genera ese día.
+    expect((await marcarPor(duena.id, cd, uno.id, "2026-11-01", { hecha: true })).status).toBe(404);
+  });
+
+  it("sesión web: sin version → 422 en version; con version marca", async () => {
+    const [p] = await personas([{}]);
+    const s = await conSubtareas(p, ["Uno"]);
+    const [uno] = await subtareasDe(p, s.id);
+    const sin = await como(p, "PUT", `/api/subtareas/${uno.id}/ocurrencias/2026-11-10`, { hecha: true });
+    expect(sin.status).toBe(422);
+    expect((await errorDe(sin)).campo).toBe("version");
+    const con = await como(p, "PUT", `/api/subtareas/${uno.id}/ocurrencias/2026-11-10`, { hecha: true, version: 0 });
+    expect(con.status).toBe(200);
+    expect((await con.json()).subtareas[0].hecha).toBe(true);
+  });
+});

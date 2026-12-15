@@ -12,6 +12,7 @@ use crate::actividades::{self, FilaHecha, FilaOcurrencia, FilaPausa};
 use crate::auth::mcp;
 use crate::datos;
 use crate::datos::ocurrencias::{self, Destino, ParaResolver};
+use crate::datos::subtareas;
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion};
@@ -69,19 +70,49 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
 }
 
 /// `PUT /api/series/:id/ocurrencias/:fecha/subtareas/:subtarea_id {hecha, version}` → el `Item`
-/// actualizado. Orden: ruta (404 / 422 en `fecha`) → [`cargar_autorizada`] (404, 403, 409) →
-/// cuerpo (422) → la subtarea es de la serie (404) → fecha generada o con fila (404) → versión
-/// (409). La escritura vuelve a exigir la versión y que la serie siga como se cargó (409).
-pub async fn marcar_subtarea(
-    mut req: Request,
-    ctx: RouteContext<DatosRuta>,
-) -> Resultado<Response> {
-    let contexto = contexto(&ctx)?;
+/// actualizado. Ver [`marcar`] para el orden de las validaciones.
+pub async fn marcar_subtarea(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let (id, fecha) = serie_y_fecha(&ctx)?;
     let subtarea_id = id_de_ruta(param(&ctx, "subtarea_id"))?;
+    marcar(req, ctx, id, fecha, subtarea_id).await
+}
+
+/// `PUT /api/subtareas/:id/ocurrencias/:fecha {hecha, version?}` → el `Item` actualizado: lo
+/// mismo que la ruta por serie, pero la serie sale de la subtarea (404 si no existe). Orden: ruta
+/// (404 / 422 en `fecha`) → la subtarea (404) → [`marcar`].
+pub async fn marcar_por_subtarea(
+    req: Request,
+    ctx: RouteContext<DatosRuta>,
+) -> Resultado<Response> {
+    let subtarea_id = id_de_ruta(param(&ctx, "id"))?;
+    let fecha = fecha_de_ruta(&ctx)?;
+    let bd = datos::bd(&ctx.env)?;
+    let subtarea = subtareas::por_id(&bd, subtarea_id)
+        .await?
+        .ok_or(ErrorApi::NoEncontrado)?;
+    marcar(req, ctx, subtarea.serie_id, fecha, subtarea_id).await
+}
+
+/// Marca o desmarca una subtarea en una fecha de la serie, para las dos rutas. Orden:
+/// [`cargar_autorizada`] (404, 403, 409) → cuerpo (422; en modo MCP, sin `version`, la vigente) →
+/// la subtarea es de la serie (404) → fecha generada o con fila (404) → versión (409). La
+/// escritura vuelve a exigir la versión y que la serie siga como se cargó (409).
+async fn marcar(
+    mut req: Request,
+    ctx: RouteContext<DatosRuta>,
+    id: i64,
+    fecha: NaiveDate,
+    subtarea_id: i64,
+) -> Resultado<Response> {
+    let contexto = contexto(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
     let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
-    let pedido = actividades::pedido_subtarea(&leer_cuerpo(&mut req).await?)?;
+    let mut cuerpo = leer_cuerpo(&mut req).await?;
+    if contexto.mcp.is_some() {
+        let vigente = cargada.ocurrencia.as_ref().map_or(0, |o| o.version);
+        cuerpo = mcp::con_version_vigente(cuerpo, vigente);
+    }
+    let pedido = actividades::pedido_subtarea(&cuerpo)?;
     if !cargada.subtareas.iter().any(|s| s.id == subtarea_id) {
         return Err(ErrorApi::NoEncontrado);
     }
@@ -91,13 +122,16 @@ pub async fn marcar_subtarea(
         fecha,
         cargada.ocurrencia.as_ref(),
     )?;
-    let detalle = json!({
-        "serie_id": id,
-        "fecha_original": fecha.to_string(),
-        "subtarea_id": subtarea_id,
-        "hecha": pedido.hecha,
-    })
-    .to_string();
+    let detalle = mcp::con_via_mcp(
+        &json!({
+            "serie_id": id,
+            "fecha_original": fecha.to_string(),
+            "subtarea_id": subtarea_id,
+            "hecha": pedido.hecha,
+        })
+        .to_string(),
+        contexto.mcp.as_ref(),
+    );
     let registro = registro(contexto, "ocurrencia.subtarea", "ocurrencia", &detalle);
     let escrita = ocurrencias::marcar_subtarea(
         &bd,
@@ -128,13 +162,17 @@ pub async fn marcar_subtarea(
 /// `:id` (404 si no es un id) y `:fecha` (422 en `fecha` si no es una fecha válida).
 fn serie_y_fecha(ctx: &RouteContext<DatosRuta>) -> Resultado<(i64, NaiveDate)> {
     let id = id_de_ruta(param(ctx, "id"))?;
-    let fecha = actividades::fecha_estricta(param(ctx, "fecha")).ok_or_else(|| {
+    Ok((id, fecha_de_ruta(ctx)?))
+}
+
+/// `:fecha` (422 en `fecha` si no es una fecha válida).
+fn fecha_de_ruta(ctx: &RouteContext<DatosRuta>) -> Resultado<NaiveDate> {
+    actividades::fecha_estricta(param(ctx, "fecha")).ok_or_else(|| {
         validacion(
             "La fecha debe tener el formato AAAA-MM-DD y existir en el calendario",
             "fecha",
         )
-    })?;
-    Ok((id, fecha))
+    })
 }
 
 /// Carga la serie (de cualquier responsable) con lo de la fecha y autoriza: si no existe o el
