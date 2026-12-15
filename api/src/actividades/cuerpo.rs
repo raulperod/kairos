@@ -6,6 +6,7 @@
 //! a que el campo no venga.
 
 use super::a_cargo::{ACargoPedido, a_cargo_del_cuerpo};
+use super::filas::FilaSubtarea;
 use super::{FECHAS_VISTA_PREVIA, PRIORIDAD_POR_DEFECTO};
 use crate::entrada::{
     CONTROL_DE_TEXTO_LARGO, MENSAJE_OBLIGATORIO, objeto, sin_control, sin_control_salvo,
@@ -231,6 +232,83 @@ pub(super) fn titulo_subtarea(valor: &str) -> Resultado<String> {
         Err(validacion(MENSAJE_SUBTAREAS, "subtareas"))
     } else {
         Ok(recortado.to_string())
+    }
+}
+
+/// Mensaje de `PUT /api/series/:id/subtareas/orden` cuando la lista no es el conjunto exacto.
+pub(super) const MENSAJE_ORDEN: &str =
+    "La lista debe tener todas las subtareas de esta actividad, una vez cada una";
+
+/// El error de `titulo_subtarea` / `limite_de_subtareas` (que dicen `subtareas`) en `campo`.
+fn en_campo(error: crate::error::ErrorApi, campo: &str) -> crate::error::ErrorApi {
+    match error {
+        crate::error::ErrorApi::Validacion { mensaje, .. } => validacion(&mensaje, campo),
+        otro => otro,
+    }
+}
+
+/// Cuerpo de `POST /api/series/:id/subtareas`: `titulos`, de 1 a 20 títulos válidos. Todo error
+/// de los títulos es 422 en `titulos`.
+pub fn pedido_agregar_subtareas(cuerpo: &Value) -> Resultado<Vec<String>> {
+    let campos = objeto(cuerpo)?;
+    solo_campos(campos, &["titulos"])?;
+    let Some(Value::Array(lista)) = presente(campos, "titulos") else {
+        return Err(validacion(MENSAJE_SUBTAREAS, "titulos"));
+    };
+    if lista.is_empty() {
+        return Err(validacion(MENSAJE_SUBTAREAS, "titulos"));
+    }
+    limite_de_subtareas(lista.len()).map_err(|e| en_campo(e, "titulos"))?;
+    lista
+        .iter()
+        .map(|valor| match valor {
+            Value::String(texto) => titulo_subtarea(texto).map_err(|e| en_campo(e, "titulos")),
+            _ => Err(validacion(MENSAJE_SUBTAREAS, "titulos")),
+        })
+        .collect()
+}
+
+/// Cuántas de las `pedidas` caben con `existentes` ya guardadas (tope [`SUBTAREAS_MAXIMAS`]).
+/// Si ya no cabe ninguna, el error de [`limite_de_subtareas`] en `titulos`.
+pub fn cuantas_caben(existentes: usize, pedidas: usize) -> Resultado<usize> {
+    if existentes >= SUBTAREAS_MAXIMAS {
+        limite_de_subtareas(existentes + 1).map_err(|e| en_campo(e, "titulos"))?;
+    }
+    Ok(pedidas.min(SUBTAREAS_MAXIMAS - existentes))
+}
+
+/// Cuerpo de `PATCH /api/subtareas/:id`: solo `titulo` (obligatorio), 422 en `titulo`.
+pub fn pedido_titulo_subtarea(cuerpo: &Value) -> Resultado<String> {
+    let campos = objeto(cuerpo)?;
+    solo_campos(campos, &["titulo"])?;
+    match presente(campos, "titulo") {
+        Some(Value::String(texto)) => titulo_subtarea(texto).map_err(|e| en_campo(e, "titulo")),
+        _ => Err(validacion(MENSAJE_SUBTAREAS, "titulo")),
+    }
+}
+
+/// Cuerpo de `PUT /api/series/:id/subtareas/orden`: `ids` debe ser exactamente el conjunto de
+/// ids de `existentes`, sin repetidos y en el orden nuevo; si no, 422 en `ids`.
+pub fn pedido_orden(cuerpo: &Value, existentes: &[FilaSubtarea]) -> Resultado<Vec<i64>> {
+    let campos = objeto(cuerpo)?;
+    solo_campos(campos, &["ids"])?;
+    let invalido = || validacion(MENSAJE_ORDEN, "ids");
+    let Some(Value::Array(lista)) = presente(campos, "ids") else {
+        return Err(invalido());
+    };
+    let ids = lista
+        .iter()
+        .map(|v| v.as_i64().ok_or_else(invalido))
+        .collect::<Resultado<Vec<_>>>()?;
+    let mut pedidos = ids.clone();
+    pedidos.sort_unstable();
+    let mut propios: Vec<i64> = existentes.iter().map(|s| s.id).collect();
+    propios.sort_unstable();
+    // Mismo largo e iguales ordenados: ni faltan, ni sobran, ni se repiten.
+    if pedidos == propios {
+        Ok(ids)
+    } else {
+        Err(invalido())
     }
 }
 

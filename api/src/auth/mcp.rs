@@ -28,7 +28,7 @@ pub const ENCABEZADO_HERRAMIENTA: &str = "X-Mcp-Herramienta";
 pub const ENCABEZADO_HOY: &str = "X-Kairos-Hoy";
 
 /// Herramientas del servidor MCP: ninguna otra se acepta ni se registra.
-pub const HERRAMIENTAS: [&str; 8] = [
+pub const HERRAMIENTAS: [&str; 12] = [
     "pendientes_de_hoy",
     "pendientes_atrasados",
     "buscar_pendientes",
@@ -37,6 +37,10 @@ pub const HERRAMIENTAS: [&str; 8] = [
     "editar_pendiente",
     "completar_pendiente",
     "reabrir_pendiente",
+    "agregar_subtareas",
+    "editar_subtarea",
+    "eliminar_subtarea",
+    "reordenar_subtareas",
 ];
 
 /// Llamadas de lectura por día UTC: (por app, por usuario).
@@ -165,7 +169,7 @@ pub enum Permiso {
 }
 
 /// Permiso de `metodo` + `ruta` en modo interno; `None` si la ruta no está en la lista cerrada
-/// (incluido todo `DELETE`). `:id` debe ser un número; `:fecha`, un segmento no vacío.
+/// (incluido todo `DELETE`, salvo `DELETE /api/subtareas/:id`). `:id` debe ser un número; `:fecha`, un segmento no vacío.
 pub fn permiso_de(metodo: &str, ruta: &str) -> Option<Permiso> {
     let segmentos: Vec<&str> = ruta.strip_prefix("/api/")?.split('/').collect();
     let id = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -176,6 +180,12 @@ pub fn permiso_de(metodo: &str, ruta: &str) -> Option<Permiso> {
         ("PATCH", ["series", s]) if id(s) => Some(Permiso::Escribir),
         ("POST", ["series", s, "cortar"]) if id(s) => Some(Permiso::Escribir),
         ("PUT", ["series", s, "ocurrencias", fecha]) if id(s) && !fecha.is_empty() => {
+            Some(Permiso::Escribir)
+        }
+        ("POST", ["series", s, "subtareas"]) if id(s) => Some(Permiso::Escribir),
+        ("PUT", ["series", s, "subtareas", "orden"]) if id(s) => Some(Permiso::Escribir),
+        ("PATCH" | "DELETE", ["subtareas", s]) if id(s) => Some(Permiso::Escribir),
+        ("PUT", ["subtareas", s, "ocurrencias", fecha]) if id(s) && !fecha.is_empty() => {
             Some(Permiso::Escribir)
         }
         _ => None,
@@ -338,7 +348,22 @@ pub fn url_de_fin(base: &str, solicitud: &str, ticket: &str) -> String {
 }
 
 /// Serie y fecha que la ruta toca (`/api/series/:id[/ocurrencias/:fecha]`), para el registro.
+/// En `/api/subtareas/:id/ocurrencias/:fecha` solo se conoce la fecha (la serie, no).
 pub fn ubicacion_de(ruta: &str) -> (Option<i64>, Option<&str>) {
+    if let Some(resto) = ruta.strip_prefix("/api/subtareas/") {
+        let mut segmentos = resto.split('/');
+        return match (
+            segmentos.next(),
+            segmentos.next(),
+            segmentos.next(),
+            segmentos.next(),
+        ) {
+            (Some(_), Some("ocurrencias"), Some(fecha), None) if !fecha.is_empty() => {
+                (None, Some(fecha))
+            }
+            _ => (None, None),
+        };
+    }
     let mut segmentos = ruta.strip_prefix("/api/series/").unwrap_or("").split('/');
     let Some(serie_id) = segmentos.next().and_then(|s| s.parse::<i64>().ok()) else {
         return (None, None);
@@ -378,6 +403,11 @@ mod pruebas {
             ("PATCH", "/api/series/12"),
             ("POST", "/api/series/12/cortar"),
             ("PUT", "/api/series/12/ocurrencias/2026-11-10"),
+            ("POST", "/api/series/12/subtareas"),
+            ("PUT", "/api/series/12/subtareas/orden"),
+            ("PATCH", "/api/subtareas/7"),
+            ("DELETE", "/api/subtareas/7"),
+            ("PUT", "/api/subtareas/7/ocurrencias/2026-11-10"),
         ];
         for (metodo, ruta) in escritura {
             assert_eq!(
@@ -392,6 +422,8 @@ mod pruebas {
             ("POST", "/api/sesion"),
             ("GET", "/api/yo"),
             ("DELETE", "/api/series/1/ocurrencias/2026-11-10"),
+            ("DELETE", "/api/subtareas/abc"),
+            ("DELETE", "/api/subtareas/"),
             ("GET", "/api/series"),
             ("POST", "/api/series/vista-previa"),
             ("GET", "/api/series/abc"),
@@ -458,7 +490,16 @@ mod pruebas {
     }
 
     #[test]
-    fn herramientas_solo_las_ocho() {
+    fn herramientas_solo_las_doce() {
+        assert_eq!(HERRAMIENTAS.len(), 12);
+        for nueva in [
+            "agregar_subtareas",
+            "editar_subtarea",
+            "eliminar_subtarea",
+            "reordenar_subtareas",
+        ] {
+            assert!(herramienta_valida(nueva), "{nueva}");
+        }
         for h in HERRAMIENTAS {
             assert!(herramienta_valida(h), "{h}");
         }
@@ -515,6 +556,12 @@ mod pruebas {
             (Some(12), Some("2026-11-10"))
         );
         assert_eq!(ubicacion_de("/api/series/abc"), (None, None));
+        assert_eq!(
+            ubicacion_de("/api/subtareas/7/ocurrencias/2026-11-10"),
+            (None, Some("2026-11-10"))
+        );
+        assert_eq!(ubicacion_de("/api/subtareas/7"), (None, None));
+        assert_eq!(ubicacion_de("/api/series/12/subtareas"), (Some(12), None));
     }
 
     fn personas(ids: &[(i64, Option<i64>)]) -> ACargoPermiso {

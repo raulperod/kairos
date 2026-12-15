@@ -847,3 +847,110 @@ fn como_mucho_veinte_personas() {
         )
     );
 }
+
+fn subtareas_con_ids(ids: &[i64]) -> Vec<super::filas::FilaSubtarea> {
+    ids.iter()
+        .enumerate()
+        .map(|(i, &id)| super::filas::FilaSubtarea {
+            id,
+            serie_id: 1,
+            titulo: format!("s{id}"),
+            orden: i as i64,
+        })
+        .collect()
+}
+
+#[test]
+fn agregar_subtareas_recorta_y_valida() {
+    assert_eq!(
+        pedido_agregar_subtareas(&json!({ "titulos": ["a", " b "] })).unwrap(),
+        vec!["a".to_string(), "b".to_string()]
+    );
+    let veinte: Vec<String> = (0..20).map(|i| format!("t{i}")).collect();
+    assert_eq!(
+        pedido_agregar_subtareas(&json!({ "titulos": veinte }))
+            .unwrap()
+            .len(),
+        20
+    );
+    let veintiuno: Vec<String> = (0..21).map(|i| format!("t{i}")).collect();
+    let largo = "x".repeat(201);
+    for cuerpo in [
+        json!({ "titulos": [] }),
+        json!({ "titulos": veintiuno }),
+        json!({ "titulos": [largo] }),
+        json!({ "titulos": ["a\nb"] }),
+        json!({ "titulos": ["  "] }),
+        json!({ "titulos": [1] }),
+        json!({ "titulos": "a" }),
+        json!({}),
+    ] {
+        let (campo, _) = campo_de(pedido_agregar_subtareas(&cuerpo));
+        assert_eq!(campo, "titulos", "{cuerpo}");
+    }
+    let (_, mensaje) = campo_de(pedido_agregar_subtareas(&json!({ "titulos": [1] })));
+    assert_eq!(mensaje, MENSAJE_SUBTAREAS);
+    // Un campo extra falla cerrado, con el error de `solo_campos` sobre ese campo.
+    let (campo, _) = campo_de(pedido_agregar_subtareas(
+        &json!({ "titulos": ["a"], "x": 1 }),
+    ));
+    assert_eq!(campo, "x");
+}
+
+#[test]
+fn cuantas_caben_respeta_el_maximo() {
+    assert_eq!(cuantas_caben(19, 3).unwrap(), 1);
+    assert_eq!(cuantas_caben(0, 20).unwrap(), 20);
+    assert_eq!(cuantas_caben(5, 2).unwrap(), 2);
+    assert_eq!(cuantas_caben(19, 1).unwrap(), 1);
+    let (campo, mensaje) = campo_de(cuantas_caben(20, 1));
+    assert_eq!(campo, "titulos");
+    assert_eq!(mensaje, "No puede haber más de 20 subtareas");
+}
+
+#[test]
+fn titulo_de_subtarea_en_su_campo() {
+    assert_eq!(
+        pedido_titulo_subtarea(&json!({ "titulo": " nuevo " })).unwrap(),
+        "nuevo"
+    );
+    for cuerpo in [
+        json!({ "titulo": "" }),
+        json!({ "titulo": "a\nb" }),
+        json!({ "titulo": 3 }),
+        json!({ "titulo": "x".repeat(201) }),
+        json!({}),
+    ] {
+        let (campo, mensaje) = campo_de(pedido_titulo_subtarea(&cuerpo));
+        assert_eq!(campo, "titulo", "{cuerpo}");
+        assert_eq!(mensaje, MENSAJE_SUBTAREAS);
+    }
+    let (campo, _) = campo_de(pedido_titulo_subtarea(&json!({ "titulo": "a", "x": 1 })));
+    assert_eq!(campo, "x");
+}
+
+#[test]
+fn orden_es_el_conjunto_exacto_de_ids() {
+    let existentes = subtareas_con_ids(&[3, 5, 8]);
+    assert_eq!(
+        pedido_orden(&json!({ "ids": [8, 3, 5] }), &existentes).unwrap(),
+        vec![8, 3, 5]
+    );
+    for cuerpo in [
+        json!({ "ids": [3, 5] }),
+        json!({ "ids": [3, 5, 8, 9] }),
+        json!({ "ids": [3, 3, 5] }),
+        json!({ "ids": [3, 5, 9] }),
+        json!({ "ids": [] }),
+        json!({ "ids": "3" }),
+        json!({ "ids": [3, 5, "8"] }),
+        json!({}),
+    ] {
+        let (campo, mensaje) = campo_de(pedido_orden(&cuerpo, &existentes));
+        assert_eq!(campo, "ids", "{cuerpo}");
+        assert_eq!(
+            mensaje,
+            "La lista debe tener todas las subtareas de esta actividad, una vez cada una"
+        );
+    }
+}
