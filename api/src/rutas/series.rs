@@ -407,7 +407,7 @@ pub(super) fn exigir_a_cargo_mcp(contexto: &Contexto, serie: &FilaSerie) -> Resu
 }
 
 /// En modo MCP, la serie debe ser personal del usuario ([`mcp::es_personal`]); si no, 403.
-fn exigir_personal_mcp(contexto: &Contexto, serie: &FilaSerie) -> Resultado<()> {
+pub(super) fn exigir_personal_mcp(contexto: &Contexto, serie: &FilaSerie) -> Resultado<()> {
     if contexto.mcp.is_none() {
         return Ok(());
     }

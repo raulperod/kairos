@@ -12,6 +12,7 @@ pub mod pausas;
 pub mod personas;
 pub mod series;
 pub mod sesiones;
+pub mod subtareas;
 pub mod usuarios;
 
 use crate::error::{ErrorApi, Resultado};

@@ -16,6 +16,7 @@ pub mod personas;
 pub mod reportes;
 pub mod series;
 pub mod sesion;
+pub mod subtareas;
 pub mod yo;
 
 use crate::actividades::{Alcance, alcance_pedido};
@@ -276,6 +277,18 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
             "/api/series/:id/ocurrencias/:fecha/subtareas/:subtarea_id",
             |req, ctx| manejar(ocurrencias::marcar_subtarea(req, ctx)),
         )
+        .post_async("/api/series/:id/subtareas", |req, ctx| {
+            manejar(subtareas::agregar(req, ctx))
+        })
+        .put_async("/api/series/:id/subtareas/orden", |req, ctx| {
+            manejar(subtareas::reordenar(req, ctx))
+        })
+        .patch_async("/api/subtareas/:id", |req, ctx| {
+            manejar(subtareas::renombrar(req, ctx))
+        })
+        .delete_async("/api/subtareas/:id", |req, ctx| {
+            manejar(subtareas::quitar(req, ctx))
+        })
         .or_else_any_method_async("/*resto", |_, _| async {
             responder(Err(ErrorApi::NoEncontrado))
         })
