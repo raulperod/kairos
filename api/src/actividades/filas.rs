@@ -57,6 +57,8 @@ pub struct FilaSerie {
     pub serie_origen_id: Option<i64>,
     /// 1 si la serie es de un equipo entero (`equipo_id` es ese equipo).
     pub para_equipo: i64,
+    /// Días naturales para terminar cada ocurrencia (1–31, cuenta el de inicio).
+    pub plazo_dias: i64,
     /// Personas o equipo a cargo; no viene de la fila: lo llena [`llenar_a_cargo`] al cargar.
     /// `None` si no se cargó o los datos no alcanzan (ver [`FilaSerie::a_cargo`]).
     #[serde(skip)]
@@ -188,6 +190,7 @@ impl FilaSerie {
             "fecha_inicio": self.fecha_inicio,
             "fecha_fin": self.fecha_fin,
             "arrastrar": self.arrastrar == 1,
+            "plazo_dias": self.plazo_dias,
             "creador_id": self.creador_id,
             "a_cargo": self.a_cargo()?.json(),
             "equipo_id": self.equipo_id,
@@ -303,7 +306,9 @@ impl FilaSerie {
             pausas,
             sin_pausas.arrastrar,
         )
-        .map_err(|e| ErrorApi::Interno(format!("pausas de la serie {}: {e:?}", self.id)))
+        .map_err(|e| ErrorApi::Interno(format!("pausas de la serie {}: {e:?}", self.id)))?
+        .con_plazo(sin_pausas.plazo_dias)
+        .map_err(|e| ErrorApi::Interno(format!("plazo de la serie {}: {e:?}", self.id)))
     }
 }
 
@@ -333,8 +338,11 @@ impl TryFrom<&FilaSerie> for Serie {
             1 => true,
             _ => return Err(corrupta("arrastrar")),
         };
+        let plazo = u32::try_from(fila.plazo_dias).map_err(|_| corrupta("plazo_dias"))?;
         Serie::nueva(regla, inicio, fin, Vec::new(), arrastrar)
-            .map_err(|e| corrupta(&format!("fechas ({e:?})")))
+            .map_err(|e| corrupta(&format!("fechas ({e:?})")))?
+            .con_plazo(plazo)
+            .map_err(|_| corrupta("plazo_dias"))
     }
 }
 
@@ -430,6 +438,30 @@ mod pruebas {
 
     fn es_interno<T: std::fmt::Debug>(resultado: Resultado<T>) -> bool {
         matches!(resultado, Err(ErrorApi::Interno(_)))
+    }
+
+    #[test]
+    fn el_plazo_guardado_llega_a_la_serie_y_al_json() {
+        let diaria_de_3 = FilaSerie {
+            regla_intervalo: Some(3),
+            plazo_dias: 3,
+            ..fila(1)
+        };
+        assert_eq!(Serie::try_from(&diaria_de_3).unwrap().plazo_dias, 3);
+        assert_eq!(diaria_de_3.serie(&[]).unwrap().plazo_dias, 3);
+        assert_eq!(diaria_de_3.json().unwrap()["plazo_dias"], 3);
+    }
+
+    #[test]
+    fn un_plazo_guardado_que_no_cabe_es_interno() {
+        for plazo in [0, -1, 32, 2] {
+            let mala = FilaSerie {
+                plazo_dias: plazo,
+                ..fila(1)
+            };
+            assert!(es_interno(Serie::try_from(&mala)), "plazo {plazo}");
+            assert!(es_interno(mala.serie(&[])), "plazo {plazo}");
+        }
     }
 
     #[test]

@@ -80,7 +80,7 @@ const PAUSAS_ANTECESORAS: &str = concat!(
 /// Columnas de [`FilaSerie`] sin prefijo (para `RETURNING`).
 const COLUMNAS: &str = "id, titulo, descripcion, prioridad, hora, duracion_min, regla_tipo, \
      regla_intervalo, regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes, \
-     fecha_inicio, fecha_fin, arrastrar, creador_id, equipo_id, creado_en, para_equipo";
+     fecha_inicio, fecha_fin, arrastrar, creador_id, equipo_id, creado_en, para_equipo, plazo_dias";
 
 /// Columnas de [`FilaSerie`] para las vistas: además, el nombre del equipo de la serie, la
 /// categoría, el nombre del creador, la eliminación y el origen (requiere [`DESDE_VISTAS`]).
@@ -88,7 +88,7 @@ const COLUMNAS: &str = "id, titulo, descripcion, prioridad, hora, duracion_min, 
 pub(super) const COLUMNAS_VISTAS: &str = "s.id, s.titulo, s.descripcion, s.prioridad, s.hora, \
      s.duracion_min, s.regla_tipo, s.regla_intervalo, s.regla_dias_semana, s.regla_dia_mes, \
      s.regla_posicion, s.regla_mes, s.fecha_inicio, s.fecha_fin, s.arrastrar, s.creador_id, \
-     s.equipo_id, s.creado_en, s.para_equipo, eq.nombre AS equipo_nombre, \
+     s.equipo_id, s.creado_en, s.para_equipo, s.plazo_dias, eq.nombre AS equipo_nombre, \
      s.categoria_id, c.nombre AS categoria_nombre, c.color AS categoria_color, \
      cr.nombre AS creador_nombre, s.eliminada_en, s.serie_origen_id";
 
@@ -188,8 +188,8 @@ pub async fn crear(
         "INSERT INTO series (equipo_id, creador_id, responsable_id, categoria_id, titulo, \
            descripcion, prioridad, hora, duracion_min, regla_tipo, regla_intervalo, \
            regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes, fecha_inicio, \
-           fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?) \
+           fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo, plazo_dias) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?) \
          RETURNING {COLUMNAS}"
     );
     let fecha_fin = nueva.serie.fecha_fin.map(|f| f.to_string());
@@ -217,6 +217,7 @@ pub async fn crear(
             entero(i64::from(nueva.serie.arrastrar)),
             texto(&instante_iso(ahora_ms)),
             entero(para_equipo),
+            entero(i64::from(nueva.serie.plazo_dias)),
         ],
     )?];
     // Dentro del lote (una transacción), la serie recién insertada tiene el id mayor.
@@ -679,7 +680,7 @@ pub async fn cortar(
         texto(&desde),
     ];
     // ?1–?3: la condición; ?4–?15: lo nuevo; ?16: el alta (en sitio, `para_equipo`); ?17:
-    // `para_equipo`.
+    // `para_equipo`; ?18: `plazo_dias` (en sitio, ?17).
     let mut valores = condicion.to_vec();
     valores.extend([
         entero_o_nulo(equipo_id),
@@ -729,6 +730,7 @@ pub async fn cortar(
         sentencias.extend(responsables_de("?1")?);
         let mut en_sitio = valores[..15].to_vec();
         en_sitio.push(entero(para_equipo));
+        en_sitio.push(entero(i64::from(cortada.serie.plazo_dias)));
         sentencias.push(sentencia(
             bd,
             &format!(
@@ -736,7 +738,7 @@ pub async fn cortar(
                    hora = ?6, duracion_min = ?7, regla_tipo = ?8, regla_intervalo = ?9, \
                    regla_dias_semana = ?10, regla_dia_mes = ?11, regla_posicion = ?12, \
                    regla_mes = ?13, fecha_inicio = ?3, fecha_fin = ?14, arrastrar = ?15, \
-                   para_equipo = ?16 \
+                   para_equipo = ?16, plazo_dias = ?17 \
                  WHERE id = ?1 AND {si}",
                 categoria_si_es_del_equipo("series")
             ),
@@ -749,6 +751,7 @@ pub async fn cortar(
         return Ok((filas_cambiadas(escrita)? > 0).then_some(id));
     }
     valores.push(entero(para_equipo));
+    valores.push(entero(i64::from(cortada.serie.plazo_dias)));
     let fin_anterior = cortada
         .fin_anterior
         .ok_or_else(|| ErrorApi::Interno("corte sin fin de la anterior".to_string()))?
@@ -761,9 +764,9 @@ pub async fn cortar(
                 "INSERT INTO series (equipo_id, creador_id, responsable_id, categoria_id, titulo, \
                    descripcion, prioridad, hora, duracion_min, regla_tipo, regla_intervalo, \
                    regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes, fecha_inicio, \
-                   fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo) \
+                   fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo, plazo_dias) \
                  SELECT ?4, s.creador_id, ?5, {}, s.titulo, s.descripcion, s.prioridad, ?6, ?7, \
-                   ?8, ?9, ?10, ?11, ?12, ?13, ?3, ?14, ?15, s.id, ?16, ?17 \
+                   ?8, ?9, ?10, ?11, ?12, ?13, ?3, ?14, ?15, s.id, ?16, ?17, ?18 \
                  FROM series s WHERE s.id = ?1 AND {si} \
                  RETURNING id",
                 categoria_si_es_del_equipo("s")

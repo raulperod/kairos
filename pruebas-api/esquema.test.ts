@@ -58,6 +58,7 @@ const COLUMNAS_ESPERADAS = [
   ["series", "creado_en", "TEXT", 1, null, 0],
   ["series", "eliminada_en", "TEXT", 0, null, 0],
   ["series", "para_equipo", "INTEGER", 1, "0", 0],
+  ["series", "plazo_dias", "INTEGER", 1, "1", 0],
   ["subtareas", "id", "INTEGER", 0, null, 1],
   ["subtareas", "serie_id", "INTEGER", 1, null, 0],
   ["subtareas", "titulo", "TEXT", 1, null, 0],
@@ -348,6 +349,14 @@ describe("esquema de D1", () => {
     expect(conexion).toEqual([{ name: "conexion_id" }]);
     expect(creado).toEqual([{ name: "creado_en" }]);
     expect(dia).toEqual([{ name: "dia" }]);
+  });
+
+  it("series tiene plazo_dias con valor por omisión 1", () => {
+    const serie = sembrarSerie();
+    expect(sql(`SELECT plazo_dias FROM series WHERE id = ${lit(serie)}`)).toEqual([{ plazo_dias: 1 }]);
+    sql(`UPDATE series SET plazo_dias = 31 WHERE id = ${lit(serie)}`);
+    expect(() => sql(`UPDATE series SET plazo_dias = 0 WHERE id = ${lit(serie)}`)).toThrow();
+    expect(() => sql(`UPDATE series SET plazo_dias = 32 WHERE id = ${lit(serie)}`)).toThrow();
   });
 
   it("una_sola_conexion_vigente_por_usuario_y_cliente", () => {

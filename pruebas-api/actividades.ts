@@ -169,7 +169,7 @@ export function resolver(
 export const CLAVES_SERIE = [
   "arrastrar", "creado_en", "creador_id", "descripcion", "duracion_min", "equipo_id",
   "fecha_fin", "fecha_inicio", "hora", "id", "prioridad", "regla_dia_mes", "regla_dias_semana",
-  "regla_intervalo", "regla_mes", "regla_posicion", "regla_tipo", "a_cargo", "titulo",
+  "regla_intervalo", "regla_mes", "regla_posicion", "regla_tipo", "a_cargo", "titulo", "plazo_dias",
 ].sort();
 
 /** Claves exactas de un `Item`. */

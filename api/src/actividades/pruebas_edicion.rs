@@ -53,6 +53,7 @@ fn fila() -> FilaSerie {
         eliminada_en: None,
         serie_origen_id: None,
         para_equipo: 0,
+        plazo_dias: 1,
         a_cargo: Some(ACargo::Personas(vec![ResponsableSerie {
             id: 7,
             nombre: String::new(),

@@ -77,6 +77,7 @@ pub(super) fn fila(id: i64) -> FilaSerie {
         eliminada_en: None,
         serie_origen_id: None,
         para_equipo: 0,
+        plazo_dias: 1,
         a_cargo: a_cargo_de_una(7, "Ana", Some(4)),
     }
 }
@@ -350,7 +351,7 @@ fn json_de_la_serie_y_datos_para_permisos() {
             "id": 9, "titulo": "Serie 9", "descripcion": null, "hora": "08:30", "duracion_min": 15,
             "prioridad": "media", "regla_tipo": "diaria", "regla_intervalo": 1,
             "regla_dias_semana": null, "regla_dia_mes": null, "regla_posicion": null,
-            "regla_mes": null, "fecha_inicio": "2026-11-01", "fecha_fin": null, "arrastrar": true,
+            "regla_mes": null, "fecha_inicio": "2026-11-01", "fecha_fin": null, "arrastrar": true, "plazo_dias": 1,
             "creador_id": 7, "equipo_id": 3,
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] },
             "creado_en": "2026-11-01T15:00:00Z",
