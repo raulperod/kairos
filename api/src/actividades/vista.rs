@@ -81,6 +81,10 @@ pub struct Item {
     pub prioridad: String,
     pub fecha_original: NaiveDate,
     pub fecha_efectiva: NaiveDate,
+    /// Último día para terminarla: `fecha_efectiva + plazo_dias − 1` (con plazo 1, la efectiva).
+    pub vence: NaiveDate,
+    /// Días para terminarla, los de su serie.
+    pub plazo_dias: u32,
     pub situacion: SituacionItem,
     /// Solo si está completada; `null` en otro caso.
     pub a_tiempo: Option<bool>,
@@ -455,6 +459,8 @@ impl<'a> Preparada<'a> {
             prioridad: fila.prioridad.clone(),
             fecha_original: ocurrencia.fecha_original,
             fecha_efectiva: ocurrencia.fecha_efectiva,
+            vence: ocurrencia.vence,
+            plazo_dias: self.serie.plazo_dias,
             situacion,
             a_tiempo,
             pospuesta: ocurrencia.pospuesta,
@@ -537,7 +543,7 @@ pub fn armar_hoy(cargado: &Cargado, actor: &Actor, hoy: NaiveDate, zona: &str) -
 /// no está en lo cargado es `Interno`.
 ///
 /// Una fila pendiente de una fecha que la regla ya no genera (el motor la ignora) se calcula
-/// como si la serie fuera única en esa fecha.
+/// como si la serie fuera única en esa fecha, con el plazo de la serie.
 ///
 /// La racha sale de las filas de `cargado`: si no trae todas las de la serie, puede salir
 /// `Atrasada` una fecha que con todas saldría `SinResolver` (nunca al revés). Al escribir una
@@ -576,7 +582,7 @@ pub fn item_de(
         fecha_fin: None,
         pausas: Vec::new(),
         arrastrar: preparada.serie.arrastrar,
-        plazo_dias: 1,
+        plazo_dias: preparada.serie.plazo_dias,
     };
     buscar(&preparada.serie)
         .or_else(|| buscar(&unica))

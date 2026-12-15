@@ -213,6 +213,92 @@ fn campos_dice_los_que_vinieron_en_orden_fijo() {
     );
 }
 
+#[test]
+fn edicion_con_plazo_dias() {
+    let edicion = edicion_serie(&json!({ "plazo_dias": 3 })).unwrap();
+    assert_eq!(edicion.plazo_dias, Some(3));
+    assert_eq!(edicion.campos(), vec!["plazo_dias"]);
+    assert_eq!(
+        edicion_serie(&json!({ "titulo": "Regar" }))
+            .unwrap()
+            .plazo_dias,
+        None
+    );
+    // `null` no quita el plazo: es 422, como cualquier valor que no sea un entero de 1 a 31.
+    for malo in [json!(null), json!(0), json!(32), json!("3"), json!(2.5)] {
+        assert_eq!(
+            campo_de(edicion_serie(&json!({ "plazo_dias": malo }))),
+            (
+                Some("plazo_dias".to_string()),
+                "El plazo es de 1 a 31 días".to_string()
+            ),
+            "{malo}"
+        );
+    }
+}
+
+#[test]
+fn el_plazo_editado_se_valida_contra_la_regla_guardada() {
+    // Cada 3 días desde el domingo 1: el máximo es 3 y la siguiente, el miércoles 4.
+    assert!(plazo_editado(&fila(), &[], 3).is_ok());
+    assert_eq!(
+        campo_de(plazo_editado(&fila(), &[], 4)),
+        (
+            Some("plazo_dias".to_string()),
+            "Hasta 3 días: la siguiente es el miércoles 4".to_string()
+        )
+    );
+}
+
+#[test]
+fn el_corte_conserva_el_plazo_guardado_o_usa_el_del_cuerpo() {
+    let con_plazo = FilaSerie {
+        plazo_dias: 3,
+        ..fila()
+    };
+    // Sin `plazo_dias`, el guardado: en sitio y partiendo.
+    for desde in ["2026-11-01", "2026-11-13"] {
+        let pedido = corte(json!({ "desde": desde, "hora": "09:00" }));
+        let cortada = planear_corte(&con_plazo, &[], &pedido, None).unwrap();
+        assert_eq!(cortada.serie.plazo_dias, 3, "{desde}");
+    }
+    // Solo el plazo ya es un cambio.
+    let pedido = corte(json!({ "desde": "2026-11-13", "plazo_dias": 2 }));
+    assert_eq!(pedido.plazo_dias, Some(2));
+    let cortada = planear_corte(&con_plazo, &[], &pedido, None).unwrap();
+    assert_eq!(cortada.serie.plazo_dias, 2);
+    assert_eq!(
+        campo(pedido_corte(
+            &json!({ "desde": "2026-11-13", "plazo_dias": 0 })
+        )),
+        "plazo_dias"
+    );
+}
+
+#[test]
+fn el_corte_revalida_el_plazo_guardado_contra_la_regla_nueva() {
+    let con_plazo = FilaSerie {
+        plazo_dias: 3,
+        ..fila()
+    };
+    let diaria = corte(json!({
+        "desde": "2026-11-13", "regla_tipo": "diaria", "regla_intervalo": 1,
+    }));
+    assert_eq!(
+        campo_de(planear_corte(&con_plazo, &[], &diaria, None)),
+        (
+            Some("plazo_dias".to_string()),
+            "Hasta 1 día: la siguiente es el sábado 14".to_string()
+        )
+    );
+    // Con el plazo que cabe en la regla nueva, sí.
+    let con_uno = corte(json!({
+        "desde": "2026-11-13", "regla_tipo": "diaria", "regla_intervalo": 1, "plazo_dias": 1,
+    }));
+    let cortada = planear_corte(&con_plazo, &[], &con_uno, None).unwrap();
+    assert_eq!(cortada.serie.plazo_dias, 1);
+}
+
 fn subtarea(id: i64, serie_id: i64, titulo: &str, orden: i64) -> FilaSubtarea {
     FilaSubtarea {
         id,

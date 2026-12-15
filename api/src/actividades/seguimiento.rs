@@ -28,6 +28,9 @@ pub struct FilaSeguimiento {
     pub titulo: String,
     pub fecha_original: NaiveDate,
     pub fecha_efectiva: NaiveDate,
+    /// Último día para terminarla (el del `Item`).
+    pub vence: NaiveDate,
+    pub plazo_dias: u32,
     pub hora: Option<String>,
     pub situacion: SituacionItem,
     pub a_tiempo: Option<bool>,
@@ -307,6 +310,8 @@ fn fila_de(
         titulo: item.titulo.clone(),
         fecha_original: item.fecha_original,
         fecha_efectiva: item.fecha_efectiva,
+        vence: item.vence,
+        plazo_dias: item.plazo_dias,
         hora: item.hora.clone(),
         situacion: item.situacion,
         a_tiempo: item.a_tiempo,

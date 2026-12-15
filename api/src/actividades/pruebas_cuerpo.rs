@@ -734,6 +734,97 @@ fn a_cargo_mal_formado_es_422_en_a_cargo() {
     }
 }
 
+/// Alta semanal de los lunes desde el lunes 9 de noviembre de 2026.
+fn alta_lunes(plazo: Value) -> Value {
+    json!({
+        "titulo": "Con plazo", "regla_tipo": "semanal", "regla_intervalo": 1,
+        "regla_dias_semana": 1, "fecha_inicio": "2026-11-09", "plazo_dias": plazo,
+    })
+}
+
+#[test]
+fn alta_con_plazo_dias() {
+    let nueva = nueva_serie(&alta_lunes(json!(3)), ACTOR).unwrap();
+    assert_eq!(nueva.serie.plazo_dias, 3);
+    // Sin el campo (o `null`), 1.
+    let sin = nueva_serie(
+        &con(&alta_lunes(json!(1)), json!({ "-plazo_dias": null })),
+        ACTOR,
+    );
+    assert_eq!(sin.unwrap().serie.plazo_dias, 1);
+    let nulo = nueva_serie(&alta_lunes(Value::Null), ACTOR).unwrap();
+    assert_eq!(nulo.serie.plazo_dias, 1);
+    // El máximo de los lunes es 7.
+    assert_eq!(
+        nueva_serie(&alta_lunes(json!(7)), ACTOR)
+            .unwrap()
+            .serie
+            .plazo_dias,
+        7
+    );
+}
+
+#[test]
+fn plazo_mayor_que_el_hueco_dice_el_maximo_y_la_siguiente() {
+    assert_eq!(
+        campo_de(nueva_serie(&alta_lunes(json!(8)), ACTOR)),
+        (
+            "plazo_dias".to_string(),
+            "Hasta 7 días: la siguiente es el lunes 16".to_string()
+        )
+    );
+    // Diaria: el máximo es 1 (en singular).
+    let diaria = json!({
+        "titulo": "Diaria", "regla_tipo": "diaria", "regla_intervalo": 1,
+        "fecha_inicio": "2026-11-10", "plazo_dias": 2,
+    });
+    assert_eq!(
+        campo_de(nueva_serie(&diaria, ACTOR)).1,
+        "Hasta 1 día: la siguiente es el miércoles 11"
+    );
+}
+
+#[test]
+fn plazo_fuera_de_rango_o_no_entero_es_422() {
+    for malo in [
+        json!(0),
+        json!(32),
+        json!(-1),
+        json!("3"),
+        json!(2.5),
+        json!(3.0),
+        json!(true),
+        json!(4_294_967_297_i64),
+    ] {
+        assert_eq!(
+            campo_de(nueva_serie(&alta_lunes(malo.clone()), ACTOR)),
+            (
+                "plazo_dias".to_string(),
+                "El plazo es de 1 a 31 días".to_string()
+            ),
+            "{malo}"
+        );
+    }
+    // Única: hasta 31.
+    let unica = |plazo: i64| {
+        json!({
+            "titulo": "Única", "regla_tipo": "unica", "fecha_inicio": "2026-11-10",
+            "plazo_dias": plazo,
+        })
+    };
+    assert_eq!(nueva_serie(&unica(31), ACTOR).unwrap().serie.plazo_dias, 31);
+    assert_eq!(
+        campo_de(nueva_serie(&unica(32), ACTOR)).1,
+        "El plazo es de 1 a 31 días"
+    );
+}
+
+#[test]
+fn la_vista_previa_no_admite_plazo_dias() {
+    let cuerpo = con(&diaria(), json!({ "plazo_dias": 1 }));
+    assert_eq!(campo_de(serie_de_vista_previa(&cuerpo)).0, "plazo_dias");
+}
+
 #[test]
 fn como_mucho_veinte_personas() {
     let veinte: Vec<i64> = (1..=20).collect();

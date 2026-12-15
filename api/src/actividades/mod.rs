@@ -45,7 +45,8 @@ pub use detalle::{
 pub use edicion::{
     CierrePausa, EdicionSerie, Eliminacion, NuevaPausa, PedidoCorte, SerieCortada, SubtareaEditada,
     cerrar_pausa, cierre_de_pausa, definitivo, edicion_serie, fin_al_terminar, nueva_pausa,
-    pedido_corte, planear_corte, planear_eliminacion, serie_con_subtareas, subtareas_de_la_serie,
+    pedido_corte, planear_corte, planear_eliminacion, plazo_editado, serie_con_subtareas,
+    subtareas_de_la_serie,
 };
 pub use estadisticas::{
     DIAS_RACHA_MAXIMOS, Estadisticas, Grupo, PersonaPeriodos, RACHAS_MAXIMAS, Racha, Resumen,

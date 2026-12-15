@@ -1,7 +1,12 @@
 //! Error único de la API y su representación JSON: `{ "error": { "codigo", "mensaje", "campo"? } }`.
 
-use crate::recurrencia::ErrorRegla;
+use crate::correo::plantillas::dia_largo;
+use crate::recurrencia::{ErrorPlazo, ErrorRegla};
+use chrono::{Datelike, NaiveDate};
 use serde_json::{Value, json};
+
+/// Mensaje del 422 en `plazo_dias` cuando no es un entero de 1 a 31.
+pub const MENSAJE_PLAZO: &str = "El plazo es de 1 a 31 días";
 
 /// Mensaje del 502 cuando el servicio de correo no pudo enviar.
 const MENSAJE_SERVICIO_CORREO: &str =
@@ -167,6 +172,35 @@ impl From<ErrorRegla> for ErrorApi {
             campo: Some(error.campo().to_string()),
         }
     }
+}
+
+impl From<ErrorPlazo> for ErrorApi {
+    /// 422 en `plazo_dias`: fuera de rango, o el máximo de la regla con la fecha que chocaría
+    /// ("Hasta 7 días: la siguiente es el lunes 21").
+    fn from(error: ErrorPlazo) -> Self {
+        let mensaje = match error {
+            ErrorPlazo::FueraDeRango => MENSAJE_PLAZO.to_string(),
+            ErrorPlazo::MayorQueElHueco { maximo, siguiente } => {
+                let dias = if maximo == 1 { "día" } else { "días" };
+                match siguiente {
+                    Some(fecha) => format!(
+                        "Hasta {maximo} {dias}: la siguiente es el {}",
+                        dia_y_numero(fecha)
+                    ),
+                    None => format!("Hasta {maximo} {dias}"),
+                }
+            }
+        };
+        ErrorApi::Validacion {
+            mensaje,
+            campo: Some("plazo_dias".to_string()),
+        }
+    }
+}
+
+/// "lunes 21".
+fn dia_y_numero(fecha: NaiveDate) -> String {
+    format!("{} {}", dia_largo(fecha), fecha.day())
 }
 
 #[cfg(test)]
@@ -357,6 +391,43 @@ mod pruebas {
                 mensaje: "El intervalo debe estar entre 1 y 1000.".to_string(),
                 campo: Some("regla_intervalo".to_string()),
             }
+        );
+    }
+
+    #[test]
+    fn error_de_plazo_es_validacion_en_plazo_dias() {
+        let mensaje = |error: ErrorPlazo| match ErrorApi::from(error) {
+            ErrorApi::Validacion {
+                mensaje,
+                campo: Some(campo),
+            } if campo == "plazo_dias" => mensaje,
+            otro => panic!("se esperaba validación en plazo_dias: {otro:?}"),
+        };
+        let fecha = |texto: &str| chrono::NaiveDate::parse_from_str(texto, "%Y-%m-%d").unwrap();
+        assert_eq!(
+            mensaje(ErrorPlazo::FueraDeRango),
+            "El plazo es de 1 a 31 días"
+        );
+        assert_eq!(
+            mensaje(ErrorPlazo::MayorQueElHueco {
+                maximo: 7,
+                siguiente: Some(fecha("2026-12-21")),
+            }),
+            "Hasta 7 días: la siguiente es el lunes 21"
+        );
+        assert_eq!(
+            mensaje(ErrorPlazo::MayorQueElHueco {
+                maximo: 1,
+                siguiente: Some(fecha("2026-12-16")),
+            }),
+            "Hasta 1 día: la siguiente es el miércoles 16"
+        );
+        assert_eq!(
+            mensaje(ErrorPlazo::MayorQueElHueco {
+                maximo: 3,
+                siguiente: None,
+            }),
+            "Hasta 3 días"
         );
     }
 

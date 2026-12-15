@@ -402,6 +402,8 @@ fn item(serie_id: i64, hora: Option<&str>, prioridad: &str, titulo: &str, efecti
         prioridad: prioridad.to_string(),
         fecha_original: f(efectiva),
         fecha_efectiva: f(efectiva),
+        vence: f(efectiva),
+        plazo_dias: 1,
         situacion: SituacionItem::Pendiente,
         a_tiempo: None,
         pospuesta: false,
@@ -535,7 +537,7 @@ fn item_de_cada_situacion() {
         json!({
             "serie_id": 5, "titulo": "Serie 5", "hora": null, "duracion_min": null,
             "prioridad": "media", "fecha_original": "2026-11-16", "fecha_efectiva": "2026-11-16",
-            "situacion": "pendiente", "a_tiempo": null, "pospuesta": false, "comentario": null,
+            "vence": "2026-11-16", "plazo_dias": 1, "situacion": "pendiente", "a_tiempo": null, "pospuesta": false, "comentario": null,
             "completada_hora": null, "completada_por": null, "version": 0,
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] }, "asignada": false,
             "creador_nombre": null, "categoria": null, "subtareas": [], "motivo": null, "atraso": null,
@@ -578,6 +580,79 @@ fn item_de_cada_situacion() {
     assert_eq!(omitida.completada_hora, None);
     assert_eq!(omitida.version, 1);
     assert_eq!(omitida.motivo.as_deref(), Some("Feriado"));
+}
+
+#[test]
+fn item_con_plazo_trae_vence_y_plazo_dias() {
+    // Lunes con 3 días: la del 9 vence el 11 y sigue pendiente hoy (martes 10).
+    let series = [FilaSerie {
+        plazo_dias: 3,
+        ..lunes(5)
+    }];
+    let item = item_de(
+        &cargado(&series, &[], &[]),
+        &ana(),
+        5,
+        f("2026-11-09"),
+        hoy(),
+        ZONA,
+    )
+    .unwrap();
+    assert_eq!(
+        (item.situacion, item.vence, item.plazo_dias),
+        (SituacionItem::Pendiente, f("2026-11-11"), 3)
+    );
+    let json = serde_json::to_value(&item).unwrap();
+    assert_eq!(
+        (&json["vence"], &json["plazo_dias"]),
+        (&json!("2026-11-11"), &json!(3))
+    );
+    // "Hoy" la trae en del_dia con su vencimiento.
+    let vista = armar_hoy(&cargado(&series, &[], &[]), &ana(), hoy(), ZONA);
+    assert_eq!(
+        vista
+            .del_dia
+            .iter()
+            .map(|i| (i.fecha_original, i.vence))
+            .collect::<Vec<_>>(),
+        vec![(f("2026-11-09"), f("2026-11-11"))]
+    );
+    // Completada el 10 (después de su fecha, antes de vence): a tiempo.
+    let hecha = item_de(
+        &cargado(
+            &series,
+            &[],
+            &[completada(5, "2026-11-09", "2026-11-10T18:00:00Z")],
+        ),
+        &ana(),
+        5,
+        f("2026-11-09"),
+        hoy(),
+        ZONA,
+    )
+    .unwrap();
+    assert_eq!(hecha.a_tiempo, Some(true));
+}
+
+#[test]
+fn item_de_una_fila_huerfana_usa_el_plazo_guardado() {
+    // Fila pendiente del martes 3, que los lunes no generan: se calcula como única con el plazo
+    // de la serie.
+    let series = [FilaSerie {
+        plazo_dias: 3,
+        ..lunes(5)
+    }];
+    let filas = [ocurrencia(5, "2026-11-03", "pendiente")];
+    let item = item_de(
+        &cargado(&series, &[], &filas),
+        &ana(),
+        5,
+        f("2026-11-03"),
+        hoy(),
+        ZONA,
+    )
+    .unwrap();
+    assert_eq!((item.vence, item.plazo_dias), (f("2026-11-05"), 3));
 }
 
 #[test]

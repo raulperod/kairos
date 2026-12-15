@@ -8,8 +8,8 @@
 use super::a_cargo::{ACargoPedido, a_cargo_de, a_cargo_del_cuerpo};
 use super::cuerpo::{
     CAMPOS_SOLO_REGLA, MENSAJE_DURACION_SIN_HORA, MENSAJE_FECHA, MENSAJE_SUBTAREAS, booleano,
-    descripcion, fecha, hora, id, limite_de_subtareas, minutos, presente, prioridad, regla_de,
-    titulo, titulo_subtarea,
+    descripcion, fecha, hora, id, limite_de_subtareas, minutos, plazo, presente, prioridad,
+    regla_de, titulo, titulo_subtarea,
 };
 use super::detalle::subtareas_del_detalle;
 use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
@@ -19,14 +19,15 @@ use crate::recurrencia::{Pausa, Regla, Serie, cortar};
 use chrono::NaiveDate;
 use serde_json::{Map, Value, json};
 
-const CAMPOS_EDICION: [&str; 5] = [
+const CAMPOS_EDICION: [&str; 6] = [
     "titulo",
     "descripcion",
     "prioridad",
     "categoria_id",
     "subtareas",
+    "plazo_dias",
 ];
-const CAMPOS_CORTE: [&str; 7] = [
+const CAMPOS_CORTE: [&str; 8] = [
     "desde",
     "fecha_fin",
     "hora",
@@ -34,6 +35,7 @@ const CAMPOS_CORTE: [&str; 7] = [
     "a_cargo",
     "responsable_id",
     "arrastrar",
+    "plazo_dias",
 ];
 const MENSAJE_CATEGORIA: &str = "La categoría no es válida";
 
@@ -55,6 +57,9 @@ pub struct EdicionSerie {
     pub categoria_id: Option<Option<i64>>,
     /// La lista completa en su orden nuevo: con `id` se conserva, sin `id` se crea, la que falta se borra.
     pub subtareas: Option<Vec<SubtareaEditada>>,
+    /// Días para terminar cada ocurrencia; la ruta lo valida contra la regla guardada
+    /// ([`plazo_editado`]).
+    pub plazo_dias: Option<u32>,
 }
 
 impl EdicionSerie {
@@ -66,6 +71,7 @@ impl EdicionSerie {
             self.prioridad.is_some(),
             self.categoria_id.is_some(),
             self.subtareas.is_some(),
+            self.plazo_dias.is_some(),
         ];
         CAMPOS_EDICION
             .iter()
@@ -108,7 +114,8 @@ pub fn serie_con_subtareas(fila: &FilaSerie, subtareas: &[FilaSubtarea]) -> Resu
     Ok(valor)
 }
 
-/// Campos: titulo, descripcion, prioridad, categoria_id, subtareas. Cuerpo sin ninguno → 422.
+/// Campos: titulo, descripcion, prioridad, categoria_id, subtareas, plazo_dias. Cuerpo sin
+/// ninguno → 422. `plazo_dias` en `null` es 422: el plazo no se quita.
 pub fn edicion_serie(cuerpo: &Value) -> Resultado<EdicionSerie> {
     let campos = objeto(cuerpo)?;
     solo_campos(campos, &CAMPOS_EDICION)?;
@@ -145,13 +152,21 @@ pub fn edicion_serie(cuerpo: &Value) -> Resultado<EdicionSerie> {
         .get("subtareas")
         .map(subtareas_editadas)
         .transpose()?;
+    let plazo_dias = campos.get("plazo_dias").map(plazo).transpose()?;
     Ok(EdicionSerie {
         titulo,
         descripcion,
         prioridad,
         categoria_id,
         subtareas,
+        plazo_dias,
     })
+}
+
+/// El plazo editado debe caber en la regla guardada de `fila` ([`Serie::con_plazo`]); si no,
+/// 422 en `plazo_dias`.
+pub fn plazo_editado(fila: &FilaSerie, pausas: &[&FilaPausa], plazo_dias: u32) -> Resultado<u32> {
+    Ok(fila.serie(pausas)?.con_plazo(plazo_dias)?.plazo_dias)
 }
 
 /// Lista `[{id?, titulo}]`; más de 20, un elemento inválido o un `id` repetido es 422.
@@ -196,6 +211,8 @@ pub struct PedidoCorte {
     /// `a_cargo` o el viejo `responsable_id`; `None`: se hereda.
     pub a_cargo: Option<ACargoPedido>,
     pub arrastrar: Option<bool>,
+    /// `None`: se hereda el guardado (y se revalida contra la regla resultante).
+    pub plazo_dias: Option<u32>,
 }
 
 /// Mensaje del corte sin ningún cambio además de `desde`.
@@ -234,12 +251,14 @@ pub fn pedido_corte(cuerpo: &Value) -> Resultado<PedidoCorte> {
     let duracion_min = anulable(campos, "duracion_min", minutos)?;
     let a_cargo = a_cargo_del_cuerpo(campos)?;
     let arrastrar = booleano(campos, "arrastrar")?;
+    let plazo_dias = presente(campos, "plazo_dias").map(plazo).transpose()?;
     let sin_cambios = regla.is_none()
         && fecha_fin.is_none()
         && hora.is_none()
         && duracion_min.is_none()
         && a_cargo.is_none()
-        && arrastrar.is_none();
+        && arrastrar.is_none()
+        && plazo_dias.is_none();
     if sin_cambios {
         return Err(validacion(MENSAJE_SIN_CAMBIOS_CORTE, "desde"));
     }
@@ -251,6 +270,7 @@ pub fn pedido_corte(cuerpo: &Value) -> Resultado<PedidoCorte> {
         duracion_min,
         a_cargo,
         arrastrar,
+        plazo_dias,
     })
 }
 
@@ -274,14 +294,15 @@ pub struct SerieCortada {
     pub en_sitio: bool,
     /// `desde − 1`; `None` si es en sitio.
     pub fin_anterior: Option<NaiveDate>,
-    /// Regla, inicio = `desde`, fin, arrastre y las pausas que siguen.
+    /// Regla, inicio = `desde`, fin, arrastre, plazo y las pausas que siguen.
     pub serie: Serie,
     pub hora: Option<String>,
     pub duracion_min: Option<i64>,
     pub a_cargo: ACargoPedido,
 }
 
-/// Planea el corte de `fila` desde `pedido.desde`; lo que no viene se hereda de la fila.
+/// Planea el corte de `fila` desde `pedido.desde`; lo que no viene se hereda de la fila (el
+/// plazo también, revalidado contra la regla resultante: 422 en `plazo_dias`).
 /// `ultima_registrada`: la mayor `fecha_original` con fila en la serie. Si el único cambio es
 /// un `a_cargo` igual al actual ([`a_cargo_de`], en cualquier orden y sin repetidos), es un
 /// corte sin cambios (422 en `desde`).
@@ -298,7 +319,8 @@ pub fn planear_corte(
         && pedido.fecha_fin.is_none()
         && pedido.hora.is_none()
         && pedido.duracion_min.is_none()
-        && pedido.arrastrar.is_none();
+        && pedido.arrastrar.is_none()
+        && pedido.plazo_dias.is_none();
     if solo_el_mismo_responsable {
         return Err(validacion(MENSAJE_SIN_CAMBIOS_CORTE, "desde"));
     }
@@ -369,7 +391,9 @@ pub fn planear_corte(
         fin,
         pausas_que_siguen,
         pedido.arrastrar.unwrap_or(actual.arrastrar),
-    )?;
+    )?
+    // El plazo que no viene se hereda, y debe caber en la regla resultante.
+    .con_plazo(pedido.plazo_dias.unwrap_or(actual.plazo_dias))?;
     Ok(SerieCortada {
         en_sitio,
         fin_anterior,

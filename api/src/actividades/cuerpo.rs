@@ -12,7 +12,9 @@ use crate::entrada::{
     solo_campos, texto_requerido, validacion,
 };
 use crate::error::Resultado;
-use crate::recurrencia::{CamposRegla, ErrorRegla, Regla, Serie, proximas};
+use crate::recurrencia::{
+    CamposRegla, ErrorPlazo, ErrorRegla, PLAZO_MAXIMO, Regla, Serie, proximas,
+};
 use chrono::NaiveDate;
 use serde_json::{Map, Value};
 
@@ -35,7 +37,7 @@ const CAMPOS_REGLA: [&str; 8] = [
     "fecha_fin",
 ];
 /// Campos propios del alta, además de los de la regla.
-const CAMPOS_ALTA: [&str; 10] = [
+const CAMPOS_ALTA: [&str; 11] = [
     "titulo",
     "descripcion",
     "hora",
@@ -46,6 +48,7 @@ const CAMPOS_ALTA: [&str; 10] = [
     "prioridad",
     "categoria_id",
     "subtareas",
+    "plazo_dias",
 ];
 /// Campos de la regla (sin las fechas de vigencia).
 pub(super) const CAMPOS_SOLO_REGLA: [&str; 6] = [
@@ -89,7 +92,7 @@ pub struct NuevaSerie {
     pub a_cargo: ACargoPedido,
     /// Títulos de las subtareas, en orden.
     pub subtareas: Vec<String>,
-    /// Regla, fechas y arrastre (sin pausas).
+    /// Regla, fechas, arrastre y plazo (sin pausas).
     pub serie: Serie,
 }
 
@@ -152,6 +155,8 @@ pub fn nueva_serie(cuerpo: &Value, actor_id: i64) -> Resultado<NuevaSerie> {
         }
         Some(_) => return Err(validacion(MENSAJE_SUBTAREAS, "subtareas")),
     };
+    let plazo_dias = presente(campos, "plazo_dias").map(plazo).transpose()?;
+    let serie = serie_de(campos, arrastrar)?.con_plazo(plazo_dias.unwrap_or(1))?;
     Ok(NuevaSerie {
         titulo,
         descripcion,
@@ -161,7 +166,7 @@ pub fn nueva_serie(cuerpo: &Value, actor_id: i64) -> Resultado<NuevaSerie> {
         categoria_id,
         a_cargo,
         subtareas,
-        serie: serie_de(campos, arrastrar)?,
+        serie,
     })
 }
 
@@ -250,6 +255,16 @@ fn entero_opcional(campos: &Map<String, Value>, campo: &str) -> Resultado<Option
                 .ok_or_else(|| validacion(MENSAJE_ENTERO, campo))
         })
         .transpose()
+}
+
+/// `plazo_dias`: entero de 1 a 31 (un texto o un decimal no valen); si no, 422 en `plazo_dias`.
+/// El máximo de la regla lo revisa [`Serie::con_plazo`].
+pub(super) fn plazo(valor: &Value) -> Resultado<u32> {
+    valor
+        .as_i64()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| (1..=PLAZO_MAXIMO).contains(n))
+        .ok_or_else(|| ErrorPlazo::FueraDeRango.into())
 }
 
 /// Fecha estricta o `validacion` en `campo`.

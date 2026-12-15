@@ -558,6 +558,9 @@ pub async fn editar(
     if let Some(categoria_id) = edicion.categoria_id {
         poner("categoria_id", entero_o_nulo(categoria_id));
     }
+    if let Some(plazo_dias) = edicion.plazo_dias {
+        poner("plazo_dias", entero(i64::from(plazo_dias)));
+    }
     if !cambios.is_empty() {
         sentencias.push(sentencia(
             bd,

@@ -91,7 +91,15 @@ fn historial_con(
     por_serie: &HashMap<i64, DatosSerie>,
     actor: &Actor,
 ) -> Result<Vec<EntradaHistorial>, ErrorApi> {
-    armar_historial(filas, por_serie, &HashMap::new(), actor, hoy(), ZONA)
+    armar_historial(
+        filas,
+        por_serie,
+        &HashMap::new(),
+        &HashMap::new(),
+        actor,
+        hoy(),
+        ZONA,
+    )
 }
 
 /// Serie creada por la jefa 5 a cargo de la persona `id` (con su equipo ACTUAL).
@@ -255,7 +263,7 @@ fn historial_por_fecha_efectiva_y_luego_original_descendentes_con_el_motor() {
         serde_json::to_value(&historial[1]).expect("JSON"),
         json!({
             "fecha_original": "2026-11-09", "fecha_efectiva": "2026-11-09",
-            "situacion": "completada", "a_tiempo": true, "pospuesta": false, "motivo": null,
+            "vence": "2026-11-09", "plazo_dias": 1, "situacion": "completada", "a_tiempo": true, "pospuesta": false, "motivo": null,
             "comentario": "Listo", "completada_hora": "13:30", "completada_el": "2026-11-09",
             "completada_por_nombre": "Ana",
         })
@@ -265,6 +273,66 @@ fn historial_por_fecha_efectiva_y_luego_original_descendentes_con_el_motor() {
     assert_eq!(historial[0].motivo.as_deref(), Some("Viaje"));
     assert_eq!(historial[0].completada_el, None);
     assert_eq!(historial[0].completada_por_nombre, None);
+}
+
+#[test]
+fn historial_y_ocurrencia_del_detalle_miden_a_tiempo_contra_vence() {
+    // Lunes con 3 días: la del 2 se completó el martes 3 (antes de vencer el 4) y la del 9 sigue
+    // pendiente hoy (vence el 11).
+    let mut datos = Datos::de(FilaSerie {
+        regla_tipo: "semanal".to_string(),
+        regla_dias_semana: Some(1),
+        fecha_inicio: "2026-10-05".to_string(),
+        plazo_dias: 3,
+        ..fila(9)
+    });
+    datos.historial = vec![
+        hecha(9, "2026-11-02", "2026-11-03T18:00:00Z", "Ana"),
+        registro(9, "2026-11-09", "pendiente"),
+    ];
+    let detalle = datos.detalle(&admin(), None).expect("detalle");
+    let resumen: Vec<_> = detalle
+        .historial
+        .iter()
+        .map(|e| {
+            (
+                e.fecha_original,
+                e.vence,
+                e.plazo_dias,
+                e.situacion,
+                e.a_tiempo,
+            )
+        })
+        .collect();
+    assert_eq!(
+        resumen,
+        vec![
+            (
+                f("2026-11-09"),
+                f("2026-11-11"),
+                3,
+                SituacionItem::Pendiente,
+                None
+            ),
+            (
+                f("2026-11-02"),
+                f("2026-11-04"),
+                3,
+                SituacionItem::Completada,
+                Some(true)
+            ),
+        ]
+    );
+    // La ocurrencia de `?fecha=` también.
+    datos.ocurrencias = vec![completada(9, "2026-11-02", "2026-11-03T18:00:00Z")];
+    let con_fecha = datos
+        .detalle(&admin(), Some("2026-11-02"))
+        .expect("detalle");
+    let item = con_fecha.ocurrencia.expect("ocurrencia");
+    assert_eq!(
+        (item.vence, item.plazo_dias, item.a_tiempo),
+        (f("2026-11-04"), 3, Some(true))
+    );
 }
 
 #[test]

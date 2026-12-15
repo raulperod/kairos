@@ -38,6 +38,9 @@ pub struct FilaHistorial {
 pub struct EntradaHistorial {
     pub fecha_original: NaiveDate,
     pub fecha_efectiva: NaiveDate,
+    /// Último día para terminarla, con el plazo de su serie.
+    pub vence: NaiveDate,
+    pub plazo_dias: u32,
     pub situacion: SituacionItem,
     /// Solo si está completada.
     pub a_tiempo: Option<bool>,
@@ -129,7 +132,7 @@ pub fn armar_detalle(
     let serie = fila.serie(&pausas)?;
     // La racha sale de todas las filas de la serie, que trae el historial (la carga de `?fecha=`
     // trae solo la de esa fecha).
-    let atenciones = atenciones_de_la_cadena(carga, &serie, hoy, zona)?;
+    let (atenciones, plazos) = atenciones_de_la_cadena(carga, &serie, hoy, zona)?;
     let atencion = atenciones.get(&fila.id).cloned().unwrap_or_default();
     let ocurrencia = fecha
         .map(|fecha| ocurrencia_de(carga, &serie, &atencion, actor, fecha, hoy, zona))
@@ -161,7 +164,15 @@ pub fn armar_detalle(
             Vec::new()
         },
         ocurrencia,
-        historial: armar_historial(carga.historial, &por_serie, &atenciones, actor, hoy, zona)?,
+        historial: armar_historial(
+            carga.historial,
+            &por_serie,
+            &atenciones,
+            &plazos,
+            actor,
+            hoy,
+            zona,
+        )?,
         permisos: PermisosDetalle {
             editar: vigente && permisos::puede(actor, &Accion::EditarSerie(&datos)),
             resolver: vigente && permisos::puede(actor, &Accion::ResolverOcurrencia(&datos)),
@@ -243,22 +254,24 @@ fn registros_de_la_serie(
         .collect()
 }
 
-/// [`Atencion`] de cada serie de la cadena, por id: la pedida y sus antecesoras, cada una con su
-/// regla, sus pausas y sus filas (la misma racha que les calculan "Hoy" y el calendario). Un dato
-/// inválido de la pedida es `Interno`; una antecesora que no se puede convertir se queda sin
-/// racha (el detalle no depende de ella, y sus filas pueden ser de alguien que el actor no ve).
+/// [`Atencion`] y plazo de cada serie de la cadena, por id: la pedida y sus antecesoras, cada una
+/// con su regla, sus pausas y sus filas (la misma racha que les calculan "Hoy" y el calendario).
+/// Un dato inválido de la pedida es `Interno`; una antecesora que no se puede convertir se queda
+/// sin racha ni plazo (el detalle no depende de ella, y sus filas pueden ser de alguien que el
+/// actor no ve).
 fn atenciones_de_la_cadena(
     carga: &CargaDetalle,
     serie: &Serie,
     hoy: NaiveDate,
     zona: &str,
-) -> Resultado<HashMap<i64, Atencion>> {
+) -> Resultado<(HashMap<i64, Atencion>, HashMap<i64, u32>)> {
     let propia = carga.serie;
     let registros = registros_de_la_serie(carga.historial, propia.id, zona)?;
     let mut atenciones = HashMap::from([(
         propia.id,
         Atencion::de(serie, &registros, propia.eliminada(), hoy),
     )]);
+    let mut plazos = HashMap::from([(propia.id, serie.plazo_dias)]);
     for antecesora in carga.antecesoras.iter().filter(|a| a.id != propia.id) {
         let pausas: Vec<&FilaPausa> = carga
             .pausas_antecesoras
@@ -275,8 +288,9 @@ fn atenciones_de_la_cadena(
             antecesora.id,
             Atencion::de(&serie, &registros, antecesora.eliminada(), hoy),
         );
+        plazos.insert(antecesora.id, serie.plazo_dias);
     }
-    Ok(atenciones)
+    Ok((atenciones, plazos))
 }
 
 /// Historial que ve `actor`: solo las filas de las series que puede ver (`VerSerie` con los
@@ -289,11 +303,13 @@ fn atenciones_de_la_cadena(
 /// dependa de la regla actual).
 ///
 /// Lo pasado sin resolver sale `atrasada` o `sin_resolver` según la racha de su serie en
-/// `atenciones`, como en el resto de las vistas; una serie que no está ahí no tiene racha.
+/// `atenciones`, como en el resto de las vistas; una serie que no está ahí no tiene racha. El
+/// vencimiento (y si fue a tiempo) se mide con el plazo de su serie en `plazos` (1 si no está).
 pub(super) fn armar_historial(
     filas: &[FilaHistorial],
     por_serie: &HashMap<i64, DatosSerie>,
     atenciones: &HashMap<i64, Atencion>,
+    plazos: &HashMap<i64, u32>,
     actor: &Actor,
     hoy: NaiveDate,
     zona: &str,
@@ -308,7 +324,8 @@ pub(super) fn armar_historial(
             continue;
         }
         let atencion = atenciones.get(&fila.serie_id).unwrap_or(&sin_racha);
-        historial.push(entrada(fila, atencion, hoy, zona)?);
+        let plazo = plazos.get(&fila.serie_id).copied().unwrap_or(1);
+        historial.push(entrada(fila, atencion, plazo, hoy, zona)?);
     }
     historial.sort_by(|a, b| {
         b.fecha_efectiva
@@ -337,10 +354,12 @@ fn registro_de(fila: &FilaHistorial, zona: &str) -> Resultado<Registro> {
     .registro(zona)
 }
 
-/// Una entrada del historial; un dato inválido es `Interno`.
+/// Una entrada del historial con el plazo de su serie (ya validado: de 1 a 31); un dato inválido
+/// es `Interno`.
 fn entrada(
     fila: &FilaHistorial,
     atencion: &Atencion,
+    plazo_dias: u32,
     hoy: NaiveDate,
     zona: &str,
 ) -> Resultado<EntradaHistorial> {
@@ -352,7 +371,7 @@ fn entrada(
         fecha_fin: None,
         pausas: Vec::new(),
         arrastrar: false,
-        plazo_dias: 1,
+        plazo_dias,
     };
     let ocurrencia = ocurrencias(
         &unica,
@@ -384,6 +403,8 @@ fn entrada(
     Ok(EntradaHistorial {
         fecha_original: ocurrencia.fecha_original,
         fecha_efectiva: ocurrencia.fecha_efectiva,
+        vence: ocurrencia.vence,
+        plazo_dias,
         situacion,
         a_tiempo,
         pospuesta: ocurrencia.pospuesta,

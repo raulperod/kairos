@@ -323,6 +323,91 @@ describe("POST /api/series/:id/cortar", () => {
   }, LENTA);
 });
 
+describe("plazo_dias", () => {
+  /** Semanal de los lunes desde el lunes 2 de noviembre. */
+  function lunes(titulo: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { titulo, regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 1, fecha_inicio: "2026-11-02", ...extra };
+  }
+
+  function crear(quien: SesionSembrada, cuerpo: unknown): Promise<Response> {
+    return como(quien, "POST", "/api/series", cuerpo);
+  }
+
+  it("crear con plazo_dias 3 en semanal lunes → 201 y la serie trae plazo_dias 3", async () => {
+    const r = await crear(c.miembro1, lunes("Lunes con tres días", { plazo_dias: 3 }));
+    const serie = await exigir(r, 201);
+    expect(serie.plazo_dias).toBe(3);
+    expect((await detalle(c.miembro1, serie.id)).serie.plazo_dias).toBe(3);
+    const [fila] = sql(`SELECT plazo_dias FROM series WHERE id = ${lit(serie.id)}`);
+    expect(fila.plazo_dias).toBe(3);
+    // Sin el campo, 1.
+    expect((await crearSerie(c.miembro1, lunes("Lunes sin plazo"))).plazo_dias).toBe(1);
+  }, LENTA);
+
+  it("plazo_dias 8 en semanal lunes → 422 en plazo_dias con el máximo y la siguiente fecha", async () => {
+    const mensaje = await esperarError(await crear(c.miembro1, lunes("Lunes de ocho días", { plazo_dias: 8 })), 422, "validacion", "plazo_dias");
+    expect(mensaje.startsWith("Hasta 7 días")).toBe(true);
+    expect(mensaje).toBe("Hasta 7 días: la siguiente es el lunes 9");
+  }, LENTA);
+
+  it("plazo_dias 0, 32, \"3\" o 2.5 → 422 en plazo_dias y no crea nada", async () => {
+    for (const plazo of [0, 32, "3", 2.5]) {
+      const mensaje = await esperarError(
+        await crear(c.miembro1, lunes("Plazo inválido", { plazo_dias: plazo })), 422, "validacion", "plazo_dias",
+      );
+      expect(mensaje, String(plazo)).toBe("El plazo es de 1 a 31 días");
+    }
+    const [fila] = sql("SELECT count(*) AS n FROM series WHERE titulo = 'Plazo inválido'");
+    expect(fila.n).toBe(0);
+  }, LENTA);
+
+  it("editar la regla a diaria con plazo guardado 3 → 422 en plazo_dias y nada cambia", async () => {
+    const s = await crearSerie(c.miembro1, lunes("Lunes que pasa a diaria", { plazo_dias: 3 }));
+    for (const desde of ["2026-11-02", "2026-11-16"]) {
+      const mensaje = await esperarError(
+        await cortar(c.miembro1, s.id, { desde, regla_tipo: "diaria", regla_intervalo: 1 }), 422, "validacion", "plazo_dias",
+      );
+      expect(mensaje).toMatch(/^Hasta 1 día: la siguiente es el martes (3|17)$/);
+    }
+    const [fila] = sql(`SELECT regla_tipo, plazo_dias, fecha_fin,
+                          (SELECT count(*) FROM series WHERE serie_origen_id = ${lit(s.id)}) AS nuevas
+                        FROM series WHERE id = ${lit(s.id)}`);
+    expect(fila).toEqual({ regla_tipo: "semanal", plazo_dias: 3, fecha_fin: null, nuevas: 0 });
+    // Con un plazo que cabe en la regla nueva, sí.
+    const nueva = await exigir(await cortar(c.miembro1, s.id, {
+      desde: "2026-11-16", regla_tipo: "diaria", regla_intervalo: 1, plazo_dias: 1,
+    }), 201);
+    expect(nueva).toMatchObject({ regla_tipo: "diaria", plazo_dias: 1 });
+  }, LENTA);
+
+  it("editar sin plazo_dias conserva el plazo guardado: PATCH, corte en sitio y desde una fecha", async () => {
+    const s = await crearSerie(c.miembro1, lunes("Lunes que conserva su plazo", { plazo_dias: 3 }));
+    expect((await exigir(await editar(c.miembro1, s.id, { titulo: "Lunes que conserva su plazo (2)" }), 200)).plazo_dias).toBe(3);
+    expect((await exigir(await cortar(c.miembro1, s.id, { desde: "2026-11-02", hora: "08:00" }), 200)).plazo_dias).toBe(3);
+    const nueva = await exigir(await cortar(c.miembro1, s.id, { desde: "2026-11-16", hora: "09:00" }), 201);
+    expect(nueva).toMatchObject({ plazo_dias: 3, serie_origen_id: s.id, hora: "09:00" });
+    const filas = sql(`SELECT id, plazo_dias FROM series WHERE id IN (${lit(s.id)}, ${lit(nueva.id)}) ORDER BY id`);
+    expect(filas).toEqual([{ id: s.id, plazo_dias: 3 }, { id: nueva.id, plazo_dias: 3 }]);
+  }, LENTA);
+
+  it("PATCH y corte aceptan plazo_dias y lo validan contra la regla", async () => {
+    const s = await crearSerie(c.miembro1, lunes("Lunes con plazo editado"));
+    const editada = await exigir(await editar(c.miembro1, s.id, { plazo_dias: 5 }), 200);
+    expect(editada.plazo_dias).toBe(5);
+    expect(JSON.parse(String(auditoria(s.id, "serie.editar")[0].detalle))).toEqual({ campos: ["plazo_dias"] });
+    const mensaje = await esperarError(await editar(c.miembro1, s.id, { plazo_dias: 8 }), 422, "validacion", "plazo_dias");
+    expect(mensaje).toBe("Hasta 7 días: la siguiente es el lunes 9");
+    for (const plazo of [null, 0, "3", 2.5]) {
+      await esperarError(await editar(c.miembro1, s.id, { plazo_dias: plazo }), 422, "validacion", "plazo_dias");
+    }
+    // Solo el plazo es un cambio para el corte.
+    const nueva = await exigir(await cortar(c.miembro1, s.id, { desde: "2026-11-16", plazo_dias: 2 }), 201);
+    expect(nueva.plazo_dias).toBe(2);
+    const [anterior] = sql(`SELECT plazo_dias FROM series WHERE id = ${lit(s.id)}`);
+    expect(anterior.plazo_dias).toBe(5);
+  }, LENTA);
+});
+
 describe("serie eliminada", () => {
   it("no se edita ni se corta → 409", async () => {
     const s = await crearSerie(c.miembro1, diaria("Eliminada para editar"));

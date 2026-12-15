@@ -123,6 +123,9 @@ export interface Item {
   prioridad: string;
   fecha_original: string;
   fecha_efectiva: string;
+  /** Último día del plazo (`fecha_efectiva + plazo_dias − 1`). */
+  vence: string;
+  plazo_dias: number;
   situacion: "pendiente" | "atrasada" | "sin_resolver" | "completada" | "omitida";
   a_tiempo: boolean | null;
   pospuesta: boolean;
@@ -177,5 +180,5 @@ export const CLAVES_ITEM = [
   "a_tiempo", "asignada", "atraso", "categoria", "comentario", "completada_hora", "completada_por", "creador_nombre",
   "duracion_min", "fecha_efectiva", "fecha_original", "hora", "motivo", "pospuesta", "prioridad",
   "puede_editar", "puede_resolver", "a_cargo", "serie_id",
-  "situacion", "subtareas", "titulo", "version",
+  "situacion", "subtareas", "titulo", "version", "vence", "plazo_dias",
 ].sort();

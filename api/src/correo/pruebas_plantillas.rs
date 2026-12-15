@@ -756,6 +756,8 @@ fn item_con_secretos(serie_id: i64, fecha: &str, situacion: SituacionItem) -> It
         prioridad: "media".to_string(),
         fecha_original: f(fecha),
         fecha_efectiva: f(fecha),
+        vence: f(fecha),
+        plazo_dias: 1,
         situacion,
         a_tiempo: None,
         pospuesta: false,

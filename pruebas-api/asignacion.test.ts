@@ -268,8 +268,8 @@ describe("GET /api/series/:id", () => {
     expect(d.proximas).toEqual(["2026-11-10", "2026-11-11", "2026-11-14", "2026-11-15", "2026-11-16"]);
     expect(d.ocurrencia).toBeNull();
     expect(d.historial).toEqual([{
-      fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", situacion: "completada", a_tiempo: true,
-      pospuesta: false, motivo: null, comentario: "Listo", completada_hora: "13:30",
+      fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", vence: "2026-11-09", plazo_dias: 1,
+      situacion: "completada", a_tiempo: true, pospuesta: false, motivo: null, comentario: "Listo", completada_hora: "13:30",
       completada_el: "2026-11-09", completada_por_nombre: "Beto Miembro Uno",
     }]);
   });

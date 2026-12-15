@@ -44,7 +44,7 @@ const CLAVES_FILA = [
   "a_tiempo", "categoria", "comentario", "completada_el", "completada_hora",
   "completada_por", "equipo_nombre", "fecha_efectiva", "fecha_original", "hora", "motivo",
   "pospuesta", "prioridad", "a_cargo", "serie_eliminada", "serie_id",
-  "situacion", "titulo",
+  "situacion", "titulo", "vence", "plazo_dias",
 ].sort();
 
 let c: Cuadrilla;
@@ -142,6 +142,34 @@ describe("GET /api/busqueda", () => {
     expect(await por("sin_resolver")).toEqual([["2026-10-12", "sin_resolver"], ["2026-10-05", "sin_resolver"]]);
     expect(await por("pendiente")).toEqual([["2026-11-16", "pendiente"]]);
   }, LENTA);
+
+  it("estado_a_tiempo_y_atrasada_se_miden_contra_vence", async () => {
+    // Única del viernes 6 con 3 días (vence el 8), completada el sábado 7; única de ayer con 3
+    // días (vence mañana), sin resolver.
+    const hecha = await crearSerie(c.miembro1, {
+      titulo: "Plazo de seguimiento hecha", regla_tipo: "unica", fecha_inicio: "2026-11-06", plazo_dias: 3,
+    });
+    sembrarOcurrencia({
+      serieId: hecha.id, fechaOriginal: "2026-11-06", estado: "completada",
+      completadaEn: "2026-11-07T18:00:00Z", completadaPor: c.miembro1.id,
+    });
+    const viva = await crearSerie(c.miembro1, {
+      titulo: "Plazo de seguimiento viva", regla_tipo: "unica", fecha_inicio: "2026-11-09", plazo_dias: 3,
+    });
+    const por = async (estado: string) =>
+      (await buscar(c.miembro1, `?desde=2026-11-01&hasta=2026-11-10&texto=plazo%20de%20seguimiento&estado=${estado}`))
+        .filas.map((f) => [f.serie_id, f.fecha_efectiva, f.vence, f.plazo_dias, f.situacion]);
+    expect(await por("a_tiempo")).toEqual([[hecha.id, "2026-11-06", "2026-11-08", 3, "completada"]]);
+    expect(await por("atrasada")).toEqual([]);
+    expect(await por("pendiente")).toEqual([[viva.id, "2026-11-09", "2026-11-11", 3, "pendiente"]]);
+    // El historial del detalle también: a tiempo, con su vencimiento.
+    const r = await como(c.miembro1, "GET", `/api/series/${hecha.id}`);
+    expect(r.status).toBe(200);
+    const { historial } = await r.json();
+    expect(historial).toMatchObject([
+      { fecha_original: "2026-11-06", vence: "2026-11-08", plazo_dias: 3, situacion: "completada", a_tiempo: true },
+    ]);
+  });
 
   it("serie_eliminada_solo_historial", async () => {
     const s = await crearSerie(c.miembro1, diaria("Eliminada con historia"));

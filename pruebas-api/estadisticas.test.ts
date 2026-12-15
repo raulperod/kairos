@@ -134,6 +134,18 @@ describe("GET /api/estadisticas", () => {
     expect([pasado.total.esperadas, pasado.rachas]).toEqual([0, esperada]);
   });
 
+  it("completada después de su fecha y antes de vence cuenta a tiempo", async () => {
+    // Única del lunes 3 de agosto con 3 días (vence el 5), completada el martes 4 a las 11:00.
+    const s = await crearSerie(c.miembro1, {
+      titulo: "Única de agosto con plazo", regla_tipo: "unica", fecha_inicio: "2026-08-03", plazo_dias: 3,
+    });
+    completar(s.id, "2026-08-03", "2026-08-04T18:00:00Z", c.miembro1.id);
+    const e = await estadisticas(c.miembro1, "?desde=2026-08-01&hasta=2026-08-09");
+    expect(e.total).toEqual({
+      esperadas: 1, completadas: 1, a_tiempo: 1, tarde: 0, omitidas: 0, sin_resolver: 0, porcentaje: 1,
+    });
+  });
+
   it("filtros_422_antes_del_alcance", async () => {
     const r = await como(c.jefe1, "GET", `/api/estadisticas?desde=2026-01-01&hasta=2027-01-02&equipo=${c.equipo2}`);
     expect([r.status, (await errorDe(r)).campo]).toEqual([422, "hasta"]);

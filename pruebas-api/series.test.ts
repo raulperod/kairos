@@ -83,6 +83,7 @@ describe("POST /api/series/vista-previa", () => {
     expect(r.status).toBe(200);
     expect(await r.json()).toEqual({
       fechas: ["2026-11-27", "2026-12-25", "2027-01-29", "2027-02-26", "2027-03-26"],
+      plazo_maximo: 28,
     });
     expect(conteos()).toEqual(antes);
   });
@@ -93,11 +94,23 @@ describe("POST /api/series/vista-previa", () => {
     });
     expect(await futura.json()).toEqual({
       fechas: ["2026-12-30", "2027-01-01", "2027-01-03", "2027-01-05", "2027-01-07"],
+      plazo_maximo: 2,
     });
     const pasada = await como(ana, "POST", "/api/series/vista-previa", {
       regla_tipo: "unica", fecha_inicio: "2026-11-09",
     });
-    expect(await pasada.json()).toEqual({ fechas: [] });
+    expect(await pasada.json()).toEqual({ fechas: [], plazo_maximo: 31 });
+  });
+
+  it("semanal lunes y jueves → plazo_maximo 3", async () => {
+    const r = await como(ana, "POST", "/api/series/vista-previa", {
+      regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 9, fecha_inicio: "2026-11-09",
+    });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      fechas: ["2026-11-12", "2026-11-16", "2026-11-19", "2026-11-23", "2026-11-26"],
+      plazo_maximo: 3,
+    });
   });
 
   it("errores de la regla (422) con su campo", async () => {

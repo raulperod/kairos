@@ -15,6 +15,7 @@ use crate::datos::{self, series};
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, Persona};
+use crate::recurrencia::plazo_maximo;
 use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext, console_log};
 
@@ -82,14 +83,18 @@ async fn autorizar_a_cargo(
     }
 }
 
-/// `POST /api/series/vista-previa {regla_*, fecha_inicio, fecha_fin?}` → `{fechas: [...]}`
-/// (hasta 5, desde `max(hoy, fecha_inicio)`). No escribe nada.
+/// `POST /api/series/vista-previa {regla_*, fecha_inicio, fecha_fin?}` → `{fechas: [...],
+/// plazo_maximo}` (hasta 5 fechas, desde `max(hoy, fecha_inicio)`; `plazo_maximo`, el plazo en
+/// días más largo que admite la regla). No escribe nada.
 pub async fn vista_previa(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     permisos::exigir(&contexto.actor, &Accion::CrearPropia)?;
     let serie = actividades::serie_de_vista_previa(&leer_cuerpo(&mut req).await?)?;
     let fechas = actividades::fechas_vista_previa(&serie, contexto.hoy);
-    json_ok(&json!({ "fechas": a_json(&fechas)? }))
+    json_ok(&json!({
+        "fechas": a_json(&fechas)?,
+        "plazo_maximo": plazo_maximo(&serie.regla),
+    }))
 }
 
 /// `POST /api/series` → 201 con la serie ([`FilaSerie::json`]). Orden: cuerpo (422) →
@@ -197,12 +202,12 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
     json_ok(&a_json(&detalle)?)
 }
 
-/// `PATCH /api/series/:id {titulo?, descripcion?, prioridad?, categoria_id?, subtareas?}` → la
-/// serie como en el detalle, con sus `subtareas`. Orden: ruta (404) → [`cargar_editable`] (404,
-/// 403, 409) → cuerpo (422) → categoría del equipo de la serie
+/// `PATCH /api/series/:id {titulo?, descripcion?, prioridad?, categoria_id?, subtareas?,
+/// plazo_dias?}` → la serie como en el detalle, con sus `subtareas`. Orden: ruta (404) →
+/// [`cargar_editable`] (404, 403, 409) → cuerpo (422) → categoría del equipo de la serie
 /// (`FilaSerie::equipo_sin_cambio`; 422 en `categoria_id`) → subtareas de esta serie (422 en
-/// `subtareas`). En modo MCP la carga ya exige tenerla a cargo (404) y, tras ella, la serie debe
-/// ser personal (403). Si la serie se
+/// `subtareas`) → plazo contra la regla guardada (422 en `plazo_dias`). En modo MCP la carga ya
+/// exige tenerla a cargo (404) y, tras ella, la serie debe ser personal (403). Si la serie se
 /// eliminó entre la carga y el lote, 409.
 pub async fn editar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
@@ -221,6 +226,10 @@ pub async fn editar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado
     if let Some(subtareas) = &edicion.subtareas {
         actividades::subtareas_de_la_serie(subtareas, &cargada.subtareas)?;
     }
+    if let Some(plazo_dias) = edicion.plazo_dias {
+        let pausas: Vec<&FilaPausa> = cargada.pausas.iter().collect();
+        actividades::plazo_editado(&cargada.serie, &pausas, plazo_dias)?;
+    }
     // Solo los nombres de los campos: los valores pueden traer datos sensibles.
     let detalle = mcp::con_via_mcp(
         &json!({ "campos": edicion.campos() }).to_string(),
@@ -234,10 +243,11 @@ pub async fn editar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado
 }
 
 /// `POST /api/series/:id/cortar {desde, regla_*?, fecha_fin?, hora?, duracion_min?,
-/// a_cargo? | responsable_id?, arrastrar?}` → 201 con la serie nueva, o 200 con la misma si
-/// `desde` es su inicio (en sitio). Orden: ruta (404) → [`cargar_editable`] (404, 403, 409) →
+/// a_cargo? | responsable_id?, arrastrar?, plazo_dias?}` → 201 con la serie nueva, o 200 con la
+/// misma si `desde` es su inicio (en sitio). Orden: ruta (404) → [`cargar_editable`] (404, 403, 409) →
 /// cuerpo (422) → si `a_cargo` cambia (la misma lista en otro orden no es un cambio),
-/// [`autorizar_a_cargo`] como en el alta (403 / 422) → plan del corte (422 en `desde`). Si
+/// [`autorizar_a_cargo`] como en el alta (403 / 422) → plan del corte (422 en `desde`, o en
+/// `plazo_dias` si el plazo, el pedido o el guardado, no cabe en la regla resultante). Si
 /// otra petición cambió la serie entre la carga y el lote, 409.
 /// En modo MCP: la carga ya exige tenerla a cargo (404); tras ella, serie personal (403); sin
 /// `regla_*` (422); `a_cargo`, si viene,

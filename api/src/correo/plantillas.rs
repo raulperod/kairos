@@ -93,7 +93,8 @@ fn dia_corto(fecha: NaiveDate) -> &'static str {
     DIAS_CORTOS.get(i).copied().unwrap_or_default()
 }
 
-fn dia_largo(fecha: NaiveDate) -> &'static str {
+/// "lunes".
+pub(crate) fn dia_largo(fecha: NaiveDate) -> &'static str {
     let i = fecha.weekday().num_days_from_monday() as usize;
     DIAS.get(i).copied().unwrap_or_default()
 }

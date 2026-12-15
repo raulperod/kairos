@@ -146,6 +146,35 @@ describe("GET /api/hoy", () => {
   });
 });
 
+describe("GET /api/hoy con plazo_dias", () => {
+  it("una única de ayer con plazo 3 sale en del_dia como pendiente con vence = mañana", async () => {
+    const p = await nueva();
+    const s = await crearSerie(p, { titulo: "Única de ayer con plazo", regla_tipo: "unica", fecha_inicio: "2026-11-09", plazo_dias: 3 });
+    const hoy = await hoyDe(p);
+    expect(hoy.atrasadas).toEqual([]);
+    const [item] = hoy.del_dia;
+    expect(Object.keys(item).sort()).toEqual(CLAVES_ITEM);
+    expect(item).toMatchObject({
+      serie_id: s.id, fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", vence: "2026-11-11",
+      plazo_dias: 3, situacion: "pendiente",
+    });
+    // Completarla hoy (después de su fecha, antes de vencer) es a tiempo.
+    const r = await resolver(p, s.id, "2026-11-09", { accion: "completar", version: 0 });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ situacion: "completada", a_tiempo: true, vence: "2026-11-11", plazo_dias: 3 });
+  }, LENTA);
+
+  it("una única de hace 3 días con plazo 2 sale en atrasadas", async () => {
+    const p = await nueva();
+    const s = await crearSerie(p, { titulo: "Única vencida con plazo", regla_tipo: "unica", fecha_inicio: "2026-11-07", plazo_dias: 2 });
+    const hoy = await hoyDe(p);
+    expect(hoy.del_dia).toEqual([]);
+    expect(hoy.atrasadas.map((i) => [i.serie_id, i.fecha_efectiva, i.vence, i.plazo_dias, i.situacion])).toEqual([
+      [s.id, "2026-11-07", "2026-11-08", 2, "atrasada"],
+    ]);
+  }, LENTA);
+});
+
 describe("PUT /api/series/:id/ocurrencias/:fecha", () => {
   it("completar → completada v1; repetir con v0 → 409; reabrir v1 → pendiente con su comentario; completar de nuevo", async () => {
     const p = await nueva();
@@ -157,7 +186,8 @@ describe("PUT /api/series/:id/ocurrencias/:fecha", () => {
     expect(Object.keys(item).sort()).toEqual(CLAVES_ITEM);
     expect(item).toEqual({
       serie_id: s.id, titulo: "Ciclo", hora: null, duracion_min: null, prioridad: "media",
-      fecha_original: "2026-11-10", fecha_efectiva: "2026-11-10", situacion: "completada",
+      fecha_original: "2026-11-10", fecha_efectiva: "2026-11-10", vence: "2026-11-10", plazo_dias: 1,
+      situacion: "completada",
       a_tiempo: true, pospuesta: false, comentario: "Evidencia", completada_hora: "12:00", version: 1,
       completada_por: { id: p.id, nombre: "Persona de prueba" },
       // El mismo `Item` completo que en GET /api/hoy.

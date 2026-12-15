@@ -17,6 +17,8 @@ fn fila(titulo: &str) -> FilaSeguimiento {
         titulo: titulo.to_string(),
         fecha_original: f("2026-11-05"),
         fecha_efectiva: f("2026-11-05"),
+        vence: f("2026-11-05"),
+        plazo_dias: 1,
         hora: None,
         situacion: SituacionItem::Pendiente,
         a_tiempo: None,
