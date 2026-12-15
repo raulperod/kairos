@@ -123,11 +123,30 @@ describe("compactarDetalle", () => {
       categoria: "Soporte",
       repeticion: { tipo: "semanal", intervalo: 1, dias_semana: 5 },
       fecha_inicio: "2026-11-02",
-      subtareas: ["Paso uno"],
+      subtareas: [{ subtarea_id: 1, titulo: "Paso uno", hecha: false }],
       proximas: ["2026-11-12"],
       ocurrencia: compactarItem(item()),
       historial: [{ fecha: "2026-11-03", estado: "completada", comentario: "listo", completada_por: "Otra Persona" }],
     });
+  });
+});
+
+describe("compactarDetalle con subtareas por día", () => {
+  const serie = { id: 41, titulo: "X", prioridad: "baja", regla_tipo: "unica", fecha_inicio: "2026-11-10" };
+  const subtareas = [{ id: 7, titulo: "Uno", orden: 1 }, { id: 9, titulo: "Dos", orden: 2 }];
+
+  it("con ocurrencia, cada subtarea lleva `hecha`", () => {
+    const ocurrencia = item({ subtareas: [{ id: 7, titulo: "Uno", hecha: true }, { id: 9, titulo: "Dos", hecha: false }] });
+    const r = compactarDetalle({ serie, subtareas, ocurrencia });
+    expect(r.subtareas).toEqual([
+      { subtarea_id: 7, titulo: "Uno", hecha: true },
+      { subtarea_id: 9, titulo: "Dos", hecha: false },
+    ]);
+  });
+
+  it("sin fecha (sin ocurrencia) no hay `hecha`", () => {
+    const r = compactarDetalle({ serie, subtareas });
+    expect(r.subtareas).toEqual([{ subtarea_id: 7, titulo: "Uno" }, { subtarea_id: 9, titulo: "Dos" }]);
   });
 });
 

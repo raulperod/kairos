@@ -80,6 +80,37 @@ describe("esquemas", () => {
 describe("crear_pendiente", () => {
   const crearEsquema = () => esquema("crear_pendiente");
 
+  it("subtareas: acepta 20 títulos y rechaza 21, vacío y títulos vacíos", () => {
+    const base = { titulo: "x", fecha: "2026-11-10" };
+    const titulos = (n: number) => Array.from({ length: n }, (_, i) => `Paso ${i + 1}`);
+    expect(crearEsquema().safeParse({ ...base, subtareas: titulos(20) }).success).toBe(true);
+    expect(crearEsquema().safeParse({ ...base, subtareas: titulos(21) }).success).toBe(false);
+    expect(crearEsquema().safeParse({ ...base, subtareas: [""] }).success).toBe(false);
+    expect(crearEsquema().safeParse({ ...base, subtareas: [] }).success).toBe(false);
+  });
+
+  it("con subtareas las manda, lee la serie y devuelve sus ids", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({
+      "POST /api/series": () => Response.json(SERIE, { status: 201 }),
+      "GET /api/series/41": () =>
+        Response.json({ serie: SERIE, subtareas: [{ id: 7, titulo: "Uno", orden: 1 }, { id: 8, titulo: "Dos", orden: 2 }] }),
+    });
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "Nueva", fecha: "2026-11-10", subtareas: ["Uno", "Dos"] });
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual(["POST /api/series", "GET /api/series/41"]);
+    expect(cuerpos[0]).toMatchObject({ subtareas: ["Uno", "Dos"] });
+    expect(r.datos.subtareas).toEqual([{ subtarea_id: 7, titulo: "Uno" }, { subtarea_id: 8, titulo: "Dos" }]);
+    expect(r.datos.actividad_id).toBe(41);
+  });
+
+  it("sin subtareas es una sola llamada y no hay `subtareas` en la salida", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "Nueva", fecha: "2026-11-10" });
+    expect(llamadas).toEqual(["POST /api/series"]);
+    expect(cuerpos[0]).not.toHaveProperty("subtareas");
+    expect(r.datos).not.toHaveProperty("subtareas");
+  });
+
   it("única por omisión, con la categoría resuelta por nombre y sin a_cargo", async () => {
     const { env, llamadas, cuerpos } = entornoDePrueba({
       "GET /api/categorias": () => Response.json([{ id: 3, equipo_id: 1, nombre: "Soporte", color: "#000" }]),

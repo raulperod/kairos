@@ -2,7 +2,7 @@
 import type { OAuthHelpers } from "@cloudflare/workers-oauth-provider";
 import type { z } from "zod";
 import type { Categoria } from "./categorias";
-import type { RespuestaKairos } from "./kairos";
+import type { OpcionesDePeticion, RespuestaKairos } from "./kairos";
 import type { TipoDeUso } from "./limites";
 
 /** Lo que el proveedor OAuth guarda en cada grant y entrega a `/mcp` en `ctx.props`. */
@@ -37,7 +37,7 @@ export interface Env {
 /** Lo que una herramienta puede pedir a Kairos, ya con su conexión y su nombre. */
 export interface ContextoHerramienta {
   /** `pedirKairos` con la conexión y el nombre de la herramienta. */
-  pedir(metodo: string, ruta: string, cuerpo?: unknown): Promise<RespuestaKairos>;
+  pedir(metodo: string, ruta: string, cuerpo?: unknown, opciones?: OpcionesDePeticion): Promise<RespuestaKairos>;
   /** La categoría llamada así, con su nombre tal como está en Kairos (ver `buscarCategoria`). */
   categoria(nombre: string): Promise<Categoria>;
 }

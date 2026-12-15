@@ -89,9 +89,18 @@ export function compactarDetalle(detalle: Objeto): Objeto {
   compacto.fecha_inicio = serie.fecha_inicio;
   siHay(compacto, "fecha_fin", serie.fecha_fin);
   if (serie.eliminada === true) compacto.eliminada = true;
-  compacto.subtareas = ((detalle.subtareas ?? []) as Objeto[]).map((s) => s.titulo);
+  // Con `fecha` y ocurrencia, cada subtarea dice si está hecha ese día (por id, en el mismo orden).
+  const ocurrencia = detalle.ocurrencia as Objeto | null | undefined;
+  const hechas = new Map<unknown, unknown>(
+    ((ocurrencia?.subtareas ?? []) as Objeto[]).map((s) => [s.id, s.hecha]),
+  );
+  compacto.subtareas = ((detalle.subtareas ?? []) as Objeto[]).map((s) => {
+    const subtarea: Objeto = { subtarea_id: s.id, titulo: s.titulo };
+    if (hechas.has(s.id)) subtarea.hecha = hechas.get(s.id) === true;
+    return subtarea;
+  });
   compacto.proximas = detalle.proximas ?? [];
-  if (detalle.ocurrencia) compacto.ocurrencia = compactarItem(detalle.ocurrencia as Objeto);
+  if (ocurrencia) compacto.ocurrencia = compactarItem(ocurrencia);
   compacto.historial = ((detalle.historial ?? []) as Objeto[]).map(entradaDeHistorial);
   return compacto;
 }

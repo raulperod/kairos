@@ -21,6 +21,13 @@ export const hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "La hora debe 
 
 export const actividadId = z.number().int().positive().describe("El actividad_id que dan las otras herramientas");
 
+export const subtareaId = z.number().int().positive().describe("El subtarea_id que da detalle_pendiente");
+
+/** El largo del título de una subtarea lo valida Kairos (`cuerpo.rs`); aquí solo la forma. */
+export const tituloDeSubtarea = z.string().min(1, "El título de la subtarea es obligatorio");
+
+export const titulosDeSubtareas = z.array(tituloDeSubtarea).min(1).max(20, "Máximo 20 subtareas");
+
 export const titulo = z.string().min(1, "El título es obligatorio").max(120, "El título no puede pasar de 120 caracteres");
 
 export const notas = z.string().max(2000, "Las notas no pueden pasar de 2000 caracteres");

@@ -67,6 +67,12 @@ describe("pedirKairos", () => {
     await expect(intento).rejects.toThrow("Esa actividad no existe");
   });
 
+  it("404 con `noExiste` → ese mensaje", async () => {
+    const { env } = entorno(() => error(404, "No se encontró lo que buscas"));
+    const intento = pedirKairos(env, PROPS, "x", "PATCH", "/api/subtareas/9", {}, { noExiste: "Esa subtarea no existe" });
+    await expect(intento).rejects.toThrow("Esa subtarea no existe");
+  });
+
   it.each([403, 409, 422])("%i → el mensaje de Kairos", async (estado) => {
     const { env } = entorno(() => error(estado, `Mensaje de Kairos ${estado}`));
     const intento = pedirKairos(env, PROPS, "editar_pendiente", "PATCH", "/api/series/9", {});

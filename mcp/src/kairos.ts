@@ -11,6 +11,12 @@ const REINTENTO_POR_OMISION_S = 60;
 /** Encabezado con el que Kairos responde «hoy» (`AAAA-MM-DD` en su zona) en modo interno. */
 const ENCABEZADO_HOY = "X-Kairos-Hoy";
 
+/** Ajustes de una petición a Kairos. */
+export interface OpcionesDePeticion {
+  /** Mensaje del 404 cuando lo que no existe no es una actividad (p. ej. una subtarea). */
+  noExiste?: string;
+}
+
 /** Respuesta 2xx de Kairos, ya leída. */
 export interface RespuestaKairos {
   estado: number;
@@ -64,7 +70,7 @@ async function leerJson(respuesta: Response): Promise<unknown> {
 
 /**
  * `metodo` + `ruta` en Kairos como la conexión de `props`, desde `herramienta`. Devuelve la
- * respuesta 2xx; si no, lanza: 401 → [`ErrorDeConexion`], 404 → «Esa actividad no existe»,
+ * respuesta 2xx; si no, lanza: 401 → [`ErrorDeConexion`], 404 → `opciones.noExiste` o «Esa actividad no existe»,
  * 403/409/422 → el mensaje de Kairos, 429 → [`ErrorDeLimite`] con su `Retry-After`; lo demás,
  * un mensaje genérico.
  */
@@ -75,6 +81,7 @@ export async function pedirKairos(
   metodo: string,
   ruta: string,
   cuerpo?: unknown,
+  opciones?: OpcionesDePeticion,
 ): Promise<RespuestaKairos> {
   // Sin el secreto Kairos no reconoce el modo interno: mejor no llamar.
   if (!env.MCP_INTERNO) throw new ErrorDeHerramienta(MENSAJE_FALLA);
@@ -101,7 +108,7 @@ export async function pedirKairos(
     case 401:
       throw new ErrorDeConexion();
     case 404:
-      throw new ErrorDeHerramienta(MENSAJE_NO_EXISTE);
+      throw new ErrorDeHerramienta(opciones?.noExiste ?? MENSAJE_NO_EXISTE);
     case 429: {
       const segundos = Number.parseInt(respuesta.headers.get("Retry-After") ?? "", 10);
       throw new ErrorDeLimite(Number.isFinite(segundos) && segundos > 0 ? segundos : REINTENTO_POR_OMISION_S);

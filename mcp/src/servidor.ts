@@ -52,7 +52,7 @@ async function ejecutar(
     return resultadoDeError(`Esta conexión no tiene permiso de ${herramienta.tipo}`);
   }
   const contexto: ContextoHerramienta = {
-    pedir: (metodo, ruta, cuerpo) => pedirKairos(env, props, herramienta.nombre, metodo, ruta, cuerpo),
+    pedir: (metodo, ruta, cuerpo, opciones) => pedirKairos(env, props, herramienta.nombre, metodo, ruta, cuerpo, opciones),
     categoria: (nombre) => buscarCategoria(env, props, nombre, herramienta.nombre),
   };
   try {

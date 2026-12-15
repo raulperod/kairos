@@ -1,7 +1,7 @@
 // Las cuatro herramientas de escritura (scope `pendientes:escribir`). Kairos decide qué se puede:
 // crear y editar solo lo personal, completar y reabrir lo que el usuario tiene a cargo.
 import { z } from "zod";
-import { compactarItem, compactarSerie, hoyEnZona, sumarDias } from "../compacto";
+import { compactarDetalle, compactarItem, compactarSerie, hoyEnZona, sumarDias } from "../compacto";
 import { ErrorDeHerramienta } from "../kairos";
 import type { Herramienta } from "../tipos";
 import {
@@ -16,6 +16,7 @@ import {
   prioridad,
   recurrencia,
   titulo,
+  titulosDeSubtareas,
 } from "./esquemas";
 
 type Objeto = Record<string, unknown>;
@@ -52,6 +53,9 @@ const crearPendiente = definir({
     recurrencia: recurrencia.optional(),
     plazo_dias: plazoDias.optional(),
     fecha_limite: fecha.optional().describe("Solo en las de una sola vez: último día para terminarla (AAAA-MM-DD), no anterior a `fecha`"),
+    subtareas: titulosDeSubtareas
+      .optional()
+      .describe("Títulos de las subtareas, en orden (hasta 20). La respuesta trae sus subtarea_id"),
   }),
   async ejecutar(kairos, args) {
     const regla = args.recurrencia;
@@ -80,10 +84,15 @@ const crearPendiente = definir({
       prioridad: args.prioridad,
       hora: args.hora,
       categoria_id: categoria?.id,
+      subtareas: args.subtareas,
     };
     const serie = (await kairos.pedir("POST", "/api/series", cuerpo)).cuerpo as Objeto;
     // El alta responde la serie sin su categoría: va la que se resolvió.
-    return compactarSerie(categoria ? { ...serie, categoria } : serie);
+    const compacta = compactarSerie(categoria ? { ...serie, categoria } : serie);
+    if (args.subtareas === undefined) return compacta;
+    // El alta tampoco trae las subtareas: se leen para devolver sus ids.
+    const detalle = (await kairos.pedir("GET", `/api/series/${serie.id}`)).cuerpo as Objeto;
+    return { ...compacta, subtareas: compactarDetalle(detalle).subtareas };
   },
 });
 
