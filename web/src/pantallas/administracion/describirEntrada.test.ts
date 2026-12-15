@@ -300,6 +300,26 @@ describe("describirEntrada · actividades (series)", () => {
   });
 });
 
+describe("describirEntrada · subtareas de una actividad", () => {
+  const subtarea = (accion: string, detalle: unknown) => entrada({ accion, entidad: "serie", entidad_id: 12, detalle });
+
+  it.each([
+    ["subtarea.agregar", { serie_id: 12, cuantas: 3 }, "Ana López agregó 3 subtareas a la actividad n.º 12."],
+    ["subtarea.agregar", { serie_id: 12, cuantas: 1 }, "Ana López agregó 1 subtarea a la actividad n.º 12."],
+    ["subtarea.renombrar", { serie_id: 12, subtarea_id: 3 }, "Ana López renombró una subtarea de la actividad n.º 12."],
+    ["subtarea.eliminar", { serie_id: 12, subtarea_id: 3 }, "Ana López quitó una subtarea de la actividad n.º 12."],
+    ["subtarea.reordenar", { serie_id: 12 }, "Ana López reordenó las subtareas de la actividad n.º 12."],
+  ])("%s %j", (accion, detalle, frase) => {
+    const d = describirEntrada(subtarea(accion, detalle));
+    expect(d.frase).toBe(frase);
+    expect(d.icono).toBe("subtareas");
+  });
+
+  it("desde una IA conectada lo dice en la nota", () => {
+    expect(describirEntrada(subtarea("subtarea.reordenar", { serie_id: 12, via: "mcp" })).nota).toEqual({ texto: "Desde una IA conectada." });
+  });
+});
+
 describe("describirEntrada · fechas de actividades (ocurrencias)", () => {
   const ocurrencia = (accion: string, detalle: unknown = { serie_id: 12, fecha_original: "2026-11-10" }) => entrada({ accion, entidad: "ocurrencia", entidad_id: 55, detalle });
 

@@ -384,6 +384,27 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     }
   }
 
+  // ---------- Subtareas de una actividad (entidad "serie") ----------
+  if (e.accion.startsWith("subtarea.")) {
+    const serie = numero(d, "serie_id") ?? id ?? undefined;
+    const enlace = serie !== undefined && nombres.actividad !== null ? `/actividad/${serie}` : undefined;
+    const con = { icono: "subtareas" as NombreIcono, ...(enlace ? { enlace } : {}) };
+    const la = actividad(serie);
+    switch (e.accion) {
+      case "subtarea.agregar": {
+        const cuantas = numero(d, "cuantas");
+        const que = cuantas === undefined ? " agregó subtareas a " : ` agregó ${cuantas} ${cuantas === 1 ? "subtarea" : "subtareas"} a `;
+        return armar([sujeto, que, ...la, "."], con);
+      }
+      case "subtarea.renombrar":
+        return armar([sujeto, " renombró una subtarea de ", ...la, "."], con);
+      case "subtarea.eliminar":
+        return armar([sujeto, " quitó una subtarea de ", ...la, "."], con);
+      case "subtarea.reordenar":
+        return armar([sujeto, " reordenó las subtareas de ", ...la, "."], con);
+    }
+  }
+
   // ---------- Fechas de actividades (ocurrencias) ----------
   if (e.accion in OCURRENCIAS || e.accion === "ocurrencia.subtarea") {
     const serie = numero(d, "serie_id");
