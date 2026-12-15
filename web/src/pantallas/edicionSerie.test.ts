@@ -80,6 +80,17 @@ describe("pedidoCorte", () => {
     expect(pedidoCorte(conPlazo.serie, { ...valores, plazoDias: "" }, "2026-11-20")).toStrictEqual({ desde: "2026-11-20", plazo_dias: 1 });
   });
 
+  it("al cortar, la fecha límite cuenta desde `desde`, no desde el inicio de la serie", () => {
+    // Diaria desde el 10 de noviembre, cortada el 20 y pasada a "Una sola vez" con límite el 22.
+    const diaria = detalleSerie({ serie: serieDetalle({ fecha_inicio: "2026-11-10" }) });
+    const { valores } = valoresDeSerie(diaria);
+    expect(valores.fechas.inicio).toBe("2026-11-10");
+    const v = { ...valores, regla: { ...valores.regla, tipo: "unica" as const }, fechaLimite: "2026-11-22" };
+    expect(pedidoCorte(diaria.serie, v, "2026-11-20")).toMatchObject({ desde: "2026-11-20", regla_tipo: "unica", plazo_dias: 3 });
+    // Lo mismo si el formulario ya trae el inicio fijado en `desde`.
+    expect(pedidoCorte(diaria.serie, { ...v, fechas: { ...v.fechas, inicio: "2026-11-20" } }, "2026-11-20")).toMatchObject({ plazo_dias: 3 });
+  });
+
   it("de una sola vez, el plazo sale de la fecha límite", () => {
     const unica = detalleSerie({ serie: serieDetalle({ regla_tipo: "unica", regla_intervalo: null, fecha_inicio: "2026-11-10", plazo_dias: 3 }) });
     const { valores } = valoresDeSerie(unica);

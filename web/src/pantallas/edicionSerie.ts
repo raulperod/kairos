@@ -93,7 +93,8 @@ export function pedidoCorte(serie: SerieDetalle, v: Valores, desde: string): Ped
   const aCargo = aCargoPedido(v);
   if (!mismoACargo(aCargo, pedidoDe(serie.a_cargo))) pedido.a_cargo = aCargo;
   if (v.arrastrar !== serie.arrastrar) pedido.arrastrar = v.arrastrar;
-  const plazo = plazoDe(v);
+  // El inicio de lo que se corta es `desde`: es el que ve y valida el formulario (`inicioFijo`).
+  const plazo = plazoDe({ ...v, fechas: { ...v.fechas, inicio: desde } });
   if (Number.isInteger(plazo) && plazo !== serie.plazo_dias) pedido.plazo_dias = plazo;
   return pedido;
 }
