@@ -212,6 +212,10 @@ describe("Calendario", () => {
       const { usuario } = await abrir("/calendario?vista=mes&fecha=2026-11-09", { [cal(DESDE, HASTA)]: vistaCalendario([cierre], DESDE, HASTA) });
       const lunes = await screen.findByRole("region", { name: /^Lunes 9 de noviembre/ });
       expect(within(lunes).getByText("hasta mié 11")).toBeInTheDocument();
+      // Visto el martes, la fila del lunes conserva su hora (no "vence mié 11"), también en celular.
+      const tira = within(lunes).getByRole("checkbox", { name: "Cerrar el inventario 09:00 · 1 h, hasta el miércoles 11" }).closest("li") as HTMLElement;
+      expect(tira.querySelector(".tira > .tira__registro")).toHaveTextContent(/^09:001 h$/);
+      expect(tira.querySelector(".tira__registro-corto")).toHaveAttribute("data-registro", "09:00 · 1 h");
       await usuario.click(screen.getByRole("button", { name: /^martes 10 de noviembre, hoy/ }));
       expect(await screen.findByText("Nada para este día")).toBeInTheDocument();
     });
@@ -220,6 +224,23 @@ describe("Calendario", () => {
       await abrir("/calendario?vista=dia&fecha=2026-11-09", { [cal("2026-11-09")]: vistaCalendario([cierre], "2026-11-09", "2026-11-09") });
       expect(await within(agenda()).findByText("hasta mié 11")).toBeInTheDocument();
       expect(within(agenda()).getByRole("link", { name: /^Cerrar el inventario, de 09:00 a 10:00, 1 h, hasta el miércoles 11$/ })).toBeInTheDocument();
+    });
+
+    it("en el Día en celular, visto en su último día, la tira conserva la hora y dice «hasta», no «vence hoy»", async () => {
+      vi.stubGlobal("matchMedia", (consulta: string) => ({
+        matches: consulta === CONSULTA_CELULAR,
+        media: consulta,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      const corto = { ...cierre, vence: HOY, plazo_dias: 2 };
+      await abrir("/calendario?vista=dia&fecha=2026-11-09", { [cal("2026-11-09")]: vistaCalendario([corto], "2026-11-09", "2026-11-09") });
+      const casilla = await screen.findByRole("checkbox", { name: "Cerrar el inventario 09:00 · 1 h, hasta el martes 10" });
+      const tira = casilla.closest("li") as HTMLElement;
+      expect(tira.querySelector(".tira > .tira__registro")).toHaveTextContent(/^09:001 h$/);
+      expect(tira.querySelector(".tira__registro-corto")).toHaveAttribute("data-registro", "09:00 · 1 h");
+      expect(within(tira).getByText("hasta mar 10")).toBeInTheDocument();
+      expect(within(tira).queryByText("vence hoy")).not.toBeInTheDocument();
     });
   });
 
