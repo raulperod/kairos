@@ -92,8 +92,16 @@ const crearPendiente = definir({
     const compacta = compactarSerie(categoria ? { ...serie, categoria } : serie);
     if (args.subtareas === undefined) return compacta;
     // El alta tampoco trae las subtareas: se leen para devolver sus ids.
-    const detalle = (await kairos.pedir("GET", `/api/series/${serie.id}`)).cuerpo as Objeto;
-    return { ...compacta, subtareas: compactarDetalle(detalle).subtareas };
+    // Si esa lectura falla la actividad ya existe: no se hace fallar la herramienta.
+    try {
+      const detalle = (await kairos.pedir("GET", `/api/series/${serie.id}`)).cuerpo as Objeto;
+      return { ...compacta, subtareas: compactarDetalle(detalle).subtareas };
+    } catch {
+      return {
+        ...compacta,
+        aviso: "La actividad se creó, pero no se pudieron leer sus subtareas; usa detalle_pendiente para verlas",
+      };
+    }
   },
 });
 

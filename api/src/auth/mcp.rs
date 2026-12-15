@@ -169,7 +169,8 @@ pub enum Permiso {
 }
 
 /// Permiso de `metodo` + `ruta` en modo interno; `None` si la ruta no está en la lista cerrada
-/// (incluido todo `DELETE`, salvo `DELETE /api/subtareas/:id`). `:id` debe ser un número; `:fecha`, un segmento no vacío.
+/// (incluido todo `DELETE`, salvo `DELETE /api/subtareas/:id`). `:id` debe ser un número; `:fecha`,
+/// un segmento no vacío.
 pub fn permiso_de(metodo: &str, ruta: &str) -> Option<Permiso> {
     let segmentos: Vec<&str> = ruta.strip_prefix("/api/")?.split('/').collect();
     let id = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
@@ -424,6 +425,8 @@ mod pruebas {
             ("DELETE", "/api/series/1/ocurrencias/2026-11-10"),
             ("DELETE", "/api/subtareas/abc"),
             ("DELETE", "/api/subtareas/"),
+            ("PUT", "/api/subtareas/7/ocurrencias/"),
+            ("PATCH", "/api/subtareas/abc"),
             ("GET", "/api/series"),
             ("POST", "/api/series/vista-previa"),
             ("GET", "/api/series/abc"),

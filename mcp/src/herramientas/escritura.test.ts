@@ -103,6 +103,21 @@ describe("crear_pendiente", () => {
     expect(r.datos.actividad_id).toBe(41);
   });
 
+  it("si falla la lectura de las subtareas no falla la herramienta: devuelve la actividad con un aviso", async () => {
+    const { env, llamadas } = entornoDePrueba({
+      "POST /api/series": () => Response.json(SERIE, { status: 201 }),
+      "GET /api/series/41": () => new Response("boom", { status: 500 }),
+    });
+    const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "Nueva", fecha: "2026-11-10", subtareas: ["Uno"] });
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual(["POST /api/series", "GET /api/series/41"]);
+    expect(r.datos.actividad_id).toBe(41);
+    expect(r.datos).not.toHaveProperty("subtareas");
+    expect(r.datos.aviso).toBe(
+      "La actividad se creó, pero no se pudieron leer sus subtareas; usa detalle_pendiente para verlas",
+    );
+  });
+
   it("sin subtareas es una sola llamada y no hay `subtareas` en la salida", async () => {
     const { env, llamadas, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
     const r = await llamar(env, AMBOS, "crear_pendiente", { titulo: "Nueva", fecha: "2026-11-10" });

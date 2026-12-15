@@ -1,4 +1,4 @@
-// El servidor MCP de `/mcp`: las ocho herramientas y la respuesta HTTP. Cada herramienta comprueba
+// El servidor MCP de `/mcp`: las herramientas (lectura y escritura) y la respuesta HTTP. Cada herramienta comprueba
 // su scope, cuenta el límite por minuto, llama a Kairos y compacta; las reglas las decide Kairos.
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpHandler } from "agents/mcp/server";
@@ -22,7 +22,7 @@ export function desafio401(env: Pick<Env, "URL_MCP">): string {
   );
 }
 
-/** Las ocho herramientas, ninguna otra. */
+/** Las doce herramientas, ninguna otra. */
 export const HERRAMIENTAS: Herramienta[] = [...HERRAMIENTAS_LECTURA, ...HERRAMIENTAS_ESCRITURA];
 
 /**
@@ -76,7 +76,7 @@ async function ejecutar(
   }
 }
 
-/** Servidor MCP con las ocho herramientas para la conexión de `props`. */
+/** Servidor MCP con las doce herramientas para la conexión de `props`. */
 export function crearServidor(env: Env, props: PropsMcp, desenlace: Desenlace = {}): McpServer {
   const servidor = new McpServer(
     { name: "kairos", title: "Kairos", version: "1.0.0" },

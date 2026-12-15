@@ -76,7 +76,7 @@ impl GrupoBitacora {
                 "auditoria.%",
             ],
             Self::Cuentas => &["equipo.%", "usuario.%"],
-            Self::Actividades => &["serie.%"],
+            Self::Actividades => &["serie.%", "subtarea.%"],
             Self::Ocurrencias => &["ocurrencia.%"],
             Self::Categorias => &["categoria.%"],
             Self::Conexiones => &["mcp.%"],
@@ -234,7 +234,7 @@ mod pruebas {
     ];
 
     /// Acciones que existen hoy en la bitácora.
-    const ACCIONES: [&str; 33] = [
+    const ACCIONES: [&str; 37] = [
         "sesion.inicio",
         "sesion.cierre",
         "sesion.fallo",
@@ -264,6 +264,10 @@ mod pruebas {
         "ocurrencia.posponer",
         "ocurrencia.omitir",
         "ocurrencia.subtarea",
+        "subtarea.agregar",
+        "subtarea.renombrar",
+        "subtarea.eliminar",
+        "subtarea.reordenar",
         "reporte.exportar",
         "auditoria.ver",
         "mcp.autorizar",

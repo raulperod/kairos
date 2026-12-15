@@ -126,7 +126,8 @@ la bitácora con `"via": "mcp"`; autorizar y revocar, como «Conexiones de IA».
 ## Riesgos que debes conocer
 
 - **La IA puede escribir** (crear, editar, completar, reabrir) dentro de su alcance. Si no lo quieres,
-  acepta con **Solo lectura**. No puede borrar actividades.
+  acepta con **Solo lectura**. Con escritura también puede **quitar subtareas** de tus actividades
+  personales (y sus marcas de hecha; no se deshace). No puede borrar actividades.
 - **Inyección de instrucciones:** el texto de tus pendientes (títulos, notas, comentarios) se le
   entrega a la IA. Si alguien te asigna o comparte un pendiente con texto hostil, podría intentar
   darle órdenes a tu IA. Con permiso de escritura el daño posible son cambios en tus pendientes

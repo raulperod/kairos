@@ -13,6 +13,7 @@ const NO_EXISTE = { error: { codigo: "no_encontrado", mensaje: "No" } };
 const ITEM = {
   serie_id: 41, titulo: "Nueva", hora: null, prioridad: "media", fecha_original: "2026-11-10",
   fecha_efectiva: "2026-11-10", situacion: "pendiente", categoria: null, version: 2,
+  subtareas: [{ id: 7, titulo: "Uno", hecha: false }, { id: 8, titulo: "Dos", hecha: true }],
 };
 const MENSAJE_SUBTAREA = "Esa subtarea no existe (o no la puedes ver); vuelve a leer detalle_pendiente";
 const MENSAJE_MARCADO = "Esa subtarea no existe o la actividad no tiene ese día; vuelve a leer detalle_pendiente";
@@ -108,7 +109,7 @@ describe("editar_subtarea", () => {
     expect(llamadas).toEqual(["PUT /api/subtareas/7/ocurrencias/2026-11-10"]);
     expect(cuerpos[0]).toEqual({ hecha: true });
     expect(r.datos.subtarea_id).toBe(7);
-    expect(r.datos.hecha).toBe(true);
+    expect(r.datos.hecha).toBe(false); // lo que dice Kairos (ITEM: la 7 no está hecha), no lo pedido
     expect(r.datos.ocurrencia).toMatchObject({ actividad_id: 41, fecha: "2026-11-10" });
   });
 
