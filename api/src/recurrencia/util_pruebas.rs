@@ -17,5 +17,6 @@ pub(crate) fn serie(regla: Regla, inicio: &str) -> Serie {
         fecha_fin: None,
         pausas: vec![],
         arrastrar: true,
+        plazo_dias: 1,
     }
 }

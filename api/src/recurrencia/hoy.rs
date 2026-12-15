@@ -22,7 +22,7 @@ pub struct VistaHoy {
 pub struct Atraso {
     /// Fecha original de la fila que lleva el atraso.
     pub de: NaiveDate,
-    /// La fecha más vieja de la racha.
+    /// El vencimiento de la fecha más vieja de la racha.
     pub desde: NaiveDate,
     /// Cuántas fechas sin resolver hay en la racha. Si la fila es la de hoy, no se cuenta a sí
     /// misma; si es una fila atrasada, sí se cuenta.
@@ -97,7 +97,14 @@ pub fn racha_actual(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> BT
 /// Vista de `hoy`: todo lo de hoy y, si la serie arrastra, una sola fila atrasada con su racha
 /// (más las pospuestas atrasadas, que siguen siendo filas propias y sin atraso).
 pub fn para_hoy(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> VistaHoy {
-    let del_dia = ocurrencias(serie, registros, hoy, hoy, hoy);
+    // Del día: las que tienen a `hoy` dentro de su plazo [fecha_efectiva, vence].
+    let primera = hoy
+        .checked_sub_days(Days::new(u64::from(serie.plazo_dias.saturating_sub(1))))
+        .unwrap_or(NaiveDate::MIN);
+    let del_dia: Vec<Ocurrencia> = ocurrencias(serie, registros, primera, hoy, hoy)
+        .into_iter()
+        .filter(|o| o.vence >= hoy)
+        .collect();
     if !serie.arrastrar {
         return VistaHoy {
             atrasadas: Vec::new(),
@@ -118,12 +125,13 @@ pub fn para_hoy(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> VistaH
     let mut atraso = None;
     if let Some(ultima) = propias.last().copied() {
         let racha = racha_de(&propias, registros, hoy);
-        let mas_vieja = racha.first().copied().unwrap_or(ultima.fecha_original);
-        if ultima.fecha_original == hoy {
-            // La fila de hoy lleva el atraso; Atrasadas solo trae pospuestas.
+        // Las propias no están pospuestas: su vencimiento sale de la fecha original.
+        let mas_vieja = serie.vence(racha.first().copied().unwrap_or(ultima.fecha_original));
+        if ultima.vence >= hoy {
+            // La fila de hoy (aún dentro de su plazo) lleva el atraso; Atrasadas solo trae pospuestas.
             if sin_resolver(ultima) && racha.len() > 1 {
                 atraso = Some(Atraso {
-                    de: hoy,
+                    de: ultima.fecha_original,
                     desde: mas_vieja,
                     fechas: (racha.len() - 1) as u32,
                 });
@@ -532,6 +540,76 @@ mod pruebas {
                 None => assert!(pasadas <= 1, "{nombre}"),
             }
         }
+    }
+
+    #[test]
+    fn con_plazo_sale_en_del_dia_cada_dia() {
+        let s = lunes("2026-11-09").con_plazo(3).unwrap();
+        for dia in ["2026-11-09", "2026-11-10", "2026-11-11"] {
+            let vista = para_hoy(&s, &[], f(dia));
+            assert_eq!(vista.del_dia.len(), 1, "{dia}");
+            assert_eq!(vista.del_dia[0].fecha_original, f("2026-11-09"), "{dia}");
+            assert_eq!(vista.del_dia[0].situacion, Situacion::Pendiente, "{dia}");
+            assert!(vista.atrasadas.is_empty(), "{dia}");
+        }
+        let vista = para_hoy(&s, &[], f("2026-11-12"));
+        assert!(vista.del_dia.is_empty());
+        let originales: Vec<_> = vista.atrasadas.iter().map(|o| o.fecha_original).collect();
+        assert_eq!(originales, vec![f("2026-11-09")]);
+        assert_eq!(vista.atrasadas[0].situacion, Situacion::Atrasada);
+    }
+
+    #[test]
+    fn racha_desde_el_vencimiento() {
+        // Cada 3 días desde el 1: el 1, 4, 7 y 10 sin resolver; la del 10 vence el 12.
+        let s = serie(Regla::Diaria { intervalo: 3 }, "2026-11-01")
+            .con_plazo(3)
+            .unwrap();
+        let vista = para_hoy(&s, &[], hoy());
+        assert_eq!(vista.del_dia[0].fecha_original, f("2026-11-10"));
+        assert_eq!(
+            vista.atraso,
+            Some(Atraso {
+                de: f("2026-11-10"),
+                desde: f("2026-11-03"),
+                fechas: 3
+            })
+        );
+    }
+
+    #[test]
+    fn sin_arrastre_desaparece_despues_de_vence() {
+        let mut s = lunes("2026-11-09").con_plazo(3).unwrap();
+        s.arrastrar = false;
+        let vista = para_hoy(&s, &[], f("2026-11-11"));
+        let originales: Vec<_> = vista.del_dia.iter().map(|o| o.fecha_original).collect();
+        assert_eq!(originales, vec![f("2026-11-09")]);
+        let vista = para_hoy(&s, &[], f("2026-11-12"));
+        assert!(vista.del_dia.is_empty());
+        assert!(vista.atrasadas.is_empty());
+        assert_eq!(vista.atraso, None);
+    }
+
+    #[test]
+    fn pospuesta_empalmada_no_truena() {
+        // La del 9 (plazo 7) se pospone al domingo 15: su ventana se empalma con la del 16.
+        let s = lunes("2026-11-09").con_plazo(7).unwrap();
+        let r = [pospuesta("2026-11-09", "2026-11-15")];
+        let vista = para_hoy(&s, &r, f("2026-11-16"));
+        let fechas: Vec<_> = vista
+            .del_dia
+            .iter()
+            .map(|o| (o.fecha_original, o.fecha_efectiva, o.situacion.clone()))
+            .collect();
+        assert_eq!(
+            fechas,
+            vec![
+                (f("2026-11-09"), f("2026-11-15"), Situacion::Pendiente),
+                (f("2026-11-16"), f("2026-11-16"), Situacion::Pendiente),
+            ]
+        );
+        assert!(vista.atrasadas.is_empty());
+        assert_eq!(vista.atraso, None);
     }
 
     #[test]

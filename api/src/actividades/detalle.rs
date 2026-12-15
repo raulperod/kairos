@@ -352,6 +352,7 @@ fn entrada(
         fecha_fin: None,
         pausas: Vec::new(),
         arrastrar: false,
+        plazo_dias: 1,
     };
     let ocurrencia = ocurrencias(
         &unica,

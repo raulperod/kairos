@@ -16,7 +16,7 @@ pub struct Cumplimiento {
 }
 
 /// Cumplimiento de `ocurrencias` (ya filtradas al periodo): cuenta solo las esperadas,
-/// es decir, las de fecha efectiva hasta `hoy`; porcentaje = completadas / (esperadas - omitidas).
+/// es decir, las que vencen hasta `hoy`; porcentaje = completadas / (esperadas - omitidas).
 pub fn cumplimiento(ocurrencias: &[Ocurrencia], hoy: NaiveDate) -> Cumplimiento {
     let mut c = Cumplimiento {
         esperadas: 0,
@@ -26,8 +26,8 @@ pub fn cumplimiento(ocurrencias: &[Ocurrencia], hoy: NaiveDate) -> Cumplimiento 
         tarde: 0,
         porcentaje: None,
     };
-    // Lo de fecha efectiva futura (incluso si ya se completó) aún no es esperado.
-    for o in ocurrencias.iter().filter(|o| o.fecha_efectiva <= hoy) {
+    // Lo que aún no vence (incluso si ya se completó) todavía no es esperado.
+    for o in ocurrencias.iter().filter(|o| o.vence <= hoy) {
         c.esperadas += 1;
         match o.situacion {
             Situacion::Completada { a_tiempo } => {
@@ -182,6 +182,18 @@ mod pruebas {
         assert_eq!(c.esperadas, 10);
         assert_eq!(c.completadas, 0);
         assert_eq!(c.a_tiempo, 0);
+    }
+
+    #[test]
+    fn esperada_hasta_que_vence() {
+        // Única del 9 con plazo de 3 días: vence el 11.
+        let s = serie(Regla::Unica, "2026-11-09").con_plazo(3).unwrap();
+        let esperadas = |dia: &str| {
+            let o = ocurrencias(&s, &[], f("2026-11-09"), f("2026-11-09"), f(dia));
+            cumplimiento(&o, f(dia)).esperadas
+        };
+        assert_eq!(esperadas("2026-11-10"), 0);
+        assert_eq!(esperadas("2026-11-11"), 1);
     }
 
     #[test]

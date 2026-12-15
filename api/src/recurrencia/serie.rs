@@ -1,7 +1,8 @@
 //! Serie de recurrencia: una regla con su vigencia, pausas y política de arrastre.
 
-use super::regla::{ErrorRegla, Regla};
-use chrono::NaiveDate;
+use super::generar::proximas;
+use super::regla::{ErrorRegla, PLAZO_MAXIMO, Regla, plazo_maximo};
+use chrono::{Days, NaiveDate};
 
 /// Periodo en que la serie no genera fechas; `hasta` en `None` es pausa indefinida.
 #[derive(Debug, Clone, PartialEq)]
@@ -18,6 +19,20 @@ pub struct Serie {
     pub fecha_fin: Option<NaiveDate>,
     pub pausas: Vec<Pausa>,
     pub arrastrar: bool,
+    /// Días para terminar cada ocurrencia, contando el de su fecha efectiva (1 a 31).
+    pub plazo_dias: u32,
+}
+
+/// Motivo por el que un plazo no es válido para la serie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorPlazo {
+    /// Fuera de 1 a 31 días.
+    FueraDeRango,
+    /// Alcanza la siguiente fecha de la regla; `siguiente` es la que genera después del inicio.
+    MayorQueElHueco {
+        maximo: u32,
+        siguiente: Option<NaiveDate>,
+    },
 }
 
 impl Serie {
@@ -41,14 +56,42 @@ impl Serie {
             fecha_fin,
             pausas,
             arrastrar,
+            plazo_dias: 1,
         })
+    }
+
+    /// La misma serie con `plazo_dias` días para terminar cada ocurrencia. `FueraDeRango` si no
+    /// está entre 1 y 31; `MayorQueElHueco` si alcanza la siguiente fecha de la regla.
+    pub fn con_plazo(self, plazo_dias: u32) -> Result<Serie, ErrorPlazo> {
+        if !(1..=PLAZO_MAXIMO).contains(&plazo_dias) {
+            return Err(ErrorPlazo::FueraDeRango);
+        }
+        let maximo = plazo_maximo(&self.regla);
+        if plazo_dias > maximo {
+            let siguiente = self
+                .fecha_inicio
+                .succ_opt()
+                .and_then(|manana| proximas(&self, manana, 1).first().copied());
+            return Err(ErrorPlazo::MayorQueElHueco { maximo, siguiente });
+        }
+        Ok(Serie { plazo_dias, ..self })
+    }
+
+    /// Último día para terminar una ocurrencia con esa fecha efectiva (días naturales).
+    pub fn vence(&self, fecha_efectiva: NaiveDate) -> NaiveDate {
+        let extra = u64::from(self.plazo_dias.saturating_sub(1));
+        fecha_efectiva
+            .checked_add_days(Days::new(extra))
+            .unwrap_or(NaiveDate::MAX)
     }
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::recurrencia::regla::DiasSemana;
     use crate::recurrencia::util_pruebas::f;
+    use chrono::Weekday;
 
     #[test]
     fn pausa_invertida_es_invalida() {
@@ -60,6 +103,36 @@ mod pruebas {
             Serie::nueva(Regla::Unica, f("2026-11-01"), None, vec![pausa], true).err(),
             Some(ErrorRegla::RangoInvalido)
         );
+    }
+
+    #[test]
+    fn con_plazo_valida() {
+        let unica = Serie::nueva(Regla::Unica, f("2026-11-09"), None, vec![], true).unwrap();
+        for plazo in [0, 32] {
+            assert_eq!(
+                unica.clone().con_plazo(plazo).err(),
+                Some(ErrorPlazo::FueraDeRango)
+            );
+        }
+        let lunes = Serie::nueva(
+            Regla::Semanal {
+                intervalo: 1,
+                dias: DiasSemana::de(&[Weekday::Mon]),
+            },
+            f("2026-11-09"),
+            None,
+            vec![],
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            lunes.clone().con_plazo(8).err(),
+            Some(ErrorPlazo::MayorQueElHueco {
+                maximo: 7,
+                siguiente: Some(f("2026-11-16")),
+            })
+        );
+        assert_eq!(lunes.con_plazo(7).map(|s| s.plazo_dias), Ok(7));
     }
 
     #[test]

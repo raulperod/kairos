@@ -576,6 +576,7 @@ pub fn item_de(
         fecha_fin: None,
         pausas: Vec::new(),
         arrastrar: preparada.serie.arrastrar,
+        plazo_dias: 1,
     };
     buscar(&preparada.serie)
         .or_else(|| buscar(&unica))

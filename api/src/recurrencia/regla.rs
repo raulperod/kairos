@@ -5,6 +5,9 @@ use chrono::{NaiveDate, Weekday};
 /// Intervalo máximo permitido (cada N días, semanas o meses).
 const INTERVALO_MAXIMO: i64 = 1000;
 
+/// Plazo más largo permitido para cualquier regla, en días.
+pub const PLAZO_MAXIMO: u32 = 31;
+
 /// Conjunto de días de la semana como máscara de bits (bit 0 = lunes … bit 6 = domingo).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiasSemana(u8);
@@ -263,6 +266,34 @@ impl Regla {
     }
 }
 
+/// Plazo más largo (en días) que admite la regla: el menor hueco entre dos fechas consecutivas
+/// que genera, así nunca hay dos ocurrencias de la misma serie vivas a la vez. Tope de 31.
+pub fn plazo_maximo(regla: &Regla) -> u32 {
+    let maximo = match regla {
+        Regla::Unica | Regla::Anual { .. } => PLAZO_MAXIMO,
+        Regla::Diaria { intervalo } => *intervalo,
+        Regla::Semanal { intervalo, dias } => {
+            // Días marcados como desplazamiento desde el lunes, dentro de un ciclo de 7·intervalo.
+            let marcados: Vec<u32> = (0..7).filter(|d| dias.bits() & (1 << d) != 0).collect();
+            let ciclo = intervalo.saturating_mul(7);
+            let (Some(primero), Some(ultimo)) = (marcados.first(), marcados.last()) else {
+                return PLAZO_MAXIMO;
+            };
+            // El salto del último marcado al primero del ciclo siguiente también es un hueco.
+            marcados
+                .windows(2)
+                .map(|par| par[1] - par[0])
+                .chain([ciclo - ultimo + primero])
+                .min()
+                .unwrap_or(ciclo)
+        }
+        Regla::MensualDia { intervalo, .. } | Regla::MensualPosicion { intervalo, .. } => {
+            intervalo.saturating_mul(28)
+        }
+    };
+    maximo.min(PLAZO_MAXIMO)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -419,6 +450,50 @@ mod pruebas {
         for r in una_de_cada_tipo() {
             let esperado = !matches!(r, Regla::Diaria { .. });
             assert_eq!(r.arrastrar_por_defecto(), esperado);
+        }
+    }
+
+    #[test]
+    fn plazo_maximo_por_regla() {
+        let semanal = |intervalo, dias: &[Weekday]| Regla::Semanal {
+            intervalo,
+            dias: DiasSemana::de(dias),
+        };
+        let todos = [
+            Weekday::Mon,
+            Weekday::Tue,
+            Weekday::Wed,
+            Weekday::Thu,
+            Weekday::Fri,
+            Weekday::Sat,
+            Weekday::Sun,
+        ];
+        let casos = [
+            (Regla::Unica, 31),
+            (Regla::Diaria { intervalo: 1 }, 1),
+            (Regla::Diaria { intervalo: 3 }, 3),
+            (semanal(1, &[Weekday::Mon]), 7),
+            (semanal(1, &[Weekday::Mon, Weekday::Thu]), 3),
+            (semanal(2, &[Weekday::Mon]), 14),
+            (semanal(1, &todos), 1),
+            (
+                Regla::MensualDia {
+                    intervalo: 1,
+                    dia: 15,
+                },
+                28,
+            ),
+            (
+                Regla::MensualDia {
+                    intervalo: 2,
+                    dia: 15,
+                },
+                31,
+            ),
+            (Regla::Anual { mes: 3, dia: 15 }, 31),
+        ];
+        for (regla, maximo) in casos {
+            assert_eq!(plazo_maximo(&regla), maximo, "{regla:?}");
         }
     }
 

@@ -16,5 +16,5 @@ pub use cumplimiento::{Cumplimiento, cumplimiento, porcentaje, racha, racha_hast
 pub use generar::{fechas, proximas};
 pub use hoy::{Atraso, VENTANA_ARRASTRE_DIAS, VistaHoy, para_hoy, racha_actual};
 pub use ocurrencia::{Estado, Ocurrencia, Registro, Situacion, ocurrencias};
-pub use regla::{CamposRegla, DiasSemana, ErrorRegla, Posicion, Regla};
-pub use serie::{Pausa, Serie};
+pub use regla::{CamposRegla, DiasSemana, ErrorRegla, PLAZO_MAXIMO, Posicion, Regla, plazo_maximo};
+pub use serie::{ErrorPlazo, Pausa, Serie};

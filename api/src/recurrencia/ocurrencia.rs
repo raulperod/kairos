@@ -55,11 +55,13 @@ pub enum Situacion {
     Omitida,
 }
 
-/// Una ocurrencia con su fecha efectiva y su situación.
+/// Una ocurrencia con su fecha efectiva, su vencimiento y su situación.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ocurrencia {
     pub fecha_original: NaiveDate,
     pub fecha_efectiva: NaiveDate,
+    /// Último día del plazo: `fecha_efectiva + plazo_dias − 1`.
+    pub vence: NaiveDate,
     pub situacion: Situacion,
     pub pospuesta: bool,
 }
@@ -103,18 +105,20 @@ pub fn ocurrencias(
                 continue;
             }
         }
+        let vence = serie.vence(efectiva);
         let situacion = match registro.map(|r| (r.estado, r.completada_el)) {
             Some((Estado::Completada, completada_el)) => Situacion::Completada {
                 // Sin `completada_el` (dato inconsistente) se cuenta como tarde.
-                a_tiempo: completada_el.is_some_and(|dia| dia <= efectiva),
+                a_tiempo: completada_el.is_some_and(|dia| dia <= vence),
             },
             Some((Estado::Omitida, _)) => Situacion::Omitida,
-            _ if efectiva < hoy => Situacion::Atrasada,
+            _ if vence < hoy => Situacion::Atrasada,
             _ => Situacion::Pendiente,
         };
         resultado.push(Ocurrencia {
             fecha_original: original,
             fecha_efectiva: efectiva,
+            vence,
             situacion,
             pospuesta: registro.is_some_and(|r| r.fecha_nueva.is_some()),
         });
@@ -358,6 +362,92 @@ mod pruebas {
         assert_eq!(
             originales,
             vec![f("2026-11-11"), f("2026-11-12"), f("2026-11-13")]
+        );
+    }
+
+    /// Única del 2026-11-09 con plazo de 3 días (vence el 11).
+    fn unica_con_plazo() -> Serie {
+        serie(Regla::Unica, "2026-11-09").con_plazo(3).unwrap()
+    }
+
+    #[test]
+    fn vence_es_inicio_mas_plazo_menos_uno() {
+        let o = ocurrencias(
+            &unica_con_plazo(),
+            &[],
+            f("2026-11-09"),
+            f("2026-11-09"),
+            hoy(),
+        );
+        assert_eq!(o[0].vence, f("2026-11-11"));
+    }
+
+    #[test]
+    fn pendiente_hasta_el_vencimiento() {
+        let s = unica_con_plazo();
+        let el = |dia: &str| {
+            ocurrencias(&s, &[], f("2026-11-09"), f("2026-11-09"), f(dia))[0]
+                .situacion
+                .clone()
+        };
+        assert_eq!(el("2026-11-11"), Situacion::Pendiente);
+        assert_eq!(el("2026-11-12"), Situacion::Atrasada);
+    }
+
+    #[test]
+    fn a_tiempo_contra_vence() {
+        let s = unica_con_plazo();
+        let cerrada_el = |dia: &str| {
+            let r = [reg("2026-11-09", Estado::Completada, None, Some(dia))];
+            ocurrencias(&s, &r, f("2026-11-09"), f("2026-11-09"), f("2026-11-20"))[0]
+                .situacion
+                .clone()
+        };
+        assert_eq!(
+            cerrada_el("2026-11-11"),
+            Situacion::Completada { a_tiempo: true }
+        );
+        assert_eq!(
+            cerrada_el("2026-11-12"),
+            Situacion::Completada { a_tiempo: false }
+        );
+    }
+
+    #[test]
+    fn plazo_cruza_fin_de_anio() {
+        let s = serie(Regla::Unica, "2026-12-30").con_plazo(4).unwrap();
+        let o = ocurrencias(&s, &[], f("2026-12-30"), f("2026-12-30"), hoy());
+        assert_eq!(o[0].vence, f("2027-01-02"));
+    }
+
+    #[test]
+    fn plazo_uno_igual_que_antes() {
+        let r = [
+            reg("2026-11-03", Estado::Pospuesta, Some("2026-11-05"), None),
+            reg("2026-11-07", Estado::Completada, None, Some("2026-11-08")),
+            reg("2026-11-08", Estado::Completada, None, Some("2026-11-08")),
+            reg("2026-11-09", Estado::Omitida, None, None),
+            reg("2026-11-11", Estado::Pospuesta, Some("2026-11-12"), None),
+        ];
+        let antes = ocurrencias(&diaria(), &r, f("2026-11-01"), f("2026-11-15"), hoy());
+        let con_uno = diaria().con_plazo(1).unwrap();
+        let ahora = ocurrencias(&con_uno, &r, f("2026-11-01"), f("2026-11-15"), hoy());
+        assert_eq!(ahora, antes);
+        assert!(ahora.iter().all(|o| o.vence == o.fecha_efectiva));
+        use Situacion::*;
+        let mut esperadas = vec![Atrasada; 6]; // 1, 2, 3 (en el 5), 4, 5 y 6
+        esperadas.extend([
+            Completada { a_tiempo: false },
+            Completada { a_tiempo: true },
+            Omitida,
+        ]);
+        esperadas.extend(vec![Pendiente; 6]); // 10, 11 y 12 (en el 12), 13, 14 y 15
+        assert_eq!(
+            ahora
+                .iter()
+                .map(|o| o.situacion.clone())
+                .collect::<Vec<_>>(),
+            esperadas
         );
     }
 
