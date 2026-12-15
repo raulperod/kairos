@@ -88,7 +88,8 @@ const detallePendiente = definir({
   titulo: "Detalle de un pendiente",
   descripcion:
     "Notas, subtareas, repetición, próximas fechas e historial de ocurrencias de una actividad. Con " +
-    "`fecha`, también el estado de la ocurrencia de ese día.",
+    "`fecha`, también el estado de la ocurrencia de ese día y qué subtareas están hechas (`hecha`). " +
+    "Cada subtarea trae su `subtarea_id`, que piden las herramientas de subtareas.",
   tipo: "lectura",
   anotaciones: ANOTACIONES,
   entrada: z.object({
