@@ -1,4 +1,4 @@
-// Las cuatro herramientas de escritura (scope `pendientes:escribir`). Kairos decide qué se puede:
+// Las herramientas de escritura (scope `pendientes:escribir`). Kairos decide qué se puede:
 // crear y editar solo lo personal, completar y reabrir lo que el usuario tiene a cargo.
 import { z } from "zod";
 import { compactarDetalle, compactarItem, compactarSerie, hoyEnZona, sumarDias } from "../compacto";
@@ -18,6 +18,7 @@ import {
   titulo,
   titulosDeSubtareas,
 } from "./esquemas";
+import { HERRAMIENTAS_SUBTAREAS } from "./subtareas";
 
 type Objeto = Record<string, unknown>;
 
@@ -266,4 +267,5 @@ export const HERRAMIENTAS_ESCRITURA: Herramienta[] = [
   editarPendiente,
   completarPendiente,
   reabrirPendiente,
+  ...HERRAMIENTAS_SUBTAREAS,
 ];

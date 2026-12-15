@@ -16,24 +16,28 @@ para Claude y para otros clientes (desde la 1.8.1).
 
 ## Qué puede hacer la IA
 
-Ocho herramientas, ninguna borra nada:
+Doce herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no se puede borrar una actividad:
 
 | Herramienta | Permiso | Qué hace |
 |---|---|---|
 | `pendientes_de_hoy` | leer | Lo de hoy, incluidas las recurrentes |
 | `pendientes_atrasados` | leer | Las atrasadas de Hoy (últimos 90 días, series con arrastre) |
 | `buscar_pendientes` | leer | Búsqueda por texto, periodo, categoría y estado |
-| `detalle_pendiente` | leer | Notas, subtareas e historial de una actividad |
-| `crear_pendiente` | escribir | Crea una actividad **personal** |
+| `detalle_pendiente` | leer | Notas, subtareas (con su `subtarea_id`, y si están hechas ese día) e historial de una actividad |
+| `crear_pendiente` | escribir | Crea una actividad **personal**, con subtareas si se indican |
 | `editar_pendiente` | escribir | Edita una actividad **personal** |
 | `completar_pendiente` | escribir | Completa la ocurrencia de una fecha |
 | `reabrir_pendiente` | escribir | Deshace ese completar |
+| `agregar_subtareas` | escribir | Agrega subtareas (máximo 20) a una actividad **personal** |
+| `editar_subtarea` | escribir | Renombra una subtarea (**personal**) y/o la marca o desmarca en una fecha |
+| `eliminar_subtarea` | escribir | Quita una subtarea (**personal**) y sus marcas |
+| `reordenar_subtareas` | escribir | Cambia el orden de las subtareas (**personal**) |
 
 Alcance, igual para todos los roles (también jefes y administradores):
 
 - **Leer:** lo que tú ves en Hoy y en tu búsqueda, incluido lo del equipo que tienes a cargo.
-- **Completar y reabrir:** lo que tienes a cargo.
-- **Crear y editar:** solo actividades personales (tuyas, solo contigo como responsable, sin
+- **Completar y reabrir**, y marcar subtareas en una fecha: lo que tienes a cargo.
+- **Crear y editar** (también agregar, renombrar, quitar y reordenar subtareas): solo actividades personales (tuyas, solo contigo como responsable, sin
   «para el equipo»).
 - Editar nunca corta una serie con historial: la hora y la fecha de fin de una actividad con
   historial se cambian desde Kairos. La regla de recurrencia tampoco se edita por la IA.
@@ -122,7 +126,7 @@ la bitácora con `"via": "mcp"`; autorizar y revocar, como «Conexiones de IA».
 ## Riesgos que debes conocer
 
 - **La IA puede escribir** (crear, editar, completar, reabrir) dentro de su alcance. Si no lo quieres,
-  acepta con **Solo lectura**. No puede borrar.
+  acepta con **Solo lectura**. No puede borrar actividades.
 - **Inyección de instrucciones:** el texto de tus pendientes (títulos, notas, comentarios) se le
   entrega a la IA. Si alguien te asigna o comparte un pendiente con texto hostil, podría intentar
   darle órdenes a tu IA. Con permiso de escritura el daño posible son cambios en tus pendientes

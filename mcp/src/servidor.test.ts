@@ -23,6 +23,10 @@ const HERRAMIENTAS = [
   "editar_pendiente",
   "completar_pendiente",
   "reabrir_pendiente",
+  "agregar_subtareas",
+  "editar_subtarea",
+  "eliminar_subtarea",
+  "reordenar_subtareas",
 ];
 const LECTURA = HERRAMIENTAS.slice(0, 4);
 const ESCRITURA = HERRAMIENTAS.slice(4);
@@ -37,13 +41,14 @@ async function listar() {
 }
 
 describe("tools/list", () => {
-  it("registra exactamente las ocho herramientas", async () => {
+  it("registra exactamente las doce herramientas", async () => {
     const nombres = (await listar()).map((h) => h.name).sort();
     expect(nombres).toEqual([...HERRAMIENTAS].sort());
   });
 
   it("ninguna se llama ni se describe como borrar", async () => {
-    for (const h of await listar()) {
+    // `eliminar_subtarea` es la única que quita algo (y solo una subtarea).
+    for (const h of (await listar()).filter((x) => x.name !== "eliminar_subtarea")) {
       const texto = `${h.name} ${h.title ?? ""} ${h.description ?? ""}`;
       expect(texto, h.name).not.toMatch(/borr|elimin|delete|remove|suprim/i);
     }
@@ -54,13 +59,21 @@ describe("tools/list", () => {
     for (const nombre of LECTURA) {
       expect(porNombre[nombre], nombre).toEqual({ readOnlyHint: true, openWorldHint: false });
     }
-    for (const nombre of ESCRITURA) expect(porNombre[nombre].destructiveHint, nombre).toBe(false);
+    for (const nombre of ESCRITURA) {
+      expect(porNombre[nombre].destructiveHint, nombre).toBe(nombre === "eliminar_subtarea");
+    }
     expect(porNombre.crear_pendiente).toEqual({
       readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false,
     });
-    for (const nombre of ["editar_pendiente", "completar_pendiente", "reabrir_pendiente"]) {
+    for (const nombre of [
+      "editar_pendiente", "completar_pendiente", "reabrir_pendiente", "editar_subtarea", "reordenar_subtareas",
+    ]) {
       expect(porNombre[nombre], nombre).toEqual({ destructiveHint: false, idempotentHint: true, openWorldHint: false });
     }
+    expect(porNombre.agregar_subtareas).toEqual({
+      readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false,
+    });
+    expect(porNombre.eliminar_subtarea.destructiveHint).toBe(true);
   });
 });
 
