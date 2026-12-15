@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 /// Líneas como máximo en "Necesitan atención".
 pub const ATENCION_MAXIMA: usize = 10;
 
-/// Una serie con algo atrasado y su fecha original más vieja sin resolver.
+/// Una serie con algo atrasado y su vencimiento más viejo sin resolver.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LineaAtrasada {
     pub serie_id: i64,
@@ -31,6 +31,8 @@ pub struct LineaHoy {
     /// Fecha más vieja de la racha sin resolver de la serie y cuántas fechas lleva sin hacer,
     /// cuando la fila de hoy la lleva.
     pub atraso: Option<(NaiveDate, u32)>,
+    /// Último día del plazo, solo cuando todavía no es hoy (`vence > hoy`).
+    pub vence: Option<NaiveDate>,
 }
 
 /// Contenido del resumen matutino.
@@ -44,10 +46,10 @@ pub struct ResumenDia {
 /// Desde la vista Hoy: solo lo pendiente o atrasado; `None` si no queda nada.
 pub fn resumen_dia(hoy: &Hoy) -> Option<ResumenDia> {
     // Una línea por serie (en orden de id), con su fecha sin resolver más vieja: el `desde` de
-    // la racha si la fila la lleva, o su fecha original.
+    // la racha si la fila la lleva, o su vencimiento.
     let mut por_serie: BTreeMap<i64, LineaAtrasada> = BTreeMap::new();
     for item in hoy.atrasadas.iter().filter(|i| sin_resolver(i.situacion)) {
-        let fecha = item.atraso.map_or(item.fecha_original, |a| a.desde);
+        let fecha = item.atraso.map_or(item.vence, |a| a.desde);
         por_serie
             .entry(item.serie_id)
             .and_modify(|linea| linea.fecha = linea.fecha.min(fecha))
@@ -70,6 +72,7 @@ pub fn resumen_dia(hoy: &Hoy) -> Option<ResumenDia> {
             titulo: i.titulo.clone(),
             hora: i.hora.clone(),
             atraso: i.atraso.map(|a| (a.desde, a.fechas)),
+            vence: (i.vence > hoy.fecha).then_some(i.vence),
         })
         .collect();
     (!atrasadas.is_empty() || !hoy_lineas.is_empty()).then_some(ResumenDia {
@@ -98,7 +101,7 @@ pub struct LineaPersona {
 /// Por qué una serie necesita atención (en orden de prioridad).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MotivoAtencion {
-    /// Fecha original más vieja sin resolver.
+    /// Vencimiento más viejo sin resolver.
     SinResolverDesde(NaiveDate),
     /// Cuántas se omitieron.
     Omitida(u32),
@@ -201,10 +204,9 @@ fn atencion(
         let mas_vieja = lista
             .iter()
             .filter(|o| {
-                o.fecha_efectiva <= hoy
-                    && matches!(o.situacion, Situacion::Pendiente | Situacion::Atrasada)
+                o.vence <= hoy && matches!(o.situacion, Situacion::Pendiente | Situacion::Atrasada)
             })
-            .map(|o| o.fecha_original)
+            .map(|o| o.vence)
             .min();
         let motivo = match mas_vieja {
             Some(fecha) => Some(MotivoAtencion::SinResolverDesde(fecha)),

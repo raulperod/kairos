@@ -35,6 +35,7 @@ fn de_hoy(serie_id: i64, titulo: &str, hora: Option<&str>) -> LineaHoy {
         titulo: titulo.to_string(),
         hora: hora.map(str::to_string),
         atraso: None,
+        vence: None,
     }
 }
 
@@ -905,4 +906,24 @@ fn enlaces_absolutos_con_la_base() {
     assert!(correos[3].texto.contains(
         "https://kairos.example.com/seguimiento/estadisticas?desde=2026-11-09&hasta=2026-11-15"
     ));
+}
+
+#[test]
+fn tira_del_resumen_dice_vence() {
+    let mut r = resumen_ivan();
+    r.hoy[0].vence = Some(f("2026-11-18"));
+    let c = resumen(&r, hora(7, 30), BASE);
+    assert!(c.html.contains("vence mié 18"), "{}", c.html);
+    assert!(
+        c.texto
+            .contains("Verificar respaldo nocturno · vence mié 18"),
+        "{}",
+        c.texto
+    );
+    // Solo la que tiene vence lleva el dato.
+    assert_eq!(c.texto.matches("vence").count(), 1);
+    assert_eq!(c.html.matches("vence ").count(), 1);
+    // Con `vence` igual a hoy (o sin él) no se agrega dato.
+    let sin = resumen(&resumen_ivan(), hora(7, 30), BASE);
+    assert!(!sin.html.contains("vence") && !sin.texto.contains("vence"));
 }

@@ -85,6 +85,7 @@ fn resumen_lista_atrasadas_y_hoy_sin_lo_resuelto() {
             titulo: "Serie 2".to_string(),
             hora: None,
             atraso: None,
+            vence: None,
         }]
     );
     // Solo con atrasadas también se envía.
@@ -111,6 +112,7 @@ fn resumen_serie_de_hoy_con_atraso_no_se_duplica_y_su_linea_de_hoy_lo_lleva() {
             titulo: "Serie 1".to_string(),
             hora: None,
             atraso: Some((f("2026-11-08"), 2)),
+            vence: None,
         }]
     );
 }
@@ -501,4 +503,84 @@ fn semanal_sin_nada_que_contar() {
         ..vacio
     };
     assert!(!solo_atencion.sin_nada_que_contar());
+}
+
+// ---- Plazo en días ----
+
+/// Única que empieza en `inicio` y da `plazo` días para terminarla.
+fn unica_con_plazo(id: i64, inicio: &str, plazo: i64) -> FilaSerie {
+    FilaSerie {
+        regla_tipo: "unica".to_string(),
+        regla_intervalo: None,
+        fecha_inicio: inicio.to_string(),
+        plazo_dias: plazo,
+        ..fila(id)
+    }
+}
+
+#[test]
+fn resumen_lista_la_de_plazo_con_su_vence() {
+    // Única de hoy (10 nov) con 2 días: vence mañana; la de plazo 1 no lleva vence.
+    let series = [
+        unica_con_plazo(1, "2026-11-10", 2),
+        unica_con_plazo(2, "2026-11-10", 1),
+    ];
+    let hoy_vista = vista(&series, &[]);
+    let resumen = resumen_dia(&hoy_vista).expect("hay pendientes");
+    let vence: Vec<_> = resumen.hoy.iter().map(|l| (l.serie_id, l.vence)).collect();
+    assert_eq!(vence, vec![(1, Some(f("2026-11-11"))), (2, None)]);
+}
+
+#[test]
+fn resumen_el_ultimo_dia_del_plazo_no_agrega_vence() {
+    // Única del 9 con 2 días: hoy (10) es el último día y no hay dato extra.
+    let hoy_vista = vista(&[unica_con_plazo(1, "2026-11-09", 2)], &[]);
+    let resumen = resumen_dia(&hoy_vista).expect("hay pendientes");
+    assert!(resumen.atrasadas.is_empty());
+    assert_eq!(resumen.hoy.len(), 1);
+    assert_eq!(resumen.hoy[0].vence, None);
+}
+
+#[test]
+fn linea_atrasada_usa_vence_sin_racha() {
+    // Única del 5 con 2 días que arrastra (sin racha): venció el 6, y esa es la fecha de la línea.
+    let serie = FilaSerie {
+        arrastrar: 1,
+        ..unica_con_plazo(1, "2026-11-05", 2)
+    };
+    let hoy_vista = vista(&[serie], &[]);
+    let resumen = resumen_dia(&hoy_vista).expect("hay atrasadas");
+    assert_eq!(
+        resumen.atrasadas,
+        vec![LineaAtrasada {
+            serie_id: 1,
+            titulo: "Serie 1".to_string(),
+            fecha: f("2026-11-06"),
+        }]
+    );
+}
+
+#[test]
+fn atencion_no_cuenta_la_que_no_ha_vencido() {
+    // Semana del 2 al 8, hoy 10 nov. La 1 (única del 8, 2 días) venció el 9: sin resolver
+    // desde el 9, no desde el 8. La 2 (única del 8, 5 días) vence el 12: sigue en su plazo.
+    let series = [de_unica(1, "2026-11-08", 2), de_unica(2, "2026-11-08", 5)];
+    let s = semanal(&series, &[]);
+    assert_eq!(
+        s.atencion,
+        vec![LineaAtencion {
+            serie_id: 1,
+            titulo: "Serie 1".to_string(),
+            responsable: "Ana".to_string(),
+            motivo: MotivoAtencion::SinResolverDesde(f("2026-11-09")),
+        }]
+    );
+}
+
+/// `unica_con_plazo` a cargo de Ana, del equipo 4.
+fn de_unica(id: i64, inicio: &str, plazo: i64) -> FilaSerie {
+    FilaSerie {
+        a_cargo: a_cargo_de_una(7, "Ana", Some(4)),
+        ..unica_con_plazo(id, inicio, plazo)
+    }
 }

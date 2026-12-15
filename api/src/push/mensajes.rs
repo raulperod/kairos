@@ -242,6 +242,7 @@ mod pruebas {
             titulo: titulo.into(),
             hora: hora.map(Into::into),
             atraso: None,
+            vence: None,
         }
     }
 

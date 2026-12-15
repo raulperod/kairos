@@ -486,7 +486,12 @@ pub fn resumen(r: &ResumenDia, hora_resumen: NaiveTime, base: &str) -> Correo {
                     ),
                     None => escapar(&l.titulo),
                 };
-                tira(&margen, &titulo, "", i == 0, TINTA2)
+                // Dentro de su plazo: el último día, bajo el título. Con atraso ya hay dato.
+                let vence = match (l.atraso, l.vence) {
+                    (None, Some(v)) => format!("vence {}", dia_numero(v)),
+                    _ => String::new(),
+                };
+                tira(&margen, &titulo, &vence, i == 0, TINTA2)
             })
             .collect();
         let arriba = if n_atr > 0 { 28 } else { 24 };
@@ -500,9 +505,13 @@ pub fn resumen(r: &ResumenDia, hora_resumen: NaiveTime, base: &str) -> Correo {
                     fechas_sin_hacer(n)
                 )
             });
+            let vence = match (l.atraso, l.vence) {
+                (None, Some(v)) => format!(" · vence {}", dia_numero(v)),
+                _ => String::new(),
+            };
             let _ = writeln!(
                 texto,
-                "  {:<5}  {}{atraso}",
+                "  {:<5}  {}{atraso}{vence}",
                 l.hora.as_deref().unwrap_or(""),
                 l.titulo
             );
