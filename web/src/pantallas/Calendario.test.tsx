@@ -192,6 +192,37 @@ describe("Calendario", () => {
     expect(llamadas.some((l) => l.ruta === "/api/calendario?desde=2026-11-09&hasta=2026-11-15")).toBe(true);
   });
 
+  describe("plazo de varios días", () => {
+    // Del lunes 9 al miércoles 11: el calendario la trae solo en su día de inicio.
+    const cierre = item({ serie_id: 30, titulo: "Cerrar el inventario", hora: "09:00", duracion_min: 60, fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", plazo_dias: 3, vence: "2026-11-11" });
+
+    it("en la Semana, la mini tarjeta dice «hasta mié 11» y solo va el lunes", async () => {
+      await abrir(`/calendario?vista=semana&fecha=${HOY}`, { [cal("2026-11-09", "2026-11-15")]: vistaCalendario([cierre], "2026-11-09", "2026-11-15") });
+      const lunes = await screen.findByRole("region", { name: "Lunes 9 de noviembre" });
+      expect(within(lunes).getByText("hasta mié 11")).toBeInTheDocument();
+      expect(within(lunes).getByRole("link", { name: /Cerrar el inventario, hasta el miércoles 11/ })).toBeInTheDocument();
+      for (const dia of ["Martes 10 de noviembre, hoy", "Miércoles 11 de noviembre"]) {
+        expect(within(screen.getByRole("region", { name: dia })).queryByText("Cerrar el inventario")).not.toBeInTheDocument();
+      }
+    });
+
+    it("en el Mes, la lista del lunes dice «hasta mié 11» y la del martes no la trae", async () => {
+      const DESDE = "2026-10-26";
+      const HASTA = "2026-12-06";
+      const { usuario } = await abrir("/calendario?vista=mes&fecha=2026-11-09", { [cal(DESDE, HASTA)]: vistaCalendario([cierre], DESDE, HASTA) });
+      const lunes = await screen.findByRole("region", { name: /^Lunes 9 de noviembre/ });
+      expect(within(lunes).getByText("hasta mié 11")).toBeInTheDocument();
+      await usuario.click(screen.getByRole("button", { name: /^martes 10 de noviembre, hoy/ }));
+      expect(await screen.findByText("Nada para este día")).toBeInTheDocument();
+    });
+
+    it("en el Día, el bloque de la agenda dice «hasta mié 11»", async () => {
+      await abrir("/calendario?vista=dia&fecha=2026-11-09", { [cal("2026-11-09")]: vistaCalendario([cierre], "2026-11-09", "2026-11-09") });
+      expect(await within(agenda()).findByText("hasta mié 11")).toBeInTheDocument();
+      expect(within(agenda()).getByRole("link", { name: /^Cerrar el inventario, de 09:00 a 10:00, 1 h, hasta el miércoles 11$/ })).toBeInTheDocument();
+    });
+  });
+
   it("un día sin nada muestra «Nada para este día»", async () => {
     await abrir("/calendario?vista=dia&fecha=2026-11-22", { [cal("2026-11-22")]: vistaCalendario([], "2026-11-22", "2026-11-22") });
     expect(await screen.findByText("Nada para este día")).toBeInTheDocument();

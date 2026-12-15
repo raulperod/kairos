@@ -161,6 +161,19 @@ describe("DetalleActividad", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Algo falló");
     });
 
+    it("con plazo de varios días dice «Plazo: lun 9 → mié 11 nov»", async () => {
+      const fecha = "2026-11-09";
+      const conPlazo = ok(detalleSerie({ ocurrencia: item({ fecha_original: fecha, fecha_efectiva: fecha, plazo_dias: 3, vence: "2026-11-11" }) }));
+      await abrir(conPlazo, { ruta: `/actividad/1?fecha=${fecha}`, rutas: { [`GET /api/series/1?fecha=${fecha}`]: conPlazo } });
+      expect(await screen.findByText("Plazo: lun 9 → mié 11 nov")).toBeInTheDocument();
+    });
+
+    it("con plazo 1 no hay línea de plazo", async () => {
+      await abrir(conFecha(), { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: conFecha() } });
+      await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" });
+      expect(screen.queryByText(/^Plazo:/)).not.toBeInTheDocument();
+    });
+
     it("«Marcar como hecha» completa y ofrece el comentario de evidencia", async () => {
       const completada = item({ situacion: "completada", a_tiempo: true, completada_hora: "09:31", version: 1, subtareas: [{ id: 50, titulo: "Revisar la bandeja", hecha: false }] });
       const { usuario, llamadas } = await abrir(conFecha(), {

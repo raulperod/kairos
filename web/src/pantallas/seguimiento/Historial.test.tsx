@@ -39,6 +39,8 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     titulo: "Revisar el correo del turno",
     fecha_original: HOY,
     fecha_efectiva: HOY,
+    vence: parcial.fecha_efectiva ?? HOY,
+    plazo_dias: 1,
     hora: null,
     situacion: "pendiente",
     a_tiempo: null,
@@ -119,6 +121,15 @@ describe("Seguimiento › Historial", () => {
     await usuario.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "Pendiente");
     await waitFor(() => expect(estado).toHaveTextContent("1 fecha de actividad"));
     expect(estado).not.toHaveTextContent(/Excel listo/);
+  });
+
+  it("con plazo de varios días el renglón dice «vence mié 11»; con plazo 1, nada", async () => {
+    const conPlazo = fila({ serie_id: 2, titulo: "Cerrar el inventario", fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", vence: "2026-11-11", plazo_dias: 3, situacion: "completada", a_tiempo: true });
+    const sinPlazo = fila({ serie_id: 3, titulo: "Revisar el correo del turno", fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09" });
+    await abrir("/seguimiento", { [BUSQ_30]: busqueda([conPlazo, sinPlazo]) });
+    await waitFor(() => expect(renglon("Cerrar el inventario")).toBeInTheDocument());
+    expect(within(renglon("Cerrar el inventario")).getByText("vence mié 11")).toBeInTheDocument();
+    expect(within(renglon("Revisar el correo del turno")).queryByText(/vence/)).not.toBeInTheDocument();
   });
 
   it("filtro_sin_resolver_manda_el_estado_y_el_renglon_lo_dice_en_tinta", async () => {

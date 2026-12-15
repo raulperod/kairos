@@ -17,6 +17,8 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     titulo: "Verificar el respaldo nocturno",
     fecha_original: "2026-09-01",
     fecha_efectiva: "2026-09-01",
+    vence: "2026-09-01",
+    plazo_dias: 1,
     hora: "08:00",
     situacion: "completada",
     a_tiempo: true,

@@ -10,7 +10,7 @@ import { type EstadoGlifo, Glifo } from "../../componentes/Glifo";
 import { Icono } from "../../componentes/Icono";
 import { claseColor } from "../../componentes/Jinete";
 import { Nota } from "../../componentes/Nota";
-import { diaSemanaCorto, fechaLarga, fechaSinAnio } from "../../fechas";
+import { diaSemanaCorto, fechaLarga, fechaSinAnio, textoVence } from "../../fechas";
 import { capital, cifra, nombreEstado } from "./textos";
 import type { ResultadoSeguimiento } from "./useSeguimiento";
 import { conQuien, marcadaPorOtra, soloQuienMira, textoACargo } from "../../componentes/aCargo";
@@ -207,6 +207,8 @@ function Renglon({ fila, texto, conResponsable, yoId }: { fila: FilaSeguimiento;
           </p>
         )}
         <ul className="tira__datos">
+          {/* Con la fecha siempre, aunque sea hoy: el historial no habla de hoy. */}
+          {fila.plazo_dias > 1 && <li>{textoVence(fila.vence)}</li>}
           {fila.categoria && (
             <li className="categoria">
               <span className="solo-lector">Categoría: </span>

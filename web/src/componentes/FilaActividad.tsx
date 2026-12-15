@@ -1,6 +1,6 @@
 import { type ReactNode, type Ref, useState } from "react";
 import type { Item } from "../api/actividades";
-import { diasEntre, diaSemanaCorto, duracionTexto, fechaSinAnio, textoAtraso } from "../fechas";
+import { diasEntre, diaSemanaCorto, duracionTexto, fechaSinAnio, textoAtraso, textoHasta, textoVence, venceEnPalabras } from "../fechas";
 import { Link } from "react-router-dom";
 import { AccionesFila, type ManejadoresAcciones, rutaDetalle } from "./AccionesFila";
 import { Boton } from "./Boton";
@@ -27,6 +27,20 @@ export function registroTexto(item: Item, atrasada: boolean, fechaHoy: string): 
   return item.duracion_min === null ? item.hora : `${item.hora} · ${duracionTexto(item.duracion_min)}`;
 }
 
+/**
+ * Pendiente dentro de su plazo y pasado su día de inicio: el registro dice "vence mié 16" (o
+ * "vence hoy") en lugar de la hora. El día que empieza, la hora como siempre.
+ */
+function venceEnRegistro(item: Item, atrasada: boolean, fechaHoy: string): boolean {
+  return !atrasada && item.situacion === "pendiente" && item.plazo_dias > 1 && item.fecha_efectiva < fechaHoy && fechaHoy <= item.vence;
+}
+
+/** Con plazo de varios días, el vencimiento para el lector: ", vence el miércoles 16" o ", vence hoy". */
+function venceLector(item: Item, atrasada: boolean, fechaHoy: string): string {
+  if (atrasada || item.plazo_dias <= 1) return "";
+  return `, ${item.vence === fechaHoy ? "vence hoy" : venceEnPalabras(item.vence)}`;
+}
+
 /** Desde cuándo va atrasada la fila: el de la racha de su serie o, sin racha, su fecha. */
 function desdeAtraso(item: Item): string {
   return item.atraso?.desde ?? item.fecha_efectiva;
@@ -40,13 +54,15 @@ function sinHacer(fechas: number): string {
 /**
  * Lo que el lector oye tras el título (la anotación visible va oculta para no oírla dos veces):
  * en Atrasadas, "atrasada desde 17 nov · 14 fechas sin hacer"; en la fila de hoy, su registro y
- * "; atrasada desde 26 nov · 4 fechas sin hacer". Sin atraso, el registro de siempre.
+ * "; atrasada desde 26 nov · 4 fechas sin hacer". Sin atraso, el registro de siempre. Con plazo
+ * de varios días, tras el registro, cuándo vence ("09:00, vence el miércoles 16").
  */
 function registroLector(item: Item, atrasada: boolean, fechaHoy: string): string {
   const { atraso } = item;
-  if (!atraso) return registroTexto(item, atrasada, fechaHoy);
+  const registro = `${registroTexto(item, atrasada, fechaHoy)}${venceLector(item, atrasada, fechaHoy)}`;
+  if (!atraso) return registro;
   const frase = `atrasada desde ${fechaSinAnio(atraso.desde)} · ${atraso.fechas} ${sinHacer(atraso.fechas)}`;
-  return atrasada ? frase : `${registroTexto(item, false, fechaHoy)}; ${frase}`;
+  return atrasada ? frase : `${registro}; ${frase}`;
 }
 
 /**
@@ -155,6 +171,12 @@ export function FilaActividad(props: Props) {
       {(conResponsable || lectura || !soloQuienMira(item.a_cargo, yoId)) && (
         <DatoACargo aCargo={item.a_cargo} texto={conResponsable ? textoACargo(item.a_cargo, yoId ?? 0) : conQuien(item.a_cargo, yoId ?? 0)} yoId={yoId} />
       )}
+      {/* En el calendario va solo en su día de inicio: hasta cuándo dura. El lector oye el vencimiento en la casilla. */}
+      {marcaAtraso && item.plazo_dias > 1 && (
+        <li className="tira__hasta" aria-hidden="true">
+          {textoHasta(item.vence)}
+        </li>
+      )}
       <RegistroCorto item={item} atrasada={atrasada} fechaHoy={fechaHoy} />
     </ul>
   );
@@ -189,7 +211,7 @@ export function FilaActividad(props: Props) {
           <span className="casilla__giro" aria-hidden="true" />
         </label>
       )}
-      {atrasada ? <RegistroAtraso item={item} fechaHoy={fechaHoy} /> : <RegistroHora item={item} />}
+      {atrasada ? <RegistroAtraso item={item} fechaHoy={fechaHoy} /> : <RegistroHora item={item} fechaHoy={fechaHoy} />}
       <span className="solo-lector" id={idRegistro}>
         {registroLector(item, atrasada, fechaHoy)}
         {por && `; ${hechaPor(por, item.completada_hora)}`}
@@ -335,11 +357,17 @@ function Antes({ item }: { item: Item }) {
   return <s className="tira__antes">{fechaSinAnio(item.fecha_original)}</s>;
 }
 
-/** El registro visible (para el lector va en palabras, en el `solo-lector` de la fila). */
-function RegistroHora({ item }: { item: Item }) {
+/**
+ * El registro visible (para el lector va en palabras, en el `solo-lector` de la fila). Dentro del
+ * plazo, pasado el día de inicio, dice cuándo vence; el último día, "vence hoy" en negritas, sin
+ * color de aviso: todavía no está atrasada.
+ */
+function RegistroHora({ item, fechaHoy }: { item: Item; fechaHoy: string }) {
   return (
     <p className="tira__registro" aria-hidden="true">
-      {item.hora ? (
+      {venceEnRegistro(item, false, fechaHoy) ? (
+        <span className={item.vence === fechaHoy ? "tira__vence--hoy" : undefined}>{textoVence(item.vence, fechaHoy)}</span>
+      ) : item.hora ? (
         <>
           <time className="tira__hora">{item.hora}</time>
           {item.duracion_min !== null && <span>{duracionTexto(item.duracion_min)}</span>}
@@ -357,9 +385,11 @@ function RegistroHora({ item }: { item: Item }) {
  * `order`): lo que se ve en celular, donde la tira no tiene
  * margen de registro ("30 nov · 14 días" o "08:00 · 7 h"). El texto va en `data-registro` y lo
  * pinta el CSS: oculto al lector (lo oye en el registro de la casilla) y sin duplicar el texto de
- * la fila. Sin hora ni atraso no hay nada que decir y no se pinta.
+ * la fila. Sin hora ni atraso no hay nada que decir y no se pinta. Dentro del plazo, pasado el día
+ * de inicio, el vencimiento ("vence mié 16", "vence hoy").
  */
 function RegistroCorto({ item, atrasada, fechaHoy }: { item: Item; atrasada: boolean; fechaHoy: string }) {
+  if (venceEnRegistro(item, atrasada, fechaHoy)) return <li className="tira__registro-corto" data-registro={textoVence(item.vence, fechaHoy)} aria-hidden="true" />;
   if (!atrasada && !item.hora) return null;
   // Sin "desde": bajo "Atrasadas" ya se entiende, y así cabe en la línea junto a los datos.
   const texto = atrasada ? `${fechaSinAnio(desdeAtraso(item))} · ${textoAtraso(diasEntre(desdeAtraso(item), fechaHoy))}` : registroTexto(item, false, fechaHoy);

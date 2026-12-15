@@ -478,6 +478,12 @@
   color: var(--tinta);
 }
 
+/* Último día del plazo: "vence hoy" en negritas como la hora, sin el ámbar del atraso. */
+.tira__vence--hoy {
+  font-weight: var(--peso-fuerte);
+  color: var(--tinta);
+}
+
 .tira__desde {
   color: var(--aviso);
 }

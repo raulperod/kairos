@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { diasDelMes, diasEntre, diaSemanaCorto, duracionTexto, fechaCorta, fechaLarga, fechaLargaConAnio, fechaSinAnio, fechaValida, sumarDias, textoAtraso } from "./fechas";
+import { diasDelMes, diasEntre, diaSemanaCorto, duracionTexto, fechaCorta, fechaLarga, fechaLargaConAnio, fechaSinAnio, fechaValida, hastaEnPalabras, sumarDias, textoAtraso, textoHasta, textoPlazo, textoVence, venceEnPalabras } from "./fechas";
 
 // Sin @types/node: lo único que se usa de `process` es `env`.
 const entorno = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
@@ -78,6 +78,23 @@ describe("fechas", () => {
   it("fecha larga con año: «Martes 17 de noviembre de 2026»", () => {
     expect(fechaLargaConAnio("2026-11-17")).toBe("Martes 17 de noviembre de 2026");
     expect(fechaLargaConAnio("2027-01-01")).toBe("Viernes 1 de enero de 2027");
+  });
+
+  it("vencimiento del plazo: «vence hoy», «vence mié 11», «hasta mié 11» y en palabras", () => {
+    expect(textoVence("2026-11-11", "2026-11-11")).toBe("vence hoy");
+    expect(textoVence("2026-11-11", "2026-11-10")).toBe("vence mié 11");
+    expect(textoVence("2027-01-02", "2026-12-31")).toBe("vence sáb 2");
+    // Sin hoy (el historial), siempre con la fecha.
+    expect(textoVence("2026-11-11")).toBe("vence mié 11");
+    expect(textoHasta("2026-11-11")).toBe("hasta mié 11");
+    expect(venceEnPalabras("2026-11-11")).toBe("vence el miércoles 11");
+    expect(hastaEnPalabras("2026-11-11")).toBe("hasta el miércoles 11");
+  });
+
+  it("plazo de inicio a fin: el mes solo al final, o en ambos si cambia", () => {
+    expect(textoPlazo("2026-11-09", "2026-11-11")).toBe("lun 9 → mié 11 nov");
+    expect(textoPlazo("2026-11-30", "2026-12-02")).toBe("lun 30 nov → mié 2 dic");
+    expect(textoPlazo("2026-12-30", "2027-01-02")).toBe("mié 30 dic → sáb 2 ene");
   });
 
   it("sumarDias cruza meses, años y el 29 de febrero", () => {

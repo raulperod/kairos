@@ -6,7 +6,7 @@ import { rutaDetalle } from "../../componentes/AccionesFila";
 import { Icono } from "../../componentes/Icono";
 import { useCelular } from "../../componentes/useCelular";
 import { claseCategoria } from "../../componentes/Jinete";
-import { duracionTexto, fechaLarga } from "../../fechas";
+import { duracionTexto, fechaLarga, hastaEnPalabras, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
 import { conQuien, fraseACargo, marcadaPorOtra, soloQuienMira, textoACargo } from "../../componentes/aCargo";
 import { FichaSoloLectura, hechaPor, iconoACargo } from "../../componentes/QuienLaLleva";
@@ -216,8 +216,8 @@ function diceQuien(item: Item, { conResponsable, yoId }: Quien): boolean {
 }
 
 /**
- * "Atrasada Pospuesta: Respaldo, de 10:00 a 11:00, 1 h, a cargo de Ana López (tú) e Iván Soto":
- * lo que dice el bloque, en el orden en que se ve.
+ * "Atrasada Pospuesta: Respaldo, de 10:00 a 11:00, 1 h, hasta el miércoles 16, a cargo de Ana
+ * López (tú) e Iván Soto": lo que dice el bloque, en el orden en que se ve.
  */
 function nombreDelBloque(item: Item, atrasada: boolean, omitida: boolean, quien: Quien): string {
   const sinResolver = item.situacion === "sin_resolver";
@@ -225,7 +225,8 @@ function nombreDelBloque(item: Item, atrasada: boolean, omitida: boolean, quien:
   const aCargo = diceQuien(item, quien) ? `, ${fraseACargo(item.a_cargo, quien.yoId)}` : "";
   const por = item.situacion === "completada" ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const hechaPorOtra = por ? `, ${hechaPor(por, item.completada_hora)}` : "";
-  return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${aCargo}${hechaPorOtra}`;
+  const plazo = item.plazo_dias > 1 ? `, ${hastaEnPalabras(item.vence)}` : "";
+  return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${plazo}${aCargo}${hechaPorOtra}`;
 }
 
 /** "de 10:00 a 11:00, 1 h" o, sin duración, "a las 12:30". */
@@ -319,11 +320,14 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           {item.titulo}
           <span className="solo-lector">, {horarioEnPalabras(item)}</span>
         </Link>
-        {item.duracion_min !== null && (
+        {(item.duracion_min !== null || item.plazo_dias > 1) && (
           <p className="bloque__hora" aria-hidden="true">
-            <span>
-              {item.hora}–{horaDe(inicio + item.duracion_min)}
-            </span>
+            {item.duracion_min !== null && (
+              <span>
+                {item.hora}–{horaDe(inicio + item.duracion_min)}
+              </span>
+            )}
+            {item.plazo_dias > 1 && <span>{textoHasta(item.vence)}</span>}
             {/* Hecha por otra persona: solo el sello, como la maqueta del Día; "por Iván Soto" lo oye
                 el lector en el nombre del bloque (la aprobación lo pone a la vista solo en Hoy y en
                 Seguimiento, y así el nombre no se repite junto a "con Iván, Luis +1"). */}

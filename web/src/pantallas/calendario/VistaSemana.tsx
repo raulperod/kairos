@@ -3,7 +3,7 @@ import { useEstadoHaciaDetalle } from "../../componentes/volver";
 import type { Item } from "../../api/actividades";
 import { rutaDetalle } from "../../componentes/AccionesFila";
 import { Icono } from "../../componentes/Icono";
-import { diaDeLaSemana, diaSemanaCorto, diaYMes, fechaLarga, sumarDias } from "../../fechas";
+import { diaDeLaSemana, diaSemanaCorto, diaYMes, fechaLarga, hastaEnPalabras, sumarDias, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
 import type { PropsVista } from "./VistaDia";
 import { fraseACargo, marcadaPorOtra, soloQuienMira } from "../../componentes/aCargo";
@@ -69,13 +69,15 @@ function DiaDeLaSemana({ fecha, esHoy, items, conResponsable, yoId }: { fecha: s
 
 /**
  * "08:00, Verificar el respaldo, a cargo de Diego Robles, categoría Respaldos, hecha a las 08:05"
- * (quién la lleva, viendo a otros o si es compartida o del equipo).
+ * (quién la lleva, viendo a otros o si es compartida o del equipo; tras el título, "hasta el
+ * miércoles 16" si el plazo es de varios días).
  */
 function nombreMini(item: Item, conResponsable: boolean, yoId?: number): string {
   const hechas = item.subtareas.filter((s) => s.hecha).length;
   return [
     item.hora ?? "Sin hora",
     item.titulo,
+    item.plazo_dias > 1 && hastaEnPalabras(item.vence),
     (conResponsable || !soloQuienMira(item.a_cargo, yoId)) && fraseACargo(item.a_cargo, yoId),
     item.categoria && `categoría ${item.categoria.nombre}`,
     item.situacion === "completada" && hechaEnPalabras(item, yoId),
@@ -98,9 +100,10 @@ function hechaEnPalabras(item: Item, yoId?: number): string {
 
 /**
  * La mini tarjeta: jinete de la categoría, hora tecleada, título (hasta tres líneas) y, si ya no
- * está pendiente, su sello o su palabra. Viendo a otros, junto a la hora, la ficha con las
- * iniciales del responsable (como en las filas de solo lectura). Todo es un enlace al detalle en
- * su fecha; su nombre accesible lo dice completo en palabras.
+ * está pendiente, su sello o su palabra (y "hasta mié 16" si su plazo es de varios días). Viendo a
+ * otros, junto a la hora, la ficha con las iniciales del responsable (como en las filas de solo
+ * lectura). Todo es un enlace al detalle en su fecha; su nombre accesible lo dice completo en
+ * palabras.
  */
 function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: boolean; yoId?: number }) {
   const haciaDetalle = useEstadoHaciaDetalle();
@@ -119,7 +122,8 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
   ]
     .filter(Boolean)
     .join(" ");
-  const conEstado = hecha || omitida || atrasada || sinResolver || item.pospuesta || item.subtareas.length > 0;
+  const conPlazo = item.plazo_dias > 1;
+  const conEstado = hecha || omitida || atrasada || sinResolver || item.pospuesta || item.subtareas.length > 0 || conPlazo;
   return (
     <Link className={clases} to={rutaDetalle(item)} state={haciaDetalle} aria-label={nombreMini(item, conResponsable, yoId)}>
       <span className="mini__margen">
@@ -165,6 +169,7 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
                 {hechas} de {item.subtareas.length}
               </span>
             )}
+            {conPlazo && <span>{textoHasta(item.vence)}</span>}
           </span>
         )}
       </span>

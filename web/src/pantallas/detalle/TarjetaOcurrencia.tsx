@@ -4,7 +4,7 @@ import { Boton } from "../../componentes/Boton";
 import { fechaTecleada } from "../../componentes/DialogoPosponer";
 import { Icono } from "../../componentes/Icono";
 import { ListaSubtareas } from "../../componentes/ListaSubtareas";
-import { fechaLarga } from "../../fechas";
+import { fechaLarga, textoPlazo } from "../../fechas";
 
 interface Props {
   item: Item;
@@ -30,8 +30,8 @@ const ID = "detalle-ocurrencia";
 
 /**
  * La ocurrencia de la fecha pedida: la tarjeta sacada de la charola, en un separador con
- * pestaña. Estado en palabra o sello, la hora, las subtareas con su casilla y las acciones
- * (completar, posponer, omitir, comentar o reabrir). La lógica es la de "Hoy" (`useMarcado`).
+ * pestaña. Estado en palabra o sello, la hora, el plazo si es de varios días, las subtareas con
+ * su casilla y las acciones (completar, posponer, omitir, comentar o reabrir). La lógica es la de "Hoy" (`useMarcado`).
  */
 export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, mensaje, refFoco, alAlternar, alReabrir, alMarcarSubtarea, alPosponer, alOmitir, alComentar, children }: Props) {
   const fecha = item.fecha_efectiva;
@@ -61,6 +61,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
               "Sin hora"
             )}
           </span>
+          {item.plazo_dias > 1 && <span>Plazo: {textoPlazo(fecha, item.vence)}</span>}
           {guardando && <span>Guardando…</span>}
         </div>
         {item.pospuesta && (

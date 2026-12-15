@@ -1,6 +1,6 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { atrasada, completado, CONFLICTO, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
+import { atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
 import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
 
@@ -341,6 +341,43 @@ describe("Hoy", () => {
     await montar({ "GET /api/hoy": vistaHoy([], [a, b]) });
     expect(await screen.findByRole("checkbox", { name: "Actualizar el tablero desde 2 nov · 8 días" })).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Actualizar el tablero desde 9 nov · ayer" })).toBeInTheDocument();
+  });
+
+  describe("plazo de varios días", () => {
+    // Hoy es martes 10 nov. Las tres siguen pendientes: aún no llega su vencimiento.
+    const informe = item({ serie_id: 20, titulo: "Entregar el informe", hora: "09:00", plazo_dias: 2, vence: "2026-11-11" });
+    const inventario = item({ serie_id: 21, titulo: "Cerrar el inventario", hora: "09:00", fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", plazo_dias: 3, vence: "2026-11-11" });
+    const auditoria = item({ serie_id: 22, titulo: "Preparar la auditoria", fecha_original: "2026-11-08", fecha_efectiva: "2026-11-08", plazo_dias: 3, vence: FECHA });
+
+    const registro = (li: HTMLElement) => li.querySelector(".tira > .tira__registro");
+
+    it("el día que empieza, el registro muestra la hora y la casilla dice cuándo vence", async () => {
+      await montar({ "GET /api/hoy": vistaHoy([informe]) });
+      await screen.findByText("Entregar el informe");
+      expect(registro(fila("Entregar el informe"))).toHaveTextContent(/^09:00$/);
+      expect(casilla("Entregar el informe")).toHaveAccessibleName("Entregar el informe 09:00, vence el miércoles 11");
+    });
+
+    it("los días siguientes, el registro dice «vence mié 11» en vez de la hora (también en celular)", async () => {
+      await montar({ "GET /api/hoy": vistaHoy([inventario]) });
+      await screen.findByText("Cerrar el inventario");
+      const li = fila("Cerrar el inventario");
+      expect(registro(li)).toHaveTextContent(/^vence mié 11$/);
+      expect(li.querySelector(".tira__registro-corto")).toHaveAttribute("data-registro", "vence mié 11");
+      expect(casilla("Cerrar el inventario")).toHaveAccessibleName("Cerrar el inventario 09:00, vence el miércoles 11");
+    });
+
+    it("el último día dice «vence hoy» en negritas, sin color de aviso ni marca de atraso", async () => {
+      await montar({ "GET /api/hoy": vistaHoy([auditoria]) });
+      await screen.findByText("Preparar la auditoria");
+      const li = fila("Preparar la auditoria");
+      expect(registro(li)).toHaveTextContent(/^vence hoy$/);
+      expect(within(li).getByText("vence hoy")).toHaveClass("tira__vence--hoy");
+      expect(li.querySelector(".tira__registro-corto")).toHaveAttribute("data-registro", "vence hoy");
+      expect(li.querySelector(".marca-atraso")).toBeNull();
+      expect(li).not.toHaveClass("tira--atrasada");
+      expect(casilla("Preparar la auditoria")).toHaveAccessibleName("Preparar la auditoria sin hora, vence hoy");
+    });
   });
 
   describe("atraso por actividad (una fila por serie)", () => {

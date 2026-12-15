@@ -104,6 +104,46 @@ export function fechaSinAnio(fecha: string): string {
   return `${dia} ${MESES_CORTOS[mes - 1]}`;
 }
 
+/** "mié 11": el día de la semana corto y el número, sin mes. */
+function diaCorto(fecha: string): string {
+  return `${diaSemanaCorto(fecha)} ${partes(fecha).dia}`;
+}
+
+/**
+ * El vencimiento del plazo: "vence hoy" si es hoy y, si no, "vence mié 11". Sin `hoy` (el
+ * historial, que no habla de hoy) siempre con la fecha.
+ */
+export function textoVence(vence: string, hoy?: string): string {
+  return vence === hoy ? "vence hoy" : `vence ${diaCorto(vence)}`;
+}
+
+/** "hasta mié 11": el plazo en el calendario, que la muestra solo en su día de inicio. */
+export function textoHasta(vence: string): string {
+  return `hasta ${diaCorto(vence)}`;
+}
+
+/** "miércoles 11": el día de la semana completo y el número, sin mes. */
+function diaLargo(fecha: string): string {
+  return `${DIAS[diaDeLaSemana(fecha)]} ${partes(fecha).dia}`;
+}
+
+/** "vence el miércoles 11": el vencimiento para el lector. */
+export function venceEnPalabras(vence: string): string {
+  return `vence el ${diaLargo(vence)}`;
+}
+
+/** "hasta el miércoles 11": el "hasta mié 11" del calendario para el lector. */
+export function hastaEnPalabras(vence: string): string {
+  return `hasta el ${diaLargo(vence)}`;
+}
+
+/** "lun 9 → mié 11 nov": el mes solo al final, o en las dos si cambia ("lun 30 nov → mié 2 dic"). */
+export function textoPlazo(inicio: string, vence: string): string {
+  const mismoMes = inicio.slice(0, 7) === vence.slice(0, 7);
+  const desde = mismoMes ? diaCorto(inicio) : `${diaSemanaCorto(inicio)} ${fechaSinAnio(inicio)}`;
+  return `${desde} → ${diaSemanaCorto(vence)} ${fechaSinAnio(vence)}`;
+}
+
 /** Día del mes (1–31) y mes (1–12) de la fecha. */
 export function diaYMes(fecha: string): { dia: number; mes: number } {
   const { dia, mes } = partes(fecha);

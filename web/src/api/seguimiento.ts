@@ -27,6 +27,9 @@ export interface FilaSeguimiento {
   titulo: string;
   fecha_original: string;
   fecha_efectiva: string;
+  /** Último día del plazo: `fecha_efectiva + plazo_dias − 1`. */
+  vence: string;
+  plazo_dias: number;
   /** `HH:MM`, o `null` si la actividad no tiene hora. */
   hora: string | null;
   situacion: Situacion;
