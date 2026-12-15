@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type PedidoVistaPrevia, vistaPrevia } from "../api/actividades";
 import { aErrorApi } from "../api/cliente";
-import { fechaCorta } from "../fechas";
+import { diaSemanaCorto, fechaCorta, fechaSinAnio, sumarDias } from "../fechas";
 import type { CampoRegla } from "./CamposRegla";
 
 /** Espera tras el último cambio antes de preguntar. */
@@ -22,25 +22,33 @@ interface Props {
   /** Qué falta, cuando `pedido` es `null`. */
   falta: string | null;
   alError(error: ErrorVista | null): void;
+  /** Días para terminar cada fecha (1 si no se dice): con más de uno se ve hasta cuándo. */
+  plazo?: number;
+  /** El plazo máximo de la regla que dio la API; `null` mientras no hay respuesta válida. */
+  alMaximo?(maximo: number | null): void;
 }
 
 /**
  * "Próximas fechas": pregunta a la API 300 ms después del último cambio y pinta solo la
  * respuesta de la petición más reciente. Con datos incompletos no pregunta: lo indica.
  */
-export function VistaPreviaRegla({ pedido, falta, alError }: Props) {
+export function VistaPreviaRegla({ pedido, falta, alError, plazo = 1, alMaximo }: Props) {
   const [estado, setEstado] = useState<Estado>({ tipo: "calculando" });
   // Lo que se anuncia: solo el resultado, una vez (no "Calculando…" en cada cambio).
   const [anuncio, setAnuncio] = useState("");
   const ultima = useRef(0);
   const avisar = useRef(alError);
+  const avisarMaximo = useRef(alMaximo);
   useEffect(() => {
     avisar.current = alError;
+    avisarMaximo.current = alMaximo;
   });
   const clave = pedido ? JSON.stringify(pedido) : "";
 
   useEffect(() => {
     const pedida = ++ultima.current;
+    // Otra regla puede tener otro máximo: hasta que responda, no se sabe.
+    avisarMaximo.current?.(null);
     if (!pedido) {
       avisar.current(null);
       return;
@@ -48,9 +56,10 @@ export function VistaPreviaRegla({ pedido, falta, alError }: Props) {
     setEstado({ tipo: "calculando" });
     const reloj = setTimeout(async () => {
       try {
-        const { fechas } = await vistaPrevia(pedido);
+        const { fechas, plazo_maximo } = await vistaPrevia(pedido);
         if (pedida !== ultima.current) return;
         avisar.current(null);
+        avisarMaximo.current?.(plazo_maximo ?? null);
         setEstado({ tipo: "fechas", fechas });
         setAnuncio(
           fechas.length === 0
@@ -82,12 +91,12 @@ export function VistaPreviaRegla({ pedido, falta, alError }: Props) {
       <p className="previa__titulo" id="previa-titulo">
         Próximas fechas
       </p>
-      <Contenido pedido={pedido} falta={falta} estado={estado} />
+      <Contenido pedido={pedido} falta={falta} estado={estado} plazo={plazo} />
     </div>
   );
 }
 
-function Contenido({ pedido, falta, estado }: { pedido: PedidoVistaPrevia | null; falta: string | null; estado: Estado }) {
+function Contenido({ pedido, falta, estado, plazo }: { pedido: PedidoVistaPrevia | null; falta: string | null; estado: Estado; plazo: number }) {
   if (!pedido) return <p className="previa__texto">{falta}</p>;
   switch (estado.tipo) {
     case "calculando":
@@ -102,10 +111,24 @@ function Contenido({ pedido, falta, estado }: { pedido: PedidoVistaPrevia | null
         <ol className="previa__lista" aria-labelledby="previa-titulo">
           {estado.fechas.map((fecha) => (
             <li key={fecha}>
-              <time dateTime={fecha}>{fechaCorta(fecha)}</time>
+              <ConPlazo fecha={fecha} plazo={plazo} />
             </li>
           ))}
         </ol>
       );
   }
+}
+
+/** "lun 14 dic 2026" o, con plazo, "lun 14 dic → mié 16 dic 2026" (el año del inicio solo si cambia). */
+function ConPlazo({ fecha, plazo }: { fecha: string; plazo: number }) {
+  if (!(Number.isInteger(plazo) && plazo > 1)) return <time dateTime={fecha}>{fechaCorta(fecha)}</time>;
+  const vence = sumarDias(fecha, plazo - 1);
+  const mismoAnio = fecha.slice(0, 4) === vence.slice(0, 4);
+  return (
+    <>
+      <time dateTime={fecha}>{mismoAnio ? `${diaSemanaCorto(fecha)} ${fechaSinAnio(fecha)}` : fechaCorta(fecha)}</time>
+      {" → "}
+      <time dateTime={vence}>{fechaCorta(vence)}</time>
+    </>
+  );
 }

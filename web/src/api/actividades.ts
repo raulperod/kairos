@@ -74,6 +74,8 @@ export interface NuevaSerie extends PedidoVistaPrevia {
   categoria_id?: number;
   /** Títulos, en orden (hasta 20). */
   subtareas?: string[];
+  /** Días para terminarla, contando el de inicio (1–31; sin él, 1). */
+  plazo_dias?: number;
 }
 
 export type Prioridad = "alta" | "media" | "baja";
@@ -94,6 +96,8 @@ export interface Serie {
   regla_mes: number | null;
   fecha_inicio: string;
   fecha_fin: string | null;
+  /** Días para terminar cada ocurrencia, contando el de inicio (1–31). */
+  plazo_dias: number;
   arrastrar: boolean;
   creador_id: number;
   a_cargo: ACargo;
@@ -158,6 +162,9 @@ export interface Item {
   prioridad: string;
   fecha_original: string;
   fecha_efectiva: string;
+  /** Último día del plazo: `fecha_efectiva + plazo_dias − 1`. */
+  vence: string;
+  plazo_dias: number;
   situacion: Situacion;
   /** `null` salvo en `completada`. */
   a_tiempo: boolean | null;
@@ -289,6 +296,8 @@ export interface PedidoCorte extends Partial<CamposRegla> {
   duracion_min?: number | null;
   a_cargo?: ACargoPedido;
   arrastrar?: boolean;
+  /** Sin él se hereda el de la serie (y se vuelve a validar contra la regla nueva). */
+  plazo_dias?: number;
 }
 
 /** Cuerpo de `PUT /api/series/:id/ocurrencias/:fecha`. */
@@ -349,9 +358,15 @@ export function crearSerie(cuerpo: NuevaSerie): Promise<Serie> {
   return pedir<Serie>("POST", "/api/series", cuerpo);
 }
 
-/** `POST /api/series/vista-previa` → hasta 5 fechas. */
-export function vistaPrevia(cuerpo: PedidoVistaPrevia): Promise<{ fechas: string[] }> {
-  return pedir<{ fechas: string[] }>("POST", "/api/series/vista-previa", cuerpo);
+/** Respuesta de la vista previa: hasta 5 fechas y el plazo máximo que admite la regla. */
+export interface VistaPrevia {
+  fechas: string[];
+  plazo_maximo: number;
+}
+
+/** `POST /api/series/vista-previa` → hasta 5 fechas y el plazo máximo de la regla. */
+export function vistaPrevia(cuerpo: PedidoVistaPrevia): Promise<VistaPrevia> {
+  return pedir<VistaPrevia>("POST", "/api/series/vista-previa", cuerpo);
 }
 
 /** `PATCH /api/series/:id`: cambia toda la serie. */

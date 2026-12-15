@@ -69,6 +69,26 @@ describe("pedidoCorte", () => {
       arrastrar: false,
     });
   });
+
+  it("el plazo va solo si cambió", () => {
+    const conPlazo = detalleSerie({ serie: serieDetalle({ regla_tipo: "semanal", regla_dias_semana: 1, plazo_dias: 3 }) });
+    const { valores } = valoresDeSerie(conPlazo);
+    expect(valores.plazoDias).toBe("3");
+    expect(pedidoCorte(conPlazo.serie, valores, "2026-11-20")).toStrictEqual({ desde: "2026-11-20" });
+    expect(pedidoCorte(conPlazo.serie, { ...valores, plazoDias: "5" }, "2026-11-20")).toStrictEqual({ desde: "2026-11-20", plazo_dias: 5 });
+    // Vacío vale 1.
+    expect(pedidoCorte(conPlazo.serie, { ...valores, plazoDias: "" }, "2026-11-20")).toStrictEqual({ desde: "2026-11-20", plazo_dias: 1 });
+  });
+
+  it("de una sola vez, el plazo sale de la fecha límite", () => {
+    const unica = detalleSerie({ serie: serieDetalle({ regla_tipo: "unica", regla_intervalo: null, fecha_inicio: "2026-11-10", plazo_dias: 3 }) });
+    const { valores } = valoresDeSerie(unica);
+    expect(valores.fechaLimite).toBe("2026-11-12");
+    expect(pedidoCorte(unica.serie, valores, "2026-11-10")).toStrictEqual({ desde: "2026-11-10" });
+    expect(pedidoCorte(unica.serie, { ...valores, fechaLimite: "" }, "2026-11-10")).toStrictEqual({ desde: "2026-11-10", plazo_dias: 1 });
+    // Con plazo 1 no hay fecha límite escrita.
+    expect(valoresDeSerie(detalleSerie({ serie: serieDetalle({ regla_tipo: "unica", regla_intervalo: null }) })).valores.fechaLimite).toBe("");
+  });
 });
 
 describe("a cargo al cortar", () => {

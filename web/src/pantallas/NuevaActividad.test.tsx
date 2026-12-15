@@ -211,6 +211,83 @@ describe("NuevaActividad", () => {
     });
   });
 
+  describe("plazo", () => {
+    const SEMANAL_7: Simulada = { estado: 200, cuerpo: { fechas: ["2026-12-14", "2026-12-21"], plazo_maximo: 7 } };
+    const UNICA_31: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-10"], plazo_maximo: 31 } };
+    const dias = () => screen.getByLabelText("Días para terminarla");
+
+    it("con «Cada semana» se ve «Días para terminarla» con la ayuda del máximo, y las fechas con su plazo", async () => {
+      const { usuario } = abrir({ "POST /api/series/vista-previa": SEMANAL_7 });
+      await usuario.selectOptions(await screen.findByLabelText("Se repite"), "Cada semana");
+      expect(screen.queryByLabelText("Fecha límite (opcional)")).not.toBeInTheDocument();
+      await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
+      expect(await screen.findByText("Hasta 7 días.")).toBeInTheDocument();
+      expect(dias()).toHaveAccessibleDescription(/Hasta 7 días\./);
+      const lista = screen.getByRole("list", { name: "Próximas fechas" });
+      expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic 2026", "lun 21 dic 2026"]);
+      await usuario.type(dias(), "3");
+      expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic → mié 16 dic 2026", "lun 21 dic → mié 23 dic 2026"]);
+    });
+
+    it("«Una sola vez» muestra «Fecha límite (opcional)» y manda plazo_dias", async () => {
+      const { usuario, llamadas } = abrir({ "POST /api/series/vista-previa": UNICA_31, [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy() });
+      await usuario.type(await screen.findByLabelText("Título"), "Entregar el informe");
+      expect(screen.queryByLabelText("Días para terminarla")).not.toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Fecha límite (opcional)"), { target: { value: "2026-11-12" } });
+      await usuario.click(guardar());
+      await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
+      expect(cuerpos(llamadas)[0]).toStrictEqual({ titulo: "Entregar el informe", prioridad: "media", regla_tipo: "unica", fecha_inicio: "2026-11-10", plazo_dias: 3 });
+    });
+
+    it("una fecha límite anterior al inicio no se envía y recibe el foco", async () => {
+      const { usuario, llamadas } = abrir({ "POST /api/series/vista-previa": UNICA_31 });
+      await usuario.type(await screen.findByLabelText("Título"), "Algo");
+      const limite = screen.getByLabelText("Fecha límite (opcional)");
+      fireEvent.change(limite, { target: { value: "2026-11-09" } });
+      await usuario.click(guardar());
+      expect(limite).toHaveFocus();
+      expect(limite).toHaveAccessibleDescription(/La fecha límite no puede ser anterior a la de inicio\./);
+      expect(cuerpos(llamadas)).toHaveLength(0);
+    });
+
+    it("un plazo por encima del máximo no se envía: el error va junto al campo y recibe el foco", async () => {
+      const { usuario, llamadas } = abrir({ "POST /api/series/vista-previa": SEMANAL_7 });
+      await usuario.type(await screen.findByLabelText("Título"), "Algo");
+      await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada semana");
+      await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
+      await screen.findByText("Hasta 7 días.");
+      await usuario.type(dias(), "8");
+      await usuario.click(guardar());
+      expect(dias()).toHaveFocus();
+      expect(dias()).toHaveAttribute("aria-invalid", "true");
+      expect(cuerpos(llamadas)).toHaveLength(0);
+    });
+
+    it("422 en plazo_dias: el mensaje de la API va junto al campo y recibe el foco", async () => {
+      const mensaje = "Hasta 7 días: la siguiente es el lunes 21";
+      const { usuario } = abrir({ "POST /api/series/vista-previa": { estado: 200, cuerpo: { fechas: ["2026-12-14"] } }, [CREAR]: validacion(mensaje, "plazo_dias") });
+      await usuario.type(await screen.findByLabelText("Título"), "Algo");
+      await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada semana");
+      await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
+      await usuario.type(dias(), "9");
+      await usuario.click(guardar());
+      await vi.waitFor(() => expect(dias()).toHaveFocus());
+      expect(dias()).toHaveAccessibleDescription(new RegExp(mensaje));
+    });
+
+    it("cambiar de regla conserva los días; al pasar a «Una sola vez» la fecha límite arranca vacía", async () => {
+      const { usuario } = abrir({ "POST /api/series/vista-previa": SEMANAL_7 });
+      const tipo = await screen.findByLabelText("Se repite");
+      fireEvent.change(screen.getByLabelText("Fecha límite (opcional)"), { target: { value: "2026-11-12" } });
+      await usuario.selectOptions(tipo, "Cada semana");
+      await usuario.type(dias(), "3");
+      await usuario.selectOptions(tipo, "Cada mes, un día fijo");
+      expect(dias()).toHaveValue(3);
+      await usuario.selectOptions(tipo, "Una sola vez");
+      expect(screen.getByLabelText("Fecha límite (opcional)")).toHaveValue("");
+    });
+  });
+
   it("422 con campo: el mensaje va junto a ese campo y recibe el foco", async () => {
     const { usuario } = abrir({ [CREAR]: validacion("El intervalo debe estar entre 1 y 1000.", "regla_intervalo") });
     await usuario.type(await screen.findByLabelText("Título"), "Algo");

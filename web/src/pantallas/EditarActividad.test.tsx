@@ -130,6 +130,26 @@ describe("EditarActividad", () => {
     await vi.waitFor(() => expect(rutaActual()).toBe("/actividad/8"));
   });
 
+  it("una serie con plazo_dias: 3 abre con 3 en «Días para terminarla»; cambiarlo lo manda en el corte", async () => {
+    const semanal = detalleSerie({ serie: serieDetalle({ ...DETALLE.serie, regla_tipo: "semanal", regla_dias_semana: 1, plazo_dias: 3 }) });
+    const { usuario, llamadas } = abrir("/actividad/1/editar?desde=2026-11-20", { "POST /api/series/1/cortar": { estado: 201, cuerpo: { ...semanal.serie, id: 8, subtareas: [] } } }, semanal);
+    await elegir(usuario, "Desde una fecha en adelante");
+    const dias = await screen.findByLabelText("Días para terminarla");
+    expect(dias).toHaveValue(3);
+    await usuario.clear(dias);
+    await usuario.type(dias, "5");
+    await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await vi.waitFor(() => expect(corte(llamadas)).toHaveLength(1));
+    expect(corte(llamadas)[0]).toStrictEqual({ desde: "2026-11-20", plazo_dias: 5 });
+  });
+
+  it("una de una sola vez con plazo abre con su fecha límite", async () => {
+    const unica = detalleSerie({ serie: serieDetalle({ ...DETALLE.serie, regla_tipo: "unica", regla_intervalo: null, plazo_dias: 3 }) });
+    const { usuario } = abrir("/actividad/1/editar", {}, unica);
+    await elegir(usuario, "Desde una fecha en adelante");
+    expect(await screen.findByLabelText("Fecha límite (opcional)")).toHaveValue("2026-11-12");
+  });
+
   it("un corte que responde 200 (desde era su inicio) vuelve al detalle de la misma serie", async () => {
     const { usuario, llamadas } = abrir("/actividad/1/editar?desde=2026-11-10", { "POST /api/series/1/cortar": { estado: 200, cuerpo: { ...DETALLE.serie, subtareas: [] } } });
     await elegir(usuario, "Desde una fecha en adelante");

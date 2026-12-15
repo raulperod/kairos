@@ -30,6 +30,8 @@ function valoresIniciales(yo: Yo): Valores {
     fechas: { inicio, fin: "" },
     arrastrar: arrastrePorDefecto("unica"),
     arrastreTocado: false,
+    plazoDias: "",
+    fechaLimite: "",
   };
 }
 

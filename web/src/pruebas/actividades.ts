@@ -21,6 +21,8 @@ export function aCargoDelEquipo(id: number, nombre: string): ACargo {
 
 /** Un `Item` pendiente de hoy, sin fila (versión 0), propio de Ana López y sin categoría. */
 export function item(parcial: Partial<Item> = {}): Item {
+  // Con plazo 1, vence el mismo día de su fecha efectiva.
+  const fechaEfectiva = parcial.fecha_efectiva ?? FECHA;
   return {
     serie_id: 1,
     titulo: "Revisar el correo del turno",
@@ -28,7 +30,9 @@ export function item(parcial: Partial<Item> = {}): Item {
     duracion_min: null,
     prioridad: "media",
     fecha_original: FECHA,
-    fecha_efectiva: FECHA,
+    fecha_efectiva: fechaEfectiva,
+    vence: fechaEfectiva,
+    plazo_dias: 1,
     situacion: "pendiente",
     a_tiempo: null,
     pospuesta: false,
@@ -72,6 +76,7 @@ export function serieDetalle(parcial: Partial<SerieDetalle> = {}): SerieDetalle 
     regla_mes: null,
     fecha_inicio: FECHA,
     fecha_fin: null,
+    plazo_dias: 1,
     arrastrar: true,
     creador_id: 7,
     a_cargo: aCargoDe(),
@@ -148,6 +153,7 @@ export const SERIE_CREADA: Simulada = {
     regla_mes: null,
     fecha_inicio: FECHA,
     fecha_fin: null,
+    plazo_dias: 1,
     arrastrar: true,
     creador_id: 7,
     a_cargo: aCargoDe(),

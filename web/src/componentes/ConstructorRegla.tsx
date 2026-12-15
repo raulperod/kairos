@@ -25,6 +25,12 @@ interface Props {
   junto?: ReactNode;
   /** `false`: la fecha de inicio la fija la pantalla (editar "desde una fecha") y no se muestra. */
   conInicio?: boolean;
+  /** Lo que va tras las fechas y antes de la vista previa (el plazo). */
+  trasFechas?: ReactNode;
+  /** Días para terminar cada fecha, para mostrarlo en la vista previa. */
+  plazo?: number;
+  /** El plazo máximo de la regla según la vista previa (`null` mientras no se sabe). */
+  alPlazoMaximo?(maximo: number | null): void;
 }
 
 /** Cuerpo de la vista previa: la regla y sus fechas, nada más; `null` si falta algo evidente. */
@@ -39,7 +45,7 @@ export function pedidoVistaPrevia(regla: EstadoRegla, fechas: Fechas): PedidoVis
  * y la vista previa de las próximas fechas. Un error (del envío o de la vista previa) se pinta
  * junto al control del campo que indica la API.
  */
-export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFechas, deCampo, alTocar, refs, junto, conInicio = true }: Props) {
+export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFechas, deCampo, alTocar, refs, junto, conInicio = true, trasFechas, plazo, alPlazoMaximo }: Props) {
   const [errorVista, setErrorVista] = useState<ErrorVista | null>(null);
 
   const descripcion = (campo: CampoRegla): Descripcion => {
@@ -121,7 +127,8 @@ export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFecha
           )}
         </div>
       )}
-      <VistaPreviaRegla pedido={pedidoVistaPrevia(regla, fechas)} falta={faltante(regla, fechas.inicio)} alError={setErrorVista} />
+      {trasFechas}
+      <VistaPreviaRegla pedido={pedidoVistaPrevia(regla, fechas)} falta={faltante(regla, fechas.inicio)} alError={setErrorVista} plazo={plazo} alMaximo={alPlazoMaximo} />
     </div>
   );
 }

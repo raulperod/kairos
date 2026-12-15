@@ -3,7 +3,7 @@ import { useBlocker } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import type { CategoriaItem, Prioridad } from "../api/actividades";
 import { aErrorApi } from "../api/cliente";
-import { asignando as estaAsignando, type NombreCampo, ORDEN, validarLocal, type Valores } from "../pantallas/nuevaSerie";
+import { asignando as estaAsignando, type NombreCampo, ORDEN, PLAZO_TOPE, plazoDe, textoPlazoMaximo, validarLocal, type Valores } from "../pantallas/nuevaSerie";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { Alerta } from "./Alerta";
 import { BloqueACargo } from "./BloqueACargo";
@@ -45,6 +45,7 @@ const GRUPO_DE_CAMPO: Record<NombreCampo, GrupoFormulario> = {
   regla_intervalo: "cuando",
   fecha_inicio: "cuando",
   fecha_fin: "cuando",
+  plazo_dias: "cuando",
   arrastrar: "cuando",
   subtareas: "subtareas",
 };
@@ -99,6 +100,8 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   const { refs, enfocar } = useFoco<NombreCampo | "aviso">();
   const [enviando, setEnviando] = useState(false);
   const enVuelo = useRef(false);
+  // El plazo máximo de la regla elegida, de la misma vista previa de "Próximas fechas".
+  const [plazoMaximo, setPlazoMaximo] = useState<number | null>(null);
   // Lo capturado sin guardar no se pierde por un toque en la barra, "Atrás" o al cerrar la
   // pestaña: se pregunta antes. Solo cuenta lo que tocó la persona y difiere de lo de inicio.
   const [tocado, setTocado] = useState(false);
@@ -173,7 +176,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (enVuelo.current) return;
-    const todos = validarLocal({ ...v, fechas, duracionIlegible: duracionRef.current?.validity.badInput ?? false });
+    const todos = validarLocal({ ...v, fechas, duracionIlegible: duracionRef.current?.validity.badInput ?? false, plazoMaximo });
     // Lo que no se ve no se puede corregir: solo cuentan los bloques que se muestran.
     const locales = Object.fromEntries(Object.entries(todos).filter(([campo]) => grupos.includes(GRUPO_DE_CAMPO[campo as NombreCampo]))) as typeof todos;
     mostrarErrores(locales);
@@ -279,6 +282,8 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
                   ...actual,
                   regla,
                   arrastrar: actual.arrastreTocado || regla.tipo === actual.regla.tipo ? actual.arrastrar : arrastrePorDefecto(regla.tipo),
+                  // Los días escritos se conservan; al pasar a "Una sola vez" la fecha límite arranca vacía.
+                  fechaLimite: regla.tipo === "unica" && actual.regla.tipo !== "unica" ? "" : actual.fechaLimite,
                 }));
                 // Cambiar solo la regla también es capturar algo (protege la salida).
                 setTocado(true);
@@ -289,6 +294,41 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
               deCampo={(campo) => deCampo(campo as NombreCampo)}
               alTocar={(campo) => alCambiar(campo as NombreCampo)}
               refs={(nombre) => refs(nombre as NombreCampo)}
+              plazo={plazoDe({ ...v, fechas })}
+              alPlazoMaximo={setPlazoMaximo}
+              trasFechas={
+                <div className="regla__fila">
+                  {v.regla.tipo === "unica" ? (
+                    <Campo
+                      id="nueva-fecha-limite"
+                      ref={refs("plazo_dias")}
+                      etiqueta="Fecha límite (opcional)"
+                      type="date"
+                      min={fechas.inicio || undefined}
+                      value={v.fechaLimite}
+                      onChange={(e) => poner({ fechaLimite: e.target.value }, "plazo_dias")}
+                      {...deCampo("plazo_dias")}
+                    />
+                  ) : (
+                    <Campo
+                      id="nueva-plazo"
+                      ref={refs("plazo_dias")}
+                      etiqueta="Días para terminarla"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={plazoMaximo ?? PLAZO_TOPE}
+                      step={1}
+                      placeholder="1"
+                      className="campo__control--corto"
+                      ayuda={plazoMaximo === null ? undefined : textoPlazoMaximo(plazoMaximo)}
+                      value={v.plazoDias}
+                      onChange={(e) => poner({ plazoDias: e.target.value }, "plazo_dias")}
+                      {...deCampo("plazo_dias")}
+                    />
+                  )}
+                </div>
+              }
             />
             <div className="opcion">
               <span className="casilla casilla--opcion">

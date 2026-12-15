@@ -6,7 +6,7 @@ import { aCargoEnFrase, unirNombres } from "../componentes/aCargo";
 import { subtareaNueva } from "../componentes/EditorSubtareas";
 import { camposRegla, estadoDeSerie } from "../componentes/regla";
 import { sumarDias } from "../fechas";
-import { aCargoPedido, ordenados, type Valores } from "./nuevaSerie";
+import { aCargoPedido, ordenados, plazoDe, type Valores } from "./nuevaSerie";
 
 /**
  * Los valores con que arranca el formulario de edición. `idsServidor` lleva, de cada fila del
@@ -39,6 +39,9 @@ export function valoresDeSerie({ serie, subtareas }: Pick<DetalleSerie, "serie" 
       arrastrar: serie.arrastrar,
       // Lo que ya tiene la serie se respeta: cambiar el tipo no mueve la casilla por su cuenta.
       arrastreTocado: true,
+      plazoDias: String(serie.plazo_dias),
+      // De una sola vez el plazo se escribe como fecha límite (con un día no hay ninguna).
+      fechaLimite: serie.regla_tipo === "unica" && serie.plazo_dias > 1 ? sumarDias(serie.fecha_inicio, serie.plazo_dias - 1) : "",
     },
     idsServidor,
   };
@@ -68,8 +71,8 @@ export function cambiosToda({ serie, subtareas }: Pick<DetalleSerie, "serie" | "
 
 /**
  * "Desde una fecha en adelante": `desde` y lo que cambió de regla, fin, hora, duración,
- * quién la lleva (`a_cargo`; la misma lista en otro orden no es un cambio) y arrastre. Una regla distinta va completa (con su tipo); quitar la hora quita
- * también la duración.
+ * quién la lleva (`a_cargo`; la misma lista en otro orden no es un cambio), arrastre y plazo. Una regla distinta va completa (con su tipo); quitar la hora quita
+ * también la duración. Sin `plazo_dias` la API hereda el de la serie y lo revisa contra la regla.
  */
 export function pedidoCorte(serie: SerieDetalle, v: Valores, desde: string): PedidoCorte {
   const pedido: PedidoCorte = { desde };
@@ -90,6 +93,8 @@ export function pedidoCorte(serie: SerieDetalle, v: Valores, desde: string): Ped
   const aCargo = aCargoPedido(v);
   if (!mismoACargo(aCargo, pedidoDe(serie.a_cargo))) pedido.a_cargo = aCargo;
   if (v.arrastrar !== serie.arrastrar) pedido.arrastrar = v.arrastrar;
+  const plazo = plazoDe(v);
+  if (Number.isInteger(plazo) && plazo !== serie.plazo_dias) pedido.plazo_dias = plazo;
   return pedido;
 }
 

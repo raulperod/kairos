@@ -3,6 +3,7 @@ import type { ACargoPedido, NuevaSerie, Prioridad } from "../api/actividades";
 import type { CampoRegla } from "../componentes/CamposRegla";
 import type { Fechas } from "../componentes/ConstructorRegla";
 import { camposRegla, type EstadoRegla } from "../componentes/regla";
+import { diasEntre } from "../fechas";
 
 export type NombreCampo =
   | "titulo"
@@ -13,6 +14,7 @@ export type NombreCampo =
   | "hora"
   | "duracion_min"
   | CampoRegla
+  | "plazo_dias"
   | "arrastrar"
   | "subtareas";
 
@@ -30,6 +32,7 @@ export const ORDEN: NombreCampo[] = [
   "regla_intervalo",
   "fecha_inicio",
   "fecha_fin",
+  "plazo_dias",
   "arrastrar",
   "a_cargo",
   "categoria_id",
@@ -65,11 +68,34 @@ export interface Valores {
   arrastrar: boolean;
   /** La persona tocó la casilla: se envía su valor; si no, decide el valor por defecto del tipo. */
   arrastreTocado: boolean;
+  /** "Días para terminarla" como se escribió (si se repite); `""` = 1. */
+  plazoDias: string;
+  /** "Fecha límite (opcional)" `YYYY-MM-DD` (de una sola vez); `""` = el mismo día. */
+  fechaLimite: string;
 }
 
 export const MENSAJE_SIN_PERSONAS = "Elige al menos una persona.";
 export const MENSAJE_INTERVALO = "Escribe un número entero mayor o igual a 1.";
 export const MENSAJE_DURACION = "La duración debe ser un número entero de minutos mayor o igual a 1.";
+export const MENSAJE_PLAZO = "El plazo es de 1 a 31 días";
+export const MENSAJE_LIMITE_ANTERIOR = "La fecha límite no puede ser anterior a la de inicio.";
+
+/** El tope de días que admite cualquier regla. */
+export const PLAZO_TOPE = 31;
+
+/** "Hasta 7 días." / "Hasta 1 día.": el máximo de la regla elegida. */
+export const textoPlazoMaximo = (maximo: number) => `Hasta ${maximo} ${maximo === 1 ? "día" : "días"}.`;
+
+/**
+ * Días para terminarla, contando el de inicio. De una sola vez sale de la fecha límite (vacía:
+ * 1; anterior al inicio: 0 o menos); si se repite, de lo escrito (vacío: 1; ilegible: `NaN`).
+ */
+export function plazoDe(v: Pick<Valores, "regla" | "fechas" | "plazoDias" | "fechaLimite">): number {
+  if (v.regla.tipo === "unica") return v.fechaLimite && v.fechas.inicio ? diasEntre(v.fechas.inicio, v.fechaLimite) + 1 : 1;
+  const texto = v.plazoDias.trim();
+  if (texto === "") return 1;
+  return /^\d+$/.test(texto) ? Number(texto) : Number.NaN;
+}
 
 /** Entero ≥ 1 escrito con dígitos (sin signo, sin decimales, sin exponente). */
 const enteroPositivo = (texto: string) => /^\d+$/.test(texto.trim()) && Number(texto) >= 1;
@@ -79,9 +105,10 @@ const CON_INTERVALO = new Set(["diaria", "semanal", "mensual_dia", "mensual_posi
 
 /**
  * Solo lo evidente; todo lo demás lo decide el servidor. `duracionIlegible`: el navegador no
- * pudo leer lo escrito en la duración (`validity.badInput`; entrega `""`).
+ * pudo leer lo escrito en la duración (`validity.badInput`; entrega `""`). `plazoMaximo`: el de
+ * la regla según la vista previa; `null` mientras no responde (solo se revisa 1 a 31).
  */
-export function validarLocal(v: Valores & { duracionIlegible: boolean }): Partial<Record<NombreCampo, string>> {
+export function validarLocal(v: Valores & { duracionIlegible: boolean; plazoMaximo: number | null }): Partial<Record<NombreCampo, string>> {
   const errores: Partial<Record<NombreCampo, string>> = {};
   if (!v.titulo.trim()) errores.titulo = "El título es obligatorio";
   if (!(v.paraEquipo && v.equipo !== null) && v.responsables.length === 0) errores.a_cargo = MENSAJE_SIN_PERSONAS;
@@ -93,6 +120,10 @@ export function validarLocal(v: Valores & { duracionIlegible: boolean }): Partia
   if (v.regla.tipo !== "unica" && v.fechas.fin && v.fechas.inicio && v.fechas.fin < v.fechas.inicio) {
     errores.fecha_fin = "La fecha de fin no puede ser anterior a la de inicio.";
   }
+  const plazo = plazoDe(v);
+  if (v.regla.tipo === "unica" && plazo < 1) errores.plazo_dias = MENSAJE_LIMITE_ANTERIOR;
+  else if (!Number.isInteger(plazo) || plazo < 1 || plazo > PLAZO_TOPE) errores.plazo_dias = MENSAJE_PLAZO;
+  else if (v.plazoMaximo !== null && plazo > v.plazoMaximo) errores.plazo_dias = textoPlazoMaximo(v.plazoMaximo);
   return errores;
 }
 
@@ -113,6 +144,7 @@ export function asignando(v: Pick<Valores, "responsables" | "paraEquipo" | "equi
 /** Exactamente los campos del contrato; los opcionales vacíos no van. `yoId`: quien crea. */
 export function cuerpoNuevaSerie(v: Valores, yoId: number): NuevaSerie {
   const descripcion = v.descripcion.trim();
+  const plazo = plazoDe(v);
   const duracion = v.hora && v.duracion.trim() !== "" ? Number(v.duracion) : Number.NaN;
   const subtareas = v.subtareas.map((s) => s.texto.trim()).filter((texto) => texto !== "");
   return {
@@ -129,5 +161,7 @@ export function cuerpoNuevaSerie(v: Valores, yoId: number): NuevaSerie {
     fecha_inicio: v.fechas.inicio,
     ...(v.regla.tipo !== "unica" && v.fechas.fin ? { fecha_fin: v.fechas.fin } : {}),
     ...(v.arrastreTocado ? { arrastrar: v.arrastrar } : {}),
+    // Un día es lo que vale sin él: no se manda.
+    ...(Number.isInteger(plazo) && plazo !== 1 ? { plazo_dias: plazo } : {}),
   };
 }
