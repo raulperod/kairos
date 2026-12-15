@@ -71,8 +71,9 @@ Posponer puede mover una fecha cerca de la siguiente; eso se permite, como hoy.
 4. **Racha de atraso** ("desde 30 nov · 14 días"): `desde` es el `vence` más viejo de la racha; los días se cuentan desde ahí.
 5. **Posponer**: cambia `fecha_efectiva`; el vencimiento se recorre y conserva el largo.
 6. **Calendario**: la ocurrencia solo aparece en su `fecha_efectiva`.
-7. **Estadísticas y cumplimiento**: una ocurrencia es "esperada" cuando `vence ≤ hoy` o cuando ya se completó. Una que vence el miércoles no cuenta el lunes.
-8. **Filtros de Seguimiento** (`a_tiempo`, `tarde`, `atrasada`, `sin_resolver`): usan `vence`.
+7. **Estadísticas y cumplimiento**: una ocurrencia es "esperada" cuando `vence ≤ hoy` (hoy se usa `fecha_efectiva ≤ hoy`; una completada por adelantado tampoco cuenta todavía, igual que ahora). Una que vence el miércoles no cuenta el lunes. "Necesitan atención" del resumen semanal usa la misma regla y reporta el `vence` más viejo.
+8. **Vista previa de la regla** (`POST /api/series/vista-previa`): además de las fechas, devuelve `plazo_maximo` de esa regla. El formulario lo usa para la ayuda y la validación local; el cálculo del máximo vive solo en el API.
+9. **Filtros de Seguimiento** (`a_tiempo`, `tarde`, `atrasada`, `sin_resolver`): usan `vence`.
 
 ## Contrato
 
