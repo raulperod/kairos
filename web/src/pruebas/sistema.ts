@@ -9,7 +9,8 @@ export function simularSistema(tema: "claro" | "oscuro"): (nuevo: "claro" | "osc
   const oyentes = new Set<Oyente>();
   vi.stubGlobal("matchMedia", (consulta: string) => ({
     get matches() {
-      return consulta.includes("dark") ? oscuro : !oscuro;
+      // Solo responde al esquema de color; cualquier otra consulta (el ancho de celular) no coincide.
+      return consulta.includes("dark") ? oscuro : consulta.includes("light") ? !oscuro : false;
     },
     media: consulta,
     addEventListener: (_tipo: string, oyente: Oyente) => oyentes.add(oyente),

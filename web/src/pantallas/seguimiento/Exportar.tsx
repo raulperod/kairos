@@ -82,7 +82,10 @@ export function Exportar({ filtros, alcance, anunciar }: Props) {
         onClick={() => void descargar(formato)}
       >
         {ocupado ? <span className="giro" aria-hidden="true" /> : <Icono nombre={icono} />}
-        {ocupado ? `Generando el ${NOMBRE[formato]}…` : `Descargar ${NOMBRE[formato]}`}
+        {/* En celular solo se ve el formato ("Excel", "PDF"): el verbo se queda para el lector. */}
+        <span className="exportar__verbo">{ocupado ? "Generando el" : "Descargar"}</span>{" "}
+        {NOMBRE[formato]}
+        {ocupado && "…"}
       </button>
     );
   };

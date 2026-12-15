@@ -1017,6 +1017,65 @@
   background: var(--cat);
 }
 
+/* En celular la tira no tiene margen de registro: con él, el título se partía en tres líneas y se
+   recortaba. La hora o el atraso van tecleados al inicio de los datos (`.tira__registro-corto`),
+   y el título gana todo el ancho. El menú "⋯" sigue debajo de la casilla. El jinete y el área de
+   toque del título empiezan donde empieza el cuerpo. */
+.tira__registro-corto {
+  display: none;
+}
+
+.tira__registro-corto::before {
+  content: attr(data-registro);
+}
+
+/* En pantalla amplia el registro corto no se ve: si es lo único en los datos, la lista no ocupa lugar. */
+@container app (min-width: 48rem) {
+  .tira__datos:not(:has(> :not(.tira__registro-corto))) {
+    display: none;
+  }
+}
+
+@container app (max-width: 47.99rem) {
+  .tira {
+    grid-template-columns: var(--tactil) minmax(0, 1fr);
+  }
+
+  .tira > .tira__registro {
+    display: none;
+  }
+
+  .tira__registro-corto {
+    order: -1;
+    display: inline;
+    font-family: var(--fuente-registro);
+    font-size: var(--t-registro);
+    font-weight: var(--peso-fuerte);
+    letter-spacing: var(--espaciado-registro);
+    color: var(--tinta);
+  }
+
+  .tira__registro-corto--atraso {
+    color: var(--aviso);
+  }
+
+  .tira--hecha .tira__registro-corto {
+    color: var(--tinta-3);
+  }
+
+  .tira__jinete,
+  .tira__enlace::after {
+    left: calc(var(--tactil) + var(--e-1));
+  }
+}
+
+@container app (min-width: 30rem) and (max-width: 47.99rem) {
+  .tira__aviso,
+  .evidencia {
+    grid-column: 2;
+  }
+}
+
 .categoria::before {
   content: "";
   width: var(--e-2);

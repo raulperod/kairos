@@ -167,7 +167,7 @@ function CampoBuscar({ texto, error, alCambiar }: { texto: string; error?: strin
           id="seg-texto"
           type="search"
           maxLength={TEXTO_MAXIMO}
-          placeholder="Título, descripción, comentario o motivo"
+          placeholder="Título, descripción o comentario"
           value={borrador}
           aria-invalid={error ? true : undefined}
           aria-describedby={["seg-texto-ayuda", idError].filter(Boolean).join(" ")}

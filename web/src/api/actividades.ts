@@ -4,6 +4,7 @@
 import { hoyLocal } from "../fechas";
 import type { Categoria } from "./categorias";
 import { pedir } from "./cliente";
+import { tomarPrecargaHoy } from "./precarga";
 
 export type { Categoria, ColorCategoria } from "./categorias";
 
@@ -316,9 +317,18 @@ export function olvidarFechaHoy(): void {
   fechaConocida = null;
 }
 
-/** `GET /api/hoy[?usuario=|equipo=]`. Recuerda la fecha de hoy del servidor. */
+/**
+ * `GET /api/hoy[?usuario=|equipo=]`. Recuerda la fecha de hoy del servidor. La primera vez, en
+ * "Mis actividades", usa la precarga del arranque si la hay (`precarga.ts`).
+ */
 export async function hoy(alcance?: Alcance): Promise<VistaHoy> {
-  const vista = await pedir<VistaHoy>("GET", conConsulta("/api/hoy", parametrosDeAlcance(alcance)));
+  // Sin precarga no se espera nada: la petición sale en el mismo turno, como antes.
+  const enCurso = tomarPrecargaHoy();
+  const precargada = enCurso ? await enCurso : null;
+  const vista =
+    precargada && (!alcance || alcance.tipo === "yo")
+      ? (precargada as VistaHoy)
+      : await pedir<VistaHoy>("GET", conConsulta("/api/hoy", parametrosDeAlcance(alcance)));
   fechaConocida = { servidor: vista.fecha, local: hoyLocal() };
   return vista;
 }

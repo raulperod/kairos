@@ -90,8 +90,12 @@ describe("Hoy", () => {
     expect(within(fila("Revisar el correo del turno")).getByText("15 min")).toBeInTheDocument();
     expect(within(fila("Revisar el correo del turno")).getByText("Alta")).toBeInTheDocument();
     expect(within(fila("Archivar documentos")).queryByText("Media")).not.toBeInTheDocument();
-    // Media y sin otros datos: la lista de datos queda vacía (el CSS la oculta con :empty) y sin nodos de texto.
-    expect(filaReunion.querySelector(".tira__datos")?.matches(":empty")).toBe(true);
+    // Media y sin otros datos: en la lista de datos solo va el registro corto de celular (sin texto:
+    // lo pinta el CSS desde `data-registro`); en pantalla amplia el CSS oculta la lista.
+    const datos = filaReunion.querySelector(".tira__datos");
+    expect([...(datos?.children ?? [])].map((d) => d.className)).toEqual(["tira__registro-corto"]);
+    expect(datos?.children[0]).toHaveAttribute("data-registro", "09:00 · 1 h 30 min");
+    expect(datos?.textContent).toBe("");
     expect(casilla("Archivar documentos")).toHaveAccessibleName("Archivar documentos sin hora");
     expect(casilla("Reunión diaria")).toHaveAccessibleName("Reunión diaria 09:00 · 1 h 30 min");
     expect(screen.getByText("Archivar documentos")).toHaveAttribute("title", "Archivar documentos");

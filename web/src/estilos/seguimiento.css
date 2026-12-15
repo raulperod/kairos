@@ -391,6 +391,23 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   max-width: 60ch;
 }
 
+/* En celular los dos botones van lado a lado y solo dicen el formato: antes no cabían en una
+   fila y ocupaban dos, arriba del historial. El verbo sigue en el nombre accesible. */
+@container app (max-width: 47.99rem) {
+  .exportar__botones {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .exportar__verbo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @container app (min-width: 48rem) {
   .exportar {
     flex: 0 1 auto;

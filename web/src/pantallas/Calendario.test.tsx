@@ -6,6 +6,7 @@ import type { Item } from "../api/actividades";
 import { aCargoDe, aCargoDelEquipo, aCargoDeVarias, atrasada, completado, item, sinResolver, vistaCalendario } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
 import { renderizarApp } from "../pruebas/aplicacion";
+import { CONSULTA_CELULAR } from "../componentes/useCelular";
 import { PERSONAS_JEFE, YO_JEFE } from "../pruebas/cuentas";
 import type { Yo } from "../sesion/ProveedorSesion";
 
@@ -220,6 +221,22 @@ describe("Calendario", () => {
     await act(async () => lenta.resolver(vistaCalendario([item({ titulo: "Lo del martes" })])));
     expect(screen.queryByText("Lo del martes")).not.toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Lo del miércoles/ })).toBeInTheDocument();
+  });
+
+  it("en celular, lo que tiene hora va en tiras por orden de hora, sin la agenda", async () => {
+    vi.stubGlobal("matchMedia", (consulta: string) => ({
+      matches: consulta === CONSULTA_CELULAR,
+      media: consulta,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const tarde = item({ serie_id: 2, titulo: "Cerrar la caja", hora: "18:00", duracion_min: 30 });
+    const temprano = item({ serie_id: 3, titulo: "Abrir la caja", hora: "08:00", duracion_min: 15 });
+    await abrir(`/calendario?vista=dia&fecha=${HOY}`, { [cal(HOY)]: vistaCalendario([tarde, temprano]) });
+    const porHora = await screen.findByRole("region", { name: /^Por hora · 2/ });
+    expect(screen.queryByRole("list", { name: "Por hora" })).not.toBeInTheDocument();
+    const casillas = within(porHora).getAllByRole("checkbox");
+    expect(casillas.map((c) => c.getAttribute("aria-labelledby") && document.getElementById(c.getAttribute("aria-labelledby")!.split(" ")[0])?.textContent)).toEqual(["Abrir la caja", "Cerrar la caja"]);
   });
 
   it("las atrasadas de ese día dicen «Atrasada», en la agenda y en «Sin hora»", async () => {

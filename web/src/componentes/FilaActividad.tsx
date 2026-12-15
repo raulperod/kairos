@@ -155,6 +155,7 @@ export function FilaActividad(props: Props) {
       {(conResponsable || lectura || !soloQuienMira(item.a_cargo, yoId)) && (
         <DatoACargo aCargo={item.a_cargo} texto={conResponsable ? textoACargo(item.a_cargo, yoId ?? 0) : conQuien(item.a_cargo, yoId ?? 0)} yoId={yoId} />
       )}
+      <RegistroCorto item={item} atrasada={atrasada} fechaHoy={fechaHoy} />
     </ul>
   );
 
@@ -349,6 +350,20 @@ function RegistroHora({ item }: { item: Item }) {
       <Antes item={item} />
     </p>
   );
+}
+
+/**
+ * El registro en una línea, al inicio de los datos (va al final del DOM y el CSS lo adelanta con
+ * `order`): lo que se ve en celular, donde la tira no tiene
+ * margen de registro ("30 nov · 14 días" o "08:00 · 7 h"). El texto va en `data-registro` y lo
+ * pinta el CSS: oculto al lector (lo oye en el registro de la casilla) y sin duplicar el texto de
+ * la fila. Sin hora ni atraso no hay nada que decir y no se pinta.
+ */
+function RegistroCorto({ item, atrasada, fechaHoy }: { item: Item; atrasada: boolean; fechaHoy: string }) {
+  if (!atrasada && !item.hora) return null;
+  // Sin "desde": bajo "Atrasadas" ya se entiende, y así cabe en la línea junto a los datos.
+  const texto = atrasada ? `${fechaSinAnio(desdeAtraso(item))} · ${textoAtraso(diasEntre(desdeAtraso(item), fechaHoy))}` : registroTexto(item, false, fechaHoy);
+  return <li className={atrasada ? "tira__registro-corto tira__registro-corto--atraso" : "tira__registro-corto"} data-registro={texto} aria-hidden="true" />;
 }
 
 /** "desde 17 nov · 14 días": con racha, desde su fecha más vieja (`atraso.desde`). */

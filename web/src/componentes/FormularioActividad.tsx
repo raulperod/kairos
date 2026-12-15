@@ -233,70 +233,6 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
           </div>
         )}
 
-        {(conResponsable || conClasificacion) && (
-          <fieldset className="formulario__grupo">
-            <legend className="formulario__titulo">{!conClasificacion ? "Quién" : conResponsable ? "Quién y cómo" : "Categoría y prioridad"}</legend>
-            {conResponsable && yo && (
-              <BloqueACargo yo={yo} personas={personas} valores={v} poner={poner} error={deCampo("a_cargo").error} refFoco={refs("a_cargo")} nota={notaACargo?.(v)} guardadas={aCargoGuardado} />
-            )}
-            {conClasificacion && (
-              <div className="regla__fila">
-                <CampoSeleccion
-                  id="nueva-categoria"
-                  ref={refs("categoria_id")}
-                  etiqueta="Categoría"
-                  value={v.categoria}
-                  disabled={categorias.estado === "sin-equipo"}
-                  onChange={(e) => poner({ categoria: e.target.value }, "categoria_id")}
-                  claseCaja={elegida ? "campo__seleccion--categoria" : undefined}
-                  muestra={elegida && <span className={`muestra-cat ${claseCategoria(elegida)}`} aria-hidden="true" />}
-                  ayuda={ayudaCategoria(categorias.estado, categorias.lista.length, categorias.reintentar)}
-                  {...describir("categoria_id", ayudaCategoriaLector ? "nueva-categoria-ayuda" : undefined)}
-                >
-                  <option value="">Sin categoría</option>
-                  {categorias.lista.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre}
-                    </option>
-                  ))}
-                  {ajena && <option value={ajena.id}>{`${ajena.nombre} (de otro equipo)`}</option>}
-                </CampoSeleccion>
-              </div>
-            )}
-            {conClasificacion && ayudaCategoriaLector && (
-              <p className="campo__ayuda solo-lector" id="nueva-categoria-ayuda">
-                {ayudaCategoriaLector}
-              </p>
-            )}
-            {conClasificacion && (
-              <fieldset className="dias" aria-describedby={errorPrioridad ? "nueva-prioridad-error" : undefined}>
-                <legend className="campo__etiqueta">Prioridad</legend>
-                <div className="segmentos__lista">
-                  {PRIORIDADES.map(({ valor, texto }) => (
-                    <label className="dias__dia" key={valor}>
-                      <input ref={v.prioridad === valor ? refs("prioridad") : undefined} type="radio" name="nueva-prioridad" checked={v.prioridad === valor} onChange={() => poner({ prioridad: valor }, "prioridad")} />
-                      <span className={`prioridad--${valor}`}>
-                        <span className="prioridad__barras" aria-hidden="true">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        {texto}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-                {errorPrioridad && (
-                  <p className="campo__error" id="nueva-prioridad-error" role="alert">
-                    <Icono nombre="alerta" chico />
-                    {errorPrioridad}
-                  </p>
-                )}
-              </fieldset>
-            )}
-          </fieldset>
-        )}
-
         {muestra("cuando") && (
           <fieldset className="formulario__grupo">
             <legend className="formulario__titulo">Cuándo</legend>
@@ -376,6 +312,70 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
                 </p>
               </div>
             </div>
+          </fieldset>
+        )}
+
+        {(conResponsable || conClasificacion) && (
+          <fieldset className="formulario__grupo">
+            <legend className="formulario__titulo">{!conClasificacion ? "Quién" : conResponsable ? "Quién y cómo" : "Categoría y prioridad"}</legend>
+            {conResponsable && yo && (
+              <BloqueACargo yo={yo} personas={personas} valores={v} poner={poner} error={deCampo("a_cargo").error} refFoco={refs("a_cargo")} nota={notaACargo?.(v)} guardadas={aCargoGuardado} />
+            )}
+            {conClasificacion && (
+              <div className="regla__fila">
+                <CampoSeleccion
+                  id="nueva-categoria"
+                  ref={refs("categoria_id")}
+                  etiqueta="Categoría"
+                  value={v.categoria}
+                  disabled={categorias.estado === "sin-equipo"}
+                  onChange={(e) => poner({ categoria: e.target.value }, "categoria_id")}
+                  claseCaja={elegida ? "campo__seleccion--categoria" : undefined}
+                  muestra={elegida && <span className={`muestra-cat ${claseCategoria(elegida)}`} aria-hidden="true" />}
+                  ayuda={ayudaCategoria(categorias.estado, categorias.lista.length, categorias.reintentar)}
+                  {...describir("categoria_id", ayudaCategoriaLector ? "nueva-categoria-ayuda" : undefined)}
+                >
+                  <option value="">Sin categoría</option>
+                  {categorias.lista.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                    </option>
+                  ))}
+                  {ajena && <option value={ajena.id}>{`${ajena.nombre} (de otro equipo)`}</option>}
+                </CampoSeleccion>
+              </div>
+            )}
+            {conClasificacion && ayudaCategoriaLector && (
+              <p className="campo__ayuda solo-lector" id="nueva-categoria-ayuda">
+                {ayudaCategoriaLector}
+              </p>
+            )}
+            {conClasificacion && (
+              <fieldset className="dias" aria-describedby={errorPrioridad ? "nueva-prioridad-error" : undefined}>
+                <legend className="campo__etiqueta">Prioridad</legend>
+                <div className="segmentos__lista">
+                  {PRIORIDADES.map(({ valor, texto }) => (
+                    <label className="dias__dia" key={valor}>
+                      <input ref={v.prioridad === valor ? refs("prioridad") : undefined} type="radio" name="nueva-prioridad" checked={v.prioridad === valor} onChange={() => poner({ prioridad: valor }, "prioridad")} />
+                      <span className={`prioridad--${valor}`}>
+                        <span className="prioridad__barras" aria-hidden="true">
+                          <span />
+                          <span />
+                          <span />
+                        </span>
+                        {texto}
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {errorPrioridad && (
+                  <p className="campo__error" id="nueva-prioridad-error" role="alert">
+                    <Icono nombre="alerta" chico />
+                    {errorPrioridad}
+                  </p>
+                )}
+              </fieldset>
+            )}
           </fieldset>
         )}
 

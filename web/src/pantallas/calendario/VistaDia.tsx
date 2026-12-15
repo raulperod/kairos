@@ -4,6 +4,7 @@ import { useEstadoHaciaDetalle } from "../../componentes/volver";
 import type { Item } from "../../api/actividades";
 import { rutaDetalle } from "../../componentes/AccionesFila";
 import { Icono } from "../../componentes/Icono";
+import { useCelular } from "../../componentes/useCelular";
 import { claseCategoria } from "../../componentes/Jinete";
 import { duracionTexto, fechaLarga } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
@@ -98,14 +99,29 @@ export function repartir(items: Item[]): { horaInicio: number; horaFin: number; 
   return { horaInicio: primera, horaFin, cola, colocados };
 }
 
-/** Día: la agenda por horas para lo que tiene hora y, aparte, "Sin hora" con las tiras de Hoy. */
+/**
+ * Día: la agenda por horas para lo que tiene hora y, aparte, "Sin hora" con las tiras de Hoy. En
+ * celular lo que tiene hora va también en tiras, en orden: en la agenda, dos actividades a la
+ * misma hora se partían en columnas de 130 px que cortaban sus títulos.
+ */
 export function VistaDia({ items, fecha, hoy, fila, casilla, conResponsable, yoId }: PropsVista) {
+  const celular = useCelular();
   if (items.length === 0) return <NadaEnElDia fecha={fecha} />;
   const conHora = items.filter((i) => i.hora);
   const sinHora = items.filter((i) => !i.hora);
   return (
-    <div className={`cal-charola dia-cal${conHora.length === 0 ? " dia-cal--sin-agenda" : ""}`}>
-      {conHora.length > 0 && <Agenda items={conHora} esHoy={fecha === hoy} casilla={casilla} quien={{ conResponsable, yoId }} />}
+    <div className={`cal-charola dia-cal${conHora.length === 0 || celular ? " dia-cal--sin-agenda" : ""}`}>
+      {conHora.length > 0 &&
+        (celular ? (
+          <section className="dia-cal__sin-hora" aria-labelledby="dia-por-hora">
+            <h2 className="subgrupo" id="dia-por-hora">
+              Por hora · {conHora.length}
+            </h2>
+            <ul>{[...conHora].sort((a, b) => (a.hora ?? "").localeCompare(b.hora ?? "")).map(fila)}</ul>
+          </section>
+        ) : (
+          <Agenda items={conHora} esHoy={fecha === hoy} casilla={casilla} quien={{ conResponsable, yoId }} />
+        ))}
       {sinHora.length > 0 && (
         <section className="dia-cal__sin-hora" aria-labelledby="dia-sin-hora">
           <h2 className="subgrupo" id="dia-sin-hora">

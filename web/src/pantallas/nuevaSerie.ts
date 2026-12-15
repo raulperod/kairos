@@ -20,9 +20,6 @@ export type NombreCampo =
 export const ORDEN: NombreCampo[] = [
   "titulo",
   "descripcion",
-  "a_cargo",
-  "categoria_id",
-  "prioridad",
   "hora",
   "duracion_min",
   "regla_tipo",
@@ -34,6 +31,9 @@ export const ORDEN: NombreCampo[] = [
   "fecha_inicio",
   "fecha_fin",
   "arrastrar",
+  "a_cargo",
+  "categoria_id",
+  "prioridad",
   "subtareas",
 ];
 

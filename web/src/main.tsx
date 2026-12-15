@@ -20,6 +20,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { ProveedorAlcance } from "./alcance/ProveedorAlcance";
+import { precargarHoy } from "./api/precarga";
 import { registrarServiceWorker } from "./notificaciones/registro";
 import { Rutas } from "./rutas";
 import { ProveedorSesion } from "./sesion/ProveedorSesion";
@@ -27,6 +28,9 @@ import { ProveedorSesion } from "./sesion/ProveedorSesion";
 // Al iniciar (no solo en Mi cuenta): así el service worker atiende las notificaciones y
 // `pushsubscriptionchange` aunque la persona no vuelva a Mi cuenta. Sin push, no hace nada.
 void registrarServiceWorker();
+
+// Al abrir en Hoy, su lista se pide ya, junto con la sesión, sin esperarla (ver `api/precarga.ts`).
+if (window.location.pathname === "/") precargarHoy();
 
 const raiz = document.getElementById("raiz");
 if (!raiz) throw new Error("Falta el elemento #raiz en index.html");

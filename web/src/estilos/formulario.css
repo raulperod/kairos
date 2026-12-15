@@ -83,6 +83,20 @@ fieldset.formulario__grupo {
   border-top: var(--borde) solid var(--regla);
 }
 
+/* En celular "Guardar" queda a la mano sobre la barra de navegación: el formulario es largo y
+   antes había que bajar hasta el final para encontrarlo. Va de orilla a orilla de la tarjeta. */
+@container app (max-width: 47.99rem) {
+  .formulario__acciones {
+    position: sticky;
+    bottom: var(--barra-inferior);
+    z-index: 1;
+    margin-inline: calc(var(--e-4) * -1);
+    padding: var(--e-3) var(--e-4);
+    background: var(--tarjeta);
+    box-shadow: var(--sombra-barra);
+  }
+}
+
 /* Varias columnas cuando caben (hora y duración, fechas, día y mes...). */
 .regla__fila {
   display: grid;
