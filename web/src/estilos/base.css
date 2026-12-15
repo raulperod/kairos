@@ -58,8 +58,10 @@ a {
   text-decoration-thickness: var(--borde);
 }
 
-a:hover {
-  color: var(--impresa-fuerte);
+@media (hover: hover) and (pointer: fine) {
+  a:hover {
+    color: var(--impresa-fuerte);
+  }
 }
 
 :focus-visible {

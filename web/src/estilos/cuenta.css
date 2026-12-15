@@ -56,8 +56,10 @@
   text-decoration: none;
 }
 
-.cuenta__salto:hover {
-  border-color: var(--tinta);
+@media (hover: hover) and (pointer: fine) {
+  .cuenta__salto:hover {
+    border-color: var(--tinta);
+  }
 }
 
 /* Solo en el celular: en escritorio la página cabe casi entera (maqueta aprobada). Va aquí, tras
@@ -547,8 +549,10 @@
   cursor: inherit;
 }
 
-.color:hover {
-  border-color: var(--impresa);
+@media (hover: hover) and (pointer: fine) {
+  .color:hover {
+    border-color: var(--impresa);
+  }
 }
 
 .color .icono {
@@ -867,8 +871,10 @@
   cursor: pointer;
 }
 
-.minuto:hover {
-  border-color: var(--tinta);
+@media (hover: hover) and (pointer: fine) {
+  .minuto:hover {
+    border-color: var(--tinta);
+  }
 }
 
 .minuto:has(input:checked) {

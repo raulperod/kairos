@@ -20,8 +20,10 @@
   text-decoration: none;
 }
 
-.volver:hover {
-  background: var(--impresa-tinte);
+@media (hover: hover) and (pointer: fine) {
+  .volver:hover {
+    background: var(--impresa-tinte);
+  }
 }
 
 /* ---------- Cabeza: marbete, título, datos y ficha ---------- */

@@ -42,8 +42,21 @@
   line-height: var(--interlinea-justa);
   text-decoration: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--d-rapida) var(--curva-salida),
-    border-color var(--d-rapida) var(--curva-salida);
+    border-color var(--d-rapida) var(--curva-salida),
+    transform var(--d-rapida) var(--curva-salida);
+}
+
+/* Al pulsar, el botón se hunde un poco: la app oyó el toque (también sin hover, en el celular). */
+.boton:active:not([aria-disabled="true"]) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boton:active {
+    transform: none;
+  }
 }
 
 .boton--primario {
@@ -51,9 +64,11 @@
   color: var(--sobre-impresa);
 }
 
-.boton--primario:hover {
-  background: var(--impresa-fuerte);
-  color: var(--sobre-impresa);
+@media (hover: hover) and (pointer: fine) {
+  .boton--primario:hover {
+    background: var(--impresa-fuerte);
+    color: var(--sobre-impresa);
+  }
 }
 
 .boton--secundario {
@@ -62,8 +77,10 @@
   color: var(--tinta);
 }
 
-.boton--secundario:hover {
-  border-color: var(--impresa);
+@media (hover: hover) and (pointer: fine) {
+  .boton--secundario:hover {
+    border-color: var(--impresa);
+  }
 }
 
 .boton--texto {
@@ -72,8 +89,10 @@
   padding: 0 var(--e-2);
 }
 
-.boton--texto:hover {
-  background: var(--impresa-tinte);
+@media (hover: hover) and (pointer: fine) {
+  .boton--texto:hover {
+    background: var(--impresa-tinte);
+  }
 }
 
 .boton--ancho {
@@ -138,8 +157,10 @@
   color: var(--tinta-3);
 }
 
-.campo__control:hover {
-  border-color: var(--tinta-3);
+@media (hover: hover) and (pointer: fine) {
+  .campo__control:hover {
+    border-color: var(--tinta-3);
+  }
 }
 
 .campo__control:focus-visible {
@@ -249,9 +270,11 @@
   cursor: pointer;
 }
 
-.tema:hover {
-  color: var(--tinta);
-  border-color: var(--campo-borde);
+@media (hover: hover) and (pointer: fine) {
+  .tema:hover {
+    color: var(--tinta);
+    border-color: var(--campo-borde);
+  }
 }
 
 /* ---------- Pestaña de separador (la hoja de acceso la usa como encabezado) ---------- */
@@ -603,14 +626,18 @@
   opacity: 1;
 }
 
-.interruptor:hover .interruptor__pista {
-  border-color: var(--tinta);
+@media (hover: hover) and (pointer: fine) {
+  .interruptor:hover .interruptor__pista {
+    border-color: var(--tinta);
+  }
 }
 
-.interruptor__control:checked:hover + .interruptor__pista,
-.interruptor:hover .interruptor__control:checked + .interruptor__pista {
-  border-color: var(--impresa-fuerte);
-  background: var(--impresa-fuerte);
+@media (hover: hover) and (pointer: fine) {
+  .interruptor__control:checked:hover + .interruptor__pista,
+  .interruptor:hover .interruptor__control:checked + .interruptor__pista {
+    border-color: var(--impresa-fuerte);
+    background: var(--impresa-fuerte);
+  }
 }
 
 .interruptor__control:focus-visible + .interruptor__pista {

@@ -7,6 +7,7 @@ import { Boton } from "./Boton";
 import { Icono } from "./Icono";
 import { claseCategoria, DatoCategoria, Jinete } from "./Jinete";
 import { AvanceSubtareas, ListaSubtareas } from "./ListaSubtareas";
+import { useRetrasado } from "./useRetrasado";
 import { useEstadoHaciaDetalle } from "./volver";
 import { conQuien, marcadaPorOtra, soloQuienMira, textoACargo } from "./aCargo";
 import { DatoACargo, FichaSoloLectura, hechaPor, PorQuien } from "./QuienLaLleva";
@@ -99,6 +100,8 @@ interface Props extends ManejadoresAcciones {
 export function FilaActividad(props: Props) {
   const { item, id, atrasada, fechaHoy, guardando, mensaje, refFoco, conResponsable, yoId, marcaAtraso = false, casillaAtraso = false, alAlternar, alReabrir, alMarcarSubtarea, children, ...acciones } = props;
   const [subtareasAbiertas, setSubtareasAbiertas] = useState(false);
+  // "Guardando…" solo si el servidor tarda: si responde antes, la fila no cambia de alto.
+  const guardandoLento = useRetrasado(guardando);
   const hecha = item.situacion === "completada";
   const omitida = item.situacion === "omitida";
   const lectura = !item.puede_resolver;
@@ -123,7 +126,7 @@ export function FilaActividad(props: Props) {
 
   const datos = (
     <ul className="tira__datos">
-      {guardando && <li className="tira__guardando">Guardando…</li>}
+      {guardandoLento && <li className="tira__guardando">Guardando…</li>}
       {marcaAtraso && item.situacion === "atrasada" && (
         <li className="marca-atraso">
           <Icono nombre="atraso" chico />

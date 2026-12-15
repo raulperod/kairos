@@ -138,7 +138,10 @@ describe("Hoy", () => {
 
       expect(casilla("Revisar el correo del turno")).toBeChecked();
       expect(within(fila("Revisar el correo del turno")).getByText(/^Hecha/)).toBeInTheDocument();
-      expect(within(fila("Revisar el correo del turno")).getByText("Guardando…")).toBeInTheDocument();
+      // Ocupada al instante; el "Guardando…" visible solo llega si el servidor tarda.
+      expect(fila("Revisar el correo del turno")).toHaveAttribute("aria-busy", "true");
+      expect(within(fila("Revisar el correo del turno")).queryByText("Guardando…")).not.toBeInTheDocument();
+      expect(await within(fila("Revisar el correo del turno")).findByText("Guardando…")).toBeInTheDocument();
       expect(llamadasA(llamadas, PUT(correo))[0].cuerpo).toStrictEqual({ accion: "completar", version: 0 });
 
       // Otro clic en la misma casilla: no hace nada.
@@ -681,7 +684,7 @@ describe("Hoy", () => {
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
       await usuario.type(await screen.findByLabelText("Comentario de evidencia (opcional)"), "Listo");
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
-      expect(within(fila("Revisar el correo del turno")).getByText("Guardando…", { selector: ".tira__guardando" })).toBeInTheDocument();
+      expect(await within(fila("Revisar el correo del turno")).findByText("Guardando…", { selector: ".tira__guardando" })).toBeInTheDocument();
       await usuario.click(casilla("Revisar el correo del turno"));
       expect(casilla("Revisar el correo del turno")).toBeChecked();
       expect(llamadasA(llamadas, PUT(correo))).toHaveLength(2);

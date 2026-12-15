@@ -219,8 +219,10 @@ select.campo__control optgroup {
     border-color var(--d-rapida) var(--curva-salida);
 }
 
-.dias__dia:hover input + span {
-  border-color: var(--impresa);
+@media (hover: hover) and (pointer: fine) {
+  .dias__dia:hover input + span {
+    border-color: var(--impresa);
+  }
 }
 
 .dias__dia input:checked + span {

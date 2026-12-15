@@ -83,8 +83,10 @@
   text-decoration: none;
 }
 
-.nav__enlace:hover {
-  color: var(--tinta);
+@media (hover: hover) and (pointer: fine) {
+  .nav__enlace:hover {
+    color: var(--tinta);
+  }
 }
 
 .nav__enlace[aria-current="page"] {
@@ -100,6 +102,20 @@
 .nav__enlace .icono {
   height: var(--e-6);
   padding-block: calc((var(--e-6) - var(--icono)) / 2);
+  transition: transform var(--d-rapida) var(--curva-salida);
+}
+
+/* Al pulsar un destino, su icono se hunde un poco; la barra no se mueve. */
+.nav__enlace {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nav__enlace:active {
+  color: var(--tinta);
+}
+
+.nav__enlace:active .icono {
+  transform: scale(0.92);
 }
 
 .nav__nueva .icono {
@@ -111,8 +127,10 @@
   color: var(--sobre-impresa);
 }
 
-.nav__nueva:hover .icono {
-  background: var(--impresa-fuerte);
+@media (hover: hover) and (pointer: fine) {
+  .nav__nueva:hover .icono {
+    background: var(--impresa-fuerte);
+  }
 }
 
 .nav__texto-amplio {
@@ -154,8 +172,10 @@
     text-decoration: none;
   }
 
-  .app__marca:hover {
-    color: var(--tinta);
+  @media (hover: hover) and (pointer: fine) {
+    .app__marca:hover {
+      color: var(--tinta);
+    }
   }
 
   .app__marca {
@@ -218,8 +238,10 @@
     color: var(--sobre-impresa);
   }
 
-  .nav__nueva .nav__enlace:hover {
-    background: var(--impresa-fuerte);
+  @media (hover: hover) and (pointer: fine) {
+    .nav__nueva .nav__enlace:hover {
+      background: var(--impresa-fuerte);
+    }
   }
 
   /* Nuevo: en la barra superior la acción actual se marca con regla interior clara. */
@@ -235,8 +257,10 @@
     background: transparent;
   }
 
-  .nav__nueva:hover .icono {
-    background: transparent;
+  @media (hover: hover) and (pointer: fine) {
+    .nav__nueva:hover .icono {
+      background: transparent;
+    }
   }
 
   .nav__texto-corto {
@@ -496,12 +520,48 @@
   color: inherit;
   text-decoration: none;
   border-radius: var(--radio-s);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.tira__enlace:hover {
-  color: inherit;
+.tira__enlace:active {
   text-decoration: underline;
   text-underline-offset: 0.18em;
+}
+
+/* Área de toque del título: un título de una línea mide 22 px, poco para el pulgar. El enlace se
+   estira con un pseudoelemento por toda la columna del cuerpo de la tira, de borde a borde en
+   alto. Se ubica respecto a la tira (ya posicionada), fuera del recorte del título (overflow),
+   por eso no lo corta, y empieza donde empieza el cuerpo (como el jinete), así que la casilla y
+   el registro no quedan debajo. Lo que sigue al título (datos, subtareas, comentarios, avisos) se
+   posiciona y queda encima: cada cosa sigue recibiendo su propio toque. No se posicionan el cuerpo
+   ni el pie: `.tira__acciones` es absoluto respecto a la tira y se movería. */
+.tira__enlace::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: calc(var(--tactil) + var(--registro-ancho) + var(--e-3));
+}
+
+@container app (min-width: 48rem) {
+  .tira__enlace::after {
+    left: calc(var(--tactil) + var(--registro-ancho-amplio) + var(--e-4) + var(--e-1));
+  }
+}
+
+.tira__cuerpo > :not(.tira__titulo):not(.tira__pie),
+.tira__pie > :not(.tira__acciones),
+.tira__cuerpo ~ * {
+  position: relative;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tira__enlace:hover {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
 }
 
 /* El recorte de tres líneas (overflow) se comería el anillo de foco del enlace: el título gana
@@ -620,7 +680,17 @@
   background: var(--tarjeta-alzada);
   color: var(--sobre-impresa);
   transition: background-color var(--d-rapida) var(--curva-salida),
-    border-color var(--d-rapida) var(--curva-salida);
+    border-color var(--d-rapida) var(--curva-salida),
+    transform var(--d-rapida) var(--curva-salida);
+}
+
+/* Al pulsar, la caja se hunde un poco: la app oyó el toque. Sin el destello gris del sistema. */
+.casilla {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.casilla:active .casilla__caja {
+  transform: scale(0.92);
 }
 
 .casilla__caja .icono {
@@ -630,8 +700,10 @@
   opacity: 0;
 }
 
-.casilla:hover .casilla__caja {
-  border-color: var(--impresa);
+@media (hover: hover) and (pointer: fine) {
+  .casilla:hover .casilla__caja {
+    border-color: var(--impresa);
+  }
 }
 
 .casilla__control:focus-visible + .casilla__caja {
@@ -653,8 +725,12 @@
   border-color: var(--aviso-senal);
 }
 
-/* Estado: guardando. */
+/* Estado: guardando. El cambio es optimista: la palomita se ve al instante y el giro solo
+   aparece, en el lugar de la caja, si el servidor tarda más de `--espera-lenta`. */
 .casilla__giro {
+  position: absolute;
+  top: var(--e-2);
+  left: calc(50% - var(--caja-casilla) / 2);
   display: none;
   width: var(--caja-casilla);
   height: var(--caja-casilla);
@@ -665,13 +741,26 @@
 }
 
 .tira--guardando .casilla__caja {
-  /* Nuevo: la caja sigue en el árbol (lleva el foco visible); solo deja de verse. */
-  position: absolute;
-  opacity: 0;
+  /* La caja sigue en el árbol (lleva el foco visible); tras la espera deja de verse. */
+  animation: ocultar-tarde 1ms var(--espera-lenta) forwards;
 }
 
 .tira--guardando .casilla__giro {
   display: block;
+  opacity: 0;
+  animation: girar var(--d-pulso) linear infinite, mostrar-tarde 1ms var(--espera-lenta) forwards;
+}
+
+@keyframes ocultar-tarde {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mostrar-tarde {
+  to {
+    opacity: 1;
+  }
 }
 
 .tira--guardando .casilla {
@@ -861,9 +950,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .esqueleto__barra,
-  .casilla__giro {
+  .esqueleto__barra {
     animation: none;
+  }
+
+  /* Sin girar, pero igual aparece tras la espera: es la señal de que algo está pasando. */
+  .tira--guardando .casilla__giro {
+    animation: mostrar-tarde 1ms var(--espera-lenta) forwards;
+  }
+
+  .casilla:active .casilla__caja,
+  .boton-icono:active,
+  .nav__enlace:active .icono {
+    transform: none;
   }
 }
 
@@ -1010,13 +1109,26 @@
   background: transparent;
   color: var(--tinta-2);
   cursor: pointer;
-  transition: background-color var(--d-rapida) var(--curva-salida);
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--d-rapida) var(--curva-salida),
+    transform var(--d-rapida) var(--curva-salida);
 }
 
-.boton-icono:hover,
+.boton-icono:active {
+  background: var(--impresa-tinte);
+  transform: scale(0.95);
+}
+
 .boton-icono[aria-expanded="true"] {
   background: var(--impresa-tinte);
   color: var(--impresa);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .boton-icono:hover {
+    background: var(--impresa-tinte);
+    color: var(--impresa);
+  }
 }
 
 /* Menú de acciones de una fila: flota sobre las tiras siguientes. */
@@ -1052,16 +1164,28 @@
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Al pulsar una opción (también con el dedo, sin hover): su fondo se tiñe. */
+.menu__opcion:active {
+  background: var(--impresa-tinte);
 }
 
 .menu__opcion .icono {
   color: var(--tinta-2);
 }
 
-.menu__opcion:hover,
 .menu__opcion:focus-visible {
   background: var(--impresa-tinte);
   color: var(--tinta);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .menu__opcion:hover {
+    background: var(--impresa-tinte);
+    color: var(--tinta);
+  }
 }
 
 .menu__opcion:focus-visible {
@@ -1091,10 +1215,17 @@
   font-size: var(--t-dato);
   font-weight: var(--peso-medio);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.subtareas__boton:hover {
+.subtareas__boton:active {
   background: var(--impresa-tinte);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .subtareas__boton:hover {
+    background: var(--impresa-tinte);
+  }
 }
 
 .subtareas__boton .icono--chevron {

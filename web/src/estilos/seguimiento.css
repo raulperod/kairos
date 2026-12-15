@@ -257,8 +257,10 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   cursor: pointer;
 }
 
-.atajo:hover {
-  border-color: var(--impresa);
+@media (hover: hover) and (pointer: fine) {
+  .atajo:hover {
+    border-color: var(--impresa);
+  }
 }
 
 .atajo[aria-pressed="true"] {
@@ -595,11 +597,13 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   overflow-wrap: anywhere;
 }
 
-a.hist__titulo:hover {
-  color: var(--impresa-fuerte);
-  text-decoration: underline;
-  text-decoration-thickness: var(--borde);
-  text-underline-offset: 0.18em;
+@media (hover: hover) and (pointer: fine) {
+  a.hist__titulo:hover {
+    color: var(--impresa-fuerte);
+    text-decoration: underline;
+    text-decoration-thickness: var(--borde);
+    text-underline-offset: 0.18em;
+  }
 }
 
 /* Toda la fila responde al toque del título (el enlace cubre el renglón). */
@@ -619,8 +623,10 @@ a.hist__titulo:focus-visible::after {
   outline-offset: calc(var(--borde-foco) * -1 - var(--separacion-foco));
 }
 
-.hist:has(a.hist__titulo:hover) {
-  background: var(--tarjeta-alzada);
+@media (hover: hover) and (pointer: fine) {
+  .hist:has(a.hist__titulo:hover) {
+    background: var(--tarjeta-alzada);
+  }
 }
 
 .hist--hecha .hist__titulo,
@@ -1076,9 +1082,11 @@ figure.grafica {
   overflow-wrap: anywhere;
 }
 
-.racha__titulo:hover {
-  color: var(--impresa-fuerte);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  .racha__titulo:hover {
+    color: var(--impresa-fuerte);
+    text-decoration: underline;
+  }
 }
 
 .racha__quien {

@@ -484,7 +484,8 @@ describe("Calendario", () => {
       const listaDel8 = await screen.findByRole("region", { name: /^Domingo 8 de noviembre/ });
       await usuario.click(within(listaDel8).getByRole("checkbox", { name: /Verificar respaldo nocturno/ }));
       const tira = within(listaDel8).getByRole("checkbox", { name: /Verificar respaldo nocturno/ }).closest("li") as HTMLElement;
-      expect(within(tira).getByText("Guardando…")).toBeInTheDocument();
+      expect(tira).toHaveAttribute("aria-busy", "true");
+      expect(await within(tira).findByText("Guardando…")).toBeInTheDocument();
       expect(tira).not.toHaveClass("tira--atrasada");
       expect(within(tira).queryByText("Atrasada")).not.toBeInTheDocument();
       expect(within(tira).getByText("Sin resolver")).toHaveClass("marca-sin-resolver");

@@ -131,6 +131,9 @@
   --d-rapida: 120ms;
   --d-media: 200ms;
   --d-pulso: 1400ms;
+  /* Espera antes de mostrar "guardando": si el servidor responde antes, no se ve nada. No es
+     movimiento, así que no se anula con el movimiento reducido. */
+  --espera-lenta: 400ms;
   --curva-salida: cubic-bezier(0.16, 1, 0.3, 1);
 }
 

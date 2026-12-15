@@ -90,9 +90,11 @@
   text-decoration: none;
 }
 
-.pestanas__pestana:hover {
-  color: var(--tinta);
-  background: var(--tarjeta);
+@media (hover: hover) and (pointer: fine) {
+  .pestanas__pestana:hover {
+    color: var(--tinta);
+    background: var(--tarjeta);
+  }
 }
 
 .pestanas__pestana[aria-current="page"] {
@@ -318,9 +320,11 @@
   color: var(--tinta-2);
 }
 
-a.bloque__titulo:hover {
-  color: var(--tinta);
-  text-decoration: underline;
+@media (hover: hover) and (pointer: fine) {
+  a.bloque__titulo:hover {
+    color: var(--tinta);
+    text-decoration: underline;
+  }
 }
 
 /* Nuevo: el foco del enlace rodea todo el bloque, que es su área de toque. */
@@ -473,9 +477,11 @@ a.bloque__titulo:hover {
   text-decoration: none;
 }
 
-.mini:hover {
-  border-color: var(--impresa);
-  color: var(--tinta);
+@media (hover: hover) and (pointer: fine) {
+  .mini:hover {
+    border-color: var(--impresa);
+    color: var(--tinta);
+  }
 }
 
 .mini::before {
@@ -737,8 +743,10 @@ a.bloque__titulo:hover {
   cursor: pointer;
 }
 
-.mes__dia:hover {
-  background: var(--charola);
+@media (hover: hover) and (pointer: fine) {
+  .mes__dia:hover {
+    background: var(--charola);
+  }
 }
 
 /* Foco y elegido se distinguen por forma, no por color (DESIGN.md, «The Ring Not Frame Rule»):
