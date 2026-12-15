@@ -28,7 +28,7 @@ function valores(parcial: Partial<Valores> = {}): Valores {
 }
 
 const semanal = { ...reglaInicial(INICIO, "semanal"), dias: 1 };
-const validar = (v: Valores, plazoMaximo: number | null = null) => validarLocal({ ...v, duracionIlegible: false, plazoMaximo });
+const validar = (v: Valores, plazoMaximo: number | null = null) => validarLocal({ ...v, duracionIlegible: false, plazoIlegible: false, plazoMaximo });
 
 describe("plazo en el formulario", () => {
   it("plazo_dias va en ORDEN justo después de fecha_fin", () => {
@@ -60,6 +60,10 @@ describe("plazo en el formulario", () => {
     expect(validar(valores({ fechaLimite: "2027-01-14" }))).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días" });
     expect(validar(valores({ fechaLimite: "2027-01-13" }))).toStrictEqual({});
     expect(validar(valores({ fechaLimite: INICIO }))).toStrictEqual({});
+  });
+
+  it("días que el navegador no pudo leer (llegan vacíos): error, no 1", () => {
+    expect(validarLocal({ ...valores({ regla: semanal, plazoDias: "" }), duracionIlegible: false, plazoIlegible: true, plazoMaximo: 7 })).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días" });
   });
 
   it("de una sola vez no mira el campo de días (oculto)", () => {

@@ -163,13 +163,14 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
   );
 
   /**
-   * Reabre una omitida (optimista: vuelve a su casilla, que recibe el foco). Una fecha pasada se
-   * supone `pasada` ("atrasada" en Hoy; el calendario supone "sin_resolver" y su recarga pone el
-   * ámbar donde toca).
+   * Reabre una omitida (optimista: vuelve a su casilla, que recibe el foco). Si ya pasó su
+   * vencimiento (`vence`; con plazo de varios días no basta con que pasara su fecha) se supone
+   * `pasada` ("atrasada" en Hoy; el calendario supone "sin_resolver" y su recarga pone el ámbar
+   * donde toca).
    */
   const reabrirOmitida = useCallback(
     async (item: Item, fechaHoy: string, etiqueta: string, pasada: Item["situacion"] = "atrasada") => {
-      const situacion = item.fecha_efectiva < fechaHoy ? pasada : "pendiente";
+      const situacion = item.vence < fechaHoy ? pasada : "pendiente";
       // Si además estaba pospuesta, el motivo es el del posponer y se conserva.
       const cambio: Item = { ...item, situacion, motivo: item.pospuesta ? item.motivo : null };
       const clave = claveDe(item);

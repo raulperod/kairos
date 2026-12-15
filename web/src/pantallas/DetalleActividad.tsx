@@ -139,7 +139,7 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
             mensaje={marcado.mensajes[clave]}
             refFoco={refs(clave)}
             alAlternar={(marcar) => {
-              void marcado.alternar(ocurrencia, marcar, ocurrencia.fecha_efectiva < fechaHoy ? "sin_resolver" : "pendiente", etiqueta).then(() => enfocar(clave));
+              void marcado.alternar(ocurrencia, marcar, ocurrencia.vence < fechaHoy ? "sin_resolver" : "pendiente", etiqueta).then(() => enfocar(clave));
               // El botón cambia al instante (Marcar ↔ Reabrir): el foco pasa al nuevo.
               enfocar(clave);
             }}

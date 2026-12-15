@@ -29,11 +29,13 @@ export const prioridad = z.enum(["alta", "media", "baja"]);
 
 export const nombreDeCategoria = z.string().min(1).max(100);
 
+const MENSAJE_PLAZO = "El plazo es de 1 a 31 días";
+
 export const plazoDias = z
   .number()
-  .int()
-  .min(1)
-  .max(31)
+  .int(MENSAJE_PLAZO)
+  .min(1, MENSAJE_PLAZO)
+  .max(31, MENSAJE_PLAZO)
   .describe("Días para terminarla, contando el de inicio (1 a 31); 1 por omisión");
 
 export const comentario = z.string().max(500, "El comentario no puede pasar de 500 caracteres");

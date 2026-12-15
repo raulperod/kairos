@@ -161,7 +161,8 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
       modificar(clave, nuevo, "servidor");
       if (!actual) return;
       const estabaAtrasada = actual.atrasadas.some((i) => claveDe(i) === clave);
-      const vaAtrasada = nuevo.fecha_efectiva < actual.fecha;
+      // Atrasada es la que ya venció; dentro de su plazo sigue entre las de hoy.
+      const vaAtrasada = nuevo.vence < actual.fecha;
       if (estabaAtrasada !== vaAtrasada) void cargar(true);
     },
     [quitar, modificar, cargar],

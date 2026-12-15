@@ -98,9 +98,10 @@ export function Calendario() {
   }, [cal.items, comentarios, descartarComentario]);
 
   const guardando = (item: Item) => Boolean(marcado.guardando[claveDe(item)]);
-  // Reabrir algo pasado: no se sabe si cae en la racha actual de su serie. Se supone "sin
-  // resolver" (en tinta) y la recarga que sigue al PUT pone el ámbar solo donde toca.
-  const situacionAbierta = (item: Item): Item["situacion"] => (item.fecha_efectiva < hoy ? "sin_resolver" : "pendiente");
+  // Reabrir algo ya vencido (`vence`, no su fecha: dentro del plazo sigue pendiente): no se sabe
+  // si cae en la racha actual de su serie. Se supone "sin resolver" (en tinta) y la recarga que
+  // sigue al PUT pone el ámbar solo donde toca.
+  const situacionAbierta = (item: Item): Item["situacion"] => (item.vence < hoy ? "sin_resolver" : "pendiente");
 
   const fila = (item: Item) => {
     const clave = claveDe(item);

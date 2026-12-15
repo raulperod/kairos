@@ -134,6 +134,16 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
     },
     [refDuracion],
   );
+  // Igual con los días para terminarla: "3 días" llega como "" y valdría como 1 sin avisar.
+  const plazoRef = useRef<HTMLInputElement | null>(null);
+  const refPlazo = refs("plazo_dias");
+  const refPlazoDoble = useCallback(
+    (el: HTMLInputElement | null) => {
+      plazoRef.current = el;
+      refPlazo(el);
+    },
+    [refPlazo],
+  );
 
   const yoId = yo?.id ?? 0;
   const equipoDe = (id: number) => (id === yoId ? (yo?.equipo_id ?? null) : (personas.find((p) => p.id === id)?.equipo_id ?? null));
@@ -176,7 +186,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (enVuelo.current) return;
-    const todos = validarLocal({ ...v, fechas, duracionIlegible: duracionRef.current?.validity.badInput ?? false, plazoMaximo });
+    const todos = validarLocal({ ...v, fechas, duracionIlegible: duracionRef.current?.validity.badInput ?? false, plazoIlegible: plazoRef.current?.validity.badInput ?? false, plazoMaximo });
     // Lo que no se ve no se puede corregir: solo cuentan los bloques que se muestran.
     const locales = Object.fromEntries(Object.entries(todos).filter(([campo]) => grupos.includes(GRUPO_DE_CAMPO[campo as NombreCampo]))) as typeof todos;
     mostrarErrores(locales);
@@ -312,7 +322,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
                   ) : (
                     <Campo
                       id="nueva-plazo"
-                      ref={refs("plazo_dias")}
+                      ref={refPlazoDoble}
                       etiqueta="Días para terminarla"
                       type="number"
                       inputMode="numeric"

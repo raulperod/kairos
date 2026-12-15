@@ -208,7 +208,7 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
 /// (`FilaSerie::equipo_sin_cambio`; 422 en `categoria_id`) → subtareas de esta serie (422 en
 /// `subtareas`) → plazo contra la regla guardada (422 en `plazo_dias`). En modo MCP la carga ya
 /// exige tenerla a cargo (404) y, tras ella, la serie debe ser personal (403). Si la serie se
-/// eliminó entre la carga y el lote, 409.
+/// eliminó entre la carga y el lote, o si viene el plazo y su regla cambió (un corte en sitio), 409.
 pub async fn editar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let id = id_de_ruta(param(&ctx, "id"))?;
@@ -236,7 +236,7 @@ pub async fn editar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado
         contexto.mcp.as_ref(),
     );
     let registro = registro(contexto, "serie.editar", "serie", &detalle);
-    if !series::editar(&bd, id, &edicion, &registro).await? {
+    if !series::editar(&bd, id, &edicion, &cargada.serie, &registro).await? {
         return Err(ErrorApi::Conflicto);
     }
     responder_serie(&bd, id).await

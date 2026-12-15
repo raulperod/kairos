@@ -378,6 +378,40 @@ describe("Hoy", () => {
       expect(li).not.toHaveClass("tira--atrasada");
       expect(casilla("Preparar la auditoria")).toHaveAccessibleName("Preparar la auditoria sin hora, vence hoy");
     });
+
+    it("marcarla y desmarcarla dentro de su plazo no la vuelve atrasada ni pide otra recarga", async () => {
+      const hecha = completado(inventario, { version: 2 });
+      const desmarcar = diferida<Simulada>();
+      const { usuario, llamadas } = await montar({
+        "GET /api/hoy": vistaHoy([inventario]),
+        [PUT(inventario)]: [{ estado: 200, cuerpo: hecha }, () => desmarcar.promesa],
+      });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Cerrar el inventario") }));
+      await vi.waitFor(() => expect(llamadasA(llamadas, PUT(inventario))).toHaveLength(1));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(casilla("Cerrar el inventario")).toBeChecked();
+      await usuario.click(casilla("Cerrar el inventario"));
+      // Lo optimista: sigue pendiente dentro de su plazo ("vence mié 11"), no atrasada.
+      expect(registro(fila("Cerrar el inventario"))).toHaveTextContent(/^vence mié 11$/);
+      await act(async () => desmarcar.resolver({ estado: 200, cuerpo: { ...inventario, version: 3 } }));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(registro(fila("Cerrar el inventario"))).toHaveTextContent(/^vence mié 11$/);
+      // Ninguna respuesta la cambió de sección: no hubo recarga silenciosa.
+      expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(1);
+    });
+
+    it("reabrir una omitida dentro de su plazo la deja pendiente («vence mié 11»), no atrasada, y sin recarga", async () => {
+      const omitida = { ...inventario, situacion: "omitida" as const, motivo: "Feriado", version: 3 };
+      const reabrir = diferida<Simulada>();
+      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([omitida]), [PUT(inventario)]: () => reabrir.promesa });
+      await screen.findByText("Cerrar el inventario");
+      await usuario.click(within(screen.getByText("Cerrar el inventario").closest("li") as HTMLElement).getByRole("button", { name: "Reabrir" }));
+      expect(llamadasA(llamadas, PUT(inventario))[0].cuerpo).toStrictEqual({ accion: "reabrir", version: 3 });
+      expect(registro(fila("Cerrar el inventario"))).toHaveTextContent(/^vence mié 11$/);
+      await act(async () => reabrir.resolver({ estado: 200, cuerpo: { ...inventario, version: 4 } }));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(1);
+    });
   });
 
   describe("atraso por actividad (una fila por serie)", () => {

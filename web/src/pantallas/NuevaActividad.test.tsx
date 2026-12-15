@@ -263,6 +263,20 @@ describe("NuevaActividad", () => {
       expect(cuerpos(llamadas)).toHaveLength(0);
     });
 
+    it("días con texto que el navegador no pudo leer: no se guarda como 1, el error va junto al campo", async () => {
+      const { usuario, llamadas } = abrir({ "POST /api/series/vista-previa": SEMANAL_7 });
+      await usuario.type(await screen.findByLabelText("Título"), "Algo");
+      await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada semana");
+      await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
+      await screen.findByText("Hasta 7 días.");
+      // "3 días" en un campo numérico: el navegador deja value="" con validity.badInput. Se lee al enviar.
+      Object.defineProperty(dias(), "validity", { configurable: true, value: { badInput: true } });
+      await usuario.click(guardar());
+      expect(dias()).toHaveFocus();
+      expect(dias()).toHaveAccessibleDescription(/El plazo es de 1 a 31 días/);
+      expect(cuerpos(llamadas)).toHaveLength(0);
+    });
+
     it("422 en plazo_dias: el mensaje de la API va junto al campo y recibe el foco", async () => {
       const mensaje = "Hasta 7 días: la siguiente es el lunes 21";
       const { usuario } = abrir({ "POST /api/series/vista-previa": { estado: 200, cuerpo: { fechas: ["2026-12-14"] } }, [CREAR]: validacion(mensaje, "plazo_dias") });

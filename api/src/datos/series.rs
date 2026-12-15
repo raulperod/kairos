@@ -521,23 +521,70 @@ fn vigente(n: u8) -> String {
     format!("EXISTS (SELECT 1 FROM series WHERE id = ?{n} AND eliminada_en IS NULL)")
 }
 
+/// Los seis campos de la regla de `serie`, en el orden de [`guarda_de_edicion`].
+fn valores_de_regla(serie: &FilaSerie) -> Vec<JsValue> {
+    vec![
+        texto(&serie.regla_tipo),
+        entero_o_nulo(serie.regla_intervalo),
+        entero_o_nulo(serie.regla_dias_semana),
+        entero_o_nulo(serie.regla_dia_mes),
+        entero_o_nulo(serie.regla_posicion),
+        entero_o_nulo(serie.regla_mes),
+    ]
+}
+
+/// Como [`vigente`]`(n)`; con `regla = Some(r)`, además la regla debe seguir siendo la leída
+/// (`?{r}` a `?{r+5}`, de [`valores_de_regla`]).
+fn guarda_de_edicion(n: u8, regla: Option<usize>) -> String {
+    match regla {
+        None => vigente(n),
+        Some(r) => format!(
+            "EXISTS (SELECT 1 FROM series WHERE id = ?{n} AND eliminada_en IS NULL \
+               AND regla_tipo IS ?{} AND regla_intervalo IS ?{} AND regla_dias_semana IS ?{} \
+               AND regla_dia_mes IS ?{} AND regla_posicion IS ?{} AND regla_mes IS ?{})",
+            r,
+            r + 1,
+            r + 2,
+            r + 3,
+            r + 4,
+            r + 5
+        ),
+    }
+}
+
 /// Aplica la edición de toda la serie `id` en un lote con la auditoría: los campos que vienen
 /// y, si vienen las subtareas, la lista completa (las que tienen `id` se renombran y reordenan,
 /// las que faltan se borran con sus marcas por `ON DELETE CASCADE` y las nuevas se crean; el
-/// orden queda 1..n). Cada sentencia exige que la serie siga sin eliminar; `false` si no
-/// escribió nada (se eliminó entre la carga y el lote).
+/// orden queda 1..n). Cada sentencia exige que la serie siga sin eliminar y, si viene el plazo,
+/// que su regla siga siendo la de `regla_leida` (contra la que se validó: un corte en sitio
+/// simultáneo podría dejar un plazo mayor que el máximo de la regla nueva); `false` si no
+/// escribió nada (se eliminó o cambió de regla entre la carga y el lote).
 pub async fn editar(
     bd: &D1Database,
     id: i64,
     edicion: &EdicionSerie,
+    regla_leida: &FilaSerie,
     registro: &Registro<'_>,
 ) -> Resultado<bool> {
+    let regla: Vec<JsValue> = if edicion.plazo_dias.is_some() {
+        valores_de_regla(regla_leida)
+    } else {
+        Vec::new()
+    };
+    // La guarda de una sentencia cuya serie es `?{n}` y que ya usa `usados` parámetros: los de
+    // la regla, si van, siguen a continuación.
+    let guarda =
+        |n: u8, usados: usize| guarda_de_edicion(n, (!regla.is_empty()).then_some(usados + 1));
+    let con_regla = |mut valores: Vec<JsValue>| {
+        valores.extend(regla.iter().cloned());
+        valores
+    };
     let mut sentencias = vec![auditoria::sentencia_si(
         bd,
         registro,
         "?6",
-        &vigente(6),
-        &[entero(id)],
+        &guarda(6, 6),
+        &con_regla(vec![entero(id)]),
     )?];
     // ?1 es la serie; cada campo que viene agrega su valor en el siguiente número.
     let mut valores = vec![entero(id)];
@@ -565,10 +612,11 @@ pub async fn editar(
         sentencias.push(sentencia(
             bd,
             &format!(
-                "UPDATE series SET {} WHERE id = ?1 AND eliminada_en IS NULL",
-                cambios.join(", ")
+                "UPDATE series SET {} WHERE id = ?1 AND {}",
+                cambios.join(", "),
+                guarda(1, valores.len())
             ),
-            &valores,
+            &con_regla(valores),
         )?);
     }
     if let Some(subtareas) = &edicion.subtareas {
@@ -580,9 +628,9 @@ pub async fn editar(
             &format!(
                 "DELETE FROM subtareas WHERE serie_id = ?1 \
                    AND id NOT IN (SELECT value FROM json_each(?2)) AND {}",
-                vigente(1)
+                guarda(1, 2)
             ),
-            &[entero(id), texto(&conservadas)],
+            &con_regla(vec![entero(id), texto(&conservadas)]),
         )?);
         for (orden, subtarea) in (1_i64..).zip(subtareas) {
             sentencias.push(match subtarea.id {
@@ -591,23 +639,23 @@ pub async fn editar(
                     &format!(
                         "UPDATE subtareas SET titulo = ?3, orden = ?4 \
                          WHERE id = ?2 AND serie_id = ?1 AND {}",
-                        vigente(1)
+                        guarda(1, 4)
                     ),
-                    &[
+                    &con_regla(vec![
                         entero(id),
                         entero(subtarea_id),
                         texto(&subtarea.titulo),
                         entero(orden),
-                    ],
+                    ]),
                 )?,
                 None => sentencia(
                     bd,
                     &format!(
                         "INSERT INTO subtareas (serie_id, titulo, orden) \
                          SELECT ?1, ?2, ?3 WHERE {}",
-                        vigente(1)
+                        guarda(1, 3)
                     ),
-                    &[entero(id), texto(&subtarea.titulo), entero(orden)],
+                    &con_regla(vec![entero(id), texto(&subtarea.titulo), entero(orden)]),
                 )?,
             });
         }

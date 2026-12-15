@@ -127,9 +127,11 @@ describe("crear_pendiente", () => {
     expect(cuerpos[1]).not.toHaveProperty("plazo_dias");
   });
 
-  it("plazo_dias fuera de 1 a 31 o no entero es error de validación", () => {
+  it("plazo_dias fuera de 1 a 31 o no entero es error de validación, en español", () => {
     for (const plazo of [0, 32, 1.5]) {
-      expect(crearEsquema().safeParse({ titulo: "x", fecha: "2026-11-10", plazo_dias: plazo }).success).toBe(false);
+      const resultado = crearEsquema().safeParse({ titulo: "x", fecha: "2026-11-10", plazo_dias: plazo });
+      expect(resultado.success).toBe(false);
+      expect(resultado.error?.issues.map((i) => i.message)).toEqual(["El plazo es de 1 a 31 días"]);
     }
   });
 

@@ -42,7 +42,8 @@ export function compactarItem(item: Objeto): ItemCompacto {
   };
   siHay(compacto, "hora", item.hora);
   siHay(compacto, "categoria", nombreDeCategoria(item.categoria));
-  // Con plazo de un día `vence` es la misma fecha: no se repite.
+  // `vence` solo va si difiere de `fecha` (la original): con plazo de un día sin posponer es la
+  // misma y no se repite; una pospuesta de plazo 1 sí lo lleva (vence el día al que se movió).
   if (typeof item.vence === "string" && item.vence !== compacto.fecha) compacto.vence = item.vence;
   return compacto;
 }

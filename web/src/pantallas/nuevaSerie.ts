@@ -104,11 +104,12 @@ const enteroPositivo = (texto: string) => /^\d+$/.test(texto.trim()) && Number(t
 const CON_INTERVALO = new Set(["diaria", "semanal", "mensual_dia", "mensual_posicion"]);
 
 /**
- * Solo lo evidente; todo lo demás lo decide el servidor. `duracionIlegible`: el navegador no
- * pudo leer lo escrito en la duración (`validity.badInput`; entrega `""`). `plazoMaximo`: el de
- * la regla según la vista previa; `null` mientras no responde (solo se revisa 1 a 31).
+ * Solo lo evidente; todo lo demás lo decide el servidor. `duracionIlegible` / `plazoIlegible`: el
+ * navegador no pudo leer lo escrito en la duración o en los días para terminarla
+ * (`validity.badInput`; entrega `""`, que si no valdría como 1). `plazoMaximo`: el de la regla
+ * según la vista previa; `null` mientras no responde (solo se revisa 1 a 31).
  */
-export function validarLocal(v: Valores & { duracionIlegible: boolean; plazoMaximo: number | null }): Partial<Record<NombreCampo, string>> {
+export function validarLocal(v: Valores & { duracionIlegible: boolean; plazoIlegible: boolean; plazoMaximo: number | null }): Partial<Record<NombreCampo, string>> {
   const errores: Partial<Record<NombreCampo, string>> = {};
   if (!v.titulo.trim()) errores.titulo = "El título es obligatorio";
   if (!(v.paraEquipo && v.equipo !== null) && v.responsables.length === 0) errores.a_cargo = MENSAJE_SIN_PERSONAS;
@@ -122,6 +123,7 @@ export function validarLocal(v: Valores & { duracionIlegible: boolean; plazoMaxi
   }
   const plazo = plazoDe(v);
   if (v.regla.tipo === "unica" && plazo < 1) errores.plazo_dias = MENSAJE_LIMITE_ANTERIOR;
+  else if (v.regla.tipo !== "unica" && v.plazoIlegible) errores.plazo_dias = MENSAJE_PLAZO;
   else if (!Number.isInteger(plazo) || plazo < 1 || plazo > PLAZO_TOPE) errores.plazo_dias = MENSAJE_PLAZO;
   else if (v.plazoMaximo !== null && plazo > v.plazoMaximo) errores.plazo_dias = textoPlazoMaximo(v.plazoMaximo);
   return errores;
