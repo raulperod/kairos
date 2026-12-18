@@ -192,4 +192,4 @@ plantilla: no lo uses para desplegar.
 
 ## Licencia
 
-[Apache License 2.0](LICENSE). Ver también [NOTICE](NOTICE).
+[MIT](LICENSE).
