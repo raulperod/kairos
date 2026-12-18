@@ -18,3 +18,6 @@ wrangler.produccion.toml
 # Bitácora interna de trabajo (planes, decisiones de despliegue, críticas): solo local.
 docs/superpowers/plans/
 .impeccable/
+
+# Caché de compilación de TypeScript.
+*.tsbuildinfo
