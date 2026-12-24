@@ -140,6 +140,8 @@ pub struct CargaAlcance {
     pub responsables: Vec<FilaResponsable>,
     /// Pertenencias: las de la persona, o las filas del equipo.
     pub pertenencias: Vec<FilaPertenencia>,
+    /// De quién es la carga: decide qué ve de las series que una ausencia afecta.
+    pub alcance: Alcance,
 }
 
 impl CargaAlcance {
@@ -152,6 +154,10 @@ impl CargaAlcance {
             subtareas: &self.subtareas,
             hechas: &self.hechas,
             ventana: &self.ventana,
+            // La tarea 5 las carga de D1.
+            ausencias: &[],
+            tramos: &[],
+            alcance: Some(self.alcance),
         }
     }
 }
@@ -315,6 +321,9 @@ impl CargaSerie {
             antecesoras: &self.antecesoras,
             pausas_antecesoras: &self.pausas_antecesoras,
             personas_del_equipo: self.personas_del_equipo,
+            // La tarea 5 las carga de D1.
+            ausencias: &[],
+            tramos: &[],
         }
     }
 }
@@ -1115,6 +1124,7 @@ async fn cargar_alcance(
         },
         responsables: responsables.results().map_err(error_bd)?,
         pertenencias: pertenencias.results().map_err(error_bd)?,
+        alcance,
     };
     llenar_a_cargo(&mut carga.series, &carga.responsables);
     if let Alcance::Persona(persona) = alcance {

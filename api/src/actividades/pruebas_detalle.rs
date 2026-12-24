@@ -3,8 +3,12 @@
 use super::a_cargo::ACargo;
 use super::detalle::*;
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea};
-use super::pruebas_vista::{ZONA, a_cargo_de_una, ana, completada, f, fila, hoy, ocurrencia};
+use super::pruebas_vista::{
+    ZONA, a_cargo_de_una, ana, ausencia_de_laura, completada, cubre_ana, de_laura, f, fila, hoy,
+    laura, ocurrencia,
+};
 use super::vista::SituacionItem;
+use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::ErrorApi;
 use crate::permisos::{ACargoPermiso, Actor, DatosSerie, Persona, Rol};
 use serde_json::{Value, json};
@@ -96,6 +100,7 @@ fn historial_con(
         por_serie,
         &HashMap::new(),
         &HashMap::new(),
+        &Cubiertas::de(&[], &[], &[], actor, hoy()),
         actor,
         hoy(),
         ZONA,
@@ -265,7 +270,7 @@ fn historial_por_fecha_efectiva_y_luego_original_descendentes_con_el_motor() {
             "fecha_original": "2026-11-09", "fecha_efectiva": "2026-11-09",
             "vence": "2026-11-09", "plazo_dias": 1, "situacion": "completada", "a_tiempo": true, "pospuesta": false, "motivo": null,
             "comentario": "Listo", "completada_hora": "13:30", "completada_el": "2026-11-09",
-            "completada_por_nombre": "Ana",
+            "completada_por_nombre": "Ana", "cubre_a": null,
         })
     );
     assert_eq!(historial[2].completada_el, Some(f("2026-11-09")));
@@ -371,6 +376,8 @@ struct Datos {
     antecesoras: Vec<FilaSerie>,
     pausas_antecesoras: Vec<FilaPausa>,
     personas_del_equipo: Option<i64>,
+    ausencias: Vec<Ausencia>,
+    tramos: Vec<Tramo>,
 }
 
 impl Datos {
@@ -412,6 +419,8 @@ impl Datos {
             antecesoras: Vec::new(),
             pausas_antecesoras: Vec::new(),
             personas_del_equipo: None,
+            ausencias: Vec::new(),
+            tramos: Vec::new(),
         }
     }
 
@@ -426,6 +435,8 @@ impl Datos {
             antecesoras: &self.antecesoras,
             pausas_antecesoras: &self.pausas_antecesoras,
             personas_del_equipo: self.personas_del_equipo,
+            ausencias: &self.ausencias,
+            tramos: &self.tramos,
         }
     }
 
@@ -920,4 +931,57 @@ fn detalle_dice_cuantas_personas_tiene_hoy_el_equipo_solo_en_una_del_equipo_ente
     let valor =
         serde_json::to_value(de_personas.detalle(&admin(), None).expect("detalle")).unwrap();
     assert_eq!(valor["personas_del_equipo"], Value::Null);
+}
+
+#[test]
+fn detalle_marca_fechas_cubiertas() {
+    // Pausas reales del 11 al 12 y desde el 20 de diciembre (las de `Datos::de`). Laura se
+    // ausenta del 9 al 14 y Ana la cubre el 9 y el 10: el 13 y el 14 quedan en pausa.
+    let mut datos = Datos::de(de_laura(20));
+    datos.historial = vec![
+        hecha(20, "2026-11-08", "2026-11-08T20:30:00Z", "Laura"),
+        hecha(20, "2026-11-09", "2026-11-09T20:30:00Z", "Ana"),
+    ];
+    datos.ausencias = vec![ausencia_de_laura("2026-11-09", "2026-11-14")];
+    datos.tramos = vec![cubre_ana(20, "2026-11-09", "2026-11-10")];
+    let detalle = datos.detalle(&ana(), Some("2026-11-10")).expect("detalle");
+    let ocurrencia = detalle.ocurrencia.clone().expect("ocurrencia");
+    assert_eq!(ocurrencia.cubre_a.as_deref(), Some("Laura"));
+    assert!(ocurrencia.puede_resolver);
+    let valor = serde_json::to_value(&detalle).expect("JSON");
+    assert_eq!(valor["ocurrencia"]["cubre_a"], json!("Laura"));
+    // La suplente ve el historial mientras la cubre; la fecha cubierta lleva a quién cubrió.
+    assert_eq!(valor["historial"].as_array().map(Vec::len), Some(2));
+    assert_eq!(valor["historial"][0]["fecha_original"], json!("2026-11-09"));
+    assert_eq!(valor["historial"][0]["cubre_a"], json!("Laura"));
+    assert!(valor["historial"][1]["cubre_a"].is_null());
+    // Lo pausado por la ausencia no es una pausa de la serie, pero no se genera.
+    assert_eq!(
+        valor["pausas"],
+        json!([
+            { "id": 11, "desde": "2026-11-11", "hasta": "2026-11-12" },
+            { "id": 12, "desde": "2026-12-20", "hasta": null },
+        ])
+    );
+    assert_eq!(
+        valor["proximas"],
+        json!([
+            "2026-11-10",
+            "2026-11-15",
+            "2026-11-16",
+            "2026-11-17",
+            "2026-11-18"
+        ])
+    );
+    // La titular la ve marcada, pero no la resuelve.
+    let de_laura = datos
+        .detalle(&laura(), Some("2026-11-10"))
+        .expect("detalle");
+    let ocurrencia = de_laura.ocurrencia.expect("ocurrencia");
+    assert_eq!(ocurrencia.cubre_a.as_deref(), Some("Laura"));
+    assert!(!ocurrencia.puede_resolver);
+    let otra = datos
+        .detalle(&laura(), Some("2026-11-08"))
+        .expect("detalle");
+    assert_eq!(otra.ocurrencia.expect("ocurrencia").cubre_a, None);
 }

@@ -1,12 +1,14 @@
 //! Calendario: las ocurrencias de un rango de fechas, con la misma forma (`Item`) que "Hoy".
 
+use super::alcance::Alcance;
 use super::filas::FilaSerie;
-use super::vista::{Cargado, Indice, Item, Preparada, orden_del_dia};
+use super::vista::{Cargado, Indice, Item, Parte, Preparada, orden_del_dia};
 use crate::error::Resultado;
 use crate::permisos::Actor;
 use crate::recurrencia::ocurrencias;
 use chrono::NaiveDate;
 use serde::Serialize;
+use std::collections::HashSet;
 
 /// Respuesta del calendario.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -25,6 +27,9 @@ pub struct Calendario {
 /// Lo no resuelto antes de `hoy` sale `atrasada` si "Hoy" lo muestra (la racha de una serie que
 /// arrastra o una pospuesta vencida) y `sin_resolver` si no. Una serie con datos que no se
 /// pueden convertir se descarta y queda en `descartadas`.
+///
+/// De una serie que una ausencia afecta, cada quien ve lo suyo, como en "Hoy" (ver
+/// [`Cargado::alcance`]). Una serie que llega dos veces cuenta una.
 pub fn armar_calendario(
     cargado: &Cargado,
     actor: &Actor,
@@ -41,8 +46,13 @@ pub fn armar_calendario(
         items: Vec::new(),
         descartadas: Vec::new(),
     };
+    let mut vistas = HashSet::new();
     for fila in cargado.series {
-        match de_una_serie(fila, &indice, actor, desde, hasta, hoy, zona) {
+        if !vistas.insert(fila.id) {
+            continue;
+        }
+        let rango = (desde, hasta);
+        match de_una_serie(fila, &indice, cargado.alcance, actor, rango, hoy, zona) {
             Ok(items) => calendario.items.extend(items),
             Err(error) => calendario.descartadas.push((fila.id, format!("{error:?}"))),
         }
@@ -55,17 +65,25 @@ pub fn armar_calendario(
     calendario
 }
 
-/// Items de una serie en el rango; cualquier dato inválido es `Interno`.
+/// Items de una serie en el rango (`desde`, `hasta`), de las partes que ve `alcance`;
+/// cualquier dato inválido es `Interno`.
 fn de_una_serie(
     fila: &FilaSerie,
     indice: &Indice,
+    alcance: Option<Alcance>,
     actor: &Actor,
-    desde: NaiveDate,
-    hasta: NaiveDate,
+    (desde, hasta): (NaiveDate, NaiveDate),
     hoy: NaiveDate,
     zona: &str,
 ) -> Resultado<Vec<Item>> {
-    let preparada = Preparada::nueva(fila, indice, actor, hoy, zona)?;
-    let lista = ocurrencias(&preparada.serie, &preparada.registros, desde, hasta, hoy);
-    preparada.items(lista, zona)
+    let mut items = Vec::new();
+    for parte in Parte::todas(&indice.cobertura, fila.id) {
+        if !parte.la_ve(alcance, fila) {
+            continue;
+        }
+        let preparada = Preparada::nueva(fila, indice, parte, actor, hoy, zona)?;
+        let lista = ocurrencias(&preparada.serie, &preparada.registros, desde, hasta, hoy);
+        items.extend(preparada.items(lista, zona)?);
+    }
+    Ok(items)
 }

@@ -4,9 +4,11 @@
 //! también los usan las pruebas de `decision` y de `calendario`.
 
 use super::a_cargo::{ACargo, ACargoPedido, ResponsableSerie, a_cargo_de};
+use super::alcance::Alcance;
 use super::calendario::armar_calendario;
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea};
 use super::vista::*;
+use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::ErrorApi;
 use crate::permisos::{ACargoPermiso, Actor, DatosSerie, Persona, Rol};
 use crate::recurrencia::{DiasSemana, Estado, Pausa, Posicion, Regla};
@@ -37,6 +39,9 @@ pub(super) fn cargado<'a>(
         subtareas: &[],
         hechas: &[],
         ventana: &[],
+        ausencias: &[],
+        tramos: &[],
+        alcance: None,
     }
 }
 
@@ -420,6 +425,8 @@ fn item(serie_id: i64, hora: Option<&str>, prioridad: &str, titulo: &str, efecti
         atraso: None,
         puede_resolver: true,
         puede_editar: true,
+        cubre_a: None,
+        cubierta_por: None,
     }
 }
 
@@ -541,7 +548,7 @@ fn item_de_cada_situacion() {
             "completada_hora": null, "completada_por": null, "version": 0,
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] }, "asignada": false,
             "creador_nombre": null, "categoria": null, "subtareas": [], "motivo": null, "atraso": null,
-            "puede_resolver": true, "puede_editar": true,
+            "puede_resolver": true, "puede_editar": true, "cubre_a": null,
         })
     );
     let atrasada = item_lunes(&[], "2026-11-09").unwrap();
@@ -1034,6 +1041,494 @@ fn armar_hoy_sin_series() {
     let vista = armar_hoy(&cargado(&[], &[], &[]), &ana(), hoy(), ZONA);
     assert_eq!(
         serde_json::to_value(&vista).unwrap(),
-        json!({ "fecha": "2026-11-10", "atrasadas": [], "del_dia": [] })
+        json!({
+            "fecha": "2026-11-10",
+            "atrasadas": [],
+            "del_dia": [],
+            "ausente_hasta": null,
+            "ausencias_por_revisar": null,
+        })
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// Ausencias y suplentes: Laura (8, equipo 4) se ausenta y Ana (7) la cubre.
+
+/// Laura (8), miembro del equipo 4.
+pub(super) fn laura() -> Actor {
+    Actor {
+        id: 8,
+        rol: Rol::Miembro,
+        equipo_id: Some(4),
+    }
+}
+
+/// Serie diaria desde el 1 de noviembre que Laura (8) creó y lleva sola.
+pub(super) fn de_laura(id: i64) -> FilaSerie {
+    FilaSerie {
+        creador_id: 8,
+        creador_nombre: "Laura".to_string(),
+        a_cargo: a_cargo_de_una(8, "Laura", Some(4)),
+        ..fila(id)
+    }
+}
+
+/// La ausencia aprobada 1 de Laura, de `desde` a `hasta`.
+pub(super) fn ausencia_de_laura(desde: &str, hasta: &str) -> Ausencia {
+    Ausencia {
+        id: 1,
+        usuario_id: 8,
+        desde: f(desde),
+        hasta: f(hasta),
+    }
+}
+
+/// Ana (7) cubre la serie `serie_id` en la ausencia 1, de `desde` a `hasta`.
+pub(super) fn cubre_ana(serie_id: i64, desde: &str, hasta: &str) -> Tramo {
+    Tramo {
+        ausencia_id: 1,
+        serie_id,
+        suplente_id: 7,
+        desde: f(desde),
+        hasta: f(hasta),
+    }
+}
+
+/// Lo cargado para `alcance` con estas filas, ausencias y tramos.
+pub(super) fn con_ausencias<'a>(
+    series: &'a [FilaSerie],
+    ocurrencias: &'a [FilaOcurrencia],
+    ausencias: &'a [Ausencia],
+    tramos: &'a [Tramo],
+    alcance: Alcance,
+) -> Cargado<'a> {
+    Cargado {
+        ausencias,
+        tramos,
+        alcance: Some(alcance),
+        ..cargado(series, &[], ocurrencias)
+    }
+}
+
+/// (serie, fecha original) de cada item.
+pub(super) fn pares(items: &[Item]) -> Vec<(i64, NaiveDate)> {
+    items
+        .iter()
+        .map(|i| (i.serie_id, i.fecha_original))
+        .collect()
+}
+
+fn responsable(id: i64, nombre: &str) -> ResponsableSerie {
+    ResponsableSerie {
+        id,
+        nombre: nombre.to_string(),
+        equipo_id: Some(4),
+    }
+}
+
+#[test]
+fn pausada_no_aparece_ni_se_atrasa() {
+    let series = [FilaSerie {
+        arrastrar: 1,
+        ..de_laura(20)
+    }];
+    let ocurrencias = [completada(20, "2026-11-05", "2026-11-05T18:00:00Z")];
+    let ausencias = [ausencia_de_laura("2026-11-06", "2026-11-12")];
+    for alcance in [Alcance::Persona(8), Alcance::Equipo(4)] {
+        let cargado = con_ausencias(&series, &ocurrencias, &ausencias, &[], alcance);
+        let vista = armar_hoy(&cargado, &laura(), hoy(), ZONA);
+        assert!(vista.descartadas.is_empty(), "{:?}", vista.descartadas);
+        assert!(vista.atrasadas.is_empty(), "{alcance:?}");
+        assert!(vista.del_dia.is_empty(), "{alcance:?}");
+    }
+    // Al volver, la racha empieza en su regreso: lo pausado no cuenta.
+    let cargado = con_ausencias(&series, &ocurrencias, &ausencias, &[], Alcance::Persona(8));
+    let regreso = armar_hoy(&cargado, &laura(), f("2026-11-14"), ZONA);
+    assert!(regreso.atrasadas.is_empty());
+    assert_eq!(pares(&regreso.del_dia), vec![(20, f("2026-11-14"))]);
+    assert_eq!(
+        regreso.del_dia[0].atraso,
+        Some(AtrasoItem {
+            desde: f("2026-11-13"),
+            fechas: 1,
+        })
+    );
+}
+
+#[test]
+fn cubierta_aparece_a_la_suplente_con_cubre_a() {
+    let series = [de_laura(20), fila(2)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-12")];
+    let cargado = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(7));
+    let vista = armar_hoy(&cargado, &ana(), hoy(), ZONA);
+    assert!(vista.descartadas.is_empty(), "{:?}", vista.descartadas);
+    assert!(vista.atrasadas.is_empty());
+    assert_eq!(pares(&vista.del_dia), vec![(2, hoy()), (20, hoy())]);
+    let propia = &vista.del_dia[0];
+    assert_eq!(propia.cubre_a, None);
+    assert_eq!(propia.cubierta_por, None);
+    let cubierta = &vista.del_dia[1];
+    assert_eq!(cubierta.cubre_a.as_deref(), Some("Laura"));
+    assert_eq!(cubierta.cubierta_por, Some(7));
+    assert!(cubierta.puede_resolver);
+    assert!(!cubierta.puede_editar);
+    let json = serde_json::to_value(&vista).unwrap();
+    assert!(json["del_dia"][0]["cubre_a"].is_null());
+    assert_eq!(json["del_dia"][1]["cubre_a"], json!("Laura"));
+    assert!(json["del_dia"][1].get("cubierta_por").is_none());
+}
+
+#[test]
+fn cubierta_no_aparece_a_la_titular() {
+    let series = [de_laura(20)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-12")];
+    let cargado = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(8));
+    let vista = armar_hoy(&cargado, &laura(), hoy(), ZONA);
+    assert!(vista.descartadas.is_empty(), "{:?}", vista.descartadas);
+    assert!(vista.atrasadas.is_empty());
+    assert!(vista.del_dia.is_empty());
+    // Lo de antes y lo de después de la ausencia sigue siendo suyo.
+    let c = armar_calendario(
+        &cargado,
+        &laura(),
+        f("2026-11-07"),
+        f("2026-11-14"),
+        hoy(),
+        ZONA,
+    );
+    assert_eq!(
+        pares(&c.items),
+        vec![
+            (20, f("2026-11-07")),
+            (20, f("2026-11-08")),
+            (20, f("2026-11-13")),
+            (20, f("2026-11-14")),
+        ]
+    );
+    assert!(c.items.iter().all(|i| i.cubre_a.is_none()));
+}
+
+#[test]
+fn cubierta_sin_resolver_se_atrasa_a_la_suplente_despues_del_fin() {
+    let series = [FilaSerie {
+        arrastrar: 1,
+        ..de_laura(20)
+    }];
+    let ocurrencias = [completada(20, "2026-11-04", "2026-11-04T18:00:00Z")];
+    let ausencias = [ausencia_de_laura("2026-11-05", "2026-11-08")];
+    let tramos = [cubre_ana(20, "2026-11-05", "2026-11-08")];
+    // Ana: su racha son las cuatro fechas que cubrió, aunque la ausencia ya terminó.
+    let de_ana = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Persona(7),
+    );
+    let vista = armar_hoy(&de_ana, &ana(), hoy(), ZONA);
+    assert!(vista.descartadas.is_empty(), "{:?}", vista.descartadas);
+    assert!(vista.del_dia.is_empty());
+    assert_eq!(pares(&vista.atrasadas), vec![(20, f("2026-11-08"))]);
+    let atrasada = &vista.atrasadas[0];
+    assert_eq!(atrasada.situacion, SituacionItem::Atrasada);
+    assert_eq!(atrasada.cubre_a.as_deref(), Some("Laura"));
+    assert!(atrasada.puede_resolver);
+    assert_eq!(
+        atrasada.atraso,
+        Some(AtrasoItem {
+            desde: f("2026-11-05"),
+            fechas: 4,
+        })
+    );
+    // Laura: no regresa a ella; su racha es solo la suya (el 9, más la de hoy).
+    let de_laura = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Persona(8),
+    );
+    let vista = armar_hoy(&de_laura, &laura(), hoy(), ZONA);
+    assert!(vista.atrasadas.is_empty());
+    assert_eq!(pares(&vista.del_dia), vec![(20, hoy())]);
+    assert_eq!(
+        vista.del_dia[0].atraso,
+        Some(AtrasoItem {
+            desde: f("2026-11-09"),
+            fechas: 1,
+        })
+    );
+}
+
+#[test]
+fn pospuesta_por_la_suplente_sigue_siendo_suya() {
+    let series = [de_laura(20)];
+    let ocurrencias = [FilaOcurrencia {
+        fecha_nueva: Some("2026-11-10".to_string()),
+        motivo: Some("Sin acceso".to_string()),
+        ..ocurrencia(20, "2026-11-07", "pospuesta")
+    }];
+    let ausencias = [ausencia_de_laura("2026-11-05", "2026-11-08")];
+    let tramos = [cubre_ana(20, "2026-11-05", "2026-11-08")];
+    let de_ana = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Persona(7),
+    );
+    let vista = armar_hoy(&de_ana, &ana(), hoy(), ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(20, f("2026-11-07"))]);
+    let pospuesta = &vista.del_dia[0];
+    assert!(pospuesta.pospuesta);
+    assert_eq!(pospuesta.fecha_efectiva, hoy());
+    assert_eq!(pospuesta.cubre_a.as_deref(), Some("Laura"));
+    assert!(pospuesta.puede_resolver);
+    let de_laura = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Persona(8),
+    );
+    let vista = armar_hoy(&de_laura, &laura(), hoy(), ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(20, hoy())]);
+}
+
+#[test]
+fn plazo_que_cruza_el_inicio_es_de_la_titular() {
+    let unica = |id: i64, inicio: &str| FilaSerie {
+        regla_tipo: "unica".to_string(),
+        regla_intervalo: None,
+        fecha_inicio: inicio.to_string(),
+        plazo_dias: 5,
+        ..de_laura(id)
+    };
+    // La 20 nace el 8 y vence el 12; la 21 nace el 10, ya dentro de la ausencia.
+    let series = [unica(20, "2026-11-08"), unica(21, "2026-11-10")];
+    let ausencias = [ausencia_de_laura("2026-11-10", "2026-11-14")];
+    let tramos = [
+        cubre_ana(20, "2026-11-10", "2026-11-14"),
+        cubre_ana(21, "2026-11-10", "2026-11-14"),
+    ];
+    let de_laura = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(8));
+    let vista = armar_hoy(&de_laura, &laura(), hoy(), ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(20, f("2026-11-08"))]);
+    assert_eq!(vista.del_dia[0].vence, f("2026-11-12"));
+    assert_eq!(vista.del_dia[0].cubre_a, None);
+    let de_ana = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(7));
+    let vista = armar_hoy(&de_ana, &ana(), hoy(), ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(21, hoy())]);
+    assert_eq!(vista.del_dia[0].cubre_a.as_deref(), Some("Laura"));
+}
+
+#[test]
+fn borde_inicio_fin_y_dia_siguiente() {
+    let series = [de_laura(20)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-11")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-11")];
+    let calendario = |alcance: Alcance| {
+        let cargado = con_ausencias(&series, &[], &ausencias, &tramos, alcance);
+        armar_calendario(
+            &cargado,
+            &laura(),
+            f("2026-11-08"),
+            f("2026-11-12"),
+            hoy(),
+            ZONA,
+        )
+    };
+    let equipo = calendario(Alcance::Equipo(4));
+    let marcas: Vec<_> = equipo
+        .items
+        .iter()
+        .map(|i| (i.fecha_original, i.cubre_a.as_deref()))
+        .collect();
+    assert_eq!(
+        marcas,
+        vec![
+            (f("2026-11-08"), None),
+            (f("2026-11-09"), Some("Laura")),
+            (f("2026-11-10"), Some("Laura")),
+            (f("2026-11-11"), Some("Laura")),
+            (f("2026-11-12"), None),
+        ]
+    );
+    assert_eq!(
+        pares(&calendario(Alcance::Persona(7)).items),
+        vec![
+            (20, f("2026-11-09")),
+            (20, f("2026-11-10")),
+            (20, f("2026-11-11")),
+        ]
+    );
+    assert_eq!(
+        pares(&calendario(Alcance::Persona(8)).items),
+        vec![(20, f("2026-11-08")), (20, f("2026-11-12"))]
+    );
+}
+
+#[test]
+fn a_las_2330_de_hermosillo_es_dia_local() {
+    // El 11 a las 23:30 de Hermosillo ya es el 12 en UTC: sigue siendo el último día.
+    let instante = "2026-11-12T06:30:00Z";
+    let ultimo = crate::reloj::fecha_local(instante, ZONA).unwrap();
+    assert_eq!(ultimo, f("2026-11-11"));
+    let series = [de_laura(20)];
+    let ocurrencias = [FilaOcurrencia {
+        completada_por: Some(7),
+        completada_por_nombre: Some("Ana".to_string()),
+        ..completada(20, "2026-11-11", instante)
+    }];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-11")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-11")];
+    let de_ana = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Persona(7),
+    );
+    let vista = armar_hoy(&de_ana, &ana(), ultimo, ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(20, ultimo)]);
+    let item = &vista.del_dia[0];
+    assert_eq!(item.situacion, SituacionItem::Completada);
+    assert_eq!(item.a_tiempo, Some(true));
+    assert_eq!(item.completada_hora.as_deref(), Some("23:30"));
+    assert_eq!(item.cubre_a.as_deref(), Some("Laura"));
+    let de_laura = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Persona(8),
+    );
+    let vista = armar_hoy(&de_laura, &laura(), ultimo, ZONA);
+    assert!(vista.del_dia.is_empty());
+    assert_eq!(vista.ausente_hasta, Some(ultimo));
+    // Al día siguiente regresa.
+    let vista = armar_hoy(&de_laura, &laura(), f("2026-11-12"), ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(20, f("2026-11-12"))]);
+    assert_eq!(vista.ausente_hasta, None);
+}
+
+#[test]
+fn ausente_hasta_en_hoy() {
+    let series = [de_laura(20), fila(2)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let hoy_de = |alcance: Alcance, actor: &Actor| {
+        armar_hoy(
+            &con_ausencias(&series, &[], &ausencias, &[], alcance),
+            actor,
+            hoy(),
+            ZONA,
+        )
+    };
+    let de_laura = hoy_de(Alcance::Persona(8), &laura());
+    assert_eq!(de_laura.ausente_hasta, Some(f("2026-11-12")));
+    assert_eq!(de_laura.ausencias_por_revisar, None);
+    let json = serde_json::to_value(&de_laura).unwrap();
+    assert_eq!(json["ausente_hasta"], json!("2026-11-12"));
+    assert!(json["ausencias_por_revisar"].is_null());
+    assert_eq!(hoy_de(Alcance::Persona(7), &ana()).ausente_hasta, None);
+    assert_eq!(hoy_de(Alcance::Equipo(4), &laura()).ausente_hasta, None);
+    // Antes y después de la ausencia, nada.
+    let cargado = con_ausencias(&series, &[], &ausencias, &[], Alcance::Persona(8));
+    for dia in ["2026-11-08", "2026-11-13"] {
+        assert_eq!(
+            armar_hoy(&cargado, &laura(), f(dia), ZONA).ausente_hasta,
+            None
+        );
+    }
+}
+
+#[test]
+fn hoy_suplente_no_duplica_filas() {
+    // La 20 la lleva sola Laura y Ana la cubre. La 30 era solo de Laura al aprobar la ausencia y
+    // luego se le agregó Ana: ya no está afectada y es de las dos. La 40 era solo de Laura y se
+    // le agregó Iván: Ana ya no la cubre y no es suya. La carga de Ana trae las series que lleva
+    // y las que cubre, así que la 20 y la 30 llegan dos veces.
+    let compartida = |id: i64, otra: ResponsableSerie| FilaSerie {
+        a_cargo: Some(ACargo::Personas(vec![responsable(8, "Laura"), otra])),
+        ..de_laura(id)
+    };
+    let series = [
+        fila(2),
+        de_laura(20),
+        compartida(30, responsable(7, "Ana")),
+        de_laura(20),
+        compartida(30, responsable(7, "Ana")),
+        compartida(40, responsable(9, "Iván")),
+    ];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let tramos = [
+        cubre_ana(20, "2026-11-09", "2026-11-12"),
+        cubre_ana(30, "2026-11-09", "2026-11-12"),
+        cubre_ana(40, "2026-11-09", "2026-11-12"),
+    ];
+    let cargado = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(7));
+    let vista = armar_hoy(&cargado, &ana(), hoy(), ZONA);
+    assert!(vista.descartadas.is_empty(), "{:?}", vista.descartadas);
+    assert!(vista.atrasadas.is_empty());
+    assert_eq!(
+        pares(&vista.del_dia),
+        vec![(2, hoy()), (20, hoy()), (30, hoy())]
+    );
+    let marcas: Vec<_> = vista.del_dia.iter().map(|i| i.cubre_a.as_deref()).collect();
+    assert_eq!(marcas, vec![None, Some("Laura"), None]);
+    let c = armar_calendario(
+        &cargado,
+        &ana(),
+        f("2026-11-09"),
+        f("2026-11-10"),
+        hoy(),
+        ZONA,
+    );
+    assert_eq!(
+        pares(&c.items),
+        vec![
+            (2, f("2026-11-09")),
+            (20, f("2026-11-09")),
+            (30, f("2026-11-09")),
+            (2, f("2026-11-10")),
+            (20, f("2026-11-10")),
+            (30, f("2026-11-10")),
+        ]
+    );
+}
+
+#[test]
+fn suplente_puede_resolver_solo_la_cubierta() {
+    let series = [de_laura(20)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    // Cubre solo el 9 y el 10; el 11 y el 12 quedan en pausa.
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-10")];
+    let cargado = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(7));
+    let puede = |actor: &Actor, fecha: &str| {
+        item_de(&cargado, actor, 20, f(fecha), hoy(), ZONA)
+            .unwrap()
+            .puede_resolver
+    };
+    assert!(puede(&ana(), "2026-11-09"));
+    assert!(puede(&ana(), "2026-11-10"));
+    assert!(!puede(&ana(), "2026-11-08"));
+    assert!(!puede(&ana(), "2026-11-11"));
+    assert!(!puede(&ana(), "2026-11-13"));
+    assert!(!puede(&laura(), "2026-11-10"));
+    assert!(puede(&laura(), "2026-11-08"));
+    assert!(puede(&laura(), "2026-11-13"));
+    let admin = Actor {
+        id: 1,
+        rol: Rol::Admin,
+        equipo_id: None,
+    };
+    assert!(puede(&admin, "2026-11-10"));
+    let item = item_de(&cargado, &ana(), 20, f("2026-11-10"), hoy(), ZONA).unwrap();
+    assert_eq!(item.cubre_a.as_deref(), Some("Laura"));
+    assert!(!item.puede_editar);
+    let vista = armar_hoy(&cargado, &ana(), hoy(), ZONA);
+    assert_eq!(pares(&vista.del_dia), vec![(20, hoy())]);
+    assert!(vista.del_dia[0].puede_resolver);
 }

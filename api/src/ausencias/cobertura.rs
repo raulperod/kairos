@@ -74,6 +74,14 @@ impl Cobertura {
         self.series.get(&serie_id)?.cubiertos.get(&fecha).copied()
     }
 
+    /// Las fechas cubiertas de la serie, en orden, con su suplente.
+    pub fn cubiertas(&self, serie_id: i64) -> impl Iterator<Item = (NaiveDate, i64)> + '_ {
+        self.series
+            .get(&serie_id)
+            .into_iter()
+            .flat_map(|s| s.cubiertos.iter().map(|(dia, suplente)| (*dia, *suplente)))
+    }
+
     /// La única responsable de una serie afectada.
     pub fn titular(&self, serie_id: i64) -> Option<i64> {
         self.series.get(&serie_id).map(|s| s.titular)

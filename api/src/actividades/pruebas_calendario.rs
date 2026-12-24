@@ -1,11 +1,14 @@
 //! Pruebas del armado del calendario.
 
+use super::alcance::Alcance;
 use super::calendario::*;
 use super::filas::{FilaOcurrencia, FilaPausa, FilaSerie};
 use super::pruebas_vista::{
-    ZONA, a_cargo_de_una, ana, cargado, completada, f, fila, hoy, ids, lunes, ocurrencia,
+    ZONA, a_cargo_de_una, ana, ausencia_de_laura, cargado, completada, con_ausencias, cubre_ana,
+    de_laura, f, fila, hoy, ids, lunes, ocurrencia,
 };
 use super::vista::{Cargado, SituacionItem, armar_hoy};
+use crate::permisos::{Actor, Rol};
 use chrono::NaiveDate;
 use serde_json::json;
 
@@ -344,4 +347,93 @@ fn la_racha_usa_las_filas_de_la_ventana_aunque_el_rango_no_las_traiga() {
         ZONA,
     );
     assert_eq!(c.items[0].situacion, SituacionItem::Atrasada);
+}
+
+/// (fecha original, cubre_a) de los items de la serie `serie_id`.
+fn marcas(calendario: &Calendario, serie_id: i64) -> Vec<(NaiveDate, Option<&str>)> {
+    calendario
+        .items
+        .iter()
+        .filter(|i| i.serie_id == serie_id)
+        .map(|i| (i.fecha_original, i.cubre_a.as_deref()))
+        .collect()
+}
+
+#[test]
+fn calendario_de_la_suplente_incluye_cubiertas() {
+    let series = [fila(2), de_laura(20)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-12")];
+    let c = armar_calendario(
+        &con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(7)),
+        &ana(),
+        f("2026-11-08"),
+        f("2026-11-13"),
+        hoy(),
+        ZONA,
+    );
+    assert!(c.descartadas.is_empty(), "{:?}", c.descartadas);
+    let laura = Some("Laura");
+    assert_eq!(
+        marcas(&c, 20),
+        vec![
+            (f("2026-11-09"), laura),
+            (f("2026-11-10"), laura),
+            (f("2026-11-11"), laura),
+            (f("2026-11-12"), laura),
+        ]
+    );
+    assert_eq!(marcas(&c, 2).len(), 6);
+    assert!(marcas(&c, 2).iter().all(|(_, cubre_a)| cubre_a.is_none()));
+    let cubiertas: Vec<_> = c.items.iter().filter(|i| i.serie_id == 20).collect();
+    assert!(
+        cubiertas
+            .iter()
+            .all(|i| i.puede_resolver && i.cubierta_por == Some(7))
+    );
+    assert_eq!(cubiertas[0].situacion, SituacionItem::SinResolver);
+    assert_eq!(cubiertas[1].situacion, SituacionItem::Pendiente);
+}
+
+#[test]
+fn calendario_del_equipo_marca_cubre_a() {
+    // La 20 la cubre Ana; la 21 queda en pausa.
+    let series = [de_laura(20), de_laura(21)];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-12")];
+    let jefa = Actor {
+        id: 5,
+        rol: Rol::Jefe,
+        equipo_id: Some(4),
+    };
+    let c = armar_calendario(
+        &con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Equipo(4)),
+        &jefa,
+        f("2026-11-08"),
+        f("2026-11-13"),
+        hoy(),
+        ZONA,
+    );
+    assert!(c.descartadas.is_empty(), "{:?}", c.descartadas);
+    let laura = Some("Laura");
+    assert_eq!(
+        marcas(&c, 20),
+        vec![
+            (f("2026-11-08"), None),
+            (f("2026-11-09"), laura),
+            (f("2026-11-10"), laura),
+            (f("2026-11-11"), laura),
+            (f("2026-11-12"), laura),
+            (f("2026-11-13"), None),
+        ]
+    );
+    assert_eq!(
+        marcas(&c, 21),
+        vec![(f("2026-11-08"), None), (f("2026-11-13"), None)]
+    );
+    assert!(c.items.iter().all(|i| !i.puede_resolver));
+    // El 8: la 20 y la 21; luego la 20 del 9, cubierta.
+    let json = serde_json::to_value(&c).unwrap();
+    assert!(json["items"][1]["cubre_a"].is_null());
+    assert_eq!(json["items"][2]["cubre_a"], json!("Laura"));
 }

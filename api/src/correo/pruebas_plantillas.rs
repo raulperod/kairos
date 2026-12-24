@@ -783,6 +783,8 @@ fn item_con_secretos(serie_id: i64, fecha: &str, situacion: SituacionItem) -> It
         atraso: None,
         puede_resolver: true,
         puede_editar: true,
+        cubre_a: None,
+        cubierta_por: None,
     }
 }
 
@@ -792,6 +794,8 @@ fn ninguna_plantilla_lleva_descripcion_ni_comentario() {
         fecha: f("2026-11-17"),
         atrasadas: vec![item_con_secretos(1, "2026-11-16", SituacionItem::Atrasada)],
         del_dia: vec![item_con_secretos(2, "2026-11-17", SituacionItem::Pendiente)],
+        ausente_hasta: None,
+        ausencias_por_revisar: None,
         descartadas: vec![(9, "DESCARTADA-PRIVADA".to_string())],
     };
     let r = resumen_dia(&vista).expect("trae pendientes");

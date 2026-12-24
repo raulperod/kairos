@@ -2,12 +2,15 @@
 //! escribir ante una acción está en `decision`; el calendario, en `calendario`).
 
 use super::a_cargo::ACargo;
+use super::alcance::Alcance;
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea};
+use crate::ausencias::cobertura::Cobertura;
+use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
-use crate::permisos::{self, Accion, Actor};
+use crate::permisos::{self, Accion, Actor, DatosSerie};
 use crate::recurrencia::{
-    Ocurrencia, Registro, Regla, Serie, Situacion, VENTANA_ARRASTRE_DIAS, ocurrencias, para_hoy,
-    racha_actual,
+    Ocurrencia, Pausa, Registro, Regla, Serie, Situacion, VENTANA_ARRASTRE_DIAS, ocurrencias,
+    para_hoy, racha_actual,
 };
 use crate::reloj;
 use chrono::{Days, NaiveDate};
@@ -111,6 +114,11 @@ pub struct Item {
     pub atraso: Option<AtrasoItem>,
     pub puede_resolver: bool,
     pub puede_editar: bool,
+    /// Si una suplente cubre esta fecha, el nombre de la titular; `null` si no.
+    pub cubre_a: Option<String>,
+    /// La suplente que cubre esta fecha (no va en el JSON).
+    #[serde(skip)]
+    pub cubierta_por: Option<i64>,
 }
 
 /// Respuesta de `GET /api/hoy`.
@@ -119,6 +127,12 @@ pub struct Hoy {
     pub fecha: NaiveDate,
     pub atrasadas: Vec<Item>,
     pub del_dia: Vec<Item>,
+    /// Último día de la ausencia en curso de la persona del alcance; `null` si hoy no está
+    /// ausente o si el alcance es un equipo.
+    pub ausente_hasta: Option<NaiveDate>,
+    /// Ausencias por revisar, para jefes y administración (lo llena la ruta); `null` para los
+    /// demás.
+    pub ausencias_por_revisar: Option<u32>,
     /// Series omitidas por datos que no se pudieron convertir (id y motivo): van a la bitácora.
     #[serde(skip)]
     pub descartadas: Vec<(i64, String)>,
@@ -136,6 +150,14 @@ pub struct Cargado<'a> {
     /// cuando `ocurrencias` trae únicamente las de un rango (una fila que esté en las dos listas
     /// cuenta una vez: la de `ocurrencias`). Vacía si `ocurrencias` ya cubre la ventana.
     pub ventana: &'a [FilaOcurrencia],
+    /// Ausencias aprobadas de las personas de las series (titulares y suplentes).
+    pub ausencias: &'a [Ausencia],
+    /// Tramos de suplencia de esas ausencias.
+    pub tramos: &'a [Tramo],
+    /// De quién es la vista: con una persona, de cada serie que una ausencia afecta se muestra lo
+    /// suyo (lo que lleva sin cubrir, o lo que cubre como suplente). `None` en las cargas de una
+    /// sola serie (detalle, resolver una fecha), donde se ve todo.
+    pub alcance: Option<Alcance>,
 }
 
 /// Si una fecha pasada sin resolver de una serie sigue pidiendo atención, igual que en "Hoy".
@@ -264,6 +286,128 @@ pub fn ordenar_del_dia(items: &mut [Item]) {
     items.sort_by(orden_del_dia);
 }
 
+/// De quién son las fechas de una serie, por su fecha original, cuando una ausencia la afecta.
+/// Cada parte se calcula como si fuera una serie aparte (sus fechas, su racha, su fila de hoy),
+/// para que lo de la titular y lo de cada suplente no se mezclen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Parte {
+    /// Toda la serie: ninguna ausencia la afecta (o no se distingue de quién es cada fecha).
+    Toda,
+    /// Lo de la titular: todo lo no cubierto.
+    Titular,
+    /// Lo que cubre esa suplente.
+    Suplente(i64),
+}
+
+impl Parte {
+    /// La parte de la fecha original `fecha` de la serie.
+    pub(super) fn de(cobertura: &Cobertura, serie_id: i64, fecha: NaiveDate) -> Parte {
+        if cobertura.titular(serie_id).is_none() {
+            return Parte::Toda;
+        }
+        match cobertura.suplente(serie_id, fecha) {
+            Some(suplente) => Parte::Suplente(suplente),
+            None => Parte::Titular,
+        }
+    }
+
+    /// Las partes de la serie: `Toda` si no está afectada; si no, la titular y una por suplente.
+    pub(super) fn todas(cobertura: &Cobertura, serie_id: i64) -> Vec<Parte> {
+        if cobertura.titular(serie_id).is_none() {
+            return vec![Parte::Toda];
+        }
+        let mut partes = vec![Parte::Titular];
+        for (_, suplente) in cobertura.cubiertas(serie_id) {
+            if !partes.contains(&Parte::Suplente(suplente)) {
+                partes.push(Parte::Suplente(suplente));
+            }
+        }
+        partes
+    }
+
+    /// Si la fecha original `fecha` de la serie es de esta parte (`Toda`: todas).
+    pub(super) fn tiene(self, cobertura: &Cobertura, serie_id: i64, fecha: NaiveDate) -> bool {
+        self == Parte::Toda || Parte::de(cobertura, serie_id, fecha) == self
+    }
+
+    /// `serie` solo con las fechas de esta parte: las de las demás quedan en pausa.
+    pub(super) fn recortar(self, serie: &mut Serie, cobertura: &Cobertura, serie_id: i64) {
+        match self {
+            Parte::Toda => {}
+            Parte::Titular => {
+                let cubiertas = rachas(cobertura.cubiertas(serie_id).map(|(dia, _)| dia));
+                serie
+                    .pausas
+                    .extend(cubiertas.into_iter().map(|(desde, hasta)| Pausa {
+                        desde,
+                        hasta: Some(hasta),
+                    }));
+            }
+            Parte::Suplente(suplente) => {
+                let suyas = rachas(
+                    cobertura
+                        .cubiertas(serie_id)
+                        .filter(|(_, s)| *s == suplente)
+                        .map(|(dia, _)| dia),
+                );
+                // Lo de fuera de sus rachas, de punta a punta.
+                let mut desde = Some(NaiveDate::MIN);
+                for (inicio, fin) in suyas {
+                    if let Some(antes) = desde.filter(|d| *d < inicio) {
+                        serie.pausas.push(Pausa {
+                            desde: antes,
+                            hasta: inicio.pred_opt(),
+                        });
+                    }
+                    desde = fin.succ_opt();
+                }
+                if let Some(desde) = desde {
+                    serie.pausas.push(Pausa { desde, hasta: None });
+                }
+            }
+        }
+    }
+
+    /// Si `alcance` ve esta parte de la serie. Una persona ve lo propio (lo de las series que
+    /// lleva o de su equipo, sin lo cubierto) y lo que ella cubre; un equipo o una carga sin
+    /// alcance, todo.
+    pub(super) fn la_ve(self, alcance: Option<Alcance>, fila: &FilaSerie) -> bool {
+        let Some(Alcance::Persona(persona)) = alcance else {
+            return true;
+        };
+        match self {
+            Parte::Suplente(suplente) => suplente == persona,
+            Parte::Toda | Parte::Titular => match &fila.a_cargo {
+                Some(ACargo::Personas(personas)) => personas.iter().any(|p| p.id == persona),
+                _ => true,
+            },
+        }
+    }
+}
+
+/// Días ascendentes agrupados en rachas de días seguidos (`desde`, `hasta`).
+fn rachas(dias: impl Iterator<Item = NaiveDate>) -> Vec<(NaiveDate, NaiveDate)> {
+    let mut rachas: Vec<(NaiveDate, NaiveDate)> = Vec::new();
+    for dia in dias {
+        match rachas.last_mut() {
+            Some((_, hasta)) if hasta.succ_opt() == Some(dia) => *hasta = dia,
+            _ => rachas.push((dia, dia)),
+        }
+    }
+    rachas
+}
+
+/// Nombre de la única responsable de una serie (la titular, si una ausencia la afecta).
+pub(super) fn nombre_de_la_titular(fila: &FilaSerie) -> Option<String> {
+    match &fila.a_cargo {
+        Some(ACargo::Personas(personas)) => match personas.as_slice() {
+            [unica] => Some(unica.nombre.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Lo cargado, agrupado por serie.
 pub(super) struct Indice<'a> {
     pausas: HashMap<i64, Vec<&'a FilaPausa>>,
@@ -274,6 +418,10 @@ pub(super) struct Indice<'a> {
     subtareas: HashMap<i64, Vec<&'a FilaSubtarea>>,
     /// (ocurrencia, subtarea) hechas.
     hechas: HashSet<(i64, i64)>,
+    /// Qué fechas de cada serie quedan en pausa o cubiertas por las ausencias.
+    pub(super) cobertura: Cobertura,
+    /// Las pausas que solo existen en memoria (`Cobertura::pausas_virtuales`), por serie.
+    virtuales: HashMap<i64, Vec<FilaPausa>>,
 }
 
 impl<'a> Indice<'a> {
@@ -311,12 +459,21 @@ impl<'a> Indice<'a> {
             .iter()
             .map(|h| (h.ocurrencia_id, h.subtarea_id))
             .collect();
+        let cobertura = Cobertura::calcular(cargado.series, cargado.ausencias, cargado.tramos);
+        let virtuales = cargado
+            .series
+            .iter()
+            .map(|s| (s.id, cobertura.pausas_virtuales(s.id)))
+            .filter(|(_, lista)| !lista.is_empty())
+            .collect();
         Indice {
             pausas,
             ocurrencias,
             ventana,
             subtareas,
             hechas,
+            cobertura,
+            virtuales,
         }
     }
 }
@@ -336,54 +493,77 @@ pub(super) struct Preparada<'a> {
     por_fecha: HashMap<NaiveDate, &'a FilaOcurrencia>,
     subtareas: &'a [&'a FilaSubtarea],
     hechas: &'a HashSet<(i64, i64)>,
+    cobertura: &'a Cobertura,
+    /// El de las fechas sin cubrir.
     puede_resolver: bool,
     puede_editar: bool,
-    /// Calculada una vez por serie.
+    /// Con qué decidir si el actor resuelve una fecha cubierta (solo con actor y serie vigente).
+    permiso: Option<(Actor, DatosSerie)>,
+    /// Calculada una vez por serie (por parte).
     atencion: Atencion,
 }
 
 impl<'a> Preparada<'a> {
-    /// Cualquier dato inválido de la serie, sus pausas u ocurrencias es `Interno`.
+    /// La `parte` de la serie (ver [`Parte`]) para `actor`. Cualquier dato inválido de la
+    /// serie, sus pausas u ocurrencias es `Interno`.
     pub(super) fn nueva(
         fila: &'a FilaSerie,
         indice: &'a Indice<'a>,
+        parte: Parte,
         actor: &Actor,
         hoy: NaiveDate,
         zona: &str,
     ) -> Resultado<Preparada<'a>> {
-        let mut preparada = Preparada::de_lectura(fila, indice, hoy, zona)?;
+        let mut preparada = Preparada::de_la_parte(fila, indice, parte, hoy, zona)?;
         let datos = fila.datos_permiso()?;
         let vigente = fila.eliminada_en.is_none();
         preparada.puede_resolver =
             vigente && permisos::puede(actor, &Accion::ResolverOcurrencia(&datos));
         preparada.puede_editar = vigente && permisos::puede(actor, &Accion::EditarSerie(&datos));
+        preparada.permiso = vigente.then(|| (actor.clone(), datos));
         Ok(preparada)
     }
 
-    /// Como `nueva` pero sin actor: para consultas de solo lectura (sus `Item` salen con
-    /// `puede_resolver` y `puede_editar` en `false`).
+    /// Como `nueva` pero sin actor y con toda la serie: para consultas de solo lectura (sus
+    /// `Item` salen con `puede_resolver` y `puede_editar` en `false`).
     pub(super) fn de_lectura(
         fila: &'a FilaSerie,
         indice: &'a Indice<'a>,
         hoy: NaiveDate,
         zona: &str,
     ) -> Resultado<Preparada<'a>> {
-        let serie = fila.serie(de_la_serie(&indice.pausas, fila.id))?;
-        let guardadas = de_la_serie(&indice.ocurrencias, fila.id);
-        let registros = guardadas
-            .iter()
-            .map(|o| o.registro(zona))
-            .collect::<Resultado<Vec<Registro>>>()?;
-        let por_fecha: HashMap<NaiveDate, &FilaOcurrencia> = registros
-            .iter()
-            .zip(guardadas)
-            .map(|(r, o)| (r.fecha_original, *o))
-            .collect();
+        Preparada::de_la_parte(fila, indice, Parte::Toda, hoy, zona)
+    }
+
+    /// La `parte` de la serie, sin actor. Lleva las pausas reales y las de las ausencias.
+    fn de_la_parte(
+        fila: &'a FilaSerie,
+        indice: &'a Indice<'a>,
+        parte: Parte,
+        hoy: NaiveDate,
+        zona: &str,
+    ) -> Resultado<Preparada<'a>> {
+        let cobertura = &indice.cobertura;
+        let mut pausas: Vec<&FilaPausa> = de_la_serie(&indice.pausas, fila.id).to_vec();
+        pausas.extend(de_la_serie(&indice.virtuales, fila.id));
+        let mut serie = fila.serie(&pausas)?;
+        parte.recortar(&mut serie, cobertura, fila.id);
+        let mut registros = Vec::new();
+        let mut por_fecha: HashMap<NaiveDate, &FilaOcurrencia> = HashMap::new();
+        for guardada in de_la_serie(&indice.ocurrencias, fila.id) {
+            let registro = guardada.registro(zona)?;
+            if parte.tiene(cobertura, fila.id, registro.fecha_original) {
+                por_fecha.insert(registro.fecha_original, guardada);
+                registros.push(registro);
+            }
+        }
         // La racha, con las filas de la ventana que el rango no trajo.
         let mut para_racha = registros.clone();
         for fila_ventana in de_la_serie(&indice.ventana, fila.id) {
             let registro = fila_ventana.registro(zona)?;
-            if !por_fecha.contains_key(&registro.fecha_original) {
+            if !por_fecha.contains_key(&registro.fecha_original)
+                && parte.tiene(cobertura, fila.id, registro.fecha_original)
+            {
                 para_racha.push(registro);
             }
         }
@@ -395,8 +575,10 @@ impl<'a> Preparada<'a> {
             por_fecha,
             subtareas: de_la_serie(&indice.subtareas, fila.id),
             hechas: &indice.hechas,
+            cobertura,
             puede_resolver: false,
             puede_editar: false,
+            permiso: None,
             atencion,
         })
     }
@@ -451,6 +633,15 @@ impl<'a> Preparada<'a> {
                 hecha: guardada.is_some_and(|o| self.hechas.contains(&(o.id, s.id))),
             })
             .collect();
+        // La fecha original decide quién la cubre; la suplente la resuelve, la titular no.
+        let cubierta_por = self.cobertura.suplente(fila.id, ocurrencia.fecha_original);
+        let puede_resolver = match (cubierta_por, &self.permiso) {
+            (None, _) => self.puede_resolver,
+            (Some(suplente), Some((actor, datos))) => {
+                permisos::puede_resolver_fecha(actor, datos, Some(suplente))
+            }
+            (Some(_), None) => false,
+        };
         Ok(Item {
             serie_id: fila.id,
             titulo: fila.titulo.clone(),
@@ -475,8 +666,10 @@ impl<'a> Preparada<'a> {
             subtareas,
             motivo: guardada.and_then(|o| o.motivo.clone()),
             atraso: None,
-            puede_resolver: self.puede_resolver,
+            puede_resolver,
             puede_editar: self.puede_editar,
+            cubre_a: cubierta_por.and_then(|_| nombre_de_la_titular(fila)),
+            cubierta_por,
         })
     }
 
@@ -487,46 +680,73 @@ impl<'a> Preparada<'a> {
     }
 }
 
-/// Atrasadas y del día de una serie; cualquier dato inválido es `Interno`.
+/// Atrasadas y del día de una serie, de las partes que ve `alcance`; cualquier dato inválido
+/// es `Interno`.
 fn de_una_serie(
     fila: &FilaSerie,
     indice: &Indice,
+    alcance: Option<Alcance>,
     actor: &Actor,
     hoy: NaiveDate,
     zona: &str,
 ) -> Resultado<(Vec<Item>, Vec<Item>)> {
-    let preparada = Preparada::nueva(fila, indice, actor, hoy, zona)?;
-    let vista = para_hoy(&preparada.serie, &preparada.registros, hoy);
-    let mut atrasadas = preparada.items(vista.atrasadas, zona)?;
-    let mut del_dia = preparada.items(vista.del_dia, zona)?;
-    // La racha va en la fila no pospuesta de su fecha (la atrasada o la de hoy).
-    if let Some(atraso) = vista.atraso {
-        let lleva = atrasadas
-            .iter_mut()
-            .chain(del_dia.iter_mut())
-            .find(|i| !i.pospuesta && i.fecha_original == atraso.de);
-        if let Some(item) = lleva {
-            item.atraso = Some(AtrasoItem {
-                desde: atraso.desde,
-                fechas: atraso.fechas,
-            });
+    let mut todas_atrasadas = Vec::new();
+    let mut todo_del_dia = Vec::new();
+    for parte in Parte::todas(&indice.cobertura, fila.id) {
+        if !parte.la_ve(alcance, fila) {
+            continue;
         }
+        let preparada = Preparada::nueva(fila, indice, parte, actor, hoy, zona)?;
+        let vista = para_hoy(&preparada.serie, &preparada.registros, hoy);
+        let mut atrasadas = preparada.items(vista.atrasadas, zona)?;
+        let mut del_dia = preparada.items(vista.del_dia, zona)?;
+        // La racha va en la fila no pospuesta de su fecha (la atrasada o la de hoy).
+        if let Some(atraso) = vista.atraso {
+            let lleva = atrasadas
+                .iter_mut()
+                .chain(del_dia.iter_mut())
+                .find(|i| !i.pospuesta && i.fecha_original == atraso.de);
+            if let Some(item) = lleva {
+                item.atraso = Some(AtrasoItem {
+                    desde: atraso.desde,
+                    fechas: atraso.fechas,
+                });
+            }
+        }
+        todas_atrasadas.extend(atrasadas);
+        todo_del_dia.extend(del_dia);
     }
-    Ok((atrasadas, del_dia))
+    Ok((todas_atrasadas, todo_del_dia))
+}
+
+/// La persona del alcance, si es una persona.
+fn persona_de(alcance: Option<Alcance>) -> Option<i64> {
+    match alcance {
+        Some(Alcance::Persona(persona)) => Some(persona),
+        _ => None,
+    }
 }
 
 /// Vista "Hoy" a partir de lo cargado. Una serie cuyos datos (o los de sus pausas u
-/// ocurrencias) no se pueden convertir se descarta y queda en `descartadas`.
+/// ocurrencias) no se pueden convertir se descarta y queda en `descartadas`. Una serie que
+/// llega dos veces (la de una persona trae las que lleva y las que cubre) cuenta una.
 pub fn armar_hoy(cargado: &Cargado, actor: &Actor, hoy: NaiveDate, zona: &str) -> Hoy {
     let indice = Indice::de(cargado);
     let mut vista = Hoy {
         fecha: hoy,
         atrasadas: Vec::new(),
         del_dia: Vec::new(),
+        ausente_hasta: persona_de(cargado.alcance)
+            .and_then(|persona| indice.cobertura.ausente_hasta(persona, hoy)),
+        ausencias_por_revisar: None,
         descartadas: Vec::new(),
     };
+    let mut vistas = HashSet::new();
     for fila in cargado.series {
-        match de_una_serie(fila, &indice, actor, hoy, zona) {
+        if !vistas.insert(fila.id) {
+            continue;
+        }
+        match de_una_serie(fila, &indice, cargado.alcance, actor, hoy, zona) {
             Ok((atrasadas, del_dia)) => {
                 vista.atrasadas.extend(atrasadas);
                 vista.del_dia.extend(del_dia);
@@ -540,7 +760,8 @@ pub fn armar_hoy(cargado: &Cargado, actor: &Actor, hoy: NaiveDate, zona: &str) -
 }
 
 /// `Item` de la ocurrencia `fecha_original` de la serie `serie_id` de lo cargado. Una serie que
-/// no está en lo cargado es `Interno`.
+/// no está en lo cargado es `Interno`. Si una ausencia afecta la serie, se calcula con la parte
+/// de esa fecha (ver [`Parte`]).
 ///
 /// Una fila pendiente de una fecha que la regla ya no genera (el motor la ignora) se calcula
 /// como si la serie fuera única en esa fecha, con el plazo de la serie.
@@ -563,7 +784,8 @@ pub fn item_de(
         .find(|s| s.id == serie_id)
         .ok_or_else(|| ErrorApi::Interno(format!("serie {serie_id} no cargada")))?;
     let indice = Indice::de(cargado);
-    let preparada = Preparada::nueva(fila, &indice, actor, hoy, zona)?;
+    let parte = Parte::de(&indice.cobertura, serie_id, fecha_original);
+    let preparada = Preparada::nueva(fila, &indice, parte, actor, hoy, zona)?;
     let efectiva = preparada
         .registros
         .iter()

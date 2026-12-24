@@ -55,6 +55,10 @@ impl ParaResolver {
             subtareas: &self.subtareas,
             hechas,
             ventana: &self.de_la_ventana,
+            // La tarea 5 las carga de D1.
+            ausencias: &[],
+            tramos: &[],
+            alcance: None,
         }
     }
 }
