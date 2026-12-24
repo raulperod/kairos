@@ -41,9 +41,14 @@ pub(super) fn cargado<'a>(
         ventana: &[],
         ausencias: &[],
         tramos: &[],
+        suplentes: &[],
         alcance: None,
     }
 }
+
+/// Los nombres de las suplentes de los tramos de prueba: Ana (7), la de [`cubre_ana`].
+pub(super) static SUPLENTES: std::sync::LazyLock<Vec<(i64, String)>> =
+    std::sync::LazyLock::new(|| vec![(7, "Ana".to_string())]);
 
 pub(crate) fn f(texto: &str) -> NaiveDate {
     NaiveDate::parse_from_str(texto, "%Y-%m-%d").expect("fecha de prueba inválida")
@@ -426,6 +431,7 @@ fn item(serie_id: i64, hora: Option<&str>, prioridad: &str, titulo: &str, efecti
         puede_resolver: true,
         puede_editar: true,
         cubre_a: None,
+        cubierta_por_nombre: None,
         cubierta_por: None,
     }
 }
@@ -549,6 +555,7 @@ fn item_de_cada_situacion() {
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] }, "asignada": false,
             "creador_nombre": null, "categoria": null, "subtareas": [], "motivo": null, "atraso": null,
             "puede_resolver": true, "puede_editar": true, "cubre_a": null,
+            "cubierta_por_nombre": null,
         })
     );
     let atrasada = item_lunes(&[], "2026-11-09").unwrap();
@@ -1105,6 +1112,7 @@ pub(super) fn con_ausencias<'a>(
     Cargado {
         ausencias,
         tramos,
+        suplentes: &SUPLENTES,
         alcance: Some(alcance),
         ..cargado(series, &[], ocurrencias)
     }
@@ -1176,6 +1184,8 @@ fn cubierta_aparece_a_la_suplente_con_cubre_a() {
     let json = serde_json::to_value(&vista).unwrap();
     assert!(json["del_dia"][0]["cubre_a"].is_null());
     assert_eq!(json["del_dia"][1]["cubre_a"], json!("Laura"));
+    assert!(json["del_dia"][0]["cubierta_por_nombre"].is_null());
+    assert_eq!(json["del_dia"][1]["cubierta_por_nombre"], json!("Ana"));
     assert!(json["del_dia"][1].get("cubierta_por").is_none());
 }
 

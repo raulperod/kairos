@@ -788,6 +788,7 @@ fn item_con_secretos(serie_id: i64, fecha: &str, situacion: SituacionItem) -> It
         puede_resolver: true,
         puede_editar: true,
         cubre_a: None,
+        cubierta_por_nombre: None,
         cubierta_por: None,
     }
 }

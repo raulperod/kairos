@@ -100,7 +100,7 @@ fn historial_con(
         por_serie,
         &HashMap::new(),
         &HashMap::new(),
-        &Cubiertas::de(&[], &[], &[], actor, hoy()),
+        &Cubiertas::de(&[], &[], &[], &[], actor, hoy()),
         actor,
         hoy(),
         ZONA,
@@ -270,7 +270,7 @@ fn historial_por_fecha_efectiva_y_luego_original_descendentes_con_el_motor() {
             "fecha_original": "2026-11-09", "fecha_efectiva": "2026-11-09",
             "vence": "2026-11-09", "plazo_dias": 1, "situacion": "completada", "a_tiempo": true, "pospuesta": false, "motivo": null,
             "comentario": "Listo", "completada_hora": "13:30", "completada_el": "2026-11-09",
-            "completada_por_nombre": "Ana", "cubre_a": null,
+            "completada_por_nombre": "Ana", "cubre_a": null, "cubierta_por_nombre": null,
         })
     );
     assert_eq!(historial[2].completada_el, Some(f("2026-11-09")));
@@ -378,6 +378,7 @@ struct Datos {
     personas_del_equipo: Option<i64>,
     ausencias: Vec<Ausencia>,
     tramos: Vec<Tramo>,
+    suplentes: Vec<(i64, String)>,
 }
 
 impl Datos {
@@ -421,6 +422,7 @@ impl Datos {
             personas_del_equipo: None,
             ausencias: Vec::new(),
             tramos: Vec::new(),
+            suplentes: vec![(7, "Ana".to_string())],
         }
     }
 
@@ -437,6 +439,7 @@ impl Datos {
             personas_del_equipo: self.personas_del_equipo,
             ausencias: &self.ausencias,
             tramos: &self.tramos,
+            suplentes: &self.suplentes,
         }
     }
 
@@ -996,4 +999,53 @@ fn detalle_marca_fechas_cubiertas() {
         .detalle(&laura(), Some("2026-11-08"))
         .expect("detalle");
     assert_eq!(otra.ocurrencia.expect("ocurrencia").cubre_a, None);
+}
+
+#[test]
+fn detalle_dice_quien_cubre_la_fecha() {
+    // Laura se ausenta del 9 al 14 y Ana la cubre el 9 y el 10.
+    let mut datos = Datos::de(de_laura(20));
+    datos.historial = vec![
+        hecha(20, "2026-11-08", "2026-11-08T20:30:00Z", "Laura"),
+        hecha(20, "2026-11-09", "2026-11-09T20:30:00Z", "Ana"),
+    ];
+    datos.ausencias = vec![ausencia_de_laura("2026-11-09", "2026-11-14")];
+    datos.tramos = vec![cubre_ana(20, "2026-11-09", "2026-11-10")];
+    // La titular y la jefa leen "La cubre Ana": la ocurrencia y el historial llevan su nombre.
+    for actor in [laura(), jefa()] {
+        let detalle = datos.detalle(&actor, Some("2026-11-10")).expect("detalle");
+        let valor = serde_json::to_value(&detalle).expect("JSON");
+        assert_eq!(
+            valor["ocurrencia"]["cubierta_por_nombre"],
+            json!("Ana"),
+            "{actor:?}"
+        );
+        assert_eq!(valor["ocurrencia"]["cubre_a"], json!("Laura"), "{actor:?}");
+        assert_eq!(valor["historial"][0]["fecha_original"], json!("2026-11-09"));
+        assert_eq!(
+            valor["historial"][0]["cubierta_por_nombre"],
+            json!("Ana"),
+            "{actor:?}"
+        );
+        assert!(
+            valor["historial"][1]["cubierta_por_nombre"].is_null(),
+            "{actor:?}"
+        );
+    }
+    // Una fecha que nadie cubre no lleva nombre.
+    let otra = datos
+        .detalle(&laura(), Some("2026-11-08"))
+        .expect("detalle");
+    assert_eq!(
+        otra.ocurrencia.expect("ocurrencia").cubierta_por_nombre,
+        None
+    );
+    // Si la cuenta de la suplente ya no existe, sin nombre (y sigue cubierta).
+    datos.suplentes = Vec::new();
+    let sin_nombre = datos
+        .detalle(&laura(), Some("2026-11-10"))
+        .expect("detalle");
+    let ocurrencia = sin_nombre.ocurrencia.expect("ocurrencia");
+    assert_eq!(ocurrencia.cubre_a.as_deref(), Some("Laura"));
+    assert_eq!(ocurrencia.cubierta_por_nombre, None);
 }

@@ -218,9 +218,13 @@ describe("pedir, aprobar y resolver", () => {
     const s = await crearSerie(e.laura, diaria("Cubierta"));
     await registrada(e, [{ serie_id: s.id, suplente_id: e.ana.id }]);
     expect((await resolver(e.laura, s.id, HOY, { accion: "completar", version: 0 })).status).toBe(403);
-    const item = await exigir<Item & { cubre_a: string | null }>(
+    const item = await exigir<Item & { cubre_a: string | null; cubierta_por_nombre: string | null }>(
       await resolver(e.ana, s.id, HOY, { accion: "completar", version: 0 }), 200);
-    expect(item).toMatchObject({ situacion: "completada", cubre_a: "Laura Titular" });
+    expect(item).toMatchObject({ situacion: "completada", cubre_a: "Laura Titular", cubierta_por_nombre: "Ana Suplente" });
+    // La titular, en el detalle, ve quién la cubrió.
+    const detalle = await exigir<{ ocurrencia: { cubierta_por_nombre: string | null } }>(
+      await como(e.laura, "GET", `/api/series/${s.id}?fecha=${HOY}`), 200);
+    expect(detalle.ocurrencia.cubierta_por_nombre).toBe("Ana Suplente");
     const [fila] = sql(`SELECT completada_por FROM ocurrencias WHERE serie_id = ${lit(s.id)} AND fecha_original = ${lit(HOY)}`);
     expect(fila.completada_por).toBe(e.ana.id);
   }, LENTA);

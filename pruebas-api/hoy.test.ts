@@ -195,7 +195,7 @@ describe("PUT /api/series/:id/ocurrencias/:fecha", () => {
       // El mismo `Item` completo que en GET /api/hoy.
       a_cargo: aCargoDe([p.id, "Persona de prueba"]), asignada: false, creador_nombre: null,
       categoria: null, subtareas: [], motivo: null, atraso: null, puede_resolver: true, puede_editar: true,
-      cubre_a: null,
+      cubre_a: null, cubierta_por_nombre: null,
     });
     const repetida = await resolver(p, s.id, "2026-11-10", cuerpo);
     expect(repetida.status).toBe(409);

@@ -69,22 +69,43 @@ pub(super) fn sentencias_de_series(
                                  WHERE rs.serie_id IN ({ids})) \
                 OR a.usuario_id IN (SELECT su.suplente_id {tramos}){de_la_persona})"
     );
-    let tramos = format!("{con} SELECT {COLUMNAS_TRAMO} {tramos}");
+    let tramos = format!(
+        "{con} SELECT {COLUMNAS_TRAMO}, \
+         (SELECT u.nombre FROM usuarios u WHERE u.id = su.suplente_id) AS suplente_nombre {tramos}"
+    );
     Ok([
         sentencia(bd, &ausencias, valores)?,
         sentencia(bd, &tramos, valores)?,
     ])
 }
 
-/// Lee los resultados de [`sentencias_de_series`] para el cálculo
-/// (`ausencias::filas::para_el_calculo`).
-pub(super) fn leer(
-    ausencias: &D1Result,
-    tramos: &D1Result,
-) -> Resultado<(Vec<Ausencia>, Vec<Tramo>)> {
-    let ausencias: Vec<FilaAusencia> = ausencias.results().map_err(error_bd)?;
-    let tramos: Vec<FilaSuplencia> = tramos.results().map_err(error_bd)?;
-    para_el_calculo(&ausencias, &tramos)
+/// El nombre de la suplente de un tramo, que acompaña a sus columnas en [`sentencias_de_series`].
+#[derive(serde::Deserialize)]
+struct NombreSuplente {
+    suplente_id: i64,
+    suplente_nombre: Option<String>,
+}
+
+/// Lo que dan [`sentencias_de_series`]: las ausencias y los tramos para el cálculo
+/// (`ausencias::filas::para_el_calculo`) y el nombre de cada suplente de esos tramos (id y
+/// nombre, sin repetir; sin las cuentas que ya no existen).
+pub(super) type ParaElCalculo = (Vec<Ausencia>, Vec<Tramo>, Vec<(i64, String)>);
+
+/// Lee los resultados de [`sentencias_de_series`].
+pub(super) fn leer(ausencias: &D1Result, tramos: &D1Result) -> Resultado<ParaElCalculo> {
+    let filas_ausencias: Vec<FilaAusencia> = ausencias.results().map_err(error_bd)?;
+    let filas_tramos: Vec<FilaSuplencia> = tramos.results().map_err(error_bd)?;
+    let nombres: Vec<NombreSuplente> = tramos.results().map_err(error_bd)?;
+    let (ausencias, tramos) = para_el_calculo(&filas_ausencias, &filas_tramos)?;
+    let mut suplentes: Vec<(i64, String)> = Vec::new();
+    for fila in nombres {
+        if let Some(nombre) = fila.suplente_nombre
+            && !suplentes.iter().any(|(id, _)| *id == fila.suplente_id)
+        {
+            suplentes.push((fila.suplente_id, nombre));
+        }
+    }
+    Ok((ausencias, tramos, suplentes))
 }
 
 /// Resultado de un `count(*) AS n`.

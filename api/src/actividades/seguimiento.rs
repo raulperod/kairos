@@ -51,6 +51,8 @@ pub struct FilaSeguimiento {
     pub serie_eliminada: bool,
     /// Si una suplente cubre esta fecha, el nombre de la titular; `null` si no.
     pub cubre_a: Option<String>,
+    /// Si una suplente cubre esta fecha, su nombre; `null` si no.
+    pub cubierta_por_nombre: Option<String>,
 }
 
 /// Respuesta de la búsqueda.
@@ -341,6 +343,7 @@ fn fila_de(
         comentario: item.comentario.clone(),
         serie_eliminada: serie.eliminada(),
         cubre_a: item.cubre_a.clone(),
+        cubierta_por_nombre: item.cubierta_por_nombre.clone(),
     })
 }
 

@@ -6,7 +6,8 @@
 use super::cuerpo::fechas_vista_previa;
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea};
 use super::vista::{
-    Atencion, Cargado, Item, Parte, SituacionItem, item_de, nombre_de_la_titular, situacion_item,
+    Atencion, Cargado, Item, Parte, SituacionItem, item_de, nombre_de_la_titular,
+    nombre_de_suplente, situacion_item,
 };
 use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
@@ -58,6 +59,8 @@ pub struct EntradaHistorial {
     pub completada_por_nombre: Option<String>,
     /// Si una suplente cubrió esta fecha, el nombre de la titular; `null` si no.
     pub cubre_a: Option<String>,
+    /// Si una suplente cubrió esta fecha, su nombre; `null` si no.
+    pub cubierta_por_nombre: Option<String>,
 }
 
 /// Subtarea de la serie en el detalle.
@@ -125,6 +128,8 @@ pub struct CargaDetalle<'a> {
     pub ausencias: &'a [Ausencia],
     /// Tramos de suplencia de esas series.
     pub tramos: &'a [Tramo],
+    /// Nombre de cada suplente de esos tramos (id y nombre).
+    pub suplentes: &'a [(i64, String)],
 }
 
 /// Las fechas cubiertas de la serie y de sus antecesoras, para el detalle y su historial.
@@ -134,6 +139,8 @@ pub(super) struct Cubiertas {
     titulares: HashMap<i64, String>,
     /// Series en que el actor tiene una suplencia de hoy en adelante: ve todo su historial.
     vigentes: HashSet<i64>,
+    /// Nombre de cada suplente de los tramos.
+    suplentes: Vec<(i64, String)>,
 }
 
 impl Cubiertas {
@@ -142,6 +149,7 @@ impl Cubiertas {
         cadena: &[FilaSerie],
         ausencias: &[Ausencia],
         tramos: &[Tramo],
+        suplentes: &[(i64, String)],
         actor: &Actor,
         hoy: NaiveDate,
     ) -> Cubiertas {
@@ -156,6 +164,7 @@ impl Cubiertas {
                 .filter(|t| t.suplente_id == actor.id && t.hasta >= hoy)
                 .map(|t| t.serie_id)
                 .collect(),
+            suplentes: suplentes.to_vec(),
         }
     }
 
@@ -163,6 +172,11 @@ impl Cubiertas {
     fn cubre_a(&self, serie_id: i64, fecha: NaiveDate) -> Option<String> {
         self.cobertura.suplente(serie_id, fecha)?;
         self.titulares.get(&serie_id).cloned()
+    }
+
+    /// La suplente que cubrió la fecha original `fecha` de la serie, por su nombre.
+    fn cubierta_por_nombre(&self, serie_id: i64, fecha: NaiveDate) -> Option<String> {
+        nombre_de_suplente(&self.suplentes, self.cobertura.suplente(serie_id, fecha)?)
     }
 
     /// Si `actor` es suplente en la serie de hoy en adelante o cubrió esa fecha.
@@ -192,7 +206,14 @@ pub fn armar_detalle(
             .filter(|a| a.id != fila.id)
             .cloned(),
     );
-    let cubiertas = Cubiertas::de(&cadena, carga.ausencias, carga.tramos, actor, hoy);
+    let cubiertas = Cubiertas::de(
+        &cadena,
+        carga.ausencias,
+        carga.tramos,
+        carga.suplentes,
+        actor,
+        hoy,
+    );
     let pausas: Vec<&FilaPausa> = carga.pausas.iter().collect();
     // Lo que una ausencia deja en pausa no se genera, pero no es una pausa de la serie.
     let virtuales = cubiertas.cobertura.pausas_virtuales(fila.id);
@@ -310,6 +331,7 @@ fn ocurrencia_de(
         ventana: &[],
         ausencias: carga.ausencias,
         tramos: carga.tramos,
+        suplentes: carga.suplentes,
         alcance: None,
     };
     let mut item = item_de(&cargado, actor, carga.serie.id, fecha, hoy, zona)?;
@@ -468,6 +490,8 @@ pub(super) fn armar_historial(
         let plazo = plazos.get(&fila.serie_id).copied().unwrap_or(1);
         let mut entrada = entrada(fila, atencion, plazo, hoy, zona)?;
         entrada.cubre_a = cubiertas.cubre_a(fila.serie_id, entrada.fecha_original);
+        entrada.cubierta_por_nombre =
+            cubiertas.cubierta_por_nombre(fila.serie_id, entrada.fecha_original);
         historial.push(entrada);
     }
     historial.sort_by(|a, b| {
@@ -557,5 +581,6 @@ fn entrada(
         completada_el: registro.completada_el.filter(|_| completada),
         completada_por_nombre: fila.completada_por_nombre.clone().filter(|_| completada),
         cubre_a: None,
+        cubierta_por_nombre: None,
     })
 }

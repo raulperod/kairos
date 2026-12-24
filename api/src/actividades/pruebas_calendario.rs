@@ -436,4 +436,7 @@ fn calendario_del_equipo_marca_cubre_a() {
     let json = serde_json::to_value(&c).unwrap();
     assert!(json["items"][1]["cubre_a"].is_null());
     assert_eq!(json["items"][2]["cubre_a"], json!("Laura"));
+    // La jefa también ve quién la cubre: "Ana cubre a Laura".
+    assert!(json["items"][1]["cubierta_por_nombre"].is_null());
+    assert_eq!(json["items"][2]["cubierta_por_nombre"], json!("Ana"));
 }

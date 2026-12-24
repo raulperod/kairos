@@ -44,6 +44,8 @@ pub struct ParaResolver {
     pub ausencias: Vec<Ausencia>,
     /// Tramos de la serie, de ausencias aprobadas.
     pub tramos: Vec<Tramo>,
+    /// Nombre de cada suplente de esos tramos (id y nombre).
+    pub suplentes: Vec<(i64, String)>,
 }
 
 impl ParaResolver {
@@ -64,6 +66,7 @@ impl ParaResolver {
             ventana: &self.de_la_ventana,
             ausencias: &self.ausencias,
             tramos: &self.tramos,
+            suplentes: &self.suplentes,
             alcance: None,
         }
     }
@@ -124,7 +127,7 @@ pub async fn cargar(
         ));
     };
     let de_la_ventana = de_la_ventana.results().map_err(error_bd)?;
-    let (ausencias, tramos) = ausencias::leer(filas_ausencias, filas_tramos)?;
+    let (ausencias, tramos, suplentes) = ausencias::leer(filas_ausencias, filas_tramos)?;
     Ok(Some(ParaResolver {
         serie: carga.serie,
         pausas: carga.pausas,
@@ -134,6 +137,7 @@ pub async fn cargar(
         de_la_ventana,
         ausencias,
         tramos,
+        suplentes,
     }))
 }
 

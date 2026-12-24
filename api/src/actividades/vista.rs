@@ -116,6 +116,8 @@ pub struct Item {
     pub puede_editar: bool,
     /// Si una suplente cubre esta fecha, el nombre de la titular; `null` si no.
     pub cubre_a: Option<String>,
+    /// Si una suplente cubre esta fecha, su nombre; `null` si no (o si su cuenta ya no existe).
+    pub cubierta_por_nombre: Option<String>,
     /// La suplente que cubre esta fecha (no va en el JSON).
     #[serde(skip)]
     pub cubierta_por: Option<i64>,
@@ -154,6 +156,8 @@ pub struct Cargado<'a> {
     pub ausencias: &'a [Ausencia],
     /// Tramos de suplencia de esas ausencias.
     pub tramos: &'a [Tramo],
+    /// Nombre de cada suplente de esos tramos (id y nombre).
+    pub suplentes: &'a [(i64, String)],
     /// De quién es la vista: con una persona, de cada serie que una ausencia afecta se muestra lo
     /// suyo (lo que lleva sin cubrir, o lo que cubre como suplente). `None` en las cargas de una
     /// sola serie (detalle, resolver una fecha), donde se ve todo.
@@ -410,6 +414,14 @@ pub(super) fn nombre_de_la_titular(fila: &FilaSerie) -> Option<String> {
     }
 }
 
+/// El nombre de la suplente `id`, si está entre los cargados.
+pub(super) fn nombre_de_suplente(suplentes: &[(i64, String)], id: i64) -> Option<String> {
+    suplentes
+        .iter()
+        .find(|(suplente, _)| *suplente == id)
+        .map(|(_, nombre)| nombre.clone())
+}
+
 /// Lo cargado, agrupado por serie.
 pub(super) struct Indice<'a> {
     pausas: HashMap<i64, Vec<&'a FilaPausa>>,
@@ -422,6 +434,8 @@ pub(super) struct Indice<'a> {
     hechas: HashSet<(i64, i64)>,
     /// Qué fechas de cada serie quedan en pausa o cubiertas por las ausencias.
     pub(super) cobertura: Cobertura,
+    /// Nombre de cada suplente (`Cargado::suplentes`).
+    suplentes: &'a [(i64, String)],
     /// Las pausas que solo existen en memoria (`Cobertura::pausas_virtuales`), por serie.
     virtuales: HashMap<i64, Vec<FilaPausa>>,
 }
@@ -475,6 +489,7 @@ impl<'a> Indice<'a> {
             subtareas,
             hechas,
             cobertura,
+            suplentes: cargado.suplentes,
             virtuales,
         }
     }
@@ -496,6 +511,7 @@ pub(super) struct Preparada<'a> {
     subtareas: &'a [&'a FilaSubtarea],
     hechas: &'a HashSet<(i64, i64)>,
     cobertura: &'a Cobertura,
+    suplentes: &'a [(i64, String)],
     /// El de las fechas sin cubrir.
     puede_resolver: bool,
     puede_editar: bool,
@@ -579,6 +595,7 @@ impl<'a> Preparada<'a> {
             subtareas: de_la_serie(&indice.subtareas, fila.id),
             hechas: &indice.hechas,
             cobertura,
+            suplentes: indice.suplentes,
             puede_resolver: false,
             puede_editar: false,
             permiso: None,
@@ -672,6 +689,7 @@ impl<'a> Preparada<'a> {
             puede_resolver,
             puede_editar: self.puede_editar,
             cubre_a: cubierta_por.and_then(|_| nombre_de_la_titular(fila)),
+            cubierta_por_nombre: cubierta_por.and_then(|id| nombre_de_suplente(self.suplentes, id)),
             cubierta_por,
         })
     }

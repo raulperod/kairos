@@ -195,6 +195,8 @@ pub struct CargaAlcance {
     pub ausencias: Vec<Ausencia>,
     /// Tramos de las series, de ausencias aprobadas (sin límite de fechas).
     pub tramos: Vec<Tramo>,
+    /// Nombre de cada suplente de esos tramos (id y nombre).
+    pub suplentes: Vec<(i64, String)>,
 }
 
 impl CargaAlcance {
@@ -209,6 +211,7 @@ impl CargaAlcance {
             ventana: &self.ventana,
             ausencias: &self.ausencias,
             tramos: &self.tramos,
+            suplentes: &self.suplentes,
             alcance: Some(self.alcance),
         }
     }
@@ -374,6 +377,8 @@ pub struct CargaSerie {
     pub ausencias: Vec<Ausencia>,
     /// Tramos de la serie y de sus antecesoras, de ausencias aprobadas.
     pub tramos: Vec<Tramo>,
+    /// Nombre de cada suplente de esos tramos (id y nombre).
+    pub suplentes: Vec<(i64, String)>,
 }
 
 impl CargaSerie {
@@ -391,6 +396,7 @@ impl CargaSerie {
             personas_del_equipo: self.personas_del_equipo,
             ausencias: &self.ausencias,
             tramos: &self.tramos,
+            suplentes: &self.suplentes,
         }
     }
 }
@@ -530,7 +536,7 @@ pub async fn detalle(
     let mut antecesoras: Vec<FilaSerie> = antecesoras.results().map_err(error_bd)?;
     let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
     llenar_a_cargo(&mut antecesoras, &responsables);
-    let (ausencias, tramos) = ausencias::leer(filas_ausencias, filas_tramos)?;
+    let (ausencias, tramos, suplentes) = ausencias::leer(filas_ausencias, filas_tramos)?;
     Ok(Some(CargaSerie {
         serie: carga.serie,
         pausas: carga.pausas,
@@ -547,6 +553,7 @@ pub async fn detalle(
             .map(|c| c.personas),
         ausencias,
         tramos,
+        suplentes,
     }))
 }
 
@@ -1286,7 +1293,7 @@ async fn cargar_alcance(
     else {
         return Err(ErrorApi::Interno("lote del alcance incompleto".to_string()));
     };
-    let (ausencias, tramos) = ausencias::leer(filas_ausencias, filas_tramos)?;
+    let (ausencias, tramos, suplentes) = ausencias::leer(filas_ausencias, filas_tramos)?;
     let mut carga = CargaAlcance {
         series: series.results().map_err(error_bd)?,
         pausas: pausas.results().map_err(error_bd)?,
@@ -1302,6 +1309,7 @@ async fn cargar_alcance(
         alcance,
         ausencias,
         tramos,
+        suplentes,
     };
     llenar_a_cargo(&mut carga.series, &carga.responsables);
     if let Alcance::Persona(persona) = alcance {

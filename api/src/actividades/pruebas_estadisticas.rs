@@ -932,6 +932,23 @@ fn historial_marca_cubre_a() {
         ]
     );
     assert_eq!(equipo.len(), 12);
+    // Y quién la cubrió: "Ana cubre a Laura".
+    let suplentes: Vec<_> = equipo
+        .iter()
+        .filter(|fila| fila.serie_id == 20)
+        .map(|fila| fila.cubierta_por_nombre.as_deref())
+        .collect();
+    assert_eq!(
+        suplentes,
+        [
+            None,
+            Some("Ana"),
+            Some("Ana"),
+            Some("Ana"),
+            Some("Ana"),
+            None
+        ]
+    );
     // Ana ve lo que cubrió; Laura, lo suyo sin lo cubierto.
     let de_ana = filas(Alcance::Persona(7));
     assert_eq!(
