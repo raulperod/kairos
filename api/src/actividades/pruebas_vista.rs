@@ -40,7 +40,7 @@ pub(super) fn cargado<'a>(
     }
 }
 
-pub(super) fn f(texto: &str) -> NaiveDate {
+pub(crate) fn f(texto: &str) -> NaiveDate {
     NaiveDate::parse_from_str(texto, "%Y-%m-%d").expect("fecha de prueba inválida")
 }
 
@@ -49,7 +49,7 @@ pub(super) fn hoy() -> NaiveDate {
 }
 
 /// Serie diaria del responsable 7 (Ana, que la creó) desde el 1 de noviembre, sin arrastre.
-pub(super) fn fila(id: i64) -> FilaSerie {
+pub(crate) fn fila(id: i64) -> FilaSerie {
     FilaSerie {
         id,
         titulo: format!("Serie {id}"),
@@ -83,7 +83,7 @@ pub(super) fn fila(id: i64) -> FilaSerie {
 }
 
 /// A cargo de una sola persona, con su equipo ACTUAL.
-pub(super) fn a_cargo_de_una(id: i64, nombre: &str, equipo_id: Option<i64>) -> Option<ACargo> {
+pub(crate) fn a_cargo_de_una(id: i64, nombre: &str, equipo_id: Option<i64>) -> Option<ACargo> {
     Some(ACargo::Personas(vec![ResponsableSerie {
         id,
         nombre: nombre.to_string(),

@@ -100,4 +100,4 @@ mod pruebas_libro;
 #[cfg(test)]
 mod pruebas_seguimiento;
 #[cfg(test)]
-mod pruebas_vista;
+pub(crate) mod pruebas_vista;
