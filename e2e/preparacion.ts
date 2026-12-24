@@ -93,6 +93,25 @@ const MIEMBRO_MCP = { nombre: "Marta Conecta", correo: "marta.e2e@ejemplo.mx", r
  */
 export const URL_MCP_E2E = "http://127.0.0.1:8792";
 
+/**
+ * Variable de entorno con las cuentas del recorrido de ausencias (`ausencias.spec.ts`): JSON
+ * `{ admin, jefe, ausente, suplente }`, con la forma de las de la fase 2. Su propio equipo y sus
+ * propias personas: la ausencia y la suplencia que deja no tocan el Hoy de los otros recorridos.
+ */
+export const VARIABLE_CUENTAS_AUSENCIAS = "E2E_CUENTAS_AUSENCIAS";
+export const EQUIPO_AUSENCIAS = "Equipo Relevos";
+const ADMIN_AUSENCIAS = { nombre: "Berta Revisa", correo: "berta.e2e@ejemplo.mx", rol: "admin" };
+const JEFE_AUSENCIAS = { nombre: "Elena Jefa", correo: "elena.e2e@ejemplo.mx", rol: "jefe" };
+const AUSENTE_AUSENCIAS = { nombre: "Laura Relevo", correo: "laura.e2e@ejemplo.mx", rol: "miembro" };
+const SUPLENTE_AUSENCIAS = { nombre: "Ana Relevo", correo: "ana.e2e@ejemplo.mx", rol: "miembro" };
+
+export interface CuentasAusencias {
+  admin: CuentaListaFase2;
+  jefe: CuentaListaFase2;
+  ausente: CuentaListaFase2;
+  suplente: CuentaListaFase2;
+}
+
 export interface CuentasMcp {
   miembro: CuentaListaFase2;
 }
@@ -261,6 +280,11 @@ function sembrarCuentasMcp(): void {
   sembrarEquipo("prueba del MCP", EQUIPO_MCP, [MIEMBRO_MCP]);
 }
 
+/** Las cuentas del recorrido de ausencias: su equipo con jefa, ausente y suplente, y una administradora sin equipo. */
+function sembrarCuentasAusencias(): void {
+  sembrarEquipo("prueba de ausencias", EQUIPO_AUSENCIAS, [JEFE_AUSENCIAS, AUSENTE_AUSENCIAS, SUPLENTE_AUSENCIAS], [ADMIN_AUSENCIAS]);
+}
+
 /** Petición a la API del Worker del recorrido, como la haría la interfaz de esa persona. */
 async function pedirApi(metodo: string, ruta: string, correo: string, opciones: { cookie?: string; cuerpo?: unknown } = {}): Promise<Response> {
   const encabezados: Record<string, string> = { "X-Dev-Correo": correo, Origin: BASE };
@@ -349,6 +373,7 @@ export default async function preparar(): Promise<() => void> {
   sembrarCuentasFase5();
   sembrarCuentasResponsables();
   sembrarCuentasMcp();
+  sembrarCuentasAusencias();
   // wrangler (y workerd) se lanzan ANTES de poner la temporal en el entorno: no la heredan.
   wrangler = arrancarWrangler(parVapid());
   process.env[VARIABLE_TEMPORAL] = temporal;
@@ -388,6 +413,13 @@ export default async function preparar(): Promise<() => void> {
       miembro: { ...MIEMBRO_MCP, contrasena: CONTRASENA_PRUEBA, secreto: await activarTotpPorApi(MIEMBRO_MCP) },
     };
     process.env[VARIABLE_CUENTAS_MCP] = JSON.stringify(cuentasMcp);
+    const cuentasAusencias: CuentasAusencias = {
+      admin: { ...ADMIN_AUSENCIAS, contrasena: CONTRASENA_PRUEBA, secreto: await activarTotpPorApi(ADMIN_AUSENCIAS) },
+      jefe: { ...JEFE_AUSENCIAS, contrasena: CONTRASENA_PRUEBA, secreto: await activarTotpPorApi(JEFE_AUSENCIAS) },
+      ausente: { ...AUSENTE_AUSENCIAS, contrasena: CONTRASENA_PRUEBA, secreto: await activarTotpPorApi(AUSENTE_AUSENCIAS) },
+      suplente: { ...SUPLENTE_AUSENCIAS, contrasena: CONTRASENA_PRUEBA, secreto: await activarTotpPorApi(SUPLENTE_AUSENCIAS) },
+    };
+    process.env[VARIABLE_CUENTAS_AUSENCIAS] = JSON.stringify(cuentasAusencias);
   } catch (error) {
     detener(wrangler);
     throw error;

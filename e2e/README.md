@@ -184,6 +184,30 @@ Mismas vigilancias que los otros. **No cubre:** varias personas sin ser el equip
 entra o sale del equipo (las fechas recortadas por pertenencia las cubren las pruebas de la API),
 editar los responsables, el calendario y el seguimiento de una tarea compartida.
 
+## Ausencias y suplentes (`ausencias.spec.ts`)
+
+Una jefa, dos miembros y una administradora. El arranque siembra por SQL el "Equipo Relevos" con
+jefa, ausente y suplente, y una administradora sin equipo, y deja activa su verificación por la
+API; las claves llegan por `E2E_CUENTAS_AUSENCIAS`. Las personas y el equipo son solo de este
+recorrido y la base es nueva en cada corrida, así que no depende de lo que dejen los otros.
+
+1. La ausente crea por la API una actividad de una sola vez para hoy (crear por la interfaz ya lo
+   prueban los otros), la ve en Hoy y en Mi cuenta pide ausencia de hoy a pasado mañana: queda
+   "Solicitada".
+2. La jefa abre Administración, revisa la ausencia, cambia la actividad de "Pausada" a la suplente
+   y aprueba: la ausencia pasa a "Próximas y en curso", "En curso", y ya no hay solicitudes por
+   revisar.
+3. La suplente ve la actividad en su Hoy con "Cubre a {ausente}" y la completa; tras recargar
+   sigue hecha y cubierta.
+4. La administradora ve en la bitácora "{ausente} pidió ausencia del …", "{jefa} aprobó la
+   ausencia de {ausente} del … al … (1 cubierta, 0 pausadas)" y "{suplente} completó «…»"; con
+   `?grupo=ausencias` solo quedan las de ausencias.
+
+Mismas vigilancias que los otros. **No cubre:** rechazar, retirar, editar o cancelar una ausencia,
+registrarla desde Administración, varias suplentes, tramos al cambiar suplencias de una ausencia
+en curso, lo que la ausente ve en su Hoy durante la ausencia y los avisos de ausencias (los cubren
+las pruebas de la API y de la interfaz).
+
 En los recorridos de las fases 2, 4 y 5, la jefa asigna con la lista "A cargo de" (desmarca "Tú" y
 marca a su miembro; `aCargoSoloDe` en `ayudas.ts`) en lugar del antiguo selector "Responsable".
 
