@@ -582,3 +582,69 @@ describe("describirEntrada · conexiones de IA", () => {
     expect(completar.nota).toEqual({ texto: "Desde una IA conectada." });
   });
 });
+
+describe("describirEntrada · ausencias", () => {
+  // El detalle exacto de `api/src/rutas/ausencias.rs`: `{usuario_id, desde, hasta}` y, al
+  // registrar, aprobar o cambiar las suplencias, `suplencias`, `cubiertas` y `pausadas`.
+  const periodo = { usuario_id: 9, desde: "2026-12-05", hasta: "2026-12-16" };
+  const suplencias = { suplencias: [{ serie_id: 12, suplente_id: 7 }], cubiertas: 3, pausadas: 8 };
+  const ausencia = (accion: string, detalle: Record<string, unknown>, extra: Partial<EntradaBitacora> = {}) =>
+    describirEntrada(entrada({ accion, entidad: "ausencia", entidad_id: 21, detalle, nombres: conNombres({ cuenta: "Laura Méndez" }), ...extra }));
+
+  it("ausencia.solicitar", () => {
+    const d = ausencia("ausencia.solicitar", periodo, { usuario_id: 9, usuario_nombre: "Laura Méndez" });
+    expect(d.frase).toBe("Laura Méndez pidió ausencia del 5 dic al 16 dic.");
+    expect(d.icono).toBe("calendario");
+    expect(d.marcas).toEqual([
+      { texto: "Laura Méndez", forma: "quien" },
+      { texto: "5 dic", forma: "fecha" },
+      { texto: "16 dic", forma: "fecha" },
+    ]);
+    expect(d.enlace).toBeUndefined();
+    expect(d.nota).toBeUndefined();
+  });
+
+  it("ausencia.registrar", () => {
+    const d = ausencia("ausencia.registrar", { ...periodo, ...suplencias });
+    expect(d.frase).toBe("Ana López registró la ausencia de Laura Méndez del 5 dic al 16 dic (3 cubiertas, 8 pausadas).");
+    expect(d.icono).toBe("calendario");
+  });
+
+  it("ausencia.aprobar", () => {
+    const d = ausencia("ausencia.aprobar", { ...periodo, ...suplencias });
+    expect(d.frase).toBe("Ana López aprobó la ausencia de Laura Méndez del 5 dic al 16 dic (3 cubiertas, 8 pausadas).");
+    expect(negritas(entrada({ accion: "ausencia.aprobar", entidad: "ausencia", detalle: periodo }))).toEqual(["Ana López"]);
+    // En singular, y sin la cuenta (ya no existe): su número.
+    const una = ausencia("ausencia.aprobar", { ...periodo, suplencias: [], cubiertas: 1, pausadas: 1 }, { nombres: SIN_NOMBRES });
+    expect(una.frase).toBe("Ana López aprobó la ausencia de la cuenta n.º 9 del 5 dic al 16 dic (1 cubierta, 1 pausada).");
+  });
+
+  it("ausencia.rechazar", () => {
+    const d = ausencia("ausencia.rechazar", periodo);
+    expect(d.frase).toBe("Ana López rechazó la ausencia de Laura Méndez del 5 dic al 16 dic.");
+    expect(d.atencion).toBe(false);
+  });
+
+  it("ausencia.editar con suplencias: las cambió", () => {
+    const d = ausencia("ausencia.editar", { ...periodo, ...suplencias });
+    expect(d.frase).toBe("Ana López cambió las suplencias de la ausencia de Laura Méndez del 5 dic al 16 dic (3 cubiertas, 8 pausadas).");
+  });
+
+  it("ausencia.editar sin suplencias: fechas o nota", () => {
+    const d = ausencia("ausencia.editar", periodo);
+    expect(d.frase).toBe("Ana López editó la ausencia de Laura Méndez: queda del 5 dic al 16 dic.");
+  });
+
+  it("ausencia.cancelar antes de terminar: cancelada, o acortada a ayer si ya había empezado", () => {
+    // La entrada es del 17 nov; una que aún no termina conserva su periodo.
+    expect(ausencia("ausencia.cancelar", periodo).frase).toBe("Ana López canceló la ausencia de Laura Méndez del 5 dic al 16 dic.");
+    const empezada = ausencia("ausencia.cancelar", { usuario_id: 9, desde: "2026-11-10", hasta: "2026-11-16" });
+    expect(empezada.frase).toBe("Ana López acortó la ausencia de Laura Méndez: queda del 10 nov al 16 nov.");
+  });
+
+  it("ausencia.retirar", () => {
+    const d = ausencia("ausencia.retirar", periodo, { usuario_id: 9, usuario_nombre: "Laura Méndez" });
+    expect(d.frase).toBe("Laura Méndez retiró su solicitud de ausencia del 5 dic al 16 dic.");
+    expect(d.icono).toBe("calendario");
+  });
+});

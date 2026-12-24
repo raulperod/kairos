@@ -317,6 +317,45 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     }
   }
 
+  // ---------- Ausencias ----------
+  // `detalle`: `{usuario_id, desde, hasta}` de la persona ausente (su nombre en `nombres.cuenta`)
+  // y, al registrar, aprobar o cambiar las suplencias, `suplencias`, `cubiertas` y `pausadas`
+  // (`api/src/rutas/ausencias.rs`). Una edición sin `suplencias` cambió las fechas o la nota.
+  if (e.accion.startsWith("ausencia.")) {
+    const con = { icono: "calendario" as NombreIcono };
+    const ausente = numero(d, "usuario_id");
+    const deQuien = nombres.cuenta !== null ? `de ${nombres.cuenta}` : ausente !== undefined ? `de la cuenta n.º ${ausente}` : "de una persona";
+    const periodo = periodoDe(d);
+    const cubiertas = numero(d, "cubiertas");
+    const pausadas = numero(d, "pausadas");
+    const cuantas =
+      cubiertas !== undefined && pausadas !== undefined
+        ? ` (${cubiertas} ${cubiertas === 1 ? "cubierta" : "cubiertas"}, ${pausadas} ${pausadas === 1 ? "pausada" : "pausadas"})`
+        : "";
+    const queda: Trozo[] = periodo.length ? [": queda", ...periodo] : [];
+    switch (e.accion) {
+      case "ausencia.solicitar":
+        return armar([sujeto, " pidió ausencia", ...periodo, "."], con);
+      case "ausencia.registrar":
+        return armar([sujeto, ` registró la ausencia ${deQuien}`, ...periodo, `${cuantas}.`], con);
+      case "ausencia.aprobar":
+        return armar([sujeto, ` aprobó la ausencia ${deQuien}`, ...periodo, `${cuantas}.`], con);
+      case "ausencia.rechazar":
+        return armar([sujeto, ` rechazó la ausencia ${deQuien}`, ...periodo, "."], con);
+      case "ausencia.editar":
+        if (Array.isArray(d.suplencias)) return armar([sujeto, ` cambió las suplencias de la ausencia ${deQuien}`, ...periodo, `${cuantas}.`], con);
+        return armar([sujeto, ` editó la ausencia ${deQuien}`, ...queda, "."], con);
+      case "ausencia.cancelar": {
+        // Ya empezada se acorta a ayer (`hasta` es el día anterior a la entrada); si no, se cancela entera.
+        const hasta = fecha(d, "hasta");
+        if (hasta !== undefined && hasta < e.fecha) return armar([sujeto, ` acortó la ausencia ${deQuien}`, ...queda, "."], con);
+        return armar([sujeto, ` canceló la ausencia ${deQuien}`, ...periodo, "."], con);
+      }
+      case "ausencia.retirar":
+        return armar([sujeto, " retiró su solicitud de ausencia", ...periodo, "."], con);
+    }
+  }
+
   // ---------- Actividades (series) ----------
   if (e.accion.startsWith("serie.")) {
     const serie = id ?? undefined;
