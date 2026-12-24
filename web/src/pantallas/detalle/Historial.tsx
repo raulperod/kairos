@@ -1,6 +1,7 @@
 import type { EntradaHistorial } from "../../api/actividades";
 import { Icono } from "../../componentes/Icono";
 import { fechaTecleada } from "../../componentes/DialogoPosponer";
+import { nombreDePila } from "../../componentes/aCargo";
 import { fechaSinAnio } from "../../fechas";
 
 /** Cuántos registros trae como máximo la API. */
@@ -55,6 +56,7 @@ function Registro({ entrada }: { entrada: EntradaHistorial }) {
           <Estado entrada={entrada} />
         </div>
         {entrada.situacion === "completada" && entrada.completada_por_nombre && <p className="bitacora__quien">Completó {entrada.completada_por_nombre}</p>}
+        {entrada.cubierta_por_nombre && <p className="bitacora__quien">La cubre {nombreDePila(entrada.cubierta_por_nombre)}</p>}
         {entrada.comentario && (
           <p className="tira__comentario">
             <Icono nombre="comentario" chico />

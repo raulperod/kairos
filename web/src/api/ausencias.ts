@@ -2,6 +2,7 @@
 // y `pruebas-api/ausencias.test.ts`).
 import { type CategoriaItem, conConsulta } from "./actividades";
 import { pedir } from "./cliente";
+import { diaSemanaCorto, diaYMes, NOMBRES_MESES } from "../fechas";
 
 export type EstadoAusencia = "solicitada" | "aprobada" | "rechazada" | "cancelada";
 
@@ -70,3 +71,25 @@ export const actividadesDeAusencia = (id: number) => pedir<ActividadesDeAusencia
 export const guardarAusencia = (id: number, edicion: EdicionAusencia) => pedir<Ausencia>("PUT", `/api/ausencias/${id}`, edicion);
 export const rechazarAusencia = (id: number, rechazo: { version: number; motivo?: string }) => pedir<Ausencia>("POST", `/api/ausencias/${id}/rechazar`, rechazo);
 export const cancelarAusencia = (id: number, version: number) => pedir<Ausencia>("POST", `/api/ausencias/${id}/cancelar`, { version });
+
+/** Máximo de la nota y del motivo de rechazo (`TEXTO_MAXIMO` de la API). */
+export const TEXTO_MAXIMO = 500;
+/** Duración máxima de una ausencia, en días, ambos extremos incluidos (la fija la API). */
+export const DIAS_MAXIMOS = 90;
+
+/** "lun 5 de enero". */
+function diaConMes(fecha: string, conAnio: boolean): string {
+  const { dia, mes } = diaYMes(fecha);
+  return `${diaSemanaCorto(fecha)} ${dia} de ${NOMBRES_MESES[mes - 1]}${conAnio ? ` de ${fecha.slice(0, 4)}` : ""}`;
+}
+
+/**
+ * El periodo de una ausencia: "lun 5 – vie 16 de enero", "lun 26 de enero – vie 6 de febrero",
+ * con el año en las dos si cambia, o "lun 5 de enero" si es un solo día.
+ */
+export function periodoAusencia(desde: string, hasta: string): string {
+  if (desde === hasta) return diaConMes(desde, false);
+  const otroAnio = desde.slice(0, 4) !== hasta.slice(0, 4);
+  if (!otroAnio && desde.slice(0, 7) === hasta.slice(0, 7)) return `${diaSemanaCorto(desde)} ${diaYMes(desde).dia} – ${diaConMes(hasta, false)}`;
+  return `${diaConMes(desde, otroAnio)} – ${diaConMes(hasta, otroAnio)}`;
+}

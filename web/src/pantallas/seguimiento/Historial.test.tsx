@@ -56,6 +56,7 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     comentario: null,
     serie_eliminada: false,
     cubre_a: null,
+    cubierta_por_nombre: null,
     ...parcial,
   };
 }
@@ -363,6 +364,37 @@ describe("Seguimiento › Historial", () => {
     expect(renglon("Conciliar la caja chica").querySelector(".sello-firma__por")).toBeNull();
     expect(renglon("Revisar alertas")).toHaveTextContent("Ana y Diego");
     expect(renglon("Revisar alertas").querySelector(".sello-firma__por")).toHaveTextContent(/^por Diego/);
+  });
+
+  it("historial_dice_cubre_a: lo propio «Cubre a Laura»; viendo al equipo, «Ana cubre a Laura»", async () => {
+    const laura = aCargoDe(2, "Laura Méndez");
+    const cubierta = fila({ serie_id: 2, titulo: "Reporte diario de caja", a_cargo: laura, cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López" });
+    await abrir("/seguimiento", { [BUSQ_30]: busqueda([cubierta, fila({ serie_id: 3, titulo: "Lo mío" })]) });
+    await screen.findByRole("link", { name: "Reporte diario de caja" });
+    const deCaja = renglon("Reporte diario de caja");
+    expect(within(deCaja).getByText("Cubre a Laura")).toBeInTheDocument();
+    // El texto ya dice de quién es: sin el dato aparte de la titular.
+    expect(deCaja.querySelector("li.persona")).toBeNull();
+    expect(within(renglon("Lo mío")).queryByText(/[Cc]ubre a/)).not.toBeInTheDocument();
+  });
+
+  it("viendo al equipo, la fecha cubierta dice «Ana cubre a Laura»", async () => {
+    sessionStorage.setItem(CLAVE_ALCANCE, JSON.stringify({ usuario: YO_JEFE.id, alcance: { tipo: "equipo", id: 1 } }));
+    const cubierta = fila({ serie_id: 2, titulo: "Reporte diario de caja", a_cargo: aCargoDe(2, "Laura Méndez"), cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López" });
+    await abrir(
+      "/seguimiento",
+      {
+        "GET /api/personas": PERSONAS_JEFE,
+        [busq([
+          ["desde", DESDE_30],
+          ["hasta", HOY],
+          ["equipo", "1"],
+        ])]: busqueda([cubierta]),
+      },
+      YO_JEFE,
+    );
+    await screen.findByRole("link", { name: "Reporte diario de caja" });
+    expect(within(renglon("Reporte diario de caja")).getByText("Ana cubre a Laura")).toBeInTheDocument();
   });
 
   it("marca lo encontrado por el texto, sin distinguir mayúsculas ni acentos", async () => {

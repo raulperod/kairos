@@ -5,7 +5,7 @@ import { sumarDias } from "../../fechas";
 import { CONFLICTO_VERSION, type Manejador, simularApi, YO } from "../../pruebas/api";
 import { renderizarApp } from "../../pruebas/aplicacion";
 import { ausencia, HOY, HOY_DE_HOY } from "../../pruebas/ausencias";
-import { periodoAusencia } from "../administracion/useAusencias";
+import { periodoAusencia } from "../../api/ausencias";
 
 /** Lo de Ana (la de la sesión). */
 const mia = (parcial: Parameters<typeof ausencia>[0] = {}) => ausencia({ usuario_id: YO.id, nombre: YO.nombre, creada_por: YO.id, creada_por_nombre: YO.nombre, ...parcial });

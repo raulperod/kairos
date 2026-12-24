@@ -9,7 +9,7 @@ import { claseCategoria, DatoCategoria, Jinete } from "./Jinete";
 import { AvanceSubtareas, ListaSubtareas } from "./ListaSubtareas";
 import { useRetrasado } from "./useRetrasado";
 import { useEstadoHaciaDetalle } from "./volver";
-import { conQuien, marcadaPorOtra, nombreDePila, soloQuienMira, textoACargo } from "./aCargo";
+import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "./aCargo";
 import { DatoACargo, FichaSoloLectura, hechaPor, PorQuien } from "./QuienLaLleva";
 
 const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
@@ -173,9 +173,9 @@ export function FilaActividad(props: Props) {
         <AvanceSubtareas subtareas={item.subtareas} idLista={idSubtareas} abierta={subtareasAbiertas} alAlternar={() => setSubtareasAbiertas((a) => !a)} />
       )}
       <DatoCategoria categoria={item.categoria} />
-      {/* Una fecha que cubre una suplente lo dice en texto; viendo lo propio, eso ya dice de quién es. */}
-      {item.cubre_a && <li className="tira__cubre">Cubre a {nombreDePila(item.cubre_a)}</li>}
-      {(conResponsable || (!item.cubre_a && (lectura || !soloQuienMira(item.a_cargo, yoId)))) && (
+      {/* Una fecha que cubre una suplente lo dice en texto ("Cubre a Laura", o viendo a otros "Ana cubre a Laura"), y eso ya dice de quién es. */}
+      {item.cubre_a && <li className="tira__cubre">{textoCubre(item.cubre_a, item.cubierta_por_nombre, conResponsable)}</li>}
+      {!(item.cubre_a && cubreDiceQuien(item.cubierta_por_nombre, conResponsable)) && (conResponsable || lectura || !soloQuienMira(item.a_cargo, yoId)) && (
         <DatoACargo aCargo={item.a_cargo} texto={conResponsable ? textoACargo(item.a_cargo, yoId ?? 0) : conQuien(item.a_cargo, yoId ?? 0)} yoId={yoId} />
       )}
       {/* En el calendario va solo en su día de inicio: hasta cuándo dura. El lector oye el vencimiento en la casilla. */}

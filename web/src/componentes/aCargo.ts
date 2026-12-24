@@ -18,6 +18,24 @@ export function nombreDeEquipo(nombre: string): string {
 /** El nombre de pila: la primera palabra. */
 export const nombreDePila = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? nombre;
 
+/**
+ * Una fecha que cubre una suplente: "Cubre a Laura" viendo lo propio (o sin el nombre de la
+ * suplente) y "Ana cubre a Laura" viendo a otros (`conSuplente`).
+ */
+export function textoCubre(cubreA: string, cubiertaPor: string | null, conSuplente: boolean): string {
+  const titular = nombreDePila(cubreA);
+  return conSuplente && cubiertaPor ? `${nombreDePila(cubiertaPor)} cubre a ${titular}` : `Cubre a ${titular}`;
+}
+
+/** `textoCubre` a media frase, para los nombres accesibles: "cubre a Laura", "Ana cubre a Laura". */
+export function fraseCubre(cubreA: string, cubiertaPor: string | null, conSuplente: boolean): string {
+  const texto = textoCubre(cubreA, cubiertaPor, conSuplente);
+  return texto.startsWith("Cubre") ? `c${texto.slice(1)}` : texto;
+}
+
+/** Si la fila de una fecha cubierta dice además quién la lleva: solo si su texto no dice ya de quién es. */
+export const cubreDiceQuien = (cubiertaPor: string | null, conSuplente: boolean) => !conSuplente || cubiertaPor !== null;
+
 /** Sin mayúsculas ni acentos. */
 const simple = (texto: string) =>
   texto

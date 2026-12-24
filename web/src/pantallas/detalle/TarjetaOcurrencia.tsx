@@ -1,6 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { estaAbierta, type Item } from "../../api/actividades";
-import { nombreDePila } from "../../componentes/aCargo";
+import { nombreDePila, textoCubre } from "../../componentes/aCargo";
 import { Boton } from "../../componentes/Boton";
 import { fechaTecleada } from "../../componentes/DialogoPosponer";
 import { Icono } from "../../componentes/Icono";
@@ -63,8 +63,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
             )}
           </span>
           {item.plazo_dias > 1 && <span>Plazo: {textoPlazo(fecha, item.vence)}</span>}
-          {/* La suplente resuelve la fecha que cubre: se dice a quién (la titular no la resuelve). */}
-          {item.cubre_a && puedeResolver && <span>Cubre a {nombreDePila(item.cubre_a)}</span>}
+          {item.cubre_a && <span>{textoDeCobertura(item.cubre_a, item.cubierta_por_nombre, puedeResolver)}</span>}
           {guardando && <span>Guardando…</span>}
         </div>
         {item.pospuesta && (
@@ -142,6 +141,15 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
       </div>
     </section>
   );
+}
+
+/**
+ * Una fecha cubierta: la suplente, que la resuelve, lee a quién cubre ("Cubre a Laura"); los demás
+ * (la titular, el jefe), quién la cubre ("La cubre Ana"). Sin el nombre de la suplente, "Cubre a
+ * Laura".
+ */
+function textoDeCobertura(cubreA: string, cubiertaPor: string | null, suplente: boolean): string {
+  return !suplente && cubiertaPor ? `La cubre ${nombreDePila(cubiertaPor)}` : textoCubre(cubreA, null, false);
 }
 
 /** "Hoy, martes 10 de noviembre" o "Miércoles 11 de noviembre". */

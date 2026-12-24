@@ -34,6 +34,7 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     comentario: null,
     serie_eliminada: false,
     cubre_a: null,
+    cubierta_por_nombre: null,
     ...parcial,
   };
 }

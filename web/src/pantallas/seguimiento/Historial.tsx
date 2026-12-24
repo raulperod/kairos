@@ -13,7 +13,7 @@ import { Nota } from "../../componentes/Nota";
 import { diaSemanaCorto, fechaLarga, fechaSinAnio, textoVence } from "../../fechas";
 import { capital, cifra, nombreEstado } from "./textos";
 import type { ResultadoSeguimiento } from "./useSeguimiento";
-import { conQuien, marcadaPorOtra, soloQuienMira, textoACargo } from "../../componentes/aCargo";
+import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "../../componentes/aCargo";
 import { DatoACargo, PorQuien } from "../../componentes/QuienLaLleva";
 
 interface Props {
@@ -215,7 +215,8 @@ function Renglon({ fila, texto, conResponsable, yoId }: { fila: FilaSeguimiento;
               {fila.categoria.nombre}
             </li>
           )}
-          {(conResponsable || !soloQuienMira(fila.a_cargo, yoId)) && (
+          {fila.cubre_a && <li className="tira__cubre">{textoCubre(fila.cubre_a, fila.cubierta_por_nombre, conResponsable)}</li>}
+          {!(fila.cubre_a && cubreDiceQuien(fila.cubierta_por_nombre, conResponsable)) && (conResponsable || !soloQuienMira(fila.a_cargo, yoId)) && (
             <DatoACargo aCargo={fila.a_cargo} texto={conResponsable ? textoACargo(fila.a_cargo, yoId ?? 0) : conQuien(fila.a_cargo, yoId ?? 0)} yoId={yoId} />
           )}
           {fila.serie_eliminada && (

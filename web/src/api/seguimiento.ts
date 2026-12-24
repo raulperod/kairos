@@ -51,6 +51,8 @@ export interface FilaSeguimiento {
   serie_eliminada: boolean;
   /** Si una suplente cubrió esta fecha, el nombre de la titular; `null` si no. */
   cubre_a: string | null;
+  /** Si una suplente cubrió esta fecha, su nombre; `null` si no. */
+  cubierta_por_nombre: string | null;
 }
 
 /** Respuesta de `GET /api/busqueda`: de la más reciente a la más antigua, 500 como máximo. */

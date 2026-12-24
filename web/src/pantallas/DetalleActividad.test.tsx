@@ -12,6 +12,7 @@ const NO_ENCONTRADA: Simulada = { estado: 404, cuerpo: { error: { codigo: "no_en
 
 const entrada = (parcial: Partial<EntradaHistorial>): EntradaHistorial => ({
   cubre_a: null,
+  cubierta_por_nombre: null,
   fecha_original: "2026-11-03",
   fecha_efectiva: "2026-11-03",
   situacion: "completada",
@@ -189,12 +190,24 @@ describe("DetalleActividad", () => {
         for (const nombre of ["Marcar como hecha", "Posponer…", "Omitir…", "Comentar"]) expect(within(tarjeta).getByRole("button", { name: nombre })).toBeInTheDocument();
       });
 
-      it("la titular ve la fecha cubierta sin acciones", async () => {
-        const detalle = cubierta(false, true);
+      it("detalle_dice_la_cubre: la titular lee «La cubre Ana», sin acciones; el historial también lo dice", async () => {
+        const detalle = ok(
+          detalleSerie({
+            serie: deLaura,
+            ocurrencia: item({ a_cargo: deLaura.a_cargo, cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López", puede_resolver: false }),
+            historial: [entrada({ fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", completada_el: "2026-11-09", completada_por_nombre: "Ana López", cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López" }), entrada({})],
+            permisos: { editar: true, resolver: true, borrar_definitivo: false },
+          }),
+        );
         await abrir(detalle, { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: detalle }, yo: { ...YO, id: 2, nombre: "Laura Méndez" } });
         const tarjeta = (await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" })).closest("section") as HTMLElement;
-        expect(within(tarjeta).queryByRole("button", { name: "Marcar como hecha" })).not.toBeInTheDocument();
+        expect(within(tarjeta).getByText("La cubre Ana")).toBeInTheDocument();
         expect(within(tarjeta).queryByText("Cubre a Laura")).not.toBeInTheDocument();
+        expect(within(tarjeta).queryByRole("button", { name: "Marcar como hecha" })).not.toBeInTheDocument();
+        const historial = screen.getByRole("list", { name: "Historial" });
+        const [cubiertaEl, propia] = within(historial).getAllByRole("listitem");
+        expect(within(cubiertaEl).getByText("La cubre Ana")).toBeInTheDocument();
+        expect(within(propia).queryByText(/La cubre/)).not.toBeInTheDocument();
       });
     });
 

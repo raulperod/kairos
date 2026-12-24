@@ -192,6 +192,38 @@ describe("Calendario", () => {
     expect(llamadas.some((l) => l.ruta === "/api/calendario?desde=2026-11-09&hasta=2026-11-15")).toBe(true);
   });
 
+  describe("fechas cubiertas por una suplente", () => {
+    const cubierta = item({ serie_id: 30, titulo: "Reporte diario de caja", hora: "09:00", duracion_min: 30, a_cargo: aCargoDe(2, "Laura Méndez"), cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López" });
+
+    it("bloque_dice_cubre_a", async () => {
+      await abrir("/calendario", { [cal(HOY)]: vistaCalendario([cubierta]) });
+      const enAgenda = await screen.findByRole("list", { name: "Por hora" });
+      const bloque = within(enAgenda).getByRole("link", { name: /^Reporte diario de caja/ });
+      // Visible en el bloque y en su nombre accesible, en lugar de quién la lleva.
+      expect(within(enAgenda).getByText("Cubre a Laura")).toBeInTheDocument();
+      expect(within(enAgenda).queryByText("Laura Méndez")).not.toBeInTheDocument();
+      expect(bloque).toHaveAccessibleName("Reporte diario de caja, de 09:00 a 09:30, 30 min, cubre a Laura");
+    });
+
+    it("viendo al equipo, el bloque dice «Ana cubre a Laura»", async () => {
+      const { usuario } = await abrir(
+        "/calendario",
+        {
+          "GET /api/personas": PERSONAS_JEFE,
+          [cal(HOY)]: vistaCalendario([]),
+          [`${cal(HOY)}&equipo=1`]: vistaCalendario([{ ...cubierta, puede_resolver: false }]),
+        },
+        YO_JEFE,
+      );
+      const lista = await screen.findByRole("combobox", { name: "Viendo" });
+      await within(lista).findByRole("option", { name: "Diego Robles" });
+      await usuario.selectOptions(lista, "Todo el equipo");
+      const enAgenda = await screen.findByRole("list", { name: "Por hora" });
+      expect(within(enAgenda).getByText("Ana cubre a Laura")).toBeInTheDocument();
+      expect(within(enAgenda).getByRole("link", { name: /^Reporte diario de caja/ })).toHaveAccessibleName("Reporte diario de caja, de 09:00 a 09:30, 30 min, Ana cubre a Laura");
+    });
+  });
+
   describe("plazo de varios días", () => {
     // Del lunes 9 al miércoles 11: el calendario la trae solo en su día de inicio.
     const cierre = item({ serie_id: 30, titulo: "Cerrar el inventario", hora: "09:00", duracion_min: 60, fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", plazo_dias: 3, vence: "2026-11-11" });

@@ -8,7 +8,7 @@ import { useCelular } from "../../componentes/useCelular";
 import { claseCategoria } from "../../componentes/Jinete";
 import { duracionTexto, fechaLarga, hastaEnPalabras, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
-import { conQuien, fraseACargo, marcadaPorOtra, soloQuienMira, textoACargo } from "../../componentes/aCargo";
+import { conQuien, cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "../../componentes/aCargo";
 import { FichaSoloLectura, hechaPor, iconoACargo } from "../../componentes/QuienLaLleva";
 
 /**
@@ -212,23 +212,29 @@ interface Quien {
   yoId?: number;
 }
 
-/** El bloque dice quién la lleva: viendo a otros, de solo lectura, o compartida o del equipo. */
+/**
+ * El bloque dice quién la lleva: viendo a otros, de solo lectura, o compartida o del equipo. Una
+ * fecha cubierta lo dice con su "Cubre a Laura" (o "Ana cubre a Laura").
+ */
 function diceQuien(item: Item, { conResponsable, yoId }: Quien): boolean {
+  if (item.cubre_a && cubreDiceQuien(item.cubierta_por_nombre, conResponsable)) return false;
   return conResponsable || !item.puede_resolver || !soloQuienMira(item.a_cargo, yoId);
 }
 
 /**
  * "Atrasada Pospuesta: Respaldo, de 10:00 a 11:00, 1 h, hasta el miércoles 16, a cargo de Ana
- * López (tú) e Iván Soto": lo que dice el bloque, en el orden en que se ve.
+ * López (tú) e Iván Soto": lo que dice el bloque, en el orden en que se ve (una fecha cubierta,
+ * ", cubre a Laura" tras el plazo).
  */
 function nombreDelBloque(item: Item, atrasada: boolean, omitida: boolean, quien: Quien): string {
   const sinResolver = item.situacion === "sin_resolver";
   const prefijos = [atrasada && "Atrasada ", sinResolver && "Sin resolver: ", item.pospuesta && "Pospuesta: ", omitida && "Omitida: "].filter(Boolean).join("");
   const aCargo = diceQuien(item, quien) ? `, ${fraseACargo(item.a_cargo, quien.yoId)}` : "";
+  const cubre = item.cubre_a ? `, ${fraseCubre(item.cubre_a, item.cubierta_por_nombre, quien.conResponsable)}` : "";
   const por = item.situacion === "completada" ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const hechaPorOtra = por ? `, ${hechaPor(por, item.completada_hora)}` : "";
   const plazo = item.plazo_dias > 1 ? `, ${hastaEnPalabras(item.vence)}` : "";
-  return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${plazo}${aCargo}${hechaPorOtra}`;
+  return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${plazo}${cubre}${aCargo}${hechaPorOtra}`;
 }
 
 /** "de 10:00 a 11:00, 1 h" o, sin duración, "a las 12:30". */
@@ -256,6 +262,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
   const idTitulo = `bloque-${claveDe(item)}`;
   const por = hecha ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const quienVisible = diceQuien(item, quien) ? (quien.conResponsable ? textoACargo(item.a_cargo, quien.yoId ?? 0) : conQuien(item.a_cargo, quien.yoId ?? 0)) : null;
+  const cubreVisible = item.cubre_a ? textoCubre(item.cubre_a, item.cubierta_por_nombre, quien.conResponsable) : null;
   const clases = [
     "bloque",
     item.categoria ? claseCategoria(item.categoria) : "bloque--sin-categoria",
@@ -322,7 +329,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           {item.titulo}
           <span className="solo-lector">, {horarioEnPalabras(item)}</span>
         </Link>
-        {(item.duracion_min !== null || item.plazo_dias > 1) && (
+        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible) && (
           <p className="bloque__hora" aria-hidden="true">
             {item.duracion_min !== null && (
               <span>
@@ -339,6 +346,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
                 Hecha{item.completada_hora && <time> {item.completada_hora}</time>}
               </span>
             )}
+            {cubreVisible && <span className="bloque__quien">{cubreVisible}</span>}
             {quienVisible && <span className="bloque__quien">{quienVisible}</span>}
           </p>
         )}

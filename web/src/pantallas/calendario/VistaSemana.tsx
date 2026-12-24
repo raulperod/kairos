@@ -6,7 +6,7 @@ import { Icono } from "../../componentes/Icono";
 import { diaDeLaSemana, diaSemanaCorto, diaYMes, fechaLarga, hastaEnPalabras, sumarDias, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
 import type { PropsVista } from "./VistaDia";
-import { fraseACargo, marcadaPorOtra, soloQuienMira } from "../../componentes/aCargo";
+import { cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, soloQuienMira, textoCubre } from "../../componentes/aCargo";
 import { hechaPor, InicialesACargo, tituloFicha } from "../../componentes/QuienLaLleva";
 
 /**
@@ -76,7 +76,8 @@ function DiaDeLaSemana({ fecha, esHoy, deAusencia, items, conResponsable, yoId }
 /**
  * "08:00, Verificar el respaldo, a cargo de Diego Robles, categoría Respaldos, hecha a las 08:05"
  * (quién la lleva, viendo a otros o si es compartida o del equipo; tras el título, "hasta el
- * miércoles 16" si el plazo es de varios días).
+ * miércoles 16" si el plazo es de varios días; una fecha cubierta, "cubre a Laura" o "Ana cubre a
+ * Laura" en lugar de quién la lleva).
  */
 function nombreMini(item: Item, conResponsable: boolean, yoId?: number): string {
   const hechas = item.subtareas.filter((s) => s.hecha).length;
@@ -84,7 +85,8 @@ function nombreMini(item: Item, conResponsable: boolean, yoId?: number): string 
     item.hora ?? "Sin hora",
     item.titulo,
     item.plazo_dias > 1 && hastaEnPalabras(item.vence),
-    (conResponsable || !soloQuienMira(item.a_cargo, yoId)) && fraseACargo(item.a_cargo, yoId),
+    item.cubre_a && fraseCubre(item.cubre_a, item.cubierta_por_nombre, conResponsable),
+    !(item.cubre_a && cubreDiceQuien(item.cubierta_por_nombre, conResponsable)) && (conResponsable || !soloQuienMira(item.a_cargo, yoId)) && fraseACargo(item.a_cargo, yoId),
     item.categoria && `categoría ${item.categoria.nombre}`,
     item.situacion === "completada" && hechaEnPalabras(item, yoId),
     item.situacion === "omitida" && "omitida",
@@ -129,7 +131,7 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
     .filter(Boolean)
     .join(" ");
   const conPlazo = item.plazo_dias > 1;
-  const conEstado = hecha || omitida || atrasada || sinResolver || item.pospuesta || item.subtareas.length > 0 || conPlazo;
+  const conEstado = hecha || omitida || atrasada || sinResolver || item.pospuesta || item.subtareas.length > 0 || conPlazo || item.cubre_a !== null;
   return (
     <Link className={clases} to={rutaDetalle(item)} state={haciaDetalle} aria-label={nombreMini(item, conResponsable, yoId)}>
       <span className="mini__margen">
@@ -176,6 +178,7 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
               </span>
             )}
             {conPlazo && <span>{textoHasta(item.vence)}</span>}
+            {item.cubre_a && <span>{textoCubre(item.cubre_a, item.cubierta_por_nombre, conResponsable)}</span>}
           </span>
         )}
       </span>

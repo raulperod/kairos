@@ -205,4 +205,34 @@ describe("Calendario: Semana", () => {
     expect(await screen.findByRole("region", { name: "Lunes 16 de noviembre" })).toBeInTheDocument();
     expect(llamadas.some((l) => l.ruta === "/api/calendario?desde=2026-11-16&hasta=2026-11-22")).toBe(true);
   });
+
+  describe("fechas cubiertas por una suplente", () => {
+    const cubierta = del("2026-11-11", { serie_id: 30, titulo: "Reporte diario de caja", hora: "09:00", a_cargo: aCargoDe(2, "Laura Méndez"), cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López" });
+
+    it("mini_tarjeta_dice_cubre_a", async () => {
+      await abrir("/calendario?vista=semana&fecha=2026-11-11", { [cal(LUNES, DOMINGO)]: vistaCalendario([cubierta], LUNES, DOMINGO) });
+      const mini = await screen.findByRole("link", { name: /Reporte diario de caja/ });
+      expect(within(mini).getByText("Cubre a Laura")).toBeInTheDocument();
+      // El nombre accesible lo dice en lugar de quién la lleva.
+      expect(mini).toHaveAccessibleName("09:00, Reporte diario de caja, cubre a Laura");
+    });
+
+    it("viendo al equipo, la mini tarjeta dice «Ana cubre a Laura»", async () => {
+      const { usuario } = await abrir(
+        "/calendario?vista=semana&fecha=2026-11-11",
+        {
+          "GET /api/personas": PERSONAS_JEFE,
+          [cal(LUNES, DOMINGO)]: vistaCalendario([], LUNES, DOMINGO),
+          [`${cal(LUNES, DOMINGO)}&equipo=1`]: vistaCalendario([cubierta], LUNES, DOMINGO),
+        },
+        YO_JEFE,
+      );
+      const viendo = await screen.findByRole("combobox", { name: "Viendo" });
+      await within(viendo).findByRole("option", { name: "Diego Robles" });
+      await usuario.selectOptions(viendo, "Todo el equipo");
+      const mini = await screen.findByRole("link", { name: /Reporte diario de caja/ });
+      expect(within(mini).getByText("Ana cubre a Laura")).toBeInTheDocument();
+      expect(mini).toHaveAccessibleName("09:00, Reporte diario de caja, Ana cubre a Laura");
+    });
+  });
 });

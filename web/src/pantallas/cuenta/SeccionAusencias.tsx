@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { fechaDeHoy } from "../../api/actividades";
-import { type Ausencia, cancelarAusencia, crearAusencia, listarAusencias } from "../../api/ausencias";
+import { type Ausencia, cancelarAusencia, crearAusencia, DIAS_MAXIMOS, listarAusencias, periodoAusencia, TEXTO_MAXIMO } from "../../api/ausencias";
 import { aErrorApi } from "../../api/cliente";
 import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
@@ -13,7 +13,6 @@ import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
 import { diasEntre, fechaValida } from "../../fechas";
 import { AvisoConflicto } from "../administracion/Suplencias";
-import { DIAS_MAXIMOS, periodoAusencia, TEXTO_MAXIMO } from "../administracion/useAusencias";
 
 /** El ancla de la sección (`/cuenta#ausencias`, el enlace de los avisos de ausencias). */
 export const ANCLA_MIS_AUSENCIAS = "ausencias";

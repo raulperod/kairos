@@ -876,6 +876,20 @@ describe("Hoy", () => {
       expect(within(fila("Revisar el correo del turno")).queryByText(/Cubre a/)).not.toBeInTheDocument();
     });
 
+    it("viendo al equipo, la fila cubierta dice «Ana cubre a Laura»", async () => {
+      const cubierta = item({ serie_id: 30, titulo: "Reporte diario de caja", a_cargo: aCargoDe(2, "Laura Méndez"), cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López", puede_resolver: false });
+      simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": PERSONAS_JEFE, "GET /api/hoy": vistaHoy([correo]), "GET /api/hoy?equipo=1": vistaHoy([correo, cubierta]) });
+      const { usuario } = renderizarApp("/");
+      const lista = await screen.findByRole("combobox", { name: "Viendo" });
+      await within(lista).findByRole("option", { name: "Diego Robles" });
+      await usuario.selectOptions(lista, "Todo el equipo");
+      const titulo = await screen.findByRole("link", { name: "Reporte diario de caja" });
+      const li = titulo.closest("li.tira") as HTMLElement;
+      expect(within(li).getByText("Ana cubre a Laura")).toBeInTheDocument();
+      // La frase ya dice de quién es: sin el dato aparte de la titular.
+      expect(within(li).queryByText("Laura Méndez")).not.toBeInTheDocument();
+    });
+
     it("hoy_jefe_enlaza_solicitudes_por_revisar", async () => {
       simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": PERSONAS_JEFE, "GET /api/hoy": vistaHoy([correo], [], FECHA, { ausencias_por_revisar: 1 }) });
       const { usuario } = renderizarApp("/");

@@ -6,29 +6,9 @@ import type { Equipo } from "../../api/administracion";
 import { type Ausencia, listarAusencias } from "../../api/ausencias";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { type Persona, personas } from "../../api/personas";
-import { diaSemanaCorto, diaYMes, NOMBRES_MESES } from "../../fechas";
 
-/** Máximo de la nota y del motivo de rechazo (`TEXTO_MAXIMO` de la API). */
-export const TEXTO_MAXIMO = 500;
-/** Duración máxima de una ausencia, en días, ambos extremos incluidos (la fija la API). */
-export const DIAS_MAXIMOS = 90;
-
-/** "lun 5 de enero". */
-function diaConMes(fecha: string, conAnio: boolean): string {
-  const { dia, mes } = diaYMes(fecha);
-  return `${diaSemanaCorto(fecha)} ${dia} de ${NOMBRES_MESES[mes - 1]}${conAnio ? ` de ${fecha.slice(0, 4)}` : ""}`;
-}
-
-/**
- * El periodo de una ausencia: "lun 5 – vie 16 de enero", "lun 26 de enero – vie 6 de febrero",
- * con el año en las dos si cambia, o "lun 5 de enero" si es un solo día.
- */
-export function periodoAusencia(desde: string, hasta: string): string {
-  if (desde === hasta) return diaConMes(desde, false);
-  const otroAnio = desde.slice(0, 4) !== hasta.slice(0, 4);
-  if (!otroAnio && desde.slice(0, 7) === hasta.slice(0, 7)) return `${diaSemanaCorto(desde)} ${diaYMes(desde).dia} – ${diaConMes(hasta, false)}`;
-  return `${diaConMes(desde, otroAnio)} – ${diaConMes(hasta, otroAnio)}`;
-}
+// Las reglas y el periodo en palabras viven con los tipos (`api/ausencias.ts`): también los usa Mi cuenta.
+export { DIAS_MAXIMOS, periodoAusencia, TEXTO_MAXIMO } from "../../api/ausencias";
 
 /** "8 pausadas · 3 cubiertas". */
 export function resumenAusencia(a: Pick<Ausencia, "pausadas" | "cubiertas">): string {

@@ -50,6 +50,7 @@ export function item(parcial: Partial<Item> = {}): Item {
     puede_editar: true,
     atraso: null,
     cubre_a: null,
+    cubierta_por_nombre: null,
     ...parcial,
   };
 }
