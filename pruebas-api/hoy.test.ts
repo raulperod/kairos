@@ -61,7 +61,9 @@ function ocurrenciasDe(serieId: number): number {
 describe("GET /api/hoy", () => {
   it("sin series: listas vacías con la fecha de hoy en la zona", async () => {
     const p = await nueva();
-    expect(await hoyDe(p)).toEqual({ fecha: "2026-11-10", atrasadas: [], del_dia: [] });
+    expect(await hoyDe(p)).toEqual({
+      fecha: "2026-11-10", atrasadas: [], del_dia: [], ausente_hasta: null, ausencias_por_revisar: null,
+    });
   });
 
   it("diaria y semanal en del_dia; la semanal arrastra sus atrasadas y la diaria no", async () => {
@@ -193,6 +195,7 @@ describe("PUT /api/series/:id/ocurrencias/:fecha", () => {
       // El mismo `Item` completo que en GET /api/hoy.
       a_cargo: aCargoDe([p.id, "Persona de prueba"]), asignada: false, creador_nombre: null,
       categoria: null, subtareas: [], motivo: null, atraso: null, puede_resolver: true, puede_editar: true,
+      cubre_a: null,
     });
     const repetida = await resolver(p, s.id, "2026-11-10", cuerpo);
     expect(repetida.status).toBe(409);
