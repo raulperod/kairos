@@ -87,7 +87,16 @@ restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
   después se cuenta como atrasada o sin resolver, y si se completa dentro del plazo cuenta a
   tiempo. En las series que se repiten el máximo es lo que separa una fecha de la siguiente; en
   una sola vez se puede fijar una fecha límite.
-- Fuera de alcance: días hábiles y festivos, uso sin conexión (el service worker solo
+- Ausencias y suplentes: una persona pide en Mi cuenta los días que no estará (de 1 a 90, desde
+  hoy) y su jefe la aprueba o la rechaza en Administración; un jefe o la administración también
+  la registran ya aprobada, nunca la propia. Lo que la persona lleva sola (no lo compartido) se
+  pausa durante la ausencia y no cuenta como atraso ni rompe rachas, salvo las actividades que el
+  jefe deja a una suplente del mismo equipo. La suplente las ve en Hoy y en el calendario con
+  "Cubre a …", las resuelve solo en esas fechas y le cuentan en Seguimiento en una línea aparte,
+  como suplente. Se calcula al vuelo: cancelar, acortar o cambiar suplencias no deja datos que
+  limpiar. El MCP solo lee: muestra `cubre_a`, pero no pide ni aprueba ausencias.
+- Fuera de alcance: días hábiles y festivos, ausencias de medio día, tipos de ausencia y saldos
+  de días, uso sin conexión (el service worker solo
   muestra notificaciones), recuperación de contraseña por correo (la restablece la
   administración) y adjuntos.
 - Todo el texto de la interfaz en español. Fechas y horas en la zona horaria de la

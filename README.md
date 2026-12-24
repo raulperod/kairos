@@ -32,6 +32,11 @@ evidencia de cumplimiento.
 - **Equipos y roles.** Administrador, jefe de equipo y miembro. Un jefe asigna y ve el
   cumplimiento de su gente, pero no completa por ella; nadie ve lo de otro equipo. Una
   actividad puede quedar a cargo de varias personas o del equipo entero.
+- **Ausencias y suplentes.** Una persona pide los días que no estará y su jefe la aprueba o la
+  rechaza; un jefe o la administración también pueden registrarla ya aprobada. Durante la
+  ausencia, lo que lleva sola se pausa y no le cuenta a nadie, salvo lo que el jefe deja
+  cubierto por una suplente del equipo, actividad por actividad. La suplente lo ve en su Hoy
+  ("Cubre a Laura"), lo resuelve y le cuenta aparte, como suplente.
 - **Categorías, prioridad y subtareas** por actividad.
 - **Seguimiento.** Historial con búsqueda y filtros, estadísticas de cumplimiento con
   gráficas, y descargas a Excel y PDF.

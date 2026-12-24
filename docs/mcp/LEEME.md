@@ -42,6 +42,12 @@ Alcance, igual para todos los roles (también jefes y administradores):
 - Editar nunca corta una serie con historial: la hora y la fecha de fin de una actividad con
   historial se cambian desde Kairos. La regla de recurrencia tampoco se edita por la IA.
 - Las fechas se interpretan siempre en la zona `America/Hermosillo`.
+- **Ausencias:** una fecha que cubres como suplente de alguien ausente sale en tus lecturas como
+  cualquier pendiente tuyo, con el campo `cubre_a` y el nombre de esa persona (por ejemplo
+  `"cubre_a": "Laura Méndez"`); también en el detalle, en la ocurrencia y en las entradas del
+  historial que cubrió una suplente. Sin suplencia, `cubre_a` no aparece. La IA puede completar
+  y reabrir esas fechas como las demás, pero no pide, aprueba ni cambia ausencias: eso se hace
+  en Kairos.
 
 Los permisos son `pendientes:leer` y `pendientes:escribir`. Al aceptar puedes marcar **Solo
 lectura** para negar la escritura.
