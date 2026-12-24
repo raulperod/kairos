@@ -69,6 +69,7 @@ pub use pertenencia::{
 pub use seguimiento::{
     Busqueda, EncabezadoReporte, FILAS_MAXIMAS_BUSQUEDA, FILAS_MAXIMAS_REPORTE, FilaSeguimiento,
     Reporte, armar_reporte, buscar, detalle_exportacion, filas_de, filtros_del_encabezado,
+    marcar_cubiertas_por,
 };
 pub use vista::{
     Cargado, CategoriaItem, Hoy, Item, SituacionItem, SubtareaItem, armar_hoy, desde_ventana,

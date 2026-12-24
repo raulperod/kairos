@@ -63,7 +63,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
             )}
           </span>
           {item.plazo_dias > 1 && <span>Plazo: {textoPlazo(fecha, item.vence)}</span>}
-          {item.cubre_a && <span>{textoDeCobertura(item.cubre_a, item.cubierta_por_nombre, puedeResolver)}</span>}
+          {item.cubre_a && <span>{textoDeCobertura(item.cubre_a, item.cubierta_por_nombre, item.cubierta_por_mi)}</span>}
           {guardando && <span>Guardando…</span>}
         </div>
         {item.pospuesta && (
@@ -144,9 +144,10 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
 }
 
 /**
- * Una fecha cubierta: la suplente, que la resuelve, lee a quién cubre ("Cubre a Laura"); los demás
- * (la titular, el jefe), quién la cubre ("La cubre Ana"). Sin el nombre de la suplente, "Cubre a
- * Laura".
+ * Una fecha cubierta: la suplente lee a quién cubre ("Cubre a Laura"); los demás (la titular, el
+ * jefe, la administración, aunque pueda resolverla), quién la cubre ("La cubre Ana"). Quién es la
+ * suplente lo dice la API (`cubierta_por_mi`), no el permiso de resolver. Sin el nombre de la
+ * suplente, "Cubre a Laura".
  */
 function textoDeCobertura(cubreA: string, cubiertaPor: string | null, suplente: boolean): string {
   return !suplente && cubiertaPor ? `La cubre ${nombreDePila(cubiertaPor)}` : textoCubre(cubreA, null, false);

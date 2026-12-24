@@ -10,7 +10,7 @@ use super::pruebas_vista::{
     ZONA, a_cargo_de_una, ausencia_de_laura, cargado, completada, con_ausencias, cubre_ana,
     de_laura, f, fila, hoy, lunes, ocurrencia,
 };
-use super::seguimiento::{FilaSeguimiento, filas_de};
+use super::seguimiento::{FilaSeguimiento, filas_de, marcar_cubiertas_por};
 use chrono::{Days, NaiveDate};
 use std::collections::HashMap;
 
@@ -949,6 +949,26 @@ fn historial_marca_cubre_a() {
             None
         ]
     );
+    // `cubierta_por_mi` lo pone la ruta con quien pide: solo la suplente (7), no la jefa (5).
+    let mias = |actor_id| {
+        let mut filas = equipo.clone();
+        marcar_cubiertas_por(&mut filas, actor_id);
+        filas
+            .iter()
+            .filter(|fila| fila.cubierta_por_mi)
+            .map(|fila| fila.fecha_original)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        mias(7),
+        vec![
+            f("2026-11-05"),
+            f("2026-11-06"),
+            f("2026-11-07"),
+            f("2026-11-08")
+        ]
+    );
+    assert!(mias(5).is_empty());
     // Ana ve lo que cubrió; Laura, lo suyo sin lo cubierto.
     let de_ana = filas(Alcance::Persona(7));
     assert_eq!(

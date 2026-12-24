@@ -13,6 +13,7 @@ const NO_ENCONTRADA: Simulada = { estado: 404, cuerpo: { error: { codigo: "no_en
 const entrada = (parcial: Partial<EntradaHistorial>): EntradaHistorial => ({
   cubre_a: null,
   cubierta_por_nombre: null,
+  cubierta_por_mi: false,
   fecha_original: "2026-11-03",
   fecha_efectiva: "2026-11-03",
   situacion: "completada",
@@ -178,16 +179,32 @@ describe("DetalleActividad", () => {
 
     describe("fechas cubiertas por una suplente", () => {
       const deLaura = serieDetalle({ a_cargo: aCargoDe(2, "Laura Méndez"), creador_id: 2, creador_nombre: "Laura Méndez" });
-      const cubierta = (puede_resolver: boolean, resolver: boolean) =>
-        ok(detalleSerie({ serie: deLaura, ocurrencia: item({ a_cargo: deLaura.a_cargo, cubre_a: "Laura Méndez", puede_resolver }), permisos: { editar: false, resolver, borrar_definitivo: false } }));
+      const cubierta = (puede_resolver: boolean, resolver: boolean, cubierta_por_mi: boolean) =>
+        ok(
+          detalleSerie({
+            serie: deLaura,
+            ocurrencia: item({ a_cargo: deLaura.a_cargo, cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López", cubierta_por_mi, puede_resolver }),
+            permisos: { editar: false, resolver, borrar_definitivo: false },
+          }),
+        );
 
       it("la suplente ve la fecha cubierta con «Cubre a Laura» y la resuelve", async () => {
         // La API pone `permisos.resolver` porque la fecha que mira es suya (su `puede_resolver`).
-        const detalle = cubierta(true, true);
+        const detalle = cubierta(true, true, true);
         await abrir(detalle, { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: detalle } });
         const tarjeta = (await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" })).closest("section") as HTMLElement;
         expect(within(tarjeta).getByText("Cubre a Laura")).toBeInTheDocument();
+        expect(within(tarjeta).queryByText(/La cubre/)).not.toBeInTheDocument();
         for (const nombre of ["Marcar como hecha", "Posponer…", "Omitir…", "Comentar"]) expect(within(tarjeta).getByRole("button", { name: nombre })).toBeInTheDocument();
+      });
+
+      it("detalle_admin_lee_la_cubre: la administración puede resolver la fecha cubierta, pero no es la suplente", async () => {
+        const detalle = cubierta(true, true, false);
+        await abrir(detalle, { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: detalle }, yo: YO_ADMIN });
+        const tarjeta = (await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" })).closest("section") as HTMLElement;
+        expect(within(tarjeta).getByText("La cubre Ana")).toBeInTheDocument();
+        expect(within(tarjeta).queryByText("Cubre a Laura")).not.toBeInTheDocument();
+        expect(within(tarjeta).getByRole("button", { name: "Marcar como hecha" })).toBeInTheDocument();
       });
 
       it("detalle_dice_la_cubre: la titular lee «La cubre Ana», sin acciones; el historial también lo dice", async () => {

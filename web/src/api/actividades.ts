@@ -197,6 +197,8 @@ export interface Item {
   cubre_a: string | null;
   /** Si la fecha la cubre una suplente: su nombre; `null` si no (o si su cuenta ya no existe). */
   cubierta_por_nombre: string | null;
+  /** La cubre quien mira, como suplente (por identidad, no por permiso). */
+  cubierta_por_mi: boolean;
 }
 
 /** Atraso de una serie: `desde` es `YYYY-MM-DD`; `fechas`, las ocurrencias sin hacer (≥ 1). */
@@ -244,6 +246,8 @@ export interface EntradaHistorial {
   cubre_a: string | null;
   /** Si una suplente cubrió esta fecha, su nombre; `null` si no. */
   cubierta_por_nombre: string | null;
+  /** La cubrió quien mira, como suplente. */
+  cubierta_por_mi: boolean;
 }
 
 /** Pausa de la serie en el detalle (y respuesta de `POST /api/series/:id/pausas`). */

@@ -3,7 +3,7 @@
 use super::guardia::zona_horaria;
 use super::series::a_json;
 use super::{DatosRuta, alcance_autorizado, contexto, json_ok, parametro};
-use crate::actividades::{Filtros, buscar, desde_ventana, filtros};
+use crate::actividades::{Filtros, buscar, desde_ventana, filtros, marcar_cubiertas_por};
 use crate::datos::{self, series};
 use crate::error::Resultado;
 use worker::{Request, Response, RouteContext, console_error};
@@ -27,7 +27,8 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
         Some(desde_ventana(contexto.hoy)),
     )
     .await?;
-    let busqueda = buscar(&carga.cargado(), &filtros, contexto.hoy, &zona);
+    let mut busqueda = buscar(&carga.cargado(), &filtros, contexto.hoy, &zona);
+    marcar_cubiertas_por(&mut busqueda.filas, contexto.actor.id);
     for (serie_id, motivo) in &busqueda.descartadas {
         console_error!("búsqueda: se omitió la serie {serie_id}: {motivo}");
     }

@@ -271,6 +271,7 @@ fn historial_por_fecha_efectiva_y_luego_original_descendentes_con_el_motor() {
             "vence": "2026-11-09", "plazo_dias": 1, "situacion": "completada", "a_tiempo": true, "pospuesta": false, "motivo": null,
             "comentario": "Listo", "completada_hora": "13:30", "completada_el": "2026-11-09",
             "completada_por_nombre": "Ana", "cubre_a": null, "cubierta_por_nombre": null,
+            "cubierta_por_mi": false,
         })
     );
     assert_eq!(historial[2].completada_el, Some(f("2026-11-09")));
@@ -1048,4 +1049,31 @@ fn detalle_dice_quien_cubre_la_fecha() {
     let ocurrencia = sin_nombre.ocurrencia.expect("ocurrencia");
     assert_eq!(ocurrencia.cubre_a.as_deref(), Some("Laura"));
     assert_eq!(ocurrencia.cubierta_por_nombre, None);
+}
+
+#[test]
+fn cubierta_por_mi_sale_de_la_identidad_no_del_permiso() {
+    // Ana (7) cubre a Laura el 9 y el 10. La administración también puede resolver la fecha
+    // cubierta, pero no es la suplente: `cubierta_por_mi` es solo de Ana.
+    let mut datos = Datos::de(de_laura(20));
+    datos.historial = vec![hecha(20, "2026-11-09", "2026-11-09T20:30:00Z", "Ana")];
+    datos.ausencias = vec![ausencia_de_laura("2026-11-09", "2026-11-14")];
+    datos.tramos = vec![cubre_ana(20, "2026-11-09", "2026-11-10")];
+    let de_admin = datos
+        .detalle(&admin(), Some("2026-11-10"))
+        .expect("detalle");
+    assert!(de_admin.permisos.resolver);
+    let valor = serde_json::to_value(&de_admin).expect("JSON");
+    assert_eq!(valor["ocurrencia"]["puede_resolver"], json!(true));
+    assert_eq!(valor["ocurrencia"]["cubierta_por_mi"], json!(false));
+    assert_eq!(valor["historial"][0]["cubierta_por_mi"], json!(false));
+    let de_ana = serde_json::to_value(datos.detalle(&ana(), Some("2026-11-10")).expect("detalle"))
+        .expect("JSON");
+    assert_eq!(de_ana["ocurrencia"]["cubierta_por_mi"], json!(true));
+    assert_eq!(de_ana["historial"][0]["cubierta_por_mi"], json!(true));
+    // La titular tampoco la cubre.
+    let de_laura = datos
+        .detalle(&laura(), Some("2026-11-10"))
+        .expect("detalle");
+    assert!(!de_laura.ocurrencia.expect("ocurrencia").cubierta_por_mi);
 }

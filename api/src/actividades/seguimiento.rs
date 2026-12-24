@@ -53,6 +53,19 @@ pub struct FilaSeguimiento {
     pub cubre_a: Option<String>,
     /// Si una suplente cubre esta fecha, su nombre; `null` si no.
     pub cubierta_por_nombre: Option<String>,
+    /// La cubre quien pide el historial, como suplente (ver [`marcar_cubiertas_por`]).
+    pub cubierta_por_mi: bool,
+    /// La suplente que cubre esta fecha (no va en el JSON).
+    #[serde(skip)]
+    pub cubierta_por: Option<i64>,
+}
+
+/// Marca `cubierta_por_mi` en las filas que cubre `actor_id` como suplente: las filas se arman
+/// sin actor (solo lectura) y la ruta sabe quién pide.
+pub fn marcar_cubiertas_por(filas: &mut [FilaSeguimiento], actor_id: i64) {
+    for fila in filas {
+        fila.cubierta_por_mi = fila.cubierta_por == Some(actor_id);
+    }
 }
 
 /// Respuesta de la búsqueda.
@@ -344,6 +357,8 @@ fn fila_de(
         serie_eliminada: serie.eliminada(),
         cubre_a: item.cubre_a.clone(),
         cubierta_por_nombre: item.cubierta_por_nombre.clone(),
+        cubierta_por_mi: false,
+        cubierta_por: item.cubierta_por,
     })
 }
 

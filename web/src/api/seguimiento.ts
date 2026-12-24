@@ -53,6 +53,8 @@ export interface FilaSeguimiento {
   cubre_a: string | null;
   /** Si una suplente cubrió esta fecha, su nombre; `null` si no. */
   cubierta_por_nombre: string | null;
+  /** La cubre quien pide el historial, como suplente. */
+  cubierta_por_mi: boolean;
 }
 
 /** Respuesta de `GET /api/busqueda`: de la más reciente a la más antigua, 500 como máximo. */

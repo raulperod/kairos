@@ -118,6 +118,8 @@ pub struct Item {
     pub cubre_a: Option<String>,
     /// Si una suplente cubre esta fecha, su nombre; `null` si no (o si su cuenta ya no existe).
     pub cubierta_por_nombre: Option<String>,
+    /// La fecha la cubre el actor como suplente (no por un permiso: por ser la suplente).
+    pub cubierta_por_mi: bool,
     /// La suplente que cubre esta fecha (no va en el JSON).
     #[serde(skip)]
     pub cubierta_por: Option<i64>,
@@ -517,6 +519,8 @@ pub(super) struct Preparada<'a> {
     puede_editar: bool,
     /// Con qué decidir si el actor resuelve una fecha cubierta (solo con actor y serie vigente).
     permiso: Option<(Actor, DatosSerie)>,
+    /// Quién mira (`None` en las consultas de solo lectura): `cubierta_por_mi`.
+    actor_id: Option<i64>,
     /// Calculada una vez por serie (por parte).
     atencion: Atencion,
 }
@@ -539,6 +543,7 @@ impl<'a> Preparada<'a> {
             vigente && permisos::puede(actor, &Accion::ResolverOcurrencia(&datos));
         preparada.puede_editar = vigente && permisos::puede(actor, &Accion::EditarSerie(&datos));
         preparada.permiso = vigente.then(|| (actor.clone(), datos));
+        preparada.actor_id = Some(actor.id);
         Ok(preparada)
     }
 
@@ -599,6 +604,7 @@ impl<'a> Preparada<'a> {
             puede_resolver: false,
             puede_editar: false,
             permiso: None,
+            actor_id: None,
             atencion,
         })
     }
@@ -690,6 +696,7 @@ impl<'a> Preparada<'a> {
             puede_editar: self.puede_editar,
             cubre_a: cubierta_por.and_then(|_| nombre_de_la_titular(fila)),
             cubierta_por_nombre: cubierta_por.and_then(|id| nombre_de_suplente(self.suplentes, id)),
+            cubierta_por_mi: cubierta_por.is_some() && cubierta_por == self.actor_id,
             cubierta_por,
         })
     }

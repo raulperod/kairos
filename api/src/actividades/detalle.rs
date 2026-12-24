@@ -61,6 +61,8 @@ pub struct EntradaHistorial {
     pub cubre_a: Option<String>,
     /// Si una suplente cubrió esta fecha, su nombre; `null` si no.
     pub cubierta_por_nombre: Option<String>,
+    /// La cubrió el actor como suplente.
+    pub cubierta_por_mi: bool,
 }
 
 /// Subtarea de la serie en el detalle.
@@ -492,6 +494,10 @@ pub(super) fn armar_historial(
         entrada.cubre_a = cubiertas.cubre_a(fila.serie_id, entrada.fecha_original);
         entrada.cubierta_por_nombre =
             cubiertas.cubierta_por_nombre(fila.serie_id, entrada.fecha_original);
+        entrada.cubierta_por_mi = cubiertas
+            .cobertura
+            .suplente(fila.serie_id, entrada.fecha_original)
+            == Some(actor.id);
         historial.push(entrada);
     }
     historial.sort_by(|a, b| {
@@ -582,5 +588,6 @@ fn entrada(
         completada_por_nombre: fila.completada_por_nombre.clone().filter(|_| completada),
         cubre_a: None,
         cubierta_por_nombre: None,
+        cubierta_por_mi: false,
     })
 }

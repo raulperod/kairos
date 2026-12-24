@@ -43,6 +43,8 @@ fn fila(titulo: &str) -> FilaSeguimiento {
         serie_eliminada: false,
         cubre_a: None,
         cubierta_por_nombre: None,
+        cubierta_por_mi: false,
+        cubierta_por: None,
     }
 }
 

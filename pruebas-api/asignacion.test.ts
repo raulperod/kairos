@@ -271,7 +271,7 @@ describe("GET /api/series/:id", () => {
       fecha_original: "2026-11-09", fecha_efectiva: "2026-11-09", vence: "2026-11-09", plazo_dias: 1,
       situacion: "completada", a_tiempo: true, pospuesta: false, motivo: null, comentario: "Listo", completada_hora: "13:30",
       completada_el: "2026-11-09", completada_por_nombre: "Beto Miembro Uno", cubre_a: null,
-      cubierta_por_nombre: null,
+      cubierta_por_nombre: null, cubierta_por_mi: false,
     }]);
   });
 

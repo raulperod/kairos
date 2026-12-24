@@ -51,6 +51,7 @@ export function item(parcial: Partial<Item> = {}): Item {
     atraso: null,
     cubre_a: null,
     cubierta_por_nombre: null,
+    cubierta_por_mi: false,
     ...parcial,
   };
 }

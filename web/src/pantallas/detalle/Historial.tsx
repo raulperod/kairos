@@ -56,7 +56,9 @@ function Registro({ entrada }: { entrada: EntradaHistorial }) {
           <Estado entrada={entrada} />
         </div>
         {entrada.situacion === "completada" && entrada.completada_por_nombre && <p className="bitacora__quien">Completó {entrada.completada_por_nombre}</p>}
-        {entrada.cubierta_por_nombre && <p className="bitacora__quien">La cubre {nombreDePila(entrada.cubierta_por_nombre)}</p>}
+        {/* Quien la cubrió no lee su propio nombre: lee a quién cubrió. */}
+        {entrada.cubre_a && entrada.cubierta_por_mi && <p className="bitacora__quien">Cubre a {nombreDePila(entrada.cubre_a)}</p>}
+        {entrada.cubierta_por_nombre && !entrada.cubierta_por_mi && <p className="bitacora__quien">La cubre {nombreDePila(entrada.cubierta_por_nombre)}</p>}
         {entrada.comentario && (
           <p className="tira__comentario">
             <Icono nombre="comentario" chico />

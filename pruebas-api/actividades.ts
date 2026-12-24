@@ -178,7 +178,7 @@ export const CLAVES_SERIE = [
 /** Claves exactas de un `Item`. */
 export const CLAVES_ITEM = [
   "a_tiempo", "asignada", "atraso", "categoria", "comentario", "completada_hora", "completada_por", "creador_nombre", "cubre_a",
-  "cubierta_por_nombre",
+  "cubierta_por_nombre", "cubierta_por_mi",
   "duracion_min", "fecha_efectiva", "fecha_original", "hora", "motivo", "pospuesta", "prioridad",
   "puede_editar", "puede_resolver", "a_cargo", "serie_id",
   "situacion", "subtareas", "titulo", "version", "vence", "plazo_dias",

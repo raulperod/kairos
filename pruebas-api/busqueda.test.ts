@@ -44,7 +44,7 @@ const CLAVES_FILA = [
   "a_tiempo", "categoria", "comentario", "completada_el", "completada_hora",
   "completada_por", "equipo_nombre", "fecha_efectiva", "fecha_original", "hora", "motivo",
   "pospuesta", "prioridad", "a_cargo", "serie_eliminada", "serie_id",
-  "situacion", "titulo", "vence", "plazo_dias", "cubre_a", "cubierta_por_nombre",
+  "situacion", "titulo", "vence", "plazo_dias", "cubre_a", "cubierta_por_nombre", "cubierta_por_mi",
 ].sort();
 
 let c: Cuadrilla;

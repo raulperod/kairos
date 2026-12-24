@@ -432,6 +432,7 @@ fn item(serie_id: i64, hora: Option<&str>, prioridad: &str, titulo: &str, efecti
         puede_editar: true,
         cubre_a: None,
         cubierta_por_nombre: None,
+        cubierta_por_mi: false,
         cubierta_por: None,
     }
 }
@@ -555,7 +556,7 @@ fn item_de_cada_situacion() {
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] }, "asignada": false,
             "creador_nombre": null, "categoria": null, "subtareas": [], "motivo": null, "atraso": null,
             "puede_resolver": true, "puede_editar": true, "cubre_a": null,
-            "cubierta_por_nombre": null,
+            "cubierta_por_nombre": null, "cubierta_por_mi": false,
         })
     );
     let atrasada = item_lunes(&[], "2026-11-09").unwrap();
@@ -1186,6 +1187,8 @@ fn cubierta_aparece_a_la_suplente_con_cubre_a() {
     assert_eq!(json["del_dia"][1]["cubre_a"], json!("Laura"));
     assert!(json["del_dia"][0]["cubierta_por_nombre"].is_null());
     assert_eq!(json["del_dia"][1]["cubierta_por_nombre"], json!("Ana"));
+    assert_eq!(json["del_dia"][0]["cubierta_por_mi"], json!(false));
+    assert_eq!(json["del_dia"][1]["cubierta_por_mi"], json!(true));
     assert!(json["del_dia"][1].get("cubierta_por").is_none());
 }
 

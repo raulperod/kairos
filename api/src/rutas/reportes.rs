@@ -8,7 +8,7 @@ use super::{DatosRuta, alcance_autorizado, contexto, json_ok};
 use crate::actividades::a_cargo::nombre_de_equipo;
 use crate::actividades::{
     Alcance, EncabezadoReporte, Reporte, armar_reporte, detalle_exportacion,
-    filtros_del_encabezado, libro, nombre_archivo, personas_del_alcance,
+    filtros_del_encabezado, libro, marcar_cubiertas_por, nombre_archivo, personas_del_alcance,
 };
 use crate::datos::{self, auditoria, equipos, personas};
 use crate::error::{ErrorApi, Resultado};
@@ -106,7 +106,7 @@ async fn armar(req: &Request, ctx: &RouteContext<DatosRuta>) -> Resultado<Report
         ),
     };
     let del_alcance = personas_del_alcance(alcance, &periodo.pertenencias, &periodo.responsables);
-    let reporte = armar_reporte(
+    let mut reporte = armar_reporte(
         &periodo.cargado(),
         &para_rachas.cargado(),
         &del_alcance,
@@ -118,6 +118,7 @@ async fn armar(req: &Request, ctx: &RouteContext<DatosRuta>) -> Resultado<Report
     for (serie_id, motivo) in &reporte.descartadas {
         console_error!("reporte: se omitió la serie {serie_id}: {motivo}");
     }
+    marcar_cubiertas_por(&mut reporte.filas, contexto.actor.id);
     Ok(reporte)
 }
 
