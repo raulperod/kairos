@@ -7,8 +7,10 @@ use super::filas::{FilaOcurrencia, FilaPertenencia, FilaResponsable, FilaSerie};
 use super::filtros::{FiltroCategoria, FiltroEstado, Filtros};
 use super::pertenencia::Periodo;
 use super::pruebas_vista::{
-    ZONA, a_cargo_de_una, cargado, completada, f, fila, hoy, lunes, ocurrencia,
+    ZONA, a_cargo_de_una, ausencia_de_laura, cargado, completada, con_ausencias, cubre_ana,
+    de_laura, f, fila, hoy, lunes, ocurrencia,
 };
+use super::seguimiento::{FilaSeguimiento, filas_de};
 use chrono::{Days, NaiveDate};
 use std::collections::HashMap;
 
@@ -721,4 +723,235 @@ fn vista_de_persona_solo_la_persona() {
     );
     assert_eq!(e.total.esperadas, 4);
     assert_eq!(por_persona(&e), vec![(Some(7), "Ana".to_string(), 4, 0)]);
+}
+
+// --- Ausencias y suplentes ---
+
+/// Laura (8) y Ana (7), sin periodos en ningún equipo.
+fn laura_y_ana() -> Vec<PersonaPeriodos> {
+    vec![persona(8, "Laura", &[]), persona(7, "Ana", &[])]
+}
+
+/// Estadísticas del 1 al 9 de noviembre con la ausencia de Laura del 5 al 8, en la que Ana cubre
+/// la serie `cubierta`.
+fn con_cobertura(
+    series: &[FilaSerie],
+    ocurrencias: &[FilaOcurrencia],
+    cubierta: i64,
+    alcance: Alcance,
+    personas: &[PersonaPeriodos],
+) -> Estadisticas {
+    let ausencias = [ausencia_de_laura("2026-11-05", "2026-11-08")];
+    let tramos = [cubre_ana(cubierta, "2026-11-05", "2026-11-08")];
+    let c = con_ausencias(series, ocurrencias, &ausencias, &tramos, alcance);
+    estadisticas(
+        &c,
+        &c,
+        personas,
+        &periodo("2026-11-01", "2026-11-09"),
+        hoy(),
+        ZONA,
+    )
+}
+
+fn de(e: &Estadisticas, id: i64) -> &GrupoPersona {
+    e.por_persona
+        .iter()
+        .find(|g| g.id == Some(id))
+        .unwrap_or_else(|| panic!("falta la persona {id}"))
+}
+
+#[test]
+fn titular_sin_fechas_pausadas_ni_cubiertas() {
+    // La 20 la cubre Ana; la 21 queda en pausa. Laura cumplió todo lo de fuera de la ausencia.
+    let series = [de_laura(20), de_laura(21)];
+    let mut ocurrencias = Vec::new();
+    for serie in [20, 21] {
+        ocurrencias.extend(seguidas(serie, f("2026-11-01"), f("2026-11-04")));
+        ocurrencias.push(a_tiempo(serie, f("2026-11-09")));
+    }
+    let e = con_cobertura(
+        &series,
+        &ocurrencias,
+        20,
+        Alcance::Equipo(4),
+        &laura_y_ana(),
+    );
+    assert!(e.descartadas.is_empty(), "{:?}", e.descartadas);
+    let laura = de(&e, 8);
+    // Cinco fechas de cada serie: ni las cubiertas ni las pausadas.
+    assert_eq!(laura.resumen.esperadas, 10);
+    assert_eq!(laura.resumen.completadas, 10);
+    assert_eq!(laura.resumen.sin_resolver, 0);
+    assert_eq!(laura.resumen.porcentaje, Some(1.0));
+    assert_eq!(laura.como_suplente, None);
+    // Su racha no se corta por lo cubierto (sin resolver por Ana) ni por lo pausado.
+    let rachas: Vec<(i64, u32)> = e.rachas.iter().map(|r| (r.serie_id, r.dias)).collect();
+    assert_eq!(rachas, vec![(20, 5), (21, 5)]);
+}
+
+#[test]
+fn suplente_cuenta_en_como_suplente() {
+    // Ana tiene su propia diaria (2) y cubre la 20 del 5 al 8: cumplió el 5 y el 6, a tiempo.
+    let series = [fila(2), de_laura(20)];
+    let ocurrencias = [
+        a_tiempo(20, f("2026-11-05")),
+        a_tiempo(20, f("2026-11-06")),
+        a_tiempo(2, f("2026-11-01")),
+    ];
+    let ana = [persona(7, "Ana", &[])];
+    let e = con_cobertura(&series, &ocurrencias, 20, Alcance::Persona(7), &ana);
+    assert!(e.descartadas.is_empty(), "{:?}", e.descartadas);
+    assert_eq!(e.por_persona.len(), 1);
+    let ana = de(&e, 7);
+    // Lo suyo, sin lo cubierto.
+    assert_eq!((ana.resumen.esperadas, ana.resumen.completadas), (9, 1));
+    let como_suplente = ana.como_suplente.as_ref().expect("cubrió fechas");
+    assert_eq!(
+        (
+            como_suplente.esperadas,
+            como_suplente.completadas,
+            como_suplente.a_tiempo,
+            como_suplente.sin_resolver,
+        ),
+        (4, 2, 2, 2)
+    );
+    assert_eq!(como_suplente.porcentaje, Some(0.5));
+    // Su total: lo suyo y lo que cubrió, una vez.
+    assert_eq!(e.total.esperadas, 13);
+    let json = serde_json::to_value(&e).unwrap();
+    assert_eq!(json["por_persona"][0]["como_suplente"]["esperadas"], 4);
+
+    // En el equipo, Ana sale aunque no lleve ninguna serie: solo con lo que cubrió.
+    let series = [de_laura(20)];
+    let e = con_cobertura(
+        &series,
+        &ocurrencias,
+        20,
+        Alcance::Equipo(4),
+        &laura_y_ana(),
+    );
+    let ana = de(&e, 7);
+    assert_eq!(ana.resumen, Resumen::default());
+    assert_eq!(ana.como_suplente.as_ref().map(|r| r.esperadas), Some(4));
+    // Fuera del alcance (no está en la lista de personas), no sale.
+    let e = con_cobertura(
+        &series,
+        &ocurrencias,
+        20,
+        Alcance::Equipo(4),
+        &[persona(8, "Laura", &[])],
+    );
+    assert_eq!(por_persona(&e), vec![(Some(8), "Laura".to_string(), 5, 0)]);
+}
+
+#[test]
+fn sin_suplencias_como_suplente_es_none() {
+    let series = [compartida(1, &[(7, "Ana"), (9, "Beto")]), fila(2)];
+    let ocurrencias = [completada(1, "2026-11-09", "2026-11-09T18:00:00Z")];
+    let e = calcular(&series, &ocurrencias, &periodo("2026-11-09", "2026-11-10"));
+    assert_eq!(e.por_persona.len(), 2);
+    assert!(e.por_persona.iter().all(|g| g.como_suplente.is_none()));
+    let json = serde_json::to_value(&e).unwrap();
+    for persona in json["por_persona"].as_array().unwrap() {
+        let mut claves: Vec<&str> = persona
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        claves.sort_unstable();
+        assert_eq!(
+            claves,
+            ["color", "como_suplente", "id", "nombre", "resumen"]
+        );
+        assert!(persona["como_suplente"].is_null());
+    }
+    // Las categorías no la llevan.
+    assert!(json["por_categoria"][0].get("como_suplente").is_none());
+}
+
+#[test]
+fn totales_del_equipo_cuadran_con_cobertura() {
+    // La 20 (cubierta del 5 al 8), la 21 (en pausa del 5 al 8) y la 2 de Ana.
+    let series = [de_laura(20), de_laura(21), fila(2)];
+    let e = con_cobertura(&series, &[], 20, Alcance::Equipo(4), &laura_y_ana());
+    assert!(e.descartadas.is_empty(), "{:?}", e.descartadas);
+    // 9 de la 20 (5 de Laura y 4 de Ana, cada una una vez), 5 de la 21 y 9 de la 2.
+    assert_eq!(e.total.esperadas, 23);
+    let categorias: u32 = e.por_categoria.iter().map(|g| g.resumen.esperadas).sum();
+    assert_eq!(categorias, 23);
+    let semanas: u32 = e.por_semana.iter().map(|t| t.resumen.esperadas).sum();
+    assert_eq!(semanas, 23);
+    let meses: u32 = e.por_mes.iter().map(|t| t.resumen.esperadas).sum();
+    assert_eq!(meses, 23);
+    assert_eq!(de(&e, 8).resumen.esperadas, 10);
+    assert_eq!(de(&e, 7).resumen.esperadas, 9);
+    assert_eq!(
+        de(&e, 7).como_suplente.as_ref().map(|r| r.esperadas),
+        Some(4)
+    );
+    // Lo de cada persona más lo cubierto da el total.
+    let suma: u32 = e
+        .por_persona
+        .iter()
+        .map(|g| g.resumen.esperadas + g.como_suplente.as_ref().map_or(0, |r| r.esperadas))
+        .sum();
+    assert_eq!(suma, e.total.esperadas);
+}
+
+#[test]
+fn historial_marca_cubre_a() {
+    let series = [de_laura(20), fila(2)];
+    let ausencias = [ausencia_de_laura("2026-11-05", "2026-11-08")];
+    let tramos = [cubre_ana(20, "2026-11-05", "2026-11-08")];
+    let filtros = periodo("2026-11-04", "2026-11-09");
+    let filas = |alcance| {
+        let c = con_ausencias(&series, &[], &ausencias, &tramos, alcance);
+        filas_de(&c, &filtros, hoy(), ZONA)
+    };
+    let de_la_20 = |lista: &[FilaSeguimiento]| -> Vec<(NaiveDate, Option<String>)> {
+        lista
+            .iter()
+            .filter(|fila| fila.serie_id == 20)
+            .map(|fila| (fila.fecha_original, fila.cubre_a.clone()))
+            .collect()
+    };
+    let laura = Some("Laura".to_string());
+    // El equipo ve cada fecha una vez; las cubiertas, con el nombre de la titular.
+    let equipo = filas(Alcance::Equipo(4));
+    assert_eq!(
+        de_la_20(&equipo),
+        vec![
+            (f("2026-11-04"), None),
+            (f("2026-11-05"), laura.clone()),
+            (f("2026-11-06"), laura.clone()),
+            (f("2026-11-07"), laura.clone()),
+            (f("2026-11-08"), laura.clone()),
+            (f("2026-11-09"), None),
+        ]
+    );
+    assert_eq!(equipo.len(), 12);
+    // Ana ve lo que cubrió; Laura, lo suyo sin lo cubierto.
+    let de_ana = filas(Alcance::Persona(7));
+    assert_eq!(
+        de_la_20(&de_ana),
+        (5..=8)
+            .map(|d| (f(&format!("2026-11-0{d}")), laura.clone()))
+            .collect::<Vec<_>>()
+    );
+    let de_laura = filas(Alcance::Persona(8));
+    assert_eq!(
+        de_la_20(&de_laura),
+        vec![(f("2026-11-04"), None), (f("2026-11-09"), None)]
+    );
+    // En JSON, `cubre_a` va en cada fila.
+    let json = serde_json::to_value(&equipo).unwrap();
+    assert!(json[0]["cubre_a"].is_null());
+    assert!(
+        json.as_array()
+            .unwrap()
+            .iter()
+            .any(|fila| fila["cubre_a"] == "Laura")
+    );
 }

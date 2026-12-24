@@ -526,15 +526,16 @@ impl<'a> Preparada<'a> {
         Ok(preparada)
     }
 
-    /// Como `nueva` pero sin actor y con toda la serie: para consultas de solo lectura (sus
-    /// `Item` salen con `puede_resolver` y `puede_editar` en `false`).
+    /// Como `nueva` pero sin actor: para consultas de solo lectura (sus `Item` salen con
+    /// `puede_resolver` y `puede_editar` en `false`). Cada parte lleva su propia racha.
     pub(super) fn de_lectura(
         fila: &'a FilaSerie,
         indice: &'a Indice<'a>,
+        parte: Parte,
         hoy: NaiveDate,
         zona: &str,
     ) -> Resultado<Preparada<'a>> {
-        Preparada::de_la_parte(fila, indice, Parte::Toda, hoy, zona)
+        Preparada::de_la_parte(fila, indice, parte, hoy, zona)
     }
 
     /// La `parte` de la serie, sin actor. Lleva las pausas reales y las de las ausencias.

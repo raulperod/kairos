@@ -6,15 +6,17 @@ use super::estadisticas::{Estadisticas, PersonaPeriodos, estadisticas, juntar_de
 use super::filas::{FilaOcurrencia, FilaSerie};
 use super::filtros::{FiltroCategoria, FiltroEstado, Filtros, normalizar};
 use super::vista::{
-    Cargado, CategoriaItem, Indice, Item, Preparada, QuienCompleto, SituacionItem, orden_del_dia,
+    Cargado, CategoriaItem, Indice, Item, Parte, Preparada, QuienCompleto, SituacionItem,
+    orden_del_dia,
 };
 use crate::entrada;
-use crate::error::Resultado;
+use crate::error::{ErrorApi, Resultado};
 use crate::recurrencia::{Ocurrencia, ocurrencias};
 use crate::reloj;
 use chrono::NaiveDate;
 use serde::Serialize;
 use std::cmp::Reverse;
+use std::collections::HashSet;
 
 /// Filas como máximo en la búsqueda en pantalla.
 pub const FILAS_MAXIMAS_BUSQUEDA: usize = 500;
@@ -47,6 +49,8 @@ pub struct FilaSeguimiento {
     pub motivo: Option<String>,
     pub comentario: Option<String>,
     pub serie_eliminada: bool,
+    /// Si una suplente cubre esta fecha, el nombre de la titular; `null` si no.
+    pub cubre_a: Option<String>,
 }
 
 /// Respuesta de la búsqueda.
@@ -198,7 +202,7 @@ fn filas_y_descartadas(
     zona: &str,
 ) -> (Vec<FilaSeguimiento>, Vec<(i64, String)>) {
     let (mut pares, descartadas): (Vec<(Item, FilaSeguimiento)>, _) =
-        recorrer(cargado, filtros, hoy, zona, |serie, preparada, lista| {
+        recorrer(cargado, filtros, hoy, zona, |serie, preparada, _, lista| {
             de_una_serie(serie, preparada, &lista, filtros, zona)
         });
     // `orden_del_dia` termina en `serie_id` y `fecha_original`: el orden es total y estable.
@@ -233,38 +237,48 @@ pub fn buscar(cargado: &Cargado, filtros: &Filtros, hoy: NaiveDate, zona: &str) 
 /// `[desde, hasta]` (con la regla de las series eliminadas) y junta lo que devuelve `cada`.
 /// Del filtro usa solo el rango y la categoría. Una serie con datos inválidos, o para la que
 /// `cada` falla, se descarta entera y queda en la segunda lista (id y motivo).
+///
+/// Una serie que una ausencia afecta se recorre por partes (ver [`Parte`]): lo de la titular y
+/// lo de cada suplente, cada una con su racha, solo las que ve el alcance de lo cargado. Así
+/// cada fecha sale una vez y lo pausado no sale. Una serie que llega dos veces cuenta una.
 pub(super) fn recorrer<'a, T>(
     cargado: &Cargado<'a>,
     filtros: &Filtros,
     hoy: NaiveDate,
     zona: &str,
-    mut cada: impl FnMut(&'a FilaSerie, &Preparada<'_>, Vec<Ocurrencia>) -> Resultado<Vec<T>>,
+    mut cada: impl FnMut(&'a FilaSerie, &Preparada<'_>, Parte, Vec<Ocurrencia>) -> Resultado<Vec<T>>,
 ) -> (Vec<T>, Vec<(i64, String)>) {
     let indice = Indice::de(cargado);
     let mut juntas = Vec::new();
     let mut descartadas = Vec::new();
+    let mut vistas = HashSet::new();
     for serie in cargado
         .series
         .iter()
         .filter(|serie| pasa_categoria(serie, filtros.categoria))
     {
-        let preparada = match Preparada::de_lectura(serie, &indice, hoy, zona) {
-            Ok(preparada) => preparada,
-            Err(error) => {
-                descartadas.push((serie.id, format!("{error:?}")));
-                continue;
-            }
-        };
-        let mut lista = ocurrencias(
-            &preparada.serie,
-            &preparada.registros,
-            filtros.desde,
-            filtros.hasta,
-            hoy,
-        );
-        lista.retain(|o| preparada.visible(o));
-        match cada(serie, &preparada, lista) {
-            Ok(de_la_serie) => juntas.extend(de_la_serie),
+        if !vistas.insert(serie.id) {
+            continue;
+        }
+        let mut de_la_serie = Vec::new();
+        let resultado = Parte::todas(&indice.cobertura, serie.id)
+            .into_iter()
+            .filter(|parte| parte.la_ve(cargado.alcance, serie))
+            .try_for_each(|parte| {
+                let preparada = Preparada::de_lectura(serie, &indice, parte, hoy, zona)?;
+                let mut lista = ocurrencias(
+                    &preparada.serie,
+                    &preparada.registros,
+                    filtros.desde,
+                    filtros.hasta,
+                    hoy,
+                );
+                lista.retain(|o| preparada.visible(o));
+                de_la_serie.extend(cada(serie, &preparada, parte, lista)?);
+                Ok::<(), ErrorApi>(())
+            });
+        match resultado {
+            Ok(()) => juntas.extend(de_la_serie),
             Err(error) => descartadas.push((serie.id, format!("{error:?}"))),
         }
     }
@@ -326,6 +340,7 @@ fn fila_de(
         motivo: item.motivo.clone(),
         comentario: item.comentario.clone(),
         serie_eliminada: serie.eliminada(),
+        cubre_a: item.cubre_a.clone(),
     })
 }
 

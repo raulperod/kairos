@@ -7,7 +7,7 @@ use super::filas::{FilaPertenencia, FilaResponsable, FilaSerie};
 use super::filtros::{Filtros, normalizar};
 use super::pertenencia::{Periodo, contiene, periodos_de};
 use super::seguimiento::{pasa_categoria, recorrer};
-use super::vista::{Cargado, Indice, Preparada};
+use super::vista::{Cargado, Indice, Parte, Preparada};
 use crate::recurrencia::{Cumplimiento, Ocurrencia, Regla, cumplimiento, porcentaje, racha_hasta};
 use chrono::{Datelike, Days, Months, NaiveDate};
 use serde::Serialize;
@@ -85,6 +85,19 @@ pub struct Grupo {
     pub resumen: Resumen,
 }
 
+/// Una persona de "por persona": lo suyo y, aparte, lo que cubrió como suplente.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct GrupoPersona {
+    pub id: Option<i64>,
+    pub nombre: String,
+    /// Siempre `null`: la misma forma que un [`Grupo`].
+    pub color: Option<String>,
+    /// Lo suyo, sin las fechas que cubrió una suplente.
+    pub resumen: Resumen,
+    /// Las fechas que cubrió como suplente en el periodo; `null` si no cubrió ninguna.
+    pub como_suplente: Option<Resumen>,
+}
+
 /// Racha actual de una actividad diaria.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Racha {
@@ -105,7 +118,7 @@ pub struct Estadisticas {
     pub total: Resumen,
     pub por_semana: Vec<Tramo>,
     pub por_mes: Vec<Tramo>,
-    pub por_persona: Vec<Grupo>,
+    pub por_persona: Vec<GrupoPersona>,
     pub por_categoria: Vec<Grupo>,
     pub rachas: Vec<Racha>,
     /// Series omitidas por datos que no se pudieron convertir (id y motivo, sin repetir el id):
@@ -191,6 +204,10 @@ pub fn personas_del_alcance(
 /// El total, la categoría y los tramos cuentan cada serie una vez. "Por persona" suma a cada
 /// persona del alcance lo suyo de cada serie (ver [`de_cada_persona`]), así que la suma por
 /// persona no tiene por qué dar el total.
+///
+/// De una serie que una ausencia afecta, lo pausado no cuenta y cada fecha cubierta cuenta una
+/// vez en el total y, en "por persona", solo en `como_suplente` de la suplente (si está en el
+/// alcance), aunque no lleve ninguna serie suya.
 pub fn estadisticas(
     periodo: &Cargado,
     para_rachas: &Cargado,
@@ -200,35 +217,50 @@ pub fn estadisticas(
     zona: &str,
 ) -> Estadisticas {
     // Las mismas ocurrencias visibles que las filas de seguimiento, agrupadas por serie.
-    let (por_serie, mut descartadas): (Vec<(&FilaSerie, &ACargo, Vec<Ocurrencia>)>, _) =
-        recorrer(periodo, filtros, hoy, zona, |serie, _, lista| {
-            Ok(vec![(serie, serie.a_cargo()?, lista)])
+    // Por partes: lo de la titular y lo de cada suplente van aparte.
+    let (por_serie, mut descartadas): (Vec<(&FilaSerie, &ACargo, Parte, Vec<Ocurrencia>)>, _) =
+        recorrer(periodo, filtros, hoy, zona, |serie, _, parte, lista| {
+            Ok(vec![(serie, serie.a_cargo()?, parte, lista)])
         });
     let semanas = tramos(filtros.desde, filtros.hasta, lunes_siguiente);
     let meses = tramos(filtros.desde, filtros.hasta, primero_del_mes_siguiente);
     let mut cubetas_semana = vec![Vec::new(); semanas.len()];
     let mut cubetas_mes = vec![Vec::new(); meses.len()];
     let mut total = Resumen::default();
-    let mut personas: HashMap<i64, Grupo> = HashMap::new();
+    let mut personas: HashMap<i64, GrupoPersona> = HashMap::new();
     let mut categorias: HashMap<Option<i64>, Grupo> = HashMap::new();
-    for (serie, a_cargo, lista) in por_serie {
+    for (serie, a_cargo, parte, lista) in por_serie {
         if lista.is_empty() {
             continue;
         }
         let resumen = Resumen::de(&lista, hoy);
         total.sumar(&resumen);
-        for (persona, suyo) in de_cada_persona(a_cargo, personas_del_alcance, &lista, &resumen, hoy)
-        {
-            personas
-                .entry(persona.id)
-                .or_insert_with(|| Grupo {
-                    id: Some(persona.id),
-                    nombre: persona.nombre.clone(),
-                    color: None,
-                    resumen: Resumen::default(),
-                })
-                .resumen
-                .sumar(&suyo);
+        let grupo = |persona: &PersonaPeriodos| GrupoPersona {
+            id: Some(persona.id),
+            nombre: persona.nombre.clone(),
+            color: None,
+            resumen: Resumen::default(),
+            como_suplente: None,
+        };
+        if let Parte::Suplente(suplente) = parte {
+            if let Some(persona) = personas_del_alcance.iter().find(|p| p.id == suplente) {
+                personas
+                    .entry(persona.id)
+                    .or_insert_with(|| grupo(persona))
+                    .como_suplente
+                    .get_or_insert_with(Resumen::default)
+                    .sumar(&resumen);
+            }
+        } else {
+            for (persona, suyo) in
+                de_cada_persona(a_cargo, personas_del_alcance, &lista, &resumen, hoy)
+            {
+                personas
+                    .entry(persona.id)
+                    .or_insert_with(|| grupo(persona))
+                    .resumen
+                    .sumar(&suyo);
+            }
         }
         let categoria = serie.categoria();
         categorias
@@ -248,7 +280,7 @@ pub fn estadisticas(
             meter(&mut cubetas_mes, &meses, ocurrencia);
         }
     }
-    let mut por_persona: Vec<Grupo> = personas.into_values().collect();
+    let mut por_persona: Vec<GrupoPersona> = personas.into_values().collect();
     por_persona.sort_by_cached_key(|g| (normalizar(&g.nombre), g.nombre.clone(), g.id));
     let mut por_categoria: Vec<Grupo> = categorias.into_values().collect();
     por_categoria.sort_by_cached_key(|g| {
@@ -275,7 +307,8 @@ pub fn estadisticas(
     }
 }
 
-/// Lo que suma una serie a cada persona del alcance; `resumen` es el de toda `lista`.
+/// Lo que suma una serie (o lo de la titular, si una ausencia la afecta) a cada persona del
+/// alcance; `resumen` es el de toda `lista`.
 ///
 /// - A cargo de personas: el resumen entero a cada responsable que esté en el alcance.
 /// - Del equipo entero: a cada persona, el de las ocurrencias cuya fecha original cae en sus
@@ -386,6 +419,9 @@ fn resumir(
 /// de mayor a menor (empate por título) y hasta `RACHAS_MAXIMAS`, mirando hasta
 /// `DIAS_RACHA_MAXIMOS` días atrás. Una serie con datos inválidos se descarta y queda en la
 /// segunda lista (id y motivo).
+///
+/// De una serie que una ausencia afecta, la racha es la de la titular: lo pausado y lo cubierto
+/// no la cortan ni la alargan. Sale solo si el alcance ve lo de la titular.
 fn rachas(
     cargado: &Cargado,
     filtros: &Filtros,
@@ -402,7 +438,15 @@ fn rachas(
         .iter()
         .filter(|serie| !serie.eliminada() && pasa_categoria(serie, filtros.categoria))
         .filter_map(|serie| {
-            let preparada = match Preparada::de_lectura(serie, &indice, hoy, zona) {
+            let parte = if indice.cobertura.titular(serie.id).is_some() {
+                Parte::Titular
+            } else {
+                Parte::Toda
+            };
+            if !parte.la_ve(cargado.alcance, serie) {
+                return None;
+            }
+            let preparada = match Preparada::de_lectura(serie, &indice, parte, hoy, zona) {
                 Ok(preparada) => preparada,
                 Err(error) => {
                     descartadas.push((serie.id, format!("{error:?}")));

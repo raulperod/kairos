@@ -1,7 +1,7 @@
 //! Pruebas del libro de Excel: se lee con `zip` y se buscan textos en sus XML.
 
 use super::a_cargo::{ACargo, ResponsableSerie};
-use super::estadisticas::estadisticas;
+use super::estadisticas::{GrupoPersona, Resumen, estadisticas};
 use super::filtros::Filtros;
 use super::libro::*;
 use super::pruebas_estadisticas::todas_las_personas;
@@ -41,6 +41,7 @@ fn fila(titulo: &str) -> FilaSeguimiento {
         motivo: None,
         comentario: None,
         serie_eliminada: false,
+        cubre_a: None,
     }
 }
 
@@ -436,4 +437,65 @@ fn estado_sin_resolver_y_atrasada_en_el_excel() {
     let hoja = "xl/worksheets/sheet1.xml";
     assert_eq!(textos_de_fila(&libro, hoja, 2)[5], "Sin resolver");
     assert_eq!(textos_de_fila(&libro, hoja, 3)[5], "Atrasada");
+}
+
+/// Una persona de "por persona" con lo que cubrió como suplente, si cubrió algo.
+fn persona(id: i64, nombre: &str, como_suplente: Option<Resumen>) -> GrupoPersona {
+    GrupoPersona {
+        id: Some(id),
+        nombre: nombre.to_string(),
+        color: None,
+        resumen: Resumen::default(),
+        como_suplente,
+    }
+}
+
+#[test]
+fn excel_incluye_linea_como_suplente() {
+    let hoja = "xl/worksheets/sheet2.xml";
+    // Sin suplencias, el resumen termina en "Cumplimiento" (fila 11).
+    let mut r = reporte(Vec::new());
+    r.estadisticas.por_persona = vec![persona(9, "Beto", None)];
+    let sin = libro(&r).unwrap();
+    assert!(!parte(&sin, hoja).contains("<row r=\"12\""));
+    // Ana cubrió: debajo, su línea "Como suplente" con las mismas cifras que el total.
+    let cubierto = Resumen {
+        esperadas: 4,
+        completadas: 3,
+        a_tiempo: 2,
+        tarde: 1,
+        omitidas: 0,
+        sin_resolver: 1,
+        porcentaje: Some(0.75),
+    };
+    r.estadisticas.por_persona = vec![persona(7, "Ana", Some(cubierto)), persona(9, "Beto", None)];
+    let con = libro(&r).unwrap();
+    let esperado = [
+        vec!["Como suplente", "Ana"],
+        vec!["Esperadas"],
+        vec!["Completadas"],
+        vec!["A tiempo"],
+        vec!["Tarde"],
+        vec!["Omitidas"],
+        vec!["Sin resolver"],
+        vec!["Cumplimiento"],
+    ];
+    for (r, fila) in (13..).zip(esperado.iter()) {
+        assert_eq!(textos_de_fila(&con, hoja, r), *fila, "fila {r}");
+    }
+    let xml = parte(&con, hoja);
+    for (r, cifra) in (14..).zip([4, 3, 2, 1, 0, 1]) {
+        let celda = format!("<c r=\"B{r}\"><v>{cifra}</v></c>");
+        assert!(xml.contains(&celda), "falta {celda}");
+    }
+    assert_eq!(
+        estilo_de_celda(&con, hoja, "B20").codigo_formato.as_deref(),
+        Some("0%")
+    );
+    // Las etiquetas en negrita, como las del total.
+    assert_eq!(
+        estilo_de_celda(&con, hoja, "A13").fuente,
+        estilo_de_celda(&con, hoja, "A5").fuente
+    );
+    assert!(!textos(&con).contains(&"Beto".to_string()));
 }

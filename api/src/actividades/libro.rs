@@ -1,6 +1,7 @@
 //! Libro de Excel (.xlsx) del reporte de un periodo: hoja "Actividades" (una fila por fecha)
-//! y hoja "Resumen" (encabezado y totales).
+//! y hoja "Resumen" (encabezado, totales y lo que cada persona cubrió como suplente).
 
+use super::estadisticas::Resumen;
 use super::seguimiento::{FilaSeguimiento, Reporte};
 use super::vista::SituacionItem;
 use crate::error::{ErrorApi, Resultado};
@@ -161,14 +162,31 @@ fn resumen(hoja: &mut Worksheet, reporte: &Reporte, f: &Formatos) -> Resultado<(
         hoja.write_string(r, 1, valor).map_err(interno)?;
         r += 1;
     }
-    let total = &reporte.estadisticas.total;
+    let mut r = cifras(hoja, r, &reporte.estadisticas.total, f)?;
+    // Debajo, una línea "Como suplente" por persona que cubrió a alguien, con sus cifras.
+    for persona in &reporte.estadisticas.por_persona {
+        let Some(cubierto) = &persona.como_suplente else {
+            continue;
+        };
+        r += 1;
+        hoja.write_string_with_format(r, 0, "Como suplente", &f.negrita)
+            .map_err(interno)?;
+        hoja.write_string(r, 1, &persona.nombre).map_err(interno)?;
+        r = cifras(hoja, r + 1, cubierto, f)?;
+    }
+    Ok(())
+}
+
+/// Las cifras de un resumen desde la fila `r`, una por fila, y su cumplimiento; devuelve la
+/// fila que sigue.
+fn cifras(hoja: &mut Worksheet, mut r: u32, resumen: &Resumen, f: &Formatos) -> Resultado<u32> {
     let cifras = [
-        ("Esperadas", total.esperadas),
-        ("Completadas", total.completadas),
-        ("A tiempo", total.a_tiempo),
-        ("Tarde", total.tarde),
-        ("Omitidas", total.omitidas),
-        ("Sin resolver", total.sin_resolver),
+        ("Esperadas", resumen.esperadas),
+        ("Completadas", resumen.completadas),
+        ("A tiempo", resumen.a_tiempo),
+        ("Tarde", resumen.tarde),
+        ("Omitidas", resumen.omitidas),
+        ("Sin resolver", resumen.sin_resolver),
     ];
     for (etiqueta, valor) in cifras {
         hoja.write_string_with_format(r, 0, etiqueta, &f.negrita)
@@ -178,12 +196,12 @@ fn resumen(hoja: &mut Worksheet, reporte: &Reporte, f: &Formatos) -> Resultado<(
     }
     hoja.write_string_with_format(r, 0, "Cumplimiento", &f.negrita)
         .map_err(interno)?;
-    match total.porcentaje {
+    match resumen.porcentaje {
         Some(p) => hoja.write_number_with_format(r, 1, p, &f.porcentaje),
         None => hoja.write_string(r, 1, "Sin datos"),
     }
     .map_err(interno)?;
-    Ok(())
+    Ok(r + 1)
 }
 
 /// Completada, Omitida, Atrasada, Sin resolver o Pendiente; "Pospuesta" si está pospuesta sin

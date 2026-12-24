@@ -3,10 +3,11 @@
 //! notas ni subtareas.
 
 use super::estadisticas::{Estadisticas, Resumen};
+use super::filas::FilaSerie;
 use super::filtros::{Filtros, normalizar};
 use super::seguimiento::recorrer;
 use super::vista::{Cargado, Hoy, SituacionItem};
-use crate::recurrencia::{Regla, Situacion};
+use crate::recurrencia::{Ocurrencia, Regla, Situacion};
 use chrono::NaiveDate;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
@@ -198,7 +199,19 @@ fn atencion(
     zona: &str,
 ) -> Vec<LineaAtencion> {
     let filtros = Filtros::rango(semana.desde, semana.hasta);
-    let (mut lineas, _descartadas) = recorrer(cargado, &filtros, hoy, zona, |serie, _, lista| {
+    // Las partes de una serie que una ausencia afecta llegan seguidas: una línea por serie.
+    let (partes, _descartadas) = recorrer(cargado, &filtros, hoy, zona, |serie, _, _, lista| {
+        Ok(vec![(serie, lista)])
+    });
+    let mut por_serie: Vec<(&FilaSerie, Vec<Ocurrencia>)> = Vec::new();
+    for (serie, lista) in partes {
+        match por_serie.last_mut() {
+            Some((ultima, juntas)) if ultima.id == serie.id => juntas.extend(lista),
+            _ => por_serie.push((serie, lista)),
+        }
+    }
+    let mut lineas: Vec<LineaAtencion> = Vec::new();
+    for (serie, lista) in por_serie {
         let resumen = Resumen::de(&lista, hoy);
         // Las sin resolver son las esperadas (hasta hoy) pendientes o atrasadas.
         let mas_vieja = lista
@@ -214,18 +227,18 @@ fn atencion(
             None if resumen.tarde > 0 => Some(MotivoAtencion::Tarde(resumen.tarde)),
             None => None,
         };
-        // Quién está a cargo, como texto ("Ana, Beto" o "Equipo Soporte").
-        let responsable = serie.a_cargo()?.texto();
-        Ok(motivo
-            .map(|motivo| LineaAtencion {
-                serie_id: serie.id,
-                titulo: serie.titulo.clone(),
-                responsable,
-                motivo,
-            })
-            .into_iter()
-            .collect())
-    });
+        // Quién está a cargo, como texto ("Ana, Beto" o "Equipo Soporte"). Una serie sin
+        // `a_cargo` legible ya la anotan las estadísticas.
+        let (Some(motivo), Ok(a_cargo)) = (motivo, serie.a_cargo()) else {
+            continue;
+        };
+        lineas.push(LineaAtencion {
+            serie_id: serie.id,
+            titulo: serie.titulo.clone(),
+            responsable: a_cargo.texto(),
+            motivo,
+        });
+    }
     lineas.sort_by_cached_key(|l| {
         (
             clave_motivo(l.motivo),

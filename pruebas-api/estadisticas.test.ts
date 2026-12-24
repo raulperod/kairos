@@ -158,7 +158,7 @@ describe("GET /api/estadisticas", () => {
     expect(Object.keys(e).sort()).toEqual(CLAVES_ESTADISTICAS);
     expect(Object.keys(e.total).sort()).toEqual(CLAVES_RESUMEN);
     expect(Object.keys(e.por_semana[0]).sort()).toEqual(["desde", "hasta", "resumen"]);
-    expect(Object.keys(e.por_persona[0]).sort()).toEqual(["color", "id", "nombre", "resumen"]);
+    expect(Object.keys(e.por_persona[0]).sort()).toEqual(["color", "como_suplente", "id", "nombre", "resumen"]);
     const r = await estadisticas(c.miembro2, "?desde=2026-11-10&hasta=2026-11-10");
     expect(Object.keys(r.rachas[0]).sort()).toEqual(["dias", "responsable_nombre", "serie_id", "titulo", "tope"]);
   });
