@@ -367,15 +367,43 @@ pub async fn entradas_de_series(
     bd: &D1Database,
     desde_iso: &str,
 ) -> Resultado<Vec<EntradaBitacoraSerie>> {
+    entradas(bd, &["serie.crear", "serie.cortar"], desde_iso).await
+}
+
+/// Las entradas de la bitácora que avisan de una ausencia (`avisos::ausencias`) desde
+/// `desde_iso` (incluido), por id.
+pub async fn entradas_de_ausencias(
+    bd: &D1Database,
+    desde_iso: &str,
+) -> Resultado<Vec<EntradaBitacoraSerie>> {
+    let acciones = [
+        "ausencia.solicitar",
+        "ausencia.registrar",
+        "ausencia.aprobar",
+        "ausencia.rechazar",
+        "ausencia.editar",
+    ];
+    entradas(bd, &acciones, desde_iso).await
+}
+
+/// Entradas de la bitácora con una de `acciones` desde `desde_iso`; los nombres de las acciones
+/// son constantes y van como valores (`?2`, `?3`…).
+async fn entradas(
+    bd: &D1Database,
+    acciones: &[&str],
+    desde_iso: &str,
+) -> Resultado<Vec<EntradaBitacoraSerie>> {
+    let marcas: Vec<String> = (2..acciones.len() + 2).map(|i| format!("?{i}")).collect();
+    let mut valores = vec![texto(desde_iso)];
+    valores.extend(acciones.iter().map(|a| texto(a)));
     let filas: Vec<FilaEntradaSerie> = sentencia(
         bd,
-        "SELECT id, accion, usuario_id, entidad_id, detalle FROM auditoria \
-         WHERE accion IN (?1, ?2) AND creado_en >= ?3 ORDER BY id",
-        &[
-            texto("serie.crear"),
-            texto("serie.cortar"),
-            texto(desde_iso),
-        ],
+        &format!(
+            "SELECT id, accion, usuario_id, entidad_id, detalle FROM auditoria \
+             WHERE accion IN ({}) AND creado_en >= ?1 ORDER BY id",
+            marcas.join(", ")
+        ),
+        &valores,
     )?
     .all()
     .await

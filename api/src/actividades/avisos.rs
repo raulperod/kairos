@@ -6,7 +6,7 @@ use super::estadisticas::{Estadisticas, Resumen};
 use super::filas::FilaSerie;
 use super::filtros::{Filtros, normalizar};
 use super::seguimiento::recorrer;
-use super::vista::{Cargado, Hoy, SituacionItem};
+use super::vista::{Cargado, Hoy, Parte, SituacionItem, nombre_de_la_titular};
 use crate::recurrencia::{Ocurrencia, Regla, Situacion};
 use chrono::NaiveDate;
 use std::cmp::{Ordering, Reverse};
@@ -21,6 +21,8 @@ pub struct LineaAtrasada {
     pub serie_id: i64,
     pub titulo: String,
     pub fecha: NaiveDate,
+    /// Si la cubre como suplente, el nombre de la titular.
+    pub cubre_a: Option<String>,
 }
 
 /// Una actividad de hoy todavía sin resolver.
@@ -34,6 +36,8 @@ pub struct LineaHoy {
     pub atraso: Option<(NaiveDate, u32)>,
     /// Último día del plazo, solo cuando todavía no es hoy (`vence > hoy`).
     pub vence: Option<NaiveDate>,
+    /// Si la cubre como suplente, el nombre de la titular.
+    pub cubre_a: Option<String>,
 }
 
 /// Contenido del resumen matutino.
@@ -58,6 +62,7 @@ pub fn resumen_dia(hoy: &Hoy) -> Option<ResumenDia> {
                 serie_id: item.serie_id,
                 titulo: item.titulo.clone(),
                 fecha,
+                cubre_a: item.cubre_a.clone(),
             });
     }
     let mut atrasadas: Vec<LineaAtrasada> = por_serie.into_values().collect();
@@ -74,6 +79,7 @@ pub fn resumen_dia(hoy: &Hoy) -> Option<ResumenDia> {
             hora: i.hora.clone(),
             atraso: i.atraso.map(|a| (a.desde, a.fechas)),
             vence: (i.vence > hoy.fecha).then_some(i.vence),
+            cubre_a: i.cubre_a.clone(),
         })
         .collect();
     (!atrasadas.is_empty() || !hoy_lineas.is_empty()).then_some(ResumenDia {
@@ -119,6 +125,14 @@ pub struct LineaAtencion {
     pub motivo: MotivoAtencion,
 }
 
+/// Una ausencia aprobada que toca la semana del semanal: la persona y el periodo completo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AusenciaSemana {
+    pub nombre: String,
+    pub desde: NaiveDate,
+    pub hasta: NaiveDate,
+}
+
 /// Contenido del resumen semanal de un equipo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SemanalEquipo {
@@ -132,13 +146,15 @@ pub struct SemanalEquipo {
     pub personas: Vec<LineaPersona>,
     /// Hasta `ATENCION_MAXIMA`.
     pub atencion: Vec<LineaAtencion>,
+    /// Ausencias de la semana, por fecha de inicio (las agrega quien conoce las ausencias).
+    pub ausencias: Vec<AusenciaSemana>,
 }
 
 impl SemanalEquipo {
-    /// `true` si la semana no tuvo nada esperado ni nada que necesite atención: ese equipo no
-    /// va en ningún semanal.
+    /// `true` si la semana no tuvo nada esperado, nada que necesite atención ni ausencias: ese
+    /// equipo no va en ningún semanal.
     pub fn sin_nada_que_contar(&self) -> bool {
-        self.porcentaje.is_none() && self.atencion.is_empty()
+        self.porcentaje.is_none() && self.atencion.is_empty() && self.ausencias.is_empty()
     }
 }
 
@@ -176,7 +192,28 @@ pub fn semanal_equipo(
         porcentaje_anterior: anterior.total.porcentaje,
         personas,
         atencion: atencion(semana, cargado, hoy, zona),
+        ausencias: Vec::new(),
     }
+}
+
+/// Las ausencias (persona, desde, hasta) que se cruzan con `[desde, hasta]`, por fecha de inicio
+/// y nombre.
+pub fn ausencias_de_la_semana(
+    ausencias: &[(String, NaiveDate, NaiveDate)],
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Vec<AusenciaSemana> {
+    let mut lista: Vec<AusenciaSemana> = ausencias
+        .iter()
+        .filter(|(_, inicio, fin)| *inicio <= hasta && *fin >= desde)
+        .map(|(nombre, inicio, fin)| AusenciaSemana {
+            nombre: nombre.clone(),
+            desde: *inicio,
+            hasta: *fin,
+        })
+        .collect();
+    lista.sort_by_cached_key(|a| (a.desde, normalizar(&a.nombre), a.nombre.clone()));
+    lista
 }
 
 /// Ascendente, con `None` al final.
@@ -191,7 +228,8 @@ fn por_porcentaje(a: Option<f64>, b: Option<f64>) -> Ordering {
 
 /// Una línea por serie de la semana con algo sin resolver, omitido o tarde (en ese orden de
 /// prioridad), con el mismo recorrido que las estadísticas. Las series que no se pueden
-/// convertir ya las anotan las estadísticas.
+/// convertir ya las anotan las estadísticas. Lo que cubrió una suplente va en su propia línea, a
+/// su nombre ("Ana cubre a Laura"): es lo suyo, no de la titular.
 fn atencion(
     semana: &Estadisticas,
     cargado: &Cargado,
@@ -199,19 +237,34 @@ fn atencion(
     zona: &str,
 ) -> Vec<LineaAtencion> {
     let filtros = Filtros::rango(semana.desde, semana.hasta);
-    // Las partes de una serie que una ausencia afecta llegan seguidas: una línea por serie.
-    let (partes, _descartadas) = recorrer(cargado, &filtros, hoy, zona, |serie, _, _, lista| {
-        Ok(vec![(serie, lista)])
-    });
-    let mut por_serie: Vec<(&FilaSerie, Vec<Ocurrencia>)> = Vec::new();
-    for (serie, lista) in partes {
+    // Las partes de una serie que una ausencia afecta llegan seguidas: lo de la titular (o la
+    // serie entera) en una línea, y lo de cada suplente en otra.
+    let (partes, _descartadas) =
+        recorrer(cargado, &filtros, hoy, zona, |serie, _, parte, lista| {
+            let suplente = match parte {
+                Parte::Suplente(id) => Some(id),
+                Parte::Toda | Parte::Titular => None,
+            };
+            Ok(vec![(serie, suplente, lista)])
+        });
+    let mut por_serie: Vec<(&FilaSerie, Option<i64>, Vec<Ocurrencia>)> = Vec::new();
+    for (serie, suplente, lista) in partes {
         match por_serie.last_mut() {
-            Some((ultima, juntas)) if ultima.id == serie.id => juntas.extend(lista),
-            _ => por_serie.push((serie, lista)),
+            Some((ultima, de, juntas)) if ultima.id == serie.id && *de == suplente => {
+                juntas.extend(lista)
+            }
+            _ => por_serie.push((serie, suplente, lista)),
         }
     }
+    let nombre_de = |id: i64| {
+        semana
+            .por_persona
+            .iter()
+            .find(|g| g.id == Some(id))
+            .map(|g| g.nombre.clone())
+    };
     let mut lineas: Vec<LineaAtencion> = Vec::new();
-    for (serie, lista) in por_serie {
+    for (serie, suplente, lista) in por_serie {
         let resumen = Resumen::de(&lista, hoy);
         // Las sin resolver son las esperadas (hasta hoy) pendientes o atrasadas.
         let mas_vieja = lista
@@ -232,10 +285,15 @@ fn atencion(
         let (Some(motivo), Ok(a_cargo)) = (motivo, serie.a_cargo()) else {
             continue;
         };
+        // Lo cubierto, a nombre de la suplente; si no se sabe su nombre, el de la titular.
+        let suplente = suplente
+            .and_then(nombre_de)
+            .zip(nombre_de_la_titular(serie))
+            .map(|(suplente, titular)| format!("{suplente} cubre a {titular}"));
         lineas.push(LineaAtencion {
             serie_id: serie.id,
             titulo: serie.titulo.clone(),
-            responsable: a_cargo.texto(),
+            responsable: suplente.unwrap_or_else(|| a_cargo.texto()),
             motivo,
         });
     }

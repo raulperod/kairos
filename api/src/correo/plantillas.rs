@@ -9,7 +9,8 @@ use std::fmt::Write;
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 
 use crate::actividades::avisos::{
-    AvisoActividad, LineaAtencion, LineaPersona, MotivoAtencion, ResumenDia, SemanalEquipo,
+    AusenciaSemana, AvisoActividad, LineaAtencion, LineaPersona, MotivoAtencion, ResumenDia,
+    SemanalEquipo,
 };
 use crate::avisos::preferencias::{HORA_SEMANAL, Preferencias};
 use crate::permisos::Rol;
@@ -142,6 +143,27 @@ fn fecha_completa(fecha: NaiveDate) -> String {
         .copied()
         .unwrap_or_default();
     format!("{} {} de {}", dia_largo(fecha), fecha.day(), mes)
+}
+
+/// "5 de enero".
+fn dia_de_mes(fecha: NaiveDate) -> String {
+    let mes = MESES
+        .get(fecha.month0() as usize)
+        .copied()
+        .unwrap_or_default();
+    format!("{} de {mes}", fecha.day())
+}
+
+/// El periodo de una ausencia: "del 5 al 16 de enero", "del 28 de enero al 3 de febrero" o, de
+/// un solo día, "del 5 de enero".
+pub(crate) fn periodo(desde: NaiveDate, hasta: NaiveDate) -> String {
+    if desde == hasta {
+        format!("del {}", dia_de_mes(desde))
+    } else if desde.year() == hasta.year() && desde.month() == hasta.month() {
+        format!("del {} al {}", desde.day(), dia_de_mes(hasta))
+    } else {
+        format!("del {} al {}", dia_de_mes(desde), dia_de_mes(hasta))
+    }
 }
 
 /// `HH:MM`.
@@ -450,10 +472,14 @@ pub fn resumen(r: &ResumenDia, hora_resumen: NaiveTime, base: &str) -> Correo {
             .iter()
             .enumerate()
             .map(|(i, l)| {
+                let cubre = l
+                    .cubre_a
+                    .as_ref()
+                    .map_or(String::new(), |t| format!("Cubre a {}", escapar(t)));
                 tira(
                     &format!("desde<br>{}", dia_numero(l.fecha)),
                     &escapar(&l.titulo),
-                    "",
+                    &cubre,
                     i == 0,
                     AVISO,
                 )
@@ -467,7 +493,16 @@ pub fn resumen(r: &ResumenDia, hora_resumen: NaiveTime, base: &str) -> Correo {
         ));
         let _ = write!(texto, "\nATRASADAS ({n_atr})\n");
         for l in &r.atrasadas {
-            let _ = writeln!(texto, "  · {} — {}", l.titulo, desde(l.fecha, r.fecha));
+            let cubre = l
+                .cubre_a
+                .as_ref()
+                .map_or(String::new(), |t| format!(" · cubre a {t}"));
+            let _ = writeln!(
+                texto,
+                "  · {} — {}{cubre}",
+                l.titulo,
+                desde(l.fecha, r.fecha)
+            );
         }
     }
     if n_hoy > 0 {
@@ -488,10 +523,15 @@ pub fn resumen(r: &ResumenDia, hora_resumen: NaiveTime, base: &str) -> Correo {
                 };
                 // Dentro de su plazo: el último día, bajo el título. Con atraso ya hay dato.
                 let vence = match (l.atraso, l.vence) {
-                    (None, Some(v)) => format!("vence {}", dia_numero(v)),
-                    _ => String::new(),
+                    (None, Some(v)) => Some(format!("vence {}", dia_numero(v))),
+                    _ => None,
                 };
-                tira(&margen, &titulo, &vence, i == 0, TINTA2)
+                let cubre = l
+                    .cubre_a
+                    .as_ref()
+                    .map(|t| format!("Cubre a {}", escapar(t)));
+                let dato: Vec<String> = cubre.into_iter().chain(vence).collect();
+                tira(&margen, &titulo, &dato.join(" · "), i == 0, TINTA2)
             })
             .collect();
         let arriba = if n_atr > 0 { 28 } else { 24 };
@@ -509,9 +549,13 @@ pub fn resumen(r: &ResumenDia, hora_resumen: NaiveTime, base: &str) -> Correo {
                 (None, Some(v)) => format!(" · vence {}", dia_numero(v)),
                 _ => String::new(),
             };
+            let cubre = l
+                .cubre_a
+                .as_ref()
+                .map_or(String::new(), |t| format!(" · cubre a {t}"));
             let _ = writeln!(
                 texto,
-                "  {:<5}  {}{atraso}{vence}",
+                "  {:<5}  {}{atraso}{cubre}{vence}",
                 l.hora.as_deref().unwrap_or(""),
                 l.titulo
             );
@@ -617,6 +661,133 @@ pub fn asignacion(a: &AvisoActividad, asignada_por: &str, base: &str) -> Correo 
         html,
         texto,
     }
+}
+
+// ---------------------------------------------------------------- Ausencias
+
+/// Un aviso de ausencia: una frase y un botón. `frase_html` ya escapada.
+struct AvisoCorto<'a> {
+    asunto: String,
+    previa: String,
+    frase_html: String,
+    frase_texto: String,
+    /// La fecha tecleada de la cabeza.
+    registro: NaiveDate,
+    boton: &'a str,
+    /// Ruta dentro de Kairos (`/administracion#ausencias`).
+    ruta: &'a str,
+}
+
+const MOTIVO_AUSENCIAS: &str = "Te llega porque tienes activados los avisos de asignación.";
+
+fn aviso_corto(a: AvisoCorto, base: &str) -> Correo {
+    let base = sin_barra(base);
+    let enlace = format!("{base}{}", a.ruta);
+    let contenido = frase(&a.frase_html, 0) + &boton(a.boton, &escapar(&enlace));
+    let cuerpo = cabeza(&fecha_corta(a.registro)) + &hoja(&contenido);
+    let html = documento(
+        &a.asunto,
+        &a.previa,
+        &cuerpo,
+        &pie(MOTIVO_AUSENCIAS, &escapar(base)),
+    );
+    let mut texto = format!(
+        "Kairos · {}\n\n{}\n",
+        fecha_corta(a.registro),
+        a.frase_texto
+    );
+    final_texto(&mut texto, a.boton, &enlace, MOTIVO_AUSENCIAS, base);
+    Correo {
+        asunto: a.asunto,
+        html,
+        texto,
+    }
+}
+
+/// A quien decide: "Laura pidió ausencia del 5 al 16 de enero". Sin la nota de la solicitud.
+pub fn solicitud_ausencia(nombre: &str, desde: NaiveDate, hasta: NaiveDate, base: &str) -> Correo {
+    let periodo = periodo(desde, hasta);
+    aviso_corto(
+        AvisoCorto {
+            asunto: format!("Kairos · {nombre} pidió ausencia {periodo}"),
+            previa: "Apruébala o recházala en Administración.".to_string(),
+            frase_html: format!(
+                "<strong>{}</strong> pidió ausencia {periodo}.",
+                escapar(nombre)
+            ),
+            frase_texto: format!("{nombre} pidió ausencia {periodo}."),
+            registro: desde,
+            boton: "Revisar la solicitud",
+            ruta: "/administracion#ausencias",
+        },
+        base,
+    )
+}
+
+/// A la persona: "Tu ausencia del 5 al 16 de enero fue aprobada" (o "no fue aprobada").
+pub fn decision_ausencia(desde: NaiveDate, hasta: NaiveDate, aprobada: bool, base: &str) -> Correo {
+    let frase = frase_decision(desde, hasta, aprobada);
+    let previa = if aprobada {
+        "Tus actividades quedan pausadas o las cubre alguien más."
+    } else {
+        "En Mi cuenta ves el motivo, si lo hay."
+    };
+    aviso_corto(
+        AvisoCorto {
+            asunto: format!("Kairos · {frase}"),
+            previa: previa.to_string(),
+            frase_html: format!("{frase}."),
+            frase_texto: format!("{frase}."),
+            registro: desde,
+            boton: "Ver mis ausencias",
+            ruta: "/cuenta#ausencias",
+        },
+        base,
+    )
+}
+
+/// "Tu ausencia del 5 al 16 de enero fue aprobada" (o "no fue aprobada"), sin punto.
+pub(crate) fn frase_decision(desde: NaiveDate, hasta: NaiveDate, aprobada: bool) -> String {
+    let fue = if aprobada { "fue" } else { "no fue" };
+    format!("Tu ausencia {} {fue} aprobada", periodo(desde, hasta))
+}
+
+/// "Cubrirás 2 actividades de Laura del 5 al 16 de enero", sin punto.
+pub(crate) fn frase_suplencia(
+    titular: &str,
+    actividades: u32,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> String {
+    let actividades = cuenta(actividades as usize, "actividad", "actividades");
+    format!(
+        "Cubrirás {actividades} de {titular} {}",
+        periodo(desde, hasta)
+    )
+}
+
+/// A cada suplente: "Cubrirás 2 actividades de Laura del 5 al 16 de enero".
+pub fn suplencia(
+    titular: &str,
+    actividades: u32,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    base: &str,
+) -> Correo {
+    let frase_texto = frase_suplencia(titular, actividades, desde, hasta);
+    let frase_html = frase_suplencia(&escapar(titular), actividades, desde, hasta);
+    aviso_corto(
+        AvisoCorto {
+            asunto: format!("Kairos · {frase_texto}"),
+            previa: format!("Las verás en Hoy con la línea «Cubre a {titular}»."),
+            frase_html: format!("{frase_html}."),
+            frase_texto: format!("{frase_texto}."),
+            registro: desde,
+            boton: "Abrir Kairos",
+            ruta: "/",
+        },
+        base,
+    )
 }
 
 // ---------------------------------------------------------------- Previo
@@ -890,6 +1061,26 @@ fn bloque_equipo(e: &SemanalEquipo, arriba: Option<u32>) -> String {
             24,
         ));
     }
+    if !e.ausencias.is_empty() {
+        let filas: String = e
+            .ausencias
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                tira_sin_margen(
+                    &escapar(&a.nombre),
+                    &escapar(&periodo(a.desde, a.hasta)),
+                    i == 0,
+                )
+            })
+            .collect();
+        html.push_str(&separador(
+            &format!("Ausencias de la semana · {}", e.ausencias.len()),
+            &filas,
+            false,
+            24,
+        ));
+    }
     html
 }
 
@@ -992,7 +1183,17 @@ fn texto_equipo(titulo: &str, e: &SemanalEquipo) -> String {
             t.push_str(&linea_atencion(l));
         }
     }
+    if !e.ausencias.is_empty() {
+        let _ = write!(t, "\n\nAUSENCIAS DE LA SEMANA ({})", e.ausencias.len());
+        for a in &e.ausencias {
+            t.push_str(&linea_ausencia(a));
+        }
+    }
     t
+}
+
+fn linea_ausencia(a: &AusenciaSemana) -> String {
+    format!("\n  · {} — {}", a.nombre, periodo(a.desde, a.hasta))
 }
 
 fn linea_atencion(l: &LineaAtencion) -> String {

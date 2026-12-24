@@ -5,7 +5,9 @@
 use crate::actividades::a_cargo::nombre_de_equipo;
 use crate::actividades::avisos::{AvisoActividad, ResumenDia, SemanalEquipo};
 use crate::avisos::calendario::clave_previo;
-use crate::correo::plantillas::{cambio, cifra, cuenta, fecha_corta, sin_barra};
+use crate::correo::plantillas::{
+    cambio, cifra, cuenta, fecha_corta, frase_decision, frase_suplencia, periodo, sin_barra,
+};
 use chrono::NaiveDate;
 use serde::Serialize;
 
@@ -199,6 +201,62 @@ pub fn semanal(equipos: &[SemanalEquipo], base: &str) -> Notificacion {
     armar(&titulo, &partes.join(" · "), url, tag)
 }
 
+/// A quien decide: "Laura pidió ausencia del 5 al 16 de enero". La etiqueta es de la ausencia:
+/// una solicitud nueva de la misma la reemplaza.
+pub fn solicitud_ausencia(
+    nombre: &str,
+    ausencia_id: i64,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    base: &str,
+) -> Notificacion {
+    armar(
+        "Solicitud de ausencia",
+        &format!("{nombre} pidió ausencia {}", periodo(desde, hasta)),
+        format!("{}/administracion#ausencias", sin_barra(base)),
+        format!("kairos-ausencia-{ausencia_id}-solicitud"),
+    )
+}
+
+/// A la persona: "Tu ausencia del 5 al 16 de enero fue aprobada" (o "no fue aprobada").
+pub fn decision_ausencia(
+    ausencia_id: i64,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    aprobada: bool,
+    base: &str,
+) -> Notificacion {
+    let titulo = if aprobada {
+        "Ausencia aprobada"
+    } else {
+        "Ausencia no aprobada"
+    };
+    armar(
+        titulo,
+        &frase_decision(desde, hasta, aprobada),
+        format!("{}/cuenta#ausencias", sin_barra(base)),
+        format!("kairos-ausencia-{ausencia_id}-decision"),
+    )
+}
+
+/// A cada suplente: "Cubrirás 2 actividades de Laura del 5 al 16 de enero". Un cambio de
+/// suplencias de la misma ausencia reemplaza la anterior.
+pub fn suplencia(
+    titular: &str,
+    actividades: u32,
+    ausencia_id: i64,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    base: &str,
+) -> Notificacion {
+    armar(
+        "Nueva suplencia",
+        &frase_suplencia(titular, actividades, desde, hasta),
+        format!("{}/", sin_barra(base)),
+        format!("kairos-ausencia-{ausencia_id}-suplencia"),
+    )
+}
+
 /// La notificación de prueba de Mi cuenta. `clave` es la de su reclamo (el instante al minuto):
 /// cada prueba tiene su etiqueta y la siguiente no reemplaza en silencio a la anterior.
 pub fn prueba(clave: &str, base: &str) -> Notificacion {
@@ -233,6 +291,7 @@ mod pruebas {
             serie_id,
             titulo: titulo.into(),
             fecha: fecha(2026, 11, dia),
+            cubre_a: None,
         }
     }
 
@@ -243,6 +302,7 @@ mod pruebas {
             hora: hora.map(Into::into),
             atraso: None,
             vence: None,
+            cubre_a: None,
         }
     }
 
@@ -292,6 +352,7 @@ mod pruebas {
                     motivo: MotivoAtencion::Omitida(1),
                 })
                 .collect(),
+            ausencias: Vec::new(),
         }
     }
 
@@ -346,6 +407,34 @@ mod pruebas {
         // Vacío: no debería llegar, pero no hay pánico.
         let n = resumen(&resumen_de(0, vec![]), BASE);
         assert_eq!(n.titulo, "Tu día: nada pendiente");
+    }
+
+    #[test]
+    fn avisos_de_ausencia() {
+        let (desde, hasta) = (fecha(2027, 1, 5), fecha(2027, 1, 16));
+        let n = solicitud_ausencia("Laura", 30, desde, hasta, BASE);
+        assert_eq!(n.titulo, "Solicitud de ausencia");
+        assert_eq!(n.cuerpo, "Laura pidió ausencia del 5 al 16 de enero");
+        assert_eq!(n.url, "https://kairos.example.com/administracion#ausencias");
+        assert_eq!(n.tag, "kairos-ausencia-30-solicitud");
+        let n = decision_ausencia(30, desde, hasta, true, &format!("{BASE}/"));
+        assert_eq!(n.titulo, "Ausencia aprobada");
+        assert_eq!(n.cuerpo, "Tu ausencia del 5 al 16 de enero fue aprobada");
+        assert_eq!(n.url, "https://kairos.example.com/cuenta#ausencias");
+        assert_eq!(n.tag, "kairos-ausencia-30-decision");
+        let n = decision_ausencia(30, desde, hasta, false, BASE);
+        assert_eq!(n.titulo, "Ausencia no aprobada");
+        assert_eq!(n.cuerpo, "Tu ausencia del 5 al 16 de enero no fue aprobada");
+        let n = suplencia("Laura", 2, 30, desde, hasta, BASE);
+        assert_eq!(n.titulo, "Nueva suplencia");
+        assert_eq!(
+            n.cuerpo,
+            "Cubrirás 2 actividades de Laura del 5 al 16 de enero"
+        );
+        assert_eq!(n.url, "https://kairos.example.com/");
+        assert_eq!(n.tag, "kairos-ausencia-30-suplencia");
+        let n = suplencia("Laura", 1, 30, desde, desde, BASE);
+        assert_eq!(n.cuerpo, "Cubrirás 1 actividad de Laura del 5 de enero");
     }
 
     #[test]

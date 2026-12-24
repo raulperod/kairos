@@ -1,16 +1,19 @@
 //! Pruebas del contenido de los avisos: resumen del día, semanal del equipo y repetición.
 
+use super::alcance::Alcance;
 use super::avisos::*;
+use super::estadisticas::PersonaPeriodos;
 use super::estadisticas::{Estadisticas, estadisticas};
 use super::filas::{FilaOcurrencia, FilaSerie};
 use super::filtros::Filtros;
 use super::pruebas_estadisticas::todas_las_personas;
 use super::pruebas_vista::{
-    ZONA, a_cargo_de_una, ana, cargado, completada, f, fila, hoy, lunes, ocurrencia,
+    ZONA, a_cargo_de_una, ana, ausencia_de_laura, cargado, completada, con_ausencias, cubre_ana,
+    de_laura, f, fila, hoy, laura, lunes, ocurrencia,
 };
 use super::vista::{Hoy, SituacionItem, armar_hoy};
 use crate::recurrencia::{DiasSemana, Posicion, Regla};
-use chrono::{Days, Weekday};
+use chrono::{Days, NaiveDate, Weekday};
 
 /// La vista Hoy (de Ana) con estas filas.
 fn vista(series: &[FilaSerie], ocurrencias: &[FilaOcurrencia]) -> Hoy {
@@ -69,11 +72,13 @@ fn resumen_lista_atrasadas_y_hoy_sin_lo_resuelto() {
                 serie_id: 1,
                 titulo: "Revisar licencias".to_string(),
                 fecha: f("2026-10-05"),
+                cubre_a: None,
             },
             LineaAtrasada {
                 serie_id: 5,
                 titulo: "Inventario de cómputo".to_string(),
                 fecha: f("2026-10-19"),
+                cubre_a: None,
             },
         ]
     );
@@ -86,6 +91,7 @@ fn resumen_lista_atrasadas_y_hoy_sin_lo_resuelto() {
             hora: None,
             atraso: None,
             vence: None,
+            cubre_a: None,
         }]
     );
     // Solo con atrasadas también se envía.
@@ -113,6 +119,7 @@ fn resumen_serie_de_hoy_con_atraso_no_se_duplica_y_su_linea_de_hoy_lo_lleva() {
             hora: None,
             atraso: Some((f("2026-11-08"), 2)),
             vence: None,
+            cubre_a: None,
         }]
     );
 }
@@ -503,6 +510,118 @@ fn semanal_sin_nada_que_contar() {
         ..vacio
     };
     assert!(!solo_atencion.sin_nada_que_contar());
+    // Solo con ausencias, también.
+    let solo_ausencias = SemanalEquipo {
+        ausencias: vec![AusenciaSemana {
+            nombre: "Laura".to_string(),
+            desde: f("2026-11-05"),
+            hasta: f("2026-11-16"),
+        }],
+        ..semanal(&[], &[])
+    };
+    assert!(!solo_ausencias.sin_nada_que_contar());
+}
+
+#[test]
+fn ausencias_de_la_semana_solo_las_que_la_tocan() {
+    let ausencias = [
+        ("Laura".to_string(), f("2026-11-05"), f("2026-11-16")),
+        ("Beto".to_string(), f("2026-10-20"), f("2026-11-02")),
+        ("Ana".to_string(), f("2026-11-02"), f("2026-11-03")),
+        // Termina antes del lunes o empieza después del domingo: fuera.
+        ("Zoe".to_string(), f("2026-10-20"), f("2026-11-01")),
+        ("Ciro".to_string(), f("2026-11-09"), f("2026-11-10")),
+    ];
+    let lista = ausencias_de_la_semana(&ausencias, f("2026-11-02"), f("2026-11-08"));
+    let nombres: Vec<(&str, NaiveDate, NaiveDate)> = lista
+        .iter()
+        .map(|a| (a.nombre.as_str(), a.desde, a.hasta))
+        .collect();
+    assert_eq!(
+        nombres,
+        vec![
+            ("Beto", f("2026-10-20"), f("2026-11-02")),
+            ("Ana", f("2026-11-02"), f("2026-11-03")),
+            ("Laura", f("2026-11-05"), f("2026-11-16")),
+        ]
+    );
+}
+
+// ---- Ausencias y suplentes ----
+
+#[test]
+fn resumen_de_la_suplente_incluye_lo_cubierto_y_dice_a_quien_cubre() {
+    // Ana (7) cubre la 20 de Laura del 9 al 12; hoy es 10: la del 9 está atrasada y la de hoy,
+    // pendiente. Ana trae también su propia diaria (2).
+    let series = [
+        FilaSerie {
+            arrastrar: 1,
+            ..de_laura(20)
+        },
+        fila(2),
+    ];
+    let ausencias = [ausencia_de_laura("2026-11-09", "2026-11-12")];
+    let tramos = [cubre_ana(20, "2026-11-09", "2026-11-12")];
+    let de_ana = con_ausencias(&series, &[], &ausencias, &tramos, Alcance::Persona(7));
+    let resumen = resumen_dia(&armar_hoy(&de_ana, &ana(), hoy(), ZONA)).expect("hay pendientes");
+    let hoy_lineas: Vec<(i64, Option<&str>)> = resumen
+        .hoy
+        .iter()
+        .map(|l| (l.serie_id, l.cubre_a.as_deref()))
+        .collect();
+    assert_eq!(hoy_lineas, vec![(2, None), (20, Some("Laura"))]);
+    let atraso = resumen
+        .hoy
+        .iter()
+        .find(|l| l.serie_id == 20)
+        .unwrap()
+        .atraso;
+    assert_eq!(atraso, Some((f("2026-11-09"), 1)));
+    // La vista de Laura dice que está ausente (con eso el revisor no le manda el resumen) y no
+    // trae lo que cubre Ana.
+    let de_laura_carga = con_ausencias(&series[..1], &[], &ausencias, &tramos, Alcance::Persona(8));
+    let vista_laura = armar_hoy(&de_laura_carga, &laura(), hoy(), ZONA);
+    assert_eq!(vista_laura.ausente_hasta, Some(f("2026-11-12")));
+    let resumen_laura = resumen_dia(&vista_laura).expect("trae lo de antes de la ausencia");
+    assert!(resumen_laura.hoy.is_empty());
+    assert!(resumen_laura.atrasadas.iter().all(|l| l.cubre_a.is_none()));
+}
+
+#[test]
+fn atencion_de_lo_cubierto_va_a_nombre_de_la_suplente() {
+    // Semana del 2 al 8; Laura se ausenta del 5 al 8 y Ana cubre la 20. Laura dejó sin resolver
+    // el 3 y Ana, el 6: dos líneas de la misma serie, cada una a su nombre.
+    let series = [de_laura(20)];
+    let mut ocurrencias = dias(20, "2026-11-02", "a-a");
+    ocurrencias.extend(dias(20, "2026-11-05", "a-aa"));
+    let ausencias = [ausencia_de_laura("2026-11-05", "2026-11-08")];
+    let tramos = [cubre_ana(20, "2026-11-05", "2026-11-08")];
+    let c = con_ausencias(
+        &series,
+        &ocurrencias,
+        &ausencias,
+        &tramos,
+        Alcance::Equipo(4),
+    );
+    let personas = vec![persona(8, "Laura"), persona(7, "Ana")];
+    let de_la_semana = estadisticas(&c, &c, &personas, &semana(), hoy(), ZONA);
+    let anterior = calcular(&[], &[], &periodo("2026-10-26", "2026-11-01"));
+    let s = semanal_equipo(4, "Sistemas", &de_la_semana, &anterior, &c, hoy(), ZONA);
+    let lineas: Vec<(&str, MotivoAtencion)> = s
+        .atencion
+        .iter()
+        .map(|l| (l.responsable.as_str(), l.motivo))
+        .collect();
+    assert_eq!(
+        lineas,
+        vec![
+            ("Laura", MotivoAtencion::SinResolverDesde(f("2026-11-03"))),
+            (
+                "Ana cubre a Laura",
+                MotivoAtencion::SinResolverDesde(f("2026-11-06"))
+            ),
+        ]
+    );
 }
 
 // ---- Plazo en días ----
@@ -556,6 +675,7 @@ fn linea_atrasada_usa_vence_sin_racha() {
             serie_id: 1,
             titulo: "Serie 1".to_string(),
             fecha: f("2026-11-06"),
+            cubre_a: None,
         }]
     );
 }
@@ -582,5 +702,14 @@ fn de_unica(id: i64, inicio: &str, plazo: i64) -> FilaSerie {
     FilaSerie {
         a_cargo: a_cargo_de_una(7, "Ana", Some(4)),
         ..unica_con_plazo(id, inicio, plazo)
+    }
+}
+
+/// Una persona sin periodos en ningún equipo.
+fn persona(id: i64, nombre: &str) -> PersonaPeriodos {
+    PersonaPeriodos {
+        id,
+        nombre: nombre.to_string(),
+        periodos_por_equipo: Default::default(),
     }
 }

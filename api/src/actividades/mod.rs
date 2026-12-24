@@ -26,8 +26,9 @@ pub use a_cargo::{
 };
 pub use alcance::{Alcance, DIAS_MAXIMOS_CALENDARIO, alcance_pedido, rango};
 pub use avisos::{
-    ATENCION_MAXIMA, AvisoActividad, LineaAtencion, LineaAtrasada, LineaHoy, LineaPersona,
-    MotivoAtencion, ResumenDia, SemanalEquipo, repeticion, resumen_dia, semanal_equipo,
+    ATENCION_MAXIMA, AusenciaSemana, AvisoActividad, LineaAtencion, LineaAtrasada, LineaHoy,
+    LineaPersona, MotivoAtencion, ResumenDia, SemanalEquipo, ausencias_de_la_semana, repeticion,
+    resumen_dia, semanal_equipo,
 };
 pub use calendario::{Calendario, armar_calendario};
 pub use cuerpo::{

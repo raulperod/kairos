@@ -462,6 +462,121 @@ describe("semanal", () => {
   }, LENTA);
 });
 
+/** SQL de una ausencia aprobada de `usuario` (sin pasar por la API: no deja entrada en la bitácora). */
+function sqlAusencia(usuario: number, desde: string, hasta: string): string {
+  return `INSERT INTO ausencias (usuario_id, desde, hasta, estado, creada_por, creada_en, actualizada_en)
+          VALUES (${lit(usuario)}, ${lit(desde)}, ${lit(hasta)}, 'aprobada', ${lit(usuario)},
+            '2026-11-01T12:00:00Z', '2026-11-01T12:00:00Z')`;
+}
+
+/** SQL del tramo en que `suplente` cubre la única serie de `titular` en su última ausencia. */
+function sqlSuplencia(titular: number, suplente: number, desde: string, hasta: string): string {
+  return `INSERT INTO suplencias (ausencia_id, serie_id, suplente_id, desde, hasta)
+          VALUES ((SELECT max(id) FROM ausencias WHERE usuario_id = ${lit(titular)}),
+            (SELECT id FROM series WHERE responsable_id = ${lit(titular)}), ${lit(suplente)},
+            ${lit(desde)}, ${lit(hasta)})`;
+}
+
+describe("ausencias", () => {
+  const T = local("2026-11-17", "10:00");
+
+  it("el resumen no sale para la persona ausente", async () => {
+    const equipo = sembrarEquipo(`Equipo Ausente ${SUFIJO}`);
+    const [ausente, presente] = sembrar([
+      { nombre: "Aurora Ausente", equipoId: equipo },
+      { nombre: "Pedro Presente", equipoId: equipo },
+    ]);
+    // Aurora tiene algo atrasado de antes de la ausencia (el 16): ni así se le manda.
+    sql(`${sqlPreferencias(ausente.id, { resumen: "07:30", previo: 15 })};
+         ${sqlPreferencias(presente.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: ausente.id, titulo: "Ronda de Aurora", hora: "08:00", desde: "2026-11-16" })};
+         ${sqlSerie({ responsable: presente.id, titulo: "Ronda de Pedro", desde: "2026-11-17" })};
+         ${sqlAusencia(ausente.id, "2026-11-17", "2026-11-20")}`);
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1 });
+    // Tampoco el previo de las 07:45.
+    expect(await pasada(local("2026-11-17", "07:45"))).toMatchObject({ enviados: 0 });
+    expect(correosDe(presente.correo)).toHaveLength(1);
+    expect(correosDe(ausente.correo)).toHaveLength(0);
+    expect(sql(`SELECT id FROM avisos_enviados WHERE usuario_id = ${lit(ausente.id)}`)).toEqual([]);
+    // Al día siguiente de que termina, vuelve a recibirlo.
+    expect(await pasada(local("2026-11-21", "07:30"))).toMatchObject({ enviados: 2 });
+    expect(correosDe(ausente.correo)).toHaveLength(1);
+  }, LENTA);
+
+  it("el resumen de la suplente incluye lo cubierto", async () => {
+    const equipo = sembrarEquipo(`Equipo Suplencia ${SUFIJO}`);
+    const [titular, suplente] = sembrar([
+      { nombre: "Teresa Titular", equipoId: equipo },
+      { nombre: "Sonia Suplente", equipoId: equipo },
+    ]);
+    sql(`${sqlPreferencias(titular.id, {})}; ${sqlPreferencias(suplente.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: titular.id, titulo: "Conciliar caja chica", desde: "2026-11-17" })};
+         ${sqlAusencia(titular.id, "2026-11-17", "2026-11-20")};
+         ${sqlSuplencia(titular.id, suplente.id, "2026-11-17", "2026-11-20")}`);
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1 });
+    const [correo] = correosDe(suplente.correo);
+    expect(correo.cuerpo.subject).toBe("Kairos · Tu día — martes 17 nov: 1 para hoy");
+    expect(correo.cuerpo.text).toContain("Conciliar caja chica · cubre a Teresa Titular");
+    expect(correo.cuerpo.html).toContain("Cubre a Teresa Titular");
+    expect(correosDe(titular.correo)).toHaveLength(0);
+  }, LENTA);
+
+  it("la solicitud genera un aviso al jefe", async () => {
+    const equipo = sembrarEquipo(`Equipo Solicitud ${SUFIJO}`);
+    const otro = sembrarEquipo(`Equipo Ajeno Solicitud ${SUFIJO}`);
+    const [jefa, miembro, ajeno] = sembrar([
+      { nombre: "Josefina Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Laura Solicitante", equipoId: equipo },
+      { nombre: "Jacinto Ajeno", rol: "jefe", equipoId: otro },
+    ]);
+    sql([jefa, miembro, ajeno].map((u) => sqlPreferencias(u.id, { asignacion: true })).join("; "));
+    const m = await conSesion(miembro, T);
+    const creada = await exigir<{ id: number; estado: string }>(await api(m, "POST", "/api/ausencias", {
+      usuario_id: miembro.id, desde: "2026-11-23", hasta: "2026-11-27", nota: "Vacaciones",
+    }, T), 201);
+    expect(creada.estado).toBe("solicitada");
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 1 });
+    expect(await pasada(T + 10 * 60_000)).toMatchObject({ enviados: 0 });
+    expect(correosDe(ajeno.correo)).toHaveLength(0);
+    expect(correosDe(miembro.correo)).toHaveLength(0);
+    const [correo] = correosDe(jefa.correo);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'ausencia.solicitar' AND entidad_id = ${lit(creada.id)}`);
+    expect(correo.cabeceras["idempotency-key"]).toBe(`kairos-${jefa.id}-asignacion-ausencia-${entrada.id}`);
+    expect(correo.cuerpo.subject).toBe("Kairos · Laura Solicitante pidió ausencia del 23 al 27 de noviembre");
+    expect(correo.cuerpo.text).toContain("/administracion#ausencias");
+    // La nota no va en el aviso.
+    expect(correo.cuerpo.html).not.toContain("Vacaciones");
+    expect(correo.cuerpo.text).not.toContain("Vacaciones");
+  }, LENTA);
+
+  it("la aprobación avisa a la persona y a la suplente, y la solicitud ya decidida no", async () => {
+    const equipo = sembrarEquipo(`Equipo Aprobación ${SUFIJO}`);
+    const [jefa, miembro, suplente] = sembrar([
+      { nombre: "Jimena Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Lidia Titular", equipoId: equipo },
+      { nombre: "Ana Cubre", equipoId: equipo },
+    ]);
+    sql(`${[jefa, miembro, suplente].map((u) => sqlPreferencias(u.id, { asignacion: true })).join("; ")};
+         ${sqlSerie({ responsable: miembro.id, titulo: "Reporte de caja", desde: "2026-11-17" })}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(miembro.id)}`);
+    const m = await conSesion(miembro, T);
+    const j = await conSesion(jefa, T);
+    const creada = await exigir<{ id: number; version: number }>(await api(m, "POST", "/api/ausencias", {
+      usuario_id: miembro.id, desde: "2026-11-23", hasta: "2026-11-27",
+    }, T), 201);
+    await exigir(await api(j, "PUT", `/api/ausencias/${creada.id}`, {
+      version: creada.version, aprobar: true, suplencias: [{ serie_id: serie.id, suplente_id: suplente.id }],
+    }, T), 200);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 2 });
+    expect(await pasada(T + 10 * 60_000)).toMatchObject({ enviados: 0 });
+    expect(correosDe(jefa.correo)).toHaveLength(0);
+    const [decision] = correosDe(miembro.correo);
+    expect(decision.cuerpo.subject).toBe("Kairos · Tu ausencia del 23 al 27 de noviembre fue aprobada");
+    const [cubre] = correosDe(suplente.correo);
+    expect(cubre.cuerpo.subject).toBe("Kairos · Cubrirás 1 actividad de Lidia Titular del 23 al 27 de noviembre");
+  }, LENTA);
+});
+
 describe("fallos de Resend", () => {
   it("fallo_500_se_reintenta_en_la_siguiente_pasada", async () => {
     const [m] = sembrar([{ nombre: "Rita Reintento" }]);

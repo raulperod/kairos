@@ -2,8 +2,8 @@
 
 use super::plantillas::*;
 use crate::actividades::avisos::{
-    AvisoActividad, LineaAtencion, LineaAtrasada, LineaHoy, LineaPersona, MotivoAtencion,
-    ResumenDia, SemanalEquipo, resumen_dia,
+    AusenciaSemana, AvisoActividad, LineaAtencion, LineaAtrasada, LineaHoy, LineaPersona,
+    MotivoAtencion, ResumenDia, SemanalEquipo, resumen_dia,
 };
 use crate::actividades::vista::{Hoy, Item, SituacionItem, SubtareaItem};
 use crate::actividades::{ACargo, ResponsableSerie};
@@ -26,6 +26,7 @@ fn atrasada(serie_id: i64, titulo: &str, fecha: &str) -> LineaAtrasada {
         serie_id,
         titulo: titulo.to_string(),
         fecha: f(fecha),
+        cubre_a: None,
     }
 }
 
@@ -36,6 +37,7 @@ fn de_hoy(serie_id: i64, titulo: &str, hora: Option<&str>) -> LineaHoy {
         hora: hora.map(str::to_string),
         atraso: None,
         vence: None,
+        cubre_a: None,
     }
 }
 
@@ -124,6 +126,7 @@ fn sistemas() -> SemanalEquipo {
                 MotivoAtencion::Tarde(3),
             ),
         ],
+        ausencias: Vec::new(),
     }
 }
 
@@ -157,6 +160,7 @@ fn soporte() -> SemanalEquipo {
                 MotivoAtencion::Omitida(1),
             ),
         ],
+        ausencias: Vec::new(),
     }
 }
 
@@ -930,4 +934,157 @@ fn tira_del_resumen_dice_vence() {
     // Con `vence` igual a hoy (o sin él) no se agrega dato.
     let sin = resumen(&resumen_ivan(), hora(7, 30), BASE);
     assert!(!sin.html.contains("vence") && !sin.texto.contains("vence"));
+}
+
+// ---------------------------------------------------------------- Ausencias
+
+#[test]
+fn periodo_de_una_ausencia() {
+    assert_eq!(
+        periodo(f("2027-01-05"), f("2027-01-16")),
+        "del 5 al 16 de enero"
+    );
+    assert_eq!(
+        periodo(f("2027-01-28"), f("2027-02-03")),
+        "del 28 de enero al 3 de febrero"
+    );
+    assert_eq!(
+        periodo(f("2026-12-28"), f("2027-01-03")),
+        "del 28 de diciembre al 3 de enero"
+    );
+    assert_eq!(periodo(f("2027-01-05"), f("2027-01-05")), "del 5 de enero");
+}
+
+#[test]
+fn correo_de_solicitud() {
+    let c = solicitud_ausencia("Laura <Pérez>", f("2027-01-05"), f("2027-01-16"), BASE);
+    assert_eq!(
+        c.asunto,
+        "Kairos · Laura <Pérez> pidió ausencia del 5 al 16 de enero"
+    );
+    assert!(
+        c.html
+            .contains("<strong>Laura &lt;Pérez&gt;</strong> pidió ausencia del 5 al 16 de enero.")
+    );
+    assert!(
+        c.html
+            .contains("href=\"https://kairos.example.com/administracion#ausencias\"")
+    );
+    assert!(c.html.contains("Revisar la solicitud"));
+    assert!(c.html.contains("tienes activados los avisos de asignación"));
+    assert!(
+        c.texto.starts_with(
+            "Kairos · mar 5 ene\n\nLaura <Pérez> pidió ausencia del 5 al 16 de enero.\n"
+        )
+    );
+    assert!(
+        c.texto
+            .contains("Revisar la solicitud: https://kairos.example.com/administracion#ausencias")
+    );
+    assert!(
+        c.texto
+            .contains("Cambiar mis avisos: https://kairos.example.com/cuenta#avisos")
+    );
+}
+
+#[test]
+fn correo_de_decision() {
+    let c = decision_ausencia(f("2027-01-05"), f("2027-01-16"), true, BASE);
+    assert_eq!(
+        c.asunto,
+        "Kairos · Tu ausencia del 5 al 16 de enero fue aprobada"
+    );
+    assert!(
+        c.texto
+            .contains("Tu ausencia del 5 al 16 de enero fue aprobada.")
+    );
+    assert!(
+        c.html
+            .contains("href=\"https://kairos.example.com/cuenta#ausencias\"")
+    );
+    let c = decision_ausencia(f("2027-01-05"), f("2027-01-16"), false, BASE);
+    assert_eq!(
+        c.asunto,
+        "Kairos · Tu ausencia del 5 al 16 de enero no fue aprobada"
+    );
+}
+
+#[test]
+fn correo_de_suplencia() {
+    let c = suplencia("Laura", 2, f("2027-01-05"), f("2027-01-16"), BASE);
+    assert_eq!(
+        c.asunto,
+        "Kairos · Cubrirás 2 actividades de Laura del 5 al 16 de enero"
+    );
+    assert!(
+        c.html
+            .contains("Cubrirás 2 actividades de Laura del 5 al 16 de enero.")
+    );
+    assert!(c.html.contains("Cubre a Laura"));
+    assert!(c.html.contains("href=\"https://kairos.example.com/\""));
+    assert!(
+        c.texto
+            .contains("Cubrirás 2 actividades de Laura del 5 al 16 de enero.")
+    );
+    let una = suplencia("Ana & Co", 1, f("2027-01-05"), f("2027-01-05"), BASE);
+    assert_eq!(
+        una.asunto,
+        "Kairos · Cubrirás 1 actividad de Ana & Co del 5 de enero"
+    );
+    assert!(
+        una.html
+            .contains("Cubrirás 1 actividad de Ana &amp; Co del 5 de enero.")
+    );
+}
+
+#[test]
+fn semanal_con_ausencias() {
+    let mut equipo = sistemas();
+    equipo.ausencias = vec![
+        AusenciaSemana {
+            nombre: "Jorge Salas".to_string(),
+            desde: f("2026-11-02"),
+            hasta: f("2026-11-10"),
+        },
+        AusenciaSemana {
+            nombre: "Paola <E>".to_string(),
+            desde: f("2026-11-13"),
+            hasta: f("2026-11-20"),
+        },
+    ];
+    let c = semanal(&[equipo], BASE);
+    assert!(c.html.contains("Ausencias de la semana · 2"), "{}", c.html);
+    assert!(c.html.contains("Paola &lt;E&gt;"));
+    assert!(c.html.contains("del 2 al 10 de noviembre"));
+    assert!(
+        c.texto.contains(
+            "AUSENCIAS DE LA SEMANA (2)\n  · Jorge Salas — del 2 al 10 de noviembre\n  · Paola <E> — del 13 al 20 de noviembre"
+        ),
+        "{}",
+        c.texto
+    );
+    // Sin ausencias, no hay sección.
+    let sin = semanal(&[sistemas()], BASE);
+    assert!(!sin.html.contains("Ausencias") && !sin.texto.contains("AUSENCIAS"));
+}
+
+#[test]
+fn resumen_de_la_suplente_dice_a_quien_cubre() {
+    let mut r = resumen_ivan();
+    r.atrasadas[0].cubre_a = Some("Laura".to_string());
+    r.hoy[2].cubre_a = Some("Laura".to_string());
+    r.hoy[2].vence = Some(f("2026-11-18"));
+    let c = resumen(&r, hora(7, 30), BASE);
+    assert_eq!(c.html.matches("Cubre a Laura").count(), 2, "{}", c.html);
+    assert!(c.html.contains("Cubre a Laura · vence mié 18"));
+    assert!(
+        c.texto
+            .contains("Revisar licencias de antivirus — desde el viernes · cubre a Laura"),
+        "{}",
+        c.texto
+    );
+    assert!(
+        c.texto
+            .contains("Actualizar inventario de consumibles · cubre a Laura · vence mié 18")
+    );
 }
