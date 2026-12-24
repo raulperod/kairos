@@ -22,6 +22,7 @@ fn ausencia(desde: u32, hasta: u32) -> Ausencia {
 
 fn tramo(serie_id: i64, suplente_id: i64, desde: u32, hasta: u32) -> Tramo {
     Tramo {
+        ausencia_id: 1,
         serie_id,
         suplente_id,
         desde: dia(desde),
@@ -238,6 +239,21 @@ fn rearmar_acortada_a_ayer_no_deja_tramos_invertidos() {
         rearmar_tramos(&actuales, &[(11, 4), (12, 6)], &ausencia(5, 9), dia(10)),
         vec![tramo(11, 4, 5, 9)]
     );
+}
+
+#[test]
+fn rearmar_pone_el_id_de_la_ausencia_a_los_nuevos() {
+    let otra = Ausencia {
+        id: 9,
+        ..ausencia(5, 15)
+    };
+    let actual = Tramo {
+        ausencia_id: 9,
+        ..tramo(11, 4, 5, 15)
+    };
+    let tramos = rearmar_tramos(&[actual], &[(11, 6), (12, 4)], &otra, dia(10));
+    assert_eq!(tramos.len(), 3);
+    assert!(tramos.iter().all(|t| t.ausencia_id == 9));
 }
 
 #[test]

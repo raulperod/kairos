@@ -77,6 +77,7 @@ pub struct Ausencia {
 /// El tramo de una serie que cubre una suplente; ambos extremos incluidos.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tramo {
+    pub ausencia_id: i64,
     pub serie_id: i64,
     pub suplente_id: i64,
     pub desde: NaiveDate,
@@ -103,6 +104,7 @@ impl TryFrom<&FilaSuplencia> for Tramo {
     fn try_from(fila: &FilaSuplencia) -> Resultado<Tramo> {
         let corrupta = || ErrorApi::Interno(format!("suplencia {}: fecha ilegible", fila.id));
         Ok(Tramo {
+            ausencia_id: fila.ausencia_id,
             serie_id: fila.serie_id,
             suplente_id: fila.suplente_id,
             desde: fecha_estricta(&fila.desde).ok_or_else(corrupta)?,
@@ -184,6 +186,7 @@ mod pruebas {
         assert_eq!(
             Tramo::try_from(&suplencia()),
             Ok(Tramo {
+                ausencia_id: 7,
                 serie_id: 11,
                 suplente_id: 4,
                 desde: dia(2026, 12, 28),

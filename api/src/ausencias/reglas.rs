@@ -131,6 +131,7 @@ pub fn rearmar_tramos(
     for &(serie_id, suplente_id) in pedido {
         if !siguen.contains(&(serie_id, suplente_id)) {
             tramos.push(Tramo {
+                ausencia_id: ausencia.id,
                 serie_id,
                 suplente_id,
                 desde: inicio,

@@ -23,9 +23,10 @@ fn ausencia(id: i64, usuario_id: i64, desde: u32, hasta: u32) -> Ausencia {
     }
 }
 
-/// Iván cubre la serie 1 en esos días.
+/// Iván cubre la serie 1 en esos días de la ausencia 1.
 fn cubre_ivan(desde: u32, hasta: u32) -> Tramo {
     Tramo {
+        ausencia_id: 1,
         serie_id: 1,
         suplente_id: IVAN,
         desde: dic(desde),
@@ -108,7 +109,10 @@ fn las_pausas_salen_en_orden_y_se_unen_los_dias_seguidos() {
             ausencia(2, ANA, 9, 12),
             ausencia(1, ANA, 5, 8),
         ],
-        &[cubre_ivan(22, 23)],
+        &[Tramo {
+            ausencia_id: 3,
+            ..cubre_ivan(22, 23)
+        }],
     );
     assert_eq!(
         cobertura.pausas_virtuales(1),
@@ -124,6 +128,27 @@ fn un_tramo_fuera_de_la_ausencia_no_cubre() {
     assert_eq!(cobertura.suplente(1, dic(17)), None);
     assert_eq!(cobertura.suplente(1, dic(5)), Some(IVAN));
     assert!(cobertura.pausas_virtuales(1).is_empty());
+}
+
+#[test]
+fn tramo_de_otra_titular_no_aplica() {
+    // La serie era de Ana y ahora es de Iván; las dos ausencias son de las mismas fechas.
+    let de_ivan = FilaSerie {
+        a_cargo: a_cargo_de_una(IVAN, "Iván", Some(4)),
+        ..fila(1)
+    };
+    let de_ana = Tramo {
+        suplente_id: 9,
+        ..cubre_ivan(5, 16)
+    };
+    let cobertura = Cobertura::calcular(
+        &[de_ivan],
+        &[ausencia(1, ANA, 5, 16), ausencia(2, IVAN, 5, 16)],
+        &[de_ana],
+    );
+    assert_eq!(cobertura.titular(1), Some(IVAN));
+    assert_eq!(cobertura.pausas_virtuales(1), vec![pausa(5, 16)]);
+    assert!((5..=16).all(|d| cobertura.suplente(1, dic(d)).is_none()));
 }
 
 #[test]

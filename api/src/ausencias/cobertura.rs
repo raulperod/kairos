@@ -125,10 +125,11 @@ fn afectada(titular: i64, ausencias: &[Ausencia], tramos: &[&Tramo]) -> Option<S
             .iter_days()
             .take_while(|d| *d <= ausencia.hasta)
         {
-            // Una suplente que ese día también está ausente no cubre.
+            // Solo valen los tramos de esta ausencia: uno de una titular anterior de la serie no
+            // aplica. Una suplente que ese día también está ausente no cubre.
             let suplente = tramos
                 .iter()
-                .find(|t| t.desde <= dia && dia <= t.hasta)
+                .find(|t| t.ausencia_id == ausencia.id && t.desde <= dia && dia <= t.hasta)
                 .map(|t| t.suplente_id)
                 .filter(|&s| ausencia_en(ausencias, s, dia).is_none());
             match suplente {
