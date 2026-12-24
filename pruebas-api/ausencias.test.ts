@@ -577,14 +577,16 @@ describe("Hoy y bitácora", () => {
     }]]);
     expect(filasDe(c.id)).toEqual([
       [e.luis.id, "ausencia.solicitar", { usuario_id: e.luis.id, desde: "2026-11-24", hasta: "2026-11-24" }],
-      [e.jefa.id, "ausencia.rechazar", { usuario_id: e.luis.id, desde: "2026-11-24", hasta: "2026-11-24", motivo: "Cierre" }],
+      [e.jefa.id, "ausencia.rechazar", { usuario_id: e.luis.id, desde: "2026-11-24", hasta: "2026-11-24" }],
     ]);
     expect(filasDe(d.id)).toEqual([
       [e.otra.id, "ausencia.solicitar", { usuario_id: e.otra.id, desde: "2026-11-24", hasta: "2026-11-24" }],
       [e.otra.id, "ausencia.retirar", { usuario_id: e.otra.id, desde: "2026-11-24", hasta: "2026-11-24" }],
     ]);
-    // La nota no llega a la bitácora.
+    // Ni la nota ni el motivo llegan a la bitácora; el motivo queda en la ausencia.
     expect(JSON.stringify(filasDe(a.id))).not.toContain("Privada");
+    expect(JSON.stringify(filasDe(c.id))).not.toContain("Cierre");
+    expect(sql(`SELECT motivo_rechazo FROM ausencias WHERE id = ${lit(c.id)}`)).toEqual([{ motivo_rechazo: "Cierre" }]);
     expect(otra.id).toBeGreaterThan(0);
     // El grupo "ausencias" de la bitácora las filtra.
     const [admin] = await personas([{ rol: "admin", nombre: "Admin de bitácora" }]);

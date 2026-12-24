@@ -293,7 +293,8 @@ pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
 }
 
 /// `POST /api/ausencias/:id/rechazar {version, motivo?}` → la ausencia. Solo una `solicitada`
-/// (si no, 422 en `estado`). Auditoría `ausencia.rechazar`, con el motivo si lo hay.
+/// (si no, 422 en `estado`). Auditoría `ausencia.rechazar`, sin el motivo: se guarda en la
+/// ausencia pero no va a la bitácora.
 pub async fn rechazar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let id = id_de_ruta(param(&ctx, "id"))?;
@@ -306,11 +307,7 @@ pub async fn rechazar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
         return Err(validacion("Solo se rechaza una solicitud", "estado"));
     }
     let ausencia = actual.ausencia()?;
-    let mut detalle = periodo(&ausencia);
-    if let Some(motivo) = &pedido.motivo {
-        detalle["motivo"] = json!(motivo);
-    }
-    let detalle = detalle.to_string();
+    let detalle = periodo(&ausencia).to_string();
     let registro = registro(contexto, "ausencia.rechazar", "ausencia", &detalle);
     let ahora = instante_iso(contexto.ahora_ms);
     let fila = Escritura {
