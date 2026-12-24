@@ -14,7 +14,7 @@ use crate::datos::personas::FilaPersona;
 use crate::datos::{self, series};
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
-use crate::permisos::{self, Accion, Actor, Persona};
+use crate::permisos::{self, Accion, Actor, DatosSerie, Persona};
 use crate::recurrencia::plazo_maximo;
 use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext, console_log};
@@ -154,7 +154,7 @@ pub async fn listar(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Res
     let contexto = contexto(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
     let alcance = alcance_autorizado(&req, &bd, &contexto.actor).await?;
-    let filas = series::vigentes_del_alcance(&bd, alcance).await?;
+    let filas = series::vigentes_del_alcance(&bd, alcance, contexto.hoy).await?;
     let mut lista = Vec::with_capacity(filas.len());
     for fila in &filas {
         // Una serie sin `a_cargo` (datos inconsistentes) se omite, como en Hoy, en vez de
@@ -169,8 +169,9 @@ pub async fn listar(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Res
 }
 
 /// `GET /api/series/:id[?fecha=AAAA-MM-DD]` → el detalle de la serie. Orden: ruta (404) →
-/// `fecha` (422) → la serie de cualquier responsable (404) → `VerSerie` (404, sin revelar que
-/// existe) → en modo MCP, que la tenga a cargo (404). Si la fecha no se genera ni tiene fila
+/// `fecha` (422) → la serie de cualquier responsable (404) → `VerSerie` o haber sido suplente en
+/// ella ([`fue_suplente_si_decide`]; 404, sin revelar que existe) → en modo MCP, que la tenga a
+/// cargo o haya sido suplente en ella (404). Si la fecha no se genera ni tiene fila
 /// (o la serie está eliminada y la fecha quedó sin resolver), 200 con `ocurrencia: null`.
 pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
@@ -189,13 +190,14 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
     let carga = series::detalle(&bd, id, fecha)
         .await?
         .ok_or(ErrorApi::NoEncontrado)?;
-    if !permisos::puede(
-        &contexto.actor,
-        &Accion::VerSerie(&carga.serie.datos_permiso()?),
-    ) {
+    let datos_permiso = carga.serie.datos_permiso()?;
+    let fue_suplente = fue_suplente_si_decide(&bd, contexto, id, &datos_permiso).await?;
+    if !permisos::puede_ver_serie(&contexto.actor, &datos_permiso, fue_suplente) {
         return Err(ErrorApi::NoEncontrado);
     }
-    exigir_a_cargo_mcp(contexto, &carga.serie)?;
+    if !fue_suplente {
+        exigir_a_cargo_mcp(contexto, &carga.serie)?;
+    }
     let zona = zona_horaria(&ctx.env)?;
     let detalle =
         actividades::armar_detalle(&carga.carga(), &contexto.actor, fecha, contexto.hoy, &zona)?;
@@ -390,6 +392,26 @@ async fn cargar_autorizada(
     exigir_a_cargo_mcp(contexto, &cargada.serie)?;
     permisos::exigir(actor, &Accion::EditarSerie(&datos_permiso))?;
     Ok(cargada)
+}
+
+/// Si el actor tiene o tuvo una suplencia en la serie `serie_id`, de una ausencia aprobada
+/// (`datos::ausencias::fue_suplente`), para `permisos::puede_ver_serie`. Solo se consulta cuando
+/// decide algo: si `VerSerie` no le deja verla o, en modo MCP, si no la tiene a cargo; si no,
+/// `false` (ya la puede ver).
+pub(super) async fn fue_suplente_si_decide(
+    bd: &D1Database,
+    contexto: &Contexto,
+    serie_id: i64,
+    datos_permiso: &DatosSerie,
+) -> Resultado<bool> {
+    let actor = &contexto.actor;
+    let la_ve = permisos::puede(actor, &Accion::VerSerie(datos_permiso));
+    let a_cargo_mcp = contexto.mcp.is_none()
+        || mcp::esta_a_cargo(&datos_permiso.a_cargo, actor.id, actor.equipo_id);
+    if la_ve && a_cargo_mcp {
+        return Ok(false);
+    }
+    datos::ausencias::fue_suplente(bd, actor.id, serie_id).await
 }
 
 /// En modo MCP, la serie debe estar a cargo del usuario ([`mcp::esta_a_cargo`]); si no, 404,

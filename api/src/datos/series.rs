@@ -8,15 +8,17 @@
 //! `FilaSerie::a_cargo` con `actividades::llenar_a_cargo`.
 
 use super::auditoria::{self, Registro};
+use super::ausencias::{self, DeSeries};
 use super::{
     entero, entero_o_nulo, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo,
 };
 use crate::actividades::{
     ACargoPedido, Alcance, CargaDetalle, Cargado, EdicionSerie, FilaHecha, FilaHistorial,
     FilaOcurrencia, FilaPausa, FilaPertenencia, FilaResponsable, FilaSerie, FilaSubtarea,
-    NuevaSerie, SALTOS_MAXIMOS_ORIGEN, SerieCortada, llenar_a_cargo, periodos_de, recortar,
-    solo_equipos_actuales,
+    NuevaSerie, SALTOS_MAXIMOS_ORIGEN, SerieCortada, desde_ventana, llenar_a_cargo, periodos_de,
+    recortar, solo_equipos_actuales,
 };
+use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
 use crate::reloj::instante_iso;
 use chrono::NaiveDate;
@@ -97,14 +99,47 @@ pub(super) const DESDE_VISTAS: &str = "FROM series s \
      JOIN usuarios cr ON cr.id = s.creador_id LEFT JOIN categorias c ON c.id = s.categoria_id \
      LEFT JOIN equipos eq ON eq.id = s.equipo_id";
 
+/// Series que la persona `?1` cubre como suplente en un tramo de una ausencia aprobada que se
+/// cruza con [`$inicio`, `$fin`] (parámetros).
+macro_rules! cubre {
+    ($fin:literal, $inicio:literal) => {
+        concat!(
+            "s.id IN (SELECT su.serie_id FROM suplencias su \
+               JOIN ausencias t ON t.id = su.ausencia_id \
+               WHERE t.estado = 'aprobada' AND su.suplente_id = ?1 \
+                 AND su.desde <= ",
+            $fin,
+            " AND su.hasta >= ",
+            $inicio,
+            ")"
+        )
+    };
+}
+
 /// Alcance de una persona (`?1`): las series donde es responsable, más las del equipo entero de
-/// un equipo al que pertenece o perteneció (luego se recortan a sus fechas de pertenencia).
-const DE_PERSONA: &str = "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1)))";
+/// un equipo al que pertenece o perteneció (luego se recortan a sus fechas de pertenencia), más
+/// las que cubre como suplente en un tramo que se cruza con [`?4`, `?3`] (`?4`: el inicio de la
+/// ventana de arrastre, o del rango sin ventana: las cubiertas sin resolver se siguen viendo
+/// después del fin de la ausencia).
+const DE_PERSONA: &str = concat!(
+    "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) \
+     OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1)) \
+     OR ",
+    cubre!("?3", "?4"),
+    ")"
+);
 
 /// Como [`DE_PERSONA`], pero las del equipo entero solo del equipo ACTUAL (la pertenencia
 /// abierta): la lista de series de una persona no muestra las de equipos anteriores, que
-/// `VerSerie` ya no le deja abrir.
-const DE_PERSONA_ACTUAL: &str = "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1 AND hasta IS NULL)))";
+/// `VerSerie` ya no le deja abrir. Las que cubre, con un tramo que se cruza con [`?2`, `?3`]
+/// (desde el inicio de la ventana de arrastre hasta hoy).
+const DE_PERSONA_ACTUAL: &str = concat!(
+    "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) \
+     OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1 AND hasta IS NULL)) \
+     OR ",
+    cubre!("?3", "?2"),
+    ")"
+);
 
 /// Alcance de un equipo (`?1`): las series con algún responsable activo cuyo equipo ACTUAL es
 /// `?1`, más las del equipo entero de `?1`. El `IN` no repite series.
@@ -142,6 +177,12 @@ pub struct CargaAlcance {
     pub pertenencias: Vec<FilaPertenencia>,
     /// De quién es la carga: decide qué ve de las series que una ausencia afecta.
     pub alcance: Alcance,
+    /// Ausencias aprobadas que se cruzan con [inicio de la ventana o del rango, fin] de los
+    /// responsables de las series, de las suplentes de sus tramos y, en `Alcance::Persona`, de
+    /// la persona (ver [`del_alcance`]).
+    pub ausencias: Vec<Ausencia>,
+    /// Tramos de las series en ese periodo, de ausencias aprobadas.
+    pub tramos: Vec<Tramo>,
 }
 
 impl CargaAlcance {
@@ -154,9 +195,8 @@ impl CargaAlcance {
             subtareas: &self.subtareas,
             hechas: &self.hechas,
             ventana: &self.ventana,
-            // La tarea 5 las carga de D1.
-            ausencias: &[],
-            tramos: &[],
+            ausencias: &self.ausencias,
+            tramos: &self.tramos,
             alcance: Some(self.alcance),
         }
     }
@@ -259,14 +299,25 @@ pub async fn crear(
 /// Series del alcance sin las eliminadas, con categoría, nombres y `a_cargo`, de la más nueva
 /// a la más vieja; sus responsables van en el mismo lote. Sin recorte por pertenencia: es la
 /// lista de series, no de fechas. Para una persona, las del equipo entero solo de su equipo
-/// actual ([`DE_PERSONA_ACTUAL`]).
-pub async fn vigentes_del_alcance(bd: &D1Database, alcance: Alcance) -> Resultado<Vec<FilaSerie>> {
-    let (quien, id) = match alcance {
-        Alcance::Persona(id) => (DE_PERSONA_ACTUAL, id),
-        Alcance::Equipo(_) => filtro_de(alcance),
+/// actual ([`DE_PERSONA_ACTUAL`]), más las que cubre como suplente desde el inicio de la
+/// ventana de arrastre de `hoy` hasta `hoy`.
+pub async fn vigentes_del_alcance(
+    bd: &D1Database,
+    alcance: Alcance,
+    hoy: NaiveDate,
+) -> Resultado<Vec<FilaSerie>> {
+    let (quien, valores) = match alcance {
+        Alcance::Persona(id) => (
+            DE_PERSONA_ACTUAL,
+            vec![
+                entero(id),
+                texto(&desde_ventana(hoy).to_string()),
+                texto(&hoy.to_string()),
+            ],
+        ),
+        Alcance::Equipo(id) => (DE_EQUIPO, vec![entero(id)]),
     };
     let filtro = format!("{quien} AND s.eliminada_en IS NULL");
-    let valores = [entero(id)];
     let sentencias = vec![
         sentencia(
             bd,
@@ -306,6 +357,11 @@ pub struct CargaSerie {
     pub pausas_antecesoras: Vec<FilaPausa>,
     /// Personas activas hoy en el equipo de una serie del equipo entero ([`PERSONAS_DEL_EQUIPO`]).
     pub personas_del_equipo: Option<i64>,
+    /// Ausencias aprobadas de los responsables de la serie y de sus antecesoras, y de las
+    /// suplentes de sus tramos.
+    pub ausencias: Vec<Ausencia>,
+    /// Tramos de la serie y de sus antecesoras, de ausencias aprobadas.
+    pub tramos: Vec<Tramo>,
 }
 
 impl CargaSerie {
@@ -321,9 +377,8 @@ impl CargaSerie {
             antecesoras: &self.antecesoras,
             pausas_antecesoras: &self.pausas_antecesoras,
             personas_del_equipo: self.personas_del_equipo,
-            // La tarea 5 las carga de D1.
-            ausencias: &[],
-            tramos: &[],
+            ausencias: &self.ausencias,
+            tramos: &self.tramos,
         }
     }
 }
@@ -438,6 +493,13 @@ pub async fn detalle(
     sentencias.push(sentencia(bd, PAUSAS_ANTECESORAS, &cadena)?);
     sentencias.push(sentencia(bd, RESPONSABLES_ANTECESORAS, &cadena)?);
     sentencias.push(sentencia(bd, PERSONAS_DEL_EQUIPO, &[entero(id)])?);
+    let de_la_cadena = DeSeries {
+        con: cadena!(),
+        ids: "SELECT id FROM cadena",
+        rango: None,
+        persona: None,
+    };
+    sentencias.extend(ausencias::sentencias_de_series(bd, &de_la_cadena, &cadena)?);
     let resultados = lote(bd, sentencias).await?;
     let Some(carga) = leer_de_la_fecha(&resultados)? else {
         return Ok(None);
@@ -448,6 +510,8 @@ pub async fn detalle(
         pausas_antecesoras,
         responsables,
         personas,
+        filas_ausencias,
+        filas_tramos,
     ] = &resultados[SENTENCIAS_DE_LA_FECHA..]
     else {
         return Err(ErrorApi::Interno("lote del detalle incompleto".to_string()));
@@ -455,6 +519,7 @@ pub async fn detalle(
     let mut antecesoras: Vec<FilaSerie> = antecesoras.results().map_err(error_bd)?;
     let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
     llenar_a_cargo(&mut antecesoras, &responsables);
+    let (ausencias, tramos) = ausencias::leer(filas_ausencias, filas_tramos)?;
     Ok(Some(CargaSerie {
         serie: carga.serie,
         pausas: carga.pausas,
@@ -469,6 +534,8 @@ pub async fn detalle(
             .map_err(error_bd)?
             .first()
             .map(|c| c.personas),
+        ausencias,
+        tramos,
     }))
 }
 
@@ -1007,7 +1074,15 @@ fn filtro_de(alcance: Alcance) -> (&'static str, i64) {
 /// necesitan para la racha, que puede cortarse fuera del rango.
 ///
 /// En el mismo lote van los responsables de esas series (se vuelcan en `a_cargo`) y las
-/// pertenencias: las de la persona, o las filas del equipo. En `Alcance::Persona`, lo de las
+/// pertenencias: las de la persona, o las filas del equipo.
+///
+/// También van las ausencias aprobadas que se cruzan con [`?4`, `?3`] (`?4`: `ventana`, o
+/// `desde` sin ella) de los responsables de esas series, de las suplentes de sus tramos y, en
+/// `Alcance::Persona`, de la persona aunque no lleve ninguna serie (para `ausente_hasta`), con
+/// los tramos de las series en ese periodo (`datos::ausencias::sentencias_de_series`). Así una
+/// fecha cubierta que sigue atrasada después del fin de la ausencia sigue siendo de la suplente.
+///
+/// En `Alcance::Persona`, lo de las
 /// series del equipo entero se recorta a sus fechas de pertenencia
 /// (`actividades::recortar`), también en equipos que ya dejó (ver [`del_alcance_presente`]).
 pub async fn del_alcance(
@@ -1044,11 +1119,21 @@ async fn cargar_alcance(
     presente: bool,
 ) -> Resultado<CargaAlcance> {
     let (quien, id) = filtro_de(alcance);
-    let valores = [
+    let inicio = ventana.unwrap_or(desde);
+    // `?4` (el inicio del periodo de las ausencias, y el de la ventana si se pidió) solo lo usa
+    // el filtro de una persona; D1 exige tantos valores como parámetros tenga la sentencia.
+    let con_inicio = [
         entero(id),
         texto(&desde.to_string()),
         texto(&hasta.to_string()),
+        texto(&inicio.to_string()),
     ];
+    let persona = matches!(alcance, Alcance::Persona(_));
+    let valores = if persona {
+        &con_inicio[..]
+    } else {
+        &con_inicio[..3]
+    };
     let filtro = format!("{quien} AND {VIGENTES}");
     let ids = format!("SELECT s.id FROM series s WHERE {filtro}");
     let ocurrencias = format!("FROM ocurrencias o WHERE o.serie_id IN ({ids}) AND {EN_RANGO}");
@@ -1070,12 +1155,12 @@ async fn cargar_alcance(
     ];
     let mut sentencias = consultas
         .iter()
-        .map(|sql| sentencia(bd, sql, &valores))
+        .map(|sql| sentencia(bd, sql, valores))
         .collect::<Resultado<Vec<_>>>()?;
     sentencias.push(sentencia(
         bd,
         &format!("{RESPONSABLES_DE} ({ids})"),
-        &valores,
+        valores,
     )?);
     let de_quien = match alcance {
         Alcance::Persona(_) => "p.usuario_id = ?1",
@@ -1086,9 +1171,18 @@ async fn cargar_alcance(
         &format!("{PERTENENCIAS} {de_quien}"),
         &[entero(id)],
     )?);
-    if let Some(inicio) = ventana {
-        let mut con_inicio = valores.to_vec();
-        con_inicio.push(texto(&inicio.to_string()));
+    let del_periodo = DeSeries {
+        con: "",
+        ids: &ids,
+        rango: Some(("?3", "?4")),
+        persona: persona.then_some("?1"),
+    };
+    sentencias.extend(ausencias::sentencias_de_series(
+        bd,
+        &del_periodo,
+        &con_inicio,
+    )?);
+    if ventana.is_some() {
         sentencias.push(sentencia(
             bd,
             &format!(
@@ -1107,11 +1201,14 @@ async fn cargar_alcance(
         hechas,
         responsables,
         pertenencias,
+        filas_ausencias,
+        filas_tramos,
         resto @ ..,
     ] = resultados.as_slice()
     else {
         return Err(ErrorApi::Interno("lote del alcance incompleto".to_string()));
     };
+    let (ausencias, tramos) = ausencias::leer(filas_ausencias, filas_tramos)?;
     let mut carga = CargaAlcance {
         series: series.results().map_err(error_bd)?,
         pausas: pausas.results().map_err(error_bd)?,
@@ -1125,6 +1222,8 @@ async fn cargar_alcance(
         responsables: responsables.results().map_err(error_bd)?,
         pertenencias: pertenencias.results().map_err(error_bd)?,
         alcance,
+        ausencias,
+        tramos,
     };
     llenar_a_cargo(&mut carga.series, &carga.responsables);
     if let Alcance::Persona(persona) = alcance {

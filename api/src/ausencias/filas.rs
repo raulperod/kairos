@@ -113,6 +113,27 @@ impl TryFrom<&FilaSuplencia> for Tramo {
     }
 }
 
+/// Lo cargado de D1, listo para el cálculo: solo las ausencias `aprobada` y solo los tramos de
+/// esas ausencias. Las consultas ya filtran así; esto lo asegura también aquí, para que un
+/// tramo de una ausencia cancelada o rechazada nunca llegue a la cobertura.
+pub fn para_el_calculo(
+    ausencias: &[FilaAusencia],
+    tramos: &[FilaSuplencia],
+) -> Resultado<(Vec<Ausencia>, Vec<Tramo>)> {
+    let aprobada = EstadoAusencia::Aprobada.como_texto();
+    let ausencias = ausencias
+        .iter()
+        .filter(|fila| fila.estado == aprobada)
+        .map(Ausencia::try_from)
+        .collect::<Resultado<Vec<_>>>()?;
+    let tramos = tramos
+        .iter()
+        .filter(|fila| ausencias.iter().any(|a| a.id == fila.ausencia_id))
+        .map(Tramo::try_from)
+        .collect::<Resultado<Vec<_>>>()?;
+    Ok((ausencias, tramos))
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -193,6 +214,72 @@ mod pruebas {
                 hasta: dia(2026, 12, 31),
             })
         );
+    }
+
+    #[test]
+    fn para_el_calculo_solo_aprobadas_y_sus_tramos() {
+        let cancelada = FilaAusencia {
+            id: 8,
+            estado: "cancelada".to_string(),
+            ..ausencia()
+        };
+        let solicitada = FilaAusencia {
+            id: 9,
+            estado: "solicitada".to_string(),
+            ..ausencia()
+        };
+        let tramos = [
+            suplencia(),
+            FilaSuplencia {
+                id: 2,
+                ausencia_id: 8,
+                ..suplencia()
+            },
+            FilaSuplencia {
+                id: 3,
+                ausencia_id: 9,
+                ..suplencia()
+            },
+            // De una ausencia que no se cargó.
+            FilaSuplencia {
+                id: 4,
+                ausencia_id: 99,
+                ..suplencia()
+            },
+        ];
+        let (ausencias, tramos) =
+            para_el_calculo(&[ausencia(), cancelada, solicitada], &tramos).unwrap();
+        assert_eq!(ausencias.iter().map(|a| a.id).collect::<Vec<_>>(), [7]);
+        assert_eq!(
+            tramos,
+            [Tramo {
+                ausencia_id: 7,
+                serie_id: 11,
+                suplente_id: 4,
+                desde: dia(2026, 12, 28),
+                hasta: dia(2026, 12, 31),
+            }]
+        );
+    }
+
+    #[test]
+    fn para_el_calculo_vacio_y_fecha_ilegible() {
+        assert_eq!(para_el_calculo(&[], &[suplencia()]), Ok((vec![], vec![])));
+        let mala = FilaSuplencia {
+            hasta: "31/12/2026".to_string(),
+            ..suplencia()
+        };
+        assert!(matches!(
+            para_el_calculo(&[ausencia()], &[mala]),
+            Err(ErrorApi::Interno(_))
+        ));
+        // Una ausencia no aprobada con fecha ilegible no se convierte: no entra al cálculo.
+        let rechazada = FilaAusencia {
+            estado: "rechazada".to_string(),
+            desde: "mala".to_string(),
+            ..ausencia()
+        };
+        assert_eq!(para_el_calculo(&[rechazada], &[]), Ok((vec![], vec![])));
     }
 
     #[test]

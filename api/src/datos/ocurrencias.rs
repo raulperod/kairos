@@ -2,6 +2,7 @@
 //! control de versión (acciones y marcas de subtareas).
 
 use super::auditoria::{self, Registro};
+use super::ausencias::{self, DeSeries};
 use super::series;
 use super::{
     entero, entero_o_nulo, error_bd, filas_cambiadas, lote, proximo_id, sentencia, texto,
@@ -11,6 +12,8 @@ use crate::actividades::{
     Cambio, Campo, Cargado, FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea,
     desde_ventana,
 };
+use crate::ausencias::cobertura::Cobertura;
+use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
 use crate::recurrencia::Estado;
 use crate::reloj::instante_iso;
@@ -27,7 +30,7 @@ const COLUMNAS: &str = "id, serie_id, fecha_original, estado, fecha_nueva, motiv
 
 /// Una serie (de cualquier responsable, con categoría y nombres) con sus pausas, sus subtareas,
 /// la fila de una de sus fechas, las marcas de hechas de esa fila y sus otras filas de la
-/// ventana de arrastre.
+/// ventana de arrastre, y las ausencias y tramos que deciden quién cubre cada fecha.
 pub struct ParaResolver {
     pub serie: FilaSerie,
     pub pausas: Vec<FilaPausa>,
@@ -37,6 +40,10 @@ pub struct ParaResolver {
     /// Las demás filas con `fecha_original` desde el inicio de la ventana de arrastre: con ellas
     /// `actividades::item_de` calcula la racha igual que "Hoy" (todo lo que la corta cae ahí).
     pub de_la_ventana: Vec<FilaOcurrencia>,
+    /// Ausencias aprobadas de los responsables de la serie y de las suplentes de sus tramos.
+    pub ausencias: Vec<Ausencia>,
+    /// Tramos de la serie, de ausencias aprobadas.
+    pub tramos: Vec<Tramo>,
 }
 
 impl ParaResolver {
@@ -55,17 +62,28 @@ impl ParaResolver {
             subtareas: &self.subtareas,
             hechas,
             ventana: &self.de_la_ventana,
-            // La tarea 5 las carga de D1.
-            ausencias: &[],
-            tramos: &[],
+            ausencias: &self.ausencias,
+            tramos: &self.tramos,
             alcance: None,
         }
+    }
+
+    /// Quién cubre la fecha original `fecha` de la serie, si la cubre una suplente: la misma
+    /// cobertura que "Hoy" y el detalle.
+    pub fn suplente(&self, fecha: NaiveDate) -> Option<i64> {
+        Cobertura::calcular(
+            std::slice::from_ref(&self.serie),
+            &self.ausencias,
+            &self.tramos,
+        )
+        .suplente(self.serie.id, fecha)
     }
 }
 
 /// La serie `serie_id` con lo de `fecha_original` (la misma carga que el detalle,
-/// `series::sentencias_de_la_fecha`) y sus demás filas desde `desde_ventana(hoy)`, en un solo
-/// lote. `None` si la serie no existe. No filtra por responsable: quien llama decide con
+/// `series::sentencias_de_la_fecha`), sus demás filas desde `desde_ventana(hoy)` y sus
+/// ausencias y tramos (`datos::ausencias::sentencias_de_series`, sin límite de fechas), en un
+/// solo lote. `None` si la serie no existe. No filtra por responsable: quien llama decide con
 /// `permisos` antes de revelar nada.
 pub async fn cargar(
     bd: &D1Database,
@@ -84,15 +102,30 @@ pub async fn cargar(
         ),
         &[entero(serie_id), texto(&desde), texto(&fecha)],
     )?);
+    let de_la_serie = DeSeries {
+        con: "",
+        ids: "?1",
+        rango: None,
+        persona: None,
+    };
+    sentencias.extend(ausencias::sentencias_de_series(
+        bd,
+        &de_la_serie,
+        &[entero(serie_id)],
+    )?);
     let resultados = lote(bd, sentencias).await?;
     let Some(carga) = series::leer_de_la_fecha(&resultados)? else {
         return Ok(None);
     };
-    let de_la_ventana = resultados
-        .get(series::SENTENCIAS_DE_LA_FECHA)
-        .ok_or_else(|| ErrorApi::Interno("lote de la ocurrencia incompleto".to_string()))?
-        .results()
-        .map_err(error_bd)?;
+    let [de_la_ventana, filas_ausencias, filas_tramos] =
+        &resultados[series::SENTENCIAS_DE_LA_FECHA..]
+    else {
+        return Err(ErrorApi::Interno(
+            "lote de la ocurrencia incompleto".to_string(),
+        ));
+    };
+    let de_la_ventana = de_la_ventana.results().map_err(error_bd)?;
+    let (ausencias, tramos) = ausencias::leer(filas_ausencias, filas_tramos)?;
     Ok(Some(ParaResolver {
         serie: carga.serie,
         pausas: carga.pausas,
@@ -100,6 +133,8 @@ pub async fn cargar(
         ocurrencia: carga.ocurrencias.into_iter().next(),
         hechas: carga.hechas,
         de_la_ventana,
+        ausencias,
+        tramos,
     }))
 }
 

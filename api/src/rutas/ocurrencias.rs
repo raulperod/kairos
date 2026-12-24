@@ -6,7 +6,7 @@
 //! responde 404, igual que lo que no existe; lo que ve pero no puede resolver, 403.
 
 use super::guardia::{Contexto, zona_horaria};
-use super::series::{a_json, exigir_a_cargo_mcp, param, registro};
+use super::series::{a_json, exigir_a_cargo_mcp, fue_suplente_si_decide, param, registro};
 use super::{DatosRuta, contexto, json_ok, leer_cuerpo};
 use crate::actividades::{self, FilaHecha, FilaOcurrencia, FilaPausa};
 use crate::auth::mcp;
@@ -15,7 +15,7 @@ use crate::datos::ocurrencias::{self, Destino, ParaResolver};
 use crate::datos::subtareas;
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
-use crate::permisos::{self, Accion};
+use crate::permisos;
 use crate::recurrencia::Serie;
 use chrono::NaiveDate;
 use serde_json::json;
@@ -176,9 +176,10 @@ fn fecha_de_ruta(ctx: &RouteContext<DatosRuta>) -> Resultado<NaiveDate> {
 }
 
 /// Carga la serie (de cualquier responsable) con lo de la fecha y autoriza: si no existe o el
-/// actor no puede verla (`VerSerie`), 404 (no se revela que existe); en modo MCP, si no la
-/// tiene a cargo, también 404; si la ve pero no puede resolver, 403; si está eliminada, 409
-/// (no admite escrituras).
+/// actor no puede verla (`VerSerie`, o haber sido suplente en ella), 404 (no se revela que
+/// existe); en modo MCP, si no la tiene a cargo ni cubre esa fecha, también 404; si la ve pero
+/// no puede resolver esa fecha (`permisos::puede_resolver_fecha`: una fecha cubierta solo la
+/// resuelve su suplente), 403; si está eliminada, 409 (no admite escrituras).
 async fn cargar_autorizada(
     bd: &D1Database,
     contexto: &Contexto,
@@ -190,11 +191,17 @@ async fn cargar_autorizada(
         .await?
         .ok_or(ErrorApi::NoEncontrado)?;
     let datos_permiso = cargada.serie.datos_permiso()?;
-    if !permisos::puede(actor, &Accion::VerSerie(&datos_permiso)) {
+    let fue_suplente = fue_suplente_si_decide(bd, contexto, id, &datos_permiso).await?;
+    if !permisos::puede_ver_serie(actor, &datos_permiso, fue_suplente) {
         return Err(ErrorApi::NoEncontrado);
     }
-    exigir_a_cargo_mcp(contexto, &cargada.serie)?;
-    permisos::exigir(actor, &Accion::ResolverOcurrencia(&datos_permiso))?;
+    let suplente = cargada.suplente(fecha);
+    if suplente != Some(actor.id) {
+        exigir_a_cargo_mcp(contexto, &cargada.serie)?;
+    }
+    if !permisos::puede_resolver_fecha(actor, &datos_permiso, suplente) {
+        return Err(ErrorApi::SinPermiso);
+    }
     if cargada.serie.eliminada() {
         return Err(ErrorApi::Conflicto);
     }

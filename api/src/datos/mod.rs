@@ -1,6 +1,7 @@
 //! Acceso a la base D1 (solo wasm32).
 
 pub mod auditoria;
+pub mod ausencias;
 pub mod avisos;
 pub mod categorias;
 pub mod cuentas;
