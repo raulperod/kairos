@@ -26,47 +26,35 @@ const COLUMNAS_TRAMO: &str =
 const TRAMOS_APROBADOS: &str =
     "FROM suplencias su JOIN ausencias t ON t.id = su.ausencia_id WHERE t.estado = 'aprobada'";
 
-/// Desde qué consulta se piden las ausencias de unas series: el prefijo (`WITH …` o vacío), la
-/// subconsulta de los ids de las series y, si se limita a un rango, los parámetros de su fin y
-/// de su inicio (`"?3"`, `"?4"`). `persona` es el parámetro de una persona cuyas ausencias se
-/// cargan aunque no lleve ninguna de las series (la del alcance, para `ausente_hasta`).
+/// Desde qué consulta se piden las ausencias de unas series: el prefijo (`WITH …` o vacío) y la
+/// subconsulta de los ids de las series. `persona` es el parámetro de una persona cuyas
+/// ausencias se cargan aunque no lleve ninguna de las series (la del alcance, para
+/// `ausente_hasta`).
 pub(super) struct DeSeries<'a> {
     pub con: &'a str,
     pub ids: &'a str,
-    pub rango: Option<(&'a str, &'a str)>,
     pub persona: Option<&'a str>,
 }
 
-/// Las dos sentencias de [`DeSeries`], en este orden:
+/// Las dos sentencias de [`DeSeries`], en este orden y sin límite de fechas (todo sigue a la
+/// fecha original, que puede quedar lejos del rango que se muestra si se pospuso):
 ///
-/// 1. Las ausencias `aprobada` (que se cruzan con el rango, si lo hay) de los responsables de
-///    las series, de las suplentes de sus tramos y, con `persona`, de esa persona.
-/// 2. Los tramos de las series (que se cruzan con el rango, si lo hay) de ausencias `aprobada`.
+/// 1. Las ausencias `aprobada` de los responsables de las series, de las suplentes de sus
+///    tramos y, con `persona`, de esa persona.
+/// 2. Los tramos de las series de ausencias `aprobada`.
 ///
-/// `valores` van en las dos y deben cubrir todos los parámetros que usen.
+/// `valores` van en las dos y deben ser exactamente los parámetros que usen.
 pub(super) fn sentencias_de_series(
     bd: &D1Database,
     de: &DeSeries,
     valores: &[JsValue],
 ) -> Resultado<[D1PreparedStatement; 2]> {
-    let DeSeries {
-        con,
-        ids,
-        rango,
-        persona,
-    } = de;
-    let (en_rango_a, en_rango_su) = match rango {
-        Some((fin, inicio)) => (
-            format!(" AND a.desde <= {fin} AND a.hasta >= {inicio}"),
-            format!(" AND su.desde <= {fin} AND su.hasta >= {inicio}"),
-        ),
-        None => (String::new(), String::new()),
-    };
-    let tramos = format!("{TRAMOS_APROBADOS} AND su.serie_id IN ({ids}){en_rango_su}");
+    let DeSeries { con, ids, persona } = de;
+    let tramos = format!("{TRAMOS_APROBADOS} AND su.serie_id IN ({ids})");
     let de_la_persona = persona.map_or(String::new(), |p| format!(" OR a.usuario_id = {p}"));
     let ausencias = format!(
         "{con} SELECT {COLUMNAS} FROM ausencias a \
-         WHERE a.estado = 'aprobada'{en_rango_a} \
+         WHERE a.estado = 'aprobada' \
            AND (a.usuario_id IN (SELECT rs.usuario_id FROM responsables_serie rs \
                                  WHERE rs.serie_id IN ({ids})) \
                 OR a.usuario_id IN (SELECT su.suplente_id {tramos}){de_la_persona})"

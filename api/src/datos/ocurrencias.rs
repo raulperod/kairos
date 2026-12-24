@@ -105,7 +105,6 @@ pub async fn cargar(
     let de_la_serie = DeSeries {
         con: "",
         ids: "?1",
-        rango: None,
         persona: None,
     };
     sentencias.extend(ausencias::sentencias_de_series(

@@ -99,19 +99,31 @@ pub(super) const DESDE_VISTAS: &str = "FROM series s \
      JOIN usuarios cr ON cr.id = s.creador_id LEFT JOIN categorias c ON c.id = s.categoria_id \
      LEFT JOIN equipos eq ON eq.id = s.equipo_id";
 
-/// Series que la persona `?1` cubre como suplente en un tramo de una ausencia aprobada que se
-/// cruza con [`$inicio`, `$fin`] (parámetros).
+/// Series que la persona `?1` cubre como suplente (parámetros entre corchetes): en un tramo de
+/// una ausencia aprobada que se cruza con [`$inicio`, `$fin`], o con una ocurrencia cuya fecha
+/// original cae en uno de sus tramos aprobados y cuya fecha nueva cae en [`$nueva_desde`,
+/// `$nueva_hasta`]: todo sigue a la fecha original, también una cubierta pospuesta mucho
+/// después del fin de la ausencia.
 macro_rules! cubre {
-    ($fin:literal, $inicio:literal) => {
+    ($fin:literal, $inicio:literal, $nueva_desde:literal, $nueva_hasta:literal) => {
         concat!(
-            "s.id IN (SELECT su.serie_id FROM suplencias su \
+            "(s.id IN (SELECT su.serie_id FROM suplencias su \
                JOIN ausencias t ON t.id = su.ausencia_id \
                WHERE t.estado = 'aprobada' AND su.suplente_id = ?1 \
                  AND su.desde <= ",
             $fin,
             " AND su.hasta >= ",
             $inicio,
-            ")"
+            ") OR s.id IN (SELECT su.serie_id FROM suplencias su \
+               JOIN ausencias t ON t.id = su.ausencia_id \
+               JOIN ocurrencias po ON po.serie_id = su.serie_id \
+               WHERE t.estado = 'aprobada' AND su.suplente_id = ?1 \
+                 AND po.fecha_original BETWEEN su.desde AND su.hasta \
+                 AND po.fecha_nueva BETWEEN ",
+            $nueva_desde,
+            " AND ",
+            $nueva_hasta,
+            "))"
         )
     };
 }
@@ -120,24 +132,25 @@ macro_rules! cubre {
 /// un equipo al que pertenece o perteneció (luego se recortan a sus fechas de pertenencia), más
 /// las que cubre como suplente en un tramo que se cruza con [`?4`, `?3`] (`?4`: el inicio de la
 /// ventana de arrastre, o del rango sin ventana: las cubiertas sin resolver se siguen viendo
-/// después del fin de la ausencia).
+/// después del fin de la ausencia) o con una fecha cubierta pospuesta a [`?2`, `?3`].
 const DE_PERSONA: &str = concat!(
     "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) \
      OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1)) \
      OR ",
-    cubre!("?3", "?4"),
+    cubre!("?3", "?4", "?2", "?3"),
     ")"
 );
 
 /// Como [`DE_PERSONA`], pero las del equipo entero solo del equipo ACTUAL (la pertenencia
 /// abierta): la lista de series de una persona no muestra las de equipos anteriores, que
 /// `VerSerie` ya no le deja abrir. Las que cubre, con un tramo que se cruza con [`?2`, `?3`]
-/// (desde el inicio de la ventana de arrastre hasta hoy).
+/// (desde el inicio de la ventana de arrastre hasta hoy) o con una fecha cubierta pospuesta a
+/// ese periodo.
 const DE_PERSONA_ACTUAL: &str = concat!(
     "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) \
      OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1 AND hasta IS NULL)) \
      OR ",
-    cubre!("?3", "?2"),
+    cubre!("?3", "?2", "?2", "?3"),
     ")"
 );
 
@@ -177,11 +190,10 @@ pub struct CargaAlcance {
     pub pertenencias: Vec<FilaPertenencia>,
     /// De quién es la carga: decide qué ve de las series que una ausencia afecta.
     pub alcance: Alcance,
-    /// Ausencias aprobadas que se cruzan con [inicio de la ventana o del rango, fin] de los
-    /// responsables de las series, de las suplentes de sus tramos y, en `Alcance::Persona`, de
-    /// la persona (ver [`del_alcance`]).
+    /// Ausencias aprobadas (sin límite de fechas) de los responsables de las series, de las
+    /// suplentes de sus tramos y, en `Alcance::Persona`, de la persona (ver [`del_alcance`]).
     pub ausencias: Vec<Ausencia>,
-    /// Tramos de las series en ese periodo, de ausencias aprobadas.
+    /// Tramos de las series, de ausencias aprobadas (sin límite de fechas).
     pub tramos: Vec<Tramo>,
 }
 
@@ -496,7 +508,6 @@ pub async fn detalle(
     let de_la_cadena = DeSeries {
         con: cadena!(),
         ids: "SELECT id FROM cadena",
-        rango: None,
         persona: None,
     };
     sentencias.extend(ausencias::sentencias_de_series(bd, &de_la_cadena, &cadena)?);
@@ -1076,15 +1087,16 @@ fn filtro_de(alcance: Alcance) -> (&'static str, i64) {
 /// En el mismo lote van los responsables de esas series (se vuelcan en `a_cargo`) y las
 /// pertenencias: las de la persona, o las filas del equipo.
 ///
-/// También van las ausencias aprobadas que se cruzan con [`?4`, `?3`] (`?4`: `ventana`, o
-/// `desde` sin ella) de los responsables de esas series, de las suplentes de sus tramos y, en
-/// `Alcance::Persona`, de la persona aunque no lleve ninguna serie (para `ausente_hasta`), con
-/// los tramos de las series en ese periodo (`datos::ausencias::sentencias_de_series`). Así una
-/// fecha cubierta que sigue atrasada después del fin de la ausencia sigue siendo de la suplente.
+/// También van, sin límite de fechas, las ausencias aprobadas de los responsables de esas
+/// series, de las suplentes de sus tramos y, en `Alcance::Persona`, de la persona aunque no
+/// lleve ninguna serie (para `ausente_hasta`), con todos los tramos de las series de ausencias
+/// aprobadas (`datos::ausencias::sentencias_de_series`). Todo sigue a la fecha original: una
+/// fecha cubierta atrasada después del fin de la ausencia, o pospuesta mucho después, sigue
+/// siendo de la suplente, igual que al resolverla.
 ///
-/// En `Alcance::Persona`, lo de las
-/// series del equipo entero se recorta a sus fechas de pertenencia
-/// (`actividades::recortar`), también en equipos que ya dejó (ver [`del_alcance_presente`]).
+/// En `Alcance::Persona`, lo de las series del equipo entero se recorta a sus fechas de
+/// pertenencia (`actividades::recortar`), también en equipos que ya dejó (ver
+/// [`del_alcance_presente`]).
 pub async fn del_alcance(
     bd: &D1Database,
     alcance: Alcance,
@@ -1174,14 +1186,10 @@ async fn cargar_alcance(
     let del_periodo = DeSeries {
         con: "",
         ids: &ids,
-        rango: Some(("?3", "?4")),
         persona: persona.then_some("?1"),
     };
-    sentencias.extend(ausencias::sentencias_de_series(
-        bd,
-        &del_periodo,
-        &con_inicio,
-    )?);
+    // Sin rango: los mismos parámetros que el filtro.
+    sentencias.extend(ausencias::sentencias_de_series(bd, &del_periodo, valores)?);
     if ventana.is_some() {
         sentencias.push(sentencia(
             bd,
