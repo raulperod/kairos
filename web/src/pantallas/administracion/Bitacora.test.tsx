@@ -176,6 +176,7 @@ describe("Bitácora", () => {
       "Fechas de actividades",
       "Categorías",
       "Conexiones de IA",
+      "Ausencias",
     ]);
     await usuario.selectOptions(persona, "Iván Ruiz");
     await usuario.selectOptions(screen.getByLabelText("Tipo"), "Sesiones");

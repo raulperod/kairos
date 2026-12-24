@@ -6,6 +6,7 @@ import { Boton } from "../componentes/Boton";
 import { motivoDelFallo } from "../componentes/EstadoVista";
 import { Icono } from "../componentes/Icono";
 import { useSesion } from "../sesion/ProveedorSesion";
+import { SeccionAusencias } from "./administracion/SeccionAusencias";
 import { SeccionCategorias } from "./administracion/SeccionCategorias";
 import { SeccionCuentas } from "./administracion/SeccionCuentas";
 import { SeccionEquipos } from "./administracion/SeccionEquipos";
@@ -18,8 +19,8 @@ export interface Contexto {
 }
 
 /**
- * Administración: para el administrador, cuentas, equipos y categorías; para un jefe, solo las
- * categorías de su equipo (sin pedir nada que le daría 403).
+ * Administración: para el administrador, cuentas, equipos, categorías y ausencias; para un jefe,
+ * las ausencias y las categorías de su equipo (sin pedir nada que le daría 403).
  */
 export function Administracion() {
   const { yo } = useSesion();
@@ -46,6 +47,9 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
           <a className="cuenta__salto" href="#categorias">
             Categorías
           </a>
+          <a className="cuenta__salto" href="#ausencias">
+            Ausencias
+          </a>
         </nav>
       )}
       <Link className="cuenta__salto admin__bitacora" to="/administracion/bitacora">
@@ -57,7 +61,7 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
   );
 }
 
-/** El jefe: únicamente las categorías de su equipo, con su propia región viva de avisos. */
+/** El jefe: las ausencias y las categorías de su equipo, con su propia región viva de avisos. */
 function CategoriasDelJefe() {
   const [anuncio, setAnuncio] = useState("");
   return (
@@ -68,6 +72,7 @@ function CategoriasDelJefe() {
         <p className="solo-lector" role="status">
           {anuncio}
         </p>
+        <SeccionAusencias equipos={null} anunciar={setAnuncio} />
         <SeccionCategorias equipos={null} anunciar={setAnuncio} />
       </div>
     </div>
@@ -156,6 +161,7 @@ function EquiposYCuentas() {
               {...contexto}
             />
             <SeccionCategorias equipos={carga.equipos} {...contexto} />
+            <SeccionAusencias equipos={carga.equipos} {...contexto} />
           </>
         )}
       </div>

@@ -61,6 +61,12 @@ export const BLOQUEADA: Simulada = {
   cuerpo: { error: { codigo: "bloqueado", mensaje: "La cuenta está bloqueada temporalmente" } },
 };
 
+/** 409 de una versión vieja, con el texto de la API (`ErrorApi::Conflicto`). */
+export const CONFLICTO_VERSION: Simulada = {
+  estado: 409,
+  cuerpo: { error: { codigo: "conflicto", mensaje: "Alguien más modificó esto; recarga e inténtalo de nuevo" } },
+};
+
 /** 422 `validacion` con su campo. */
 export function validacion(mensaje: string, campo?: string): Simulada {
   return {

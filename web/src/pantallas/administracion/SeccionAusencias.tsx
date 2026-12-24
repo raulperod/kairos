@@ -1,0 +1,546 @@
+import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { fechaDeHoy } from "../../api/actividades";
+import type { Equipo } from "../../api/administracion";
+import { type Ausencia, cancelarAusencia, crearAusencia, rechazarAusencia } from "../../api/ausencias";
+import { aErrorApi } from "../../api/cliente";
+import type { Persona } from "../../api/personas";
+import { Alerta } from "../../componentes/Alerta";
+import { Boton } from "../../componentes/Boton";
+import { Campo, CampoArea, CampoSeleccion } from "../../componentes/Campo";
+import { useConfirmacion } from "../../componentes/Dialogo";
+import { motivoDelFallo } from "../../componentes/EstadoVista";
+import { Icono } from "../../componentes/Icono";
+import { Modal } from "../../componentes/Modal";
+import { Nota } from "../../componentes/Nota";
+import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
+import { useFoco } from "../../componentes/useFoco";
+import { diasEntre, fechaValida } from "../../fechas";
+import { useSesion } from "../../sesion/ProveedorSesion";
+import type { Contexto } from "../Administracion";
+import { AvisoConflicto, Suplencias } from "./Suplencias";
+import { DIAS_MAXIMOS, periodoAusencia, repartir, resumenAusencia, TEXTO_MAXIMO, useAusencias } from "./useAusencias";
+
+/** El ancla de los avisos de ausencias (`/administracion#ausencias`). */
+export const ANCLA_AUSENCIAS = "ausencias";
+
+const AYUDA_SENSIBLE = "Lo verá la persona y puede ir en los correos de aviso: no captures datos sensibles.";
+
+interface Props extends Contexto {
+  /** Los equipos entre los que elige el administrador; `null` para un jefe (solo el suyo). */
+  equipos: Equipo[] | null;
+}
+
+/**
+ * Ausencias del equipo: por revisar, próximas y en curso, y anteriores (plegadas), más
+ * "Registrar ausencia". El jefe ve las de su equipo; el administrador elige el equipo. Cada
+ * equipo se monta aparte (`key`). Al llegar con `#ausencias` (el enlace de los avisos), la página
+ * baja hasta aquí y el foco va al título.
+ */
+export function SeccionAusencias({ equipos, anunciar }: Props) {
+  const { yo } = useSesion();
+  const { hash } = useLocation();
+  const [elegido, setElegido] = useState<number | null>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const esAdmin = equipos !== null;
+  const equipoId = esAdmin ? (equipos.find((e) => e.id === elegido) ?? equipos[0])?.id ?? null : (yo?.equipo_id ?? null);
+
+  useEffect(() => {
+    if (hash !== `#${ANCLA_AUSENCIAS}`) return;
+    titulo.current?.scrollIntoView?.({ block: "start" });
+    titulo.current?.focus({ preventScroll: true });
+  }, [hash]);
+
+  const selector =
+    esAdmin && equipoId !== null ? (
+      <div className="admin__selector">
+        <CampoSeleccion id="ausencias-equipo" etiqueta="Equipo" value={equipoId} onChange={(e) => setElegido(Number(e.target.value))}>
+          {equipos.map((e) => (
+            <option key={e.id} value={e.id}>
+              {e.nombre}
+            </option>
+          ))}
+        </CampoSeleccion>
+      </div>
+    ) : null;
+
+  return (
+    <section className="formulario__grupo admin__seccion" id={ANCLA_AUSENCIAS} aria-labelledby="admin-ausencias">
+      <h2 className="formulario__titulo" id="admin-ausencias" ref={titulo} tabIndex={-1}>
+        Ausencias
+      </h2>
+      {equipoId === null || !yo ? (
+        <Nota>
+          {esAdmin
+            ? "Aún no hay equipos. Crea un equipo primero para poder registrar ausencias."
+            : "Sin un equipo asignado no hay ausencias que revisar. Pide a la administración que te asigne uno."}
+        </Nota>
+      ) : (
+        <AusenciasDelEquipo key={equipoId} equipoId={equipoId} yoId={yo.id} selector={selector} anunciar={anunciar} />
+      )}
+    </section>
+  );
+}
+
+interface PropsEquipo extends Contexto {
+  equipoId: number;
+  yoId: number;
+  selector: ReactNode;
+}
+
+type Vista = { tipo: "lista" } | { tipo: "registrar" } | { tipo: "suplencias"; ausencia: Ausencia };
+type AvisoLista = { mensaje: string; recargar: boolean };
+
+function AusenciasDelEquipo({ equipoId, yoId, selector, anunciar }: PropsEquipo) {
+  const { carga, cargar, poner } = useAusencias(equipoId);
+  const [vista, setVista] = useState<Vista>({ tipo: "lista" });
+  const [rechazando, setRechazando] = useState<Ausencia | null>(null);
+  const [aviso, setAviso] = useState<AvisoLista | null>(null);
+  const enVuelo = useRef(false);
+  const { refs, enfocar } = useFoco<string>();
+  const { confirmar, dialogo } = useConfirmacion();
+  const hoy = fechaDeHoy();
+
+  function recargar() {
+    setAviso(null);
+    void cargar();
+  }
+
+  function volverALaLista(foco: string) {
+    setVista({ tipo: "lista" });
+    enfocar(foco);
+  }
+
+  async function cancelar(a: Ausencia) {
+    const empezada = a.desde < hoy;
+    const si = await confirmar({
+      titulo: `¿Cancelar la ausencia de ${a.nombre}?`,
+      texto: empezada
+        ? `Se acorta hasta ayer: desde hoy sus actividades vuelven a correr como siempre.`
+        : `Queda cancelada y sus actividades corren como siempre en esas fechas.`,
+      confirmar: "Cancelar la ausencia",
+    });
+    if (!si || enVuelo.current) return;
+    enVuelo.current = true;
+    setAviso(null);
+    try {
+      const nueva = await cancelarAusencia(a.id, a.version);
+      poner(nueva);
+      anunciar(nueva.estado === "cancelada" ? `Ausencia de ${a.nombre} cancelada.` : `Ausencia de ${a.nombre} acortada hasta ayer.`);
+      enfocar("registrar");
+    } catch (causa) {
+      const error = aErrorApi(causa);
+      if (error.estado === 401) return;
+      setAviso({ mensaje: motivoDelFallo(error), recargar: error.estado === 409 || error.estado === 404 });
+    } finally {
+      enVuelo.current = false;
+    }
+  }
+
+  if (carga.estado === "cargando") {
+    return (
+      <>
+        {selector}
+        <p className="cargando">
+          <span className="cargando__giro" aria-hidden="true" />
+          Cargando ausencias…
+        </p>
+      </>
+    );
+  }
+  if (carga.estado === "error") {
+    return (
+      <>
+        {selector}
+        <div className="fallo" role="alert">
+          <p className="fallo__titulo">
+            <Icono nombre="alerta" />
+            No se pudieron cargar las ausencias
+          </p>
+          <p className="fallo__texto">{motivoDelFallo(carga.error)}</p>
+          <Boton onClick={() => void cargar()}>
+            <Icono nombre="reintentar" />
+            Reintentar
+          </Boton>
+        </div>
+      </>
+    );
+  }
+
+  const { ausencias, equipo } = carga;
+  if (vista.tipo === "suplencias") {
+    const a = vista.ausencia;
+    return (
+      <Suplencias
+        key={a.id}
+        ausencia={a}
+        equipo={equipo}
+        ausencias={ausencias}
+        alGuardar={(nueva) => {
+          poner(nueva);
+          anunciar(`Ausencia de ${nueva.nombre} ${a.estado === "solicitada" ? "aprobada" : "guardada"}.`);
+          volverALaLista("registrar");
+        }}
+        alVolver={(alDia) => {
+          poner(alDia);
+          volverALaLista(`fila-${a.id}`);
+        }}
+      />
+    );
+  }
+
+  const { porRevisar, proximas, anteriores } = repartir(ausencias, hoy, yoId);
+  return (
+    <>
+      <div className="admin__cabeza admin__cabeza--abajo">
+        {selector}
+        <Boton variante="secundario" ref={refs("registrar")} disabled={vista.tipo === "registrar"} onClick={() => setVista({ tipo: "registrar" })}>
+          <Icono nombre="mas" />
+          Registrar ausencia
+        </Boton>
+      </div>
+      {vista.tipo === "registrar" && (
+        <FormularioRegistro
+          personas={equipo.filter((p) => p.id !== yoId)}
+          hoy={hoy}
+          alRegistrar={(nueva) => {
+            poner(nueva);
+            if (nueva.estado === "aprobada") {
+              anunciar(`Ausencia de ${nueva.nombre} registrada. Elige quién cubre sus actividades.`);
+              setVista({ tipo: "suplencias", ausencia: nueva });
+            } else {
+              anunciar(`Ausencia de ${nueva.nombre} registrada.`);
+              volverALaLista("registrar");
+            }
+          }}
+          alCancelar={() => volverALaLista("registrar")}
+        />
+      )}
+      {aviso && (aviso.recargar ? <AvisoConflicto mensaje={aviso.mensaje} alRecargar={recargar} /> : <Alerta id={`ausencias-${equipoId}-aviso`} titulo={aviso.mensaje} />)}
+
+      <Grupo titulo="Por revisar" vacio="No hay solicitudes por revisar." ausencias={porRevisar}>
+        {(a) => (
+          <FilaAusencia ausencia={a} hoy={hoy}>
+            <Boton variante="texto" ref={refs(`fila-${a.id}`)} aria-label={`Revisar la ausencia de ${a.nombre}`} onClick={() => setVista({ tipo: "suplencias", ausencia: a })}>
+              Revisar
+            </Boton>
+            <Boton variante="texto" aria-label={`Rechazar la ausencia de ${a.nombre}`} onClick={() => setRechazando(a)}>
+              Rechazar
+            </Boton>
+          </FilaAusencia>
+        )}
+      </Grupo>
+      <Grupo titulo="Próximas y en curso" vacio="No hay ausencias próximas ni en curso." ausencias={proximas}>
+        {(a) => (
+          <FilaAusencia ausencia={a} hoy={hoy}>
+            <Boton variante="texto" ref={refs(`fila-${a.id}`)} aria-label={`Editar la ausencia de ${a.nombre}`} onClick={() => setVista({ tipo: "suplencias", ausencia: a })}>
+              Editar
+            </Boton>
+            <Boton variante="texto" aria-label={`Cancelar la ausencia de ${a.nombre}`} onClick={() => void cancelar(a)}>
+              Cancelar
+            </Boton>
+          </FilaAusencia>
+        )}
+      </Grupo>
+      {anteriores.length > 0 && (
+        <details className="plegable ausencias__anteriores">
+          <summary className="plegable__resumen">
+            <span className="plegable__titulo">Anteriores</span>
+            <span className="plegable__texto">{anteriores.length === 1 ? "1 ausencia terminada, rechazada o cancelada." : `${anteriores.length} ausencias terminadas, rechazadas o canceladas.`}</span>
+            <Icono nombre="abajo" clase="plegable__flecha" />
+          </summary>
+          <ul className="lista" aria-label="Anteriores">
+            {anteriores.map((a) => (
+              <FilaAusencia key={a.id} ausencia={a} hoy={hoy} />
+            ))}
+          </ul>
+        </details>
+      )}
+      {rechazando && (
+        <DialogoRechazo
+          ausencia={rechazando}
+          alRechazar={(nueva) => {
+            setRechazando(null);
+            poner(nueva);
+            anunciar(`Ausencia de ${nueva.nombre} rechazada.`);
+            enfocar("registrar");
+          }}
+          alRecargar={() => {
+            setRechazando(null);
+            recargar();
+          }}
+          alCerrar={() => setRechazando(null)}
+        />
+      )}
+      {dialogo}
+    </>
+  );
+}
+
+/** Un subgrupo de la sección con su lista (o, vacía, una línea que lo dice). */
+function Grupo({ titulo, vacio, ausencias, children }: { titulo: string; vacio: string; ausencias: Ausencia[]; children(a: Ausencia): ReactNode }) {
+  const id = useId();
+  return (
+    <div className="admin__grupo">
+      <h3 className="cuenta__subtitulo" id={id}>
+        {titulo}
+      </h3>
+      {ausencias.length === 0 ? (
+        <p className="admin__vacio">{vacio}</p>
+      ) : (
+        <ul className="lista" aria-labelledby={id}>
+          {ausencias.map((a) => (
+            <Fragment key={a.id}>{children(a)}</Fragment>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** La etiqueta de estado de una fila (palabra, nunca solo color). */
+function etiquetaDe(a: Ausencia, hoy: string): { texto: string; clase: string } | null {
+  if (a.estado === "rechazada") return { texto: "Rechazada", clase: "etiqueta--apagada" };
+  if (a.estado === "cancelada") return { texto: "Cancelada", clase: "etiqueta--apagada" };
+  if (a.hasta < hoy) return a.estado === "aprobada" ? { texto: "Terminada", clase: "etiqueta--apagada" } : { texto: "Sin revisar", clase: "etiqueta--apagada" };
+  if (a.estado === "aprobada" && a.desde <= hoy) return { texto: "En curso", clase: "etiqueta--impresa" };
+  return null;
+}
+
+/** Una ausencia: persona, periodo, estado, nota o motivo, resumen de las aprobadas y sus botones. */
+function FilaAusencia({ ausencia: a, hoy, children }: { ausencia: Ausencia; hoy: string; children?: ReactNode }) {
+  const etiqueta = etiquetaDe(a, hoy);
+  return (
+    <li className="lista__fila ausencia-fila">
+      <span className="ausencia-fila__datos">
+        <span className="ausencia-fila__linea">
+          <span className="lista__nombre">{a.nombre}</span>
+          {etiqueta && <span className={`etiqueta ${etiqueta.clase}`}>{etiqueta.texto}</span>}
+        </span>
+        <span className="ausencia-fila__periodo">{periodoAusencia(a.desde, a.hasta)}</span>
+        {a.estado === "aprobada" && <span className="ausencia-fila__resumen">{resumenAusencia(a)}</span>}
+        {a.nota && <span className="ausencia-fila__nota">Nota: {a.nota}</span>}
+        {a.motivo_rechazo && <span className="ausencia-fila__nota">Motivo: {a.motivo_rechazo}</span>}
+      </span>
+      {children && <span className="cat-fila__acciones">{children}</span>}
+    </li>
+  );
+}
+
+type CampoRegistro = "usuario_id" | "desde" | "hasta" | "nota";
+
+interface PropsRegistro {
+  /** Quién puede ausentarse: el equipo, sin quien registra. */
+  personas: Persona[];
+  hoy: string;
+  alRegistrar(ausencia: Ausencia): void;
+  alCancelar(): void;
+}
+
+/** Registrar ausencia: persona, desde, hasta y nota. Errores 422 junto a su campo. */
+function FormularioRegistro({ personas, hoy, alRegistrar, alCancelar }: PropsRegistro) {
+  const id = useId();
+  const [usuario, setUsuario] = useState("");
+  const [desde, setDesde] = useState("");
+  const [hasta, setHasta] = useState("");
+  const [nota, setNota] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const enVuelo = useRef(false);
+  const errores = useErroresDeCampo<CampoRegistro>(`${id}-aviso`);
+  const { refs, enfocar } = useFoco<CampoRegistro | "aviso">();
+
+  function validar(): Partial<Record<CampoRegistro, string>> {
+    if (!usuario) return { usuario_id: "Elige a la persona." };
+    if (!fechaValida(desde)) return { desde: "Escribe la fecha en que empieza." };
+    if (desde < hoy) return { desde: "No puede empezar antes de hoy." };
+    if (!fechaValida(hasta)) return { hasta: "Escribe la fecha en que termina." };
+    if (hasta < desde) return { hasta: "«Hasta» no puede ser anterior a «Desde»." };
+    if (diasEntre(desde, hasta) + 1 > DIAS_MAXIMOS) return { hasta: `Una ausencia dura hasta ${DIAS_MAXIMOS} días.` };
+    return {};
+  }
+
+  async function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (enVuelo.current) return;
+    const mal = validar();
+    const primero = Object.keys(mal)[0] as CampoRegistro | undefined;
+    if (primero) {
+      errores.mostrarErrores(mal);
+      enfocar(primero);
+      return;
+    }
+    const limpia = nota.trim();
+    enVuelo.current = true;
+    setEnviando(true);
+    try {
+      alRegistrar(await crearAusencia({ usuario_id: Number(usuario), desde, hasta, ...(limpia ? { nota: limpia } : {}) }));
+    } catch (causa) {
+      const error = aErrorApi(causa);
+      if (error.estado === 401) return;
+      const campo = (["usuario_id", "desde", "hasta", "nota"] as const).find((c) => c === error.campo);
+      if (error.estado === 422 && campo) {
+        errores.mostrarErrores({ [campo]: error.mensaje });
+        enfocar(campo);
+      } else {
+        errores.mostrarAviso({ titulo: motivoDelFallo(error) });
+        enfocar("aviso");
+      }
+    } finally {
+      enVuelo.current = false;
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form className="cuenta-formulario" noValidate aria-label="Registrar ausencia" onSubmit={enviar}>
+      {errores.aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
+      <CampoSeleccion
+        id={`${id}-persona`}
+        ref={refs("usuario_id")}
+        etiqueta="Persona"
+        value={usuario}
+        autoFocus
+        onChange={(e) => {
+          setUsuario(e.target.value);
+          errores.alCambiar("usuario_id");
+        }}
+        {...errores.deCampo("usuario_id")}
+      >
+        <option value="" disabled>
+          Elige a alguien
+        </option>
+        {personas.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.nombre}
+          </option>
+        ))}
+      </CampoSeleccion>
+      <div className="ausencias__fechas">
+        <Campo
+          id={`${id}-desde`}
+          ref={refs("desde")}
+          etiqueta="Desde"
+          type="date"
+          required
+          min={hoy}
+          value={desde}
+          onChange={(e) => {
+            setDesde(e.target.value);
+            errores.alCambiar("desde");
+          }}
+          {...errores.deCampo("desde")}
+        />
+        <Campo
+          id={`${id}-hasta`}
+          ref={refs("hasta")}
+          etiqueta="Hasta"
+          type="date"
+          required
+          min={desde || hoy}
+          value={hasta}
+          ayuda={`De 1 a ${DIAS_MAXIMOS} días, los dos incluidos.`}
+          onChange={(e) => {
+            setHasta(e.target.value);
+            errores.alCambiar("hasta");
+          }}
+          {...errores.deCampo("hasta")}
+        />
+      </div>
+      <CampoArea
+        id={`${id}-nota`}
+        ref={refs("nota")}
+        etiqueta="Nota (opcional)"
+        rows={2}
+        maxLength={TEXTO_MAXIMO}
+        value={nota}
+        ayuda={AYUDA_SENSIBLE}
+        onChange={(e) => {
+          setNota(e.target.value);
+          errores.alCambiar("nota");
+        }}
+        {...errores.deCampo("nota")}
+      />
+      <div className="formulario__acciones">
+        <Boton type="submit" ocupado={enviando}>
+          {enviando ? "Registrando…" : "Registrar"}
+        </Boton>
+        <Boton variante="texto" disabled={enviando} onClick={alCancelar}>
+          Cancelar
+        </Boton>
+      </div>
+    </form>
+  );
+}
+
+interface PropsRechazo {
+  ausencia: Ausencia;
+  alRechazar(ausencia: Ausencia): void;
+  /** Un 409 o un 404: cerrar y volver a pedir la lista. */
+  alRecargar(): void;
+  alCerrar(): void;
+}
+
+/** Rechazar una solicitud, con motivo opcional. */
+function DialogoRechazo({ ausencia: a, alRechazar, alRecargar, alCerrar }: PropsRechazo) {
+  const id = useId();
+  const [motivo, setMotivo] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [conflicto, setConflicto] = useState<string | null>(null);
+  const errores = useErroresDeCampo<"motivo">(`${id}-aviso`);
+
+  async function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (enviando) return;
+    const limpio = motivo.trim();
+    errores.limpiar();
+    setConflicto(null);
+    setEnviando(true);
+    try {
+      alRechazar(await rechazarAusencia(a.id, { version: a.version, ...(limpio ? { motivo: limpio } : {}) }));
+    } catch (causa) {
+      const error = aErrorApi(causa);
+      setEnviando(false);
+      if (error.estado === 401) return alCerrar();
+      if (error.estado === 409 || error.estado === 404) setConflicto(error.mensaje);
+      else if (error.estado === 422 && error.campo === "motivo") errores.mostrarErrores({ motivo: error.mensaje });
+      else errores.mostrarAviso({ titulo: motivoDelFallo(error) });
+    }
+  }
+
+  return (
+    <Modal rol="dialog" idTitulo={`${id}-titulo`} alCancelar={() => !enviando && alCerrar()}>
+      <h2 className="dialogo__titulo" id={`${id}-titulo`}>
+        Rechazar la ausencia de {a.nombre}
+      </h2>
+      <div className="dialogo__actividad">
+        <p className="dialogo__actividad-titulo">{periodoAusencia(a.desde, a.hasta)}</p>
+        {a.nota && <p className="dialogo__actividad-fecha">Nota: {a.nota}</p>}
+      </div>
+      <form className="dialogo__formulario" noValidate onSubmit={enviar}>
+        <CampoArea
+          id={`${id}-motivo`}
+          etiqueta="Motivo (opcional)"
+          rows={3}
+          maxLength={TEXTO_MAXIMO}
+          value={motivo}
+          ayuda={AYUDA_SENSIBLE}
+          onChange={(e) => {
+            setMotivo(e.target.value);
+            errores.alCambiar("motivo");
+          }}
+          {...errores.deCampo("motivo")}
+        />
+        {errores.aviso && <Alerta id={`${id}-aviso`} titulo={errores.aviso.titulo} />}
+        {conflicto && <AvisoConflicto mensaje={conflicto} alRecargar={alRecargar} />}
+        <div className="dialogo__acciones">
+          <Boton variante="secundario" disabled={enviando} onClick={alCerrar}>
+            Cancelar
+          </Boton>
+          <Boton type="submit" ocupado={enviando}>
+            {enviando ? "Rechazando…" : "Rechazar"}
+          </Boton>
+        </div>
+      </form>
+    </Modal>
+  );
+}

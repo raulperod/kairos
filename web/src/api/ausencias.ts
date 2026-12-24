@@ -1,0 +1,72 @@
+// Ausencias y suplencias. Refleja exactamente el contrato de la API (`api/src/rutas/ausencias.rs`
+// y `pruebas-api/ausencias.test.ts`).
+import { type CategoriaItem, conConsulta } from "./actividades";
+import { pedir } from "./cliente";
+
+export type EstadoAusencia = "solicitada" | "aprobada" | "rechazada" | "cancelada";
+
+/**
+ * Una ausencia en las respuestas. `cubiertas` y `pausadas` cuentan las actividades que lleva sola
+ * la persona con fechas en el periodo: con suplente o sin ella.
+ */
+export interface Ausencia {
+  id: number;
+  usuario_id: number;
+  nombre: string;
+  desde: string;
+  hasta: string;
+  estado: EstadoAusencia;
+  nota: string | null;
+  motivo_rechazo: string | null;
+  creada_por: number;
+  creada_por_nombre: string;
+  creada_en: string;
+  decidida_por: number | null;
+  decidida_por_nombre: string | null;
+  decidida_en: string | null;
+  version: number;
+  cubiertas: number;
+  pausadas: number;
+}
+
+/**
+ * Una actividad que la persona lleva sola con fechas en el periodo, con su suplente de hoy en
+ * adelante (`null`: pausada). `suplencia_no_aplica`: la suplente se ausentó en esas fechas.
+ */
+export interface ActividadDeAusencia {
+  serie_id: number;
+  titulo: string;
+  categoria: CategoriaItem | null;
+  fechas: number;
+  suplente_id: number | null;
+  suplencia_no_aplica: boolean;
+}
+
+/** `GET /api/ausencias/:id/actividades`: la ausencia al día, sus actividades y cuántas no tienen fechas en el periodo. */
+export interface ActividadesDeAusencia {
+  ausencia: Ausencia;
+  actividades: ActividadDeAusencia[];
+  sin_fechas: number;
+}
+
+export type Suplencia = { serie_id: number; suplente_id: number };
+
+export type NuevaAusencia = { usuario_id: number; desde: string; hasta: string; nota?: string; suplencias?: Suplencia[] };
+
+/** Cuerpo de `PUT /api/ausencias/:id`: `suplencias` es la lista completa de cómo queda de hoy en adelante. */
+export type EdicionAusencia = { version: number; desde?: string; hasta?: string; nota?: string | null; suplencias: Suplencia[]; aprobar?: true };
+
+/** `GET /api/ausencias`: las de un equipo o una persona; sin nada, las propias. De la más nueva a la más vieja. */
+export function listarAusencias(de: { equipo?: number; usuario?: number } = {}): Promise<Ausencia[]> {
+  const parametros: [string, string][] = [];
+  if (de.equipo !== undefined) parametros.push(["equipo", String(de.equipo)]);
+  if (de.usuario !== undefined) parametros.push(["usuario", String(de.usuario)]);
+  return pedir<Ausencia[]>("GET", conConsulta("/api/ausencias", parametros));
+}
+
+/** La de otra persona, si quien la registra puede decidirla, nace `aprobada`; la propia, `solicitada`. */
+export const crearAusencia = (nueva: NuevaAusencia) => pedir<Ausencia>("POST", "/api/ausencias", nueva);
+export const actividadesDeAusencia = (id: number) => pedir<ActividadesDeAusencia>("GET", `/api/ausencias/${id}/actividades`);
+export const guardarAusencia = (id: number, edicion: EdicionAusencia) => pedir<Ausencia>("PUT", `/api/ausencias/${id}`, edicion);
+export const rechazarAusencia = (id: number, rechazo: { version: number; motivo?: string }) => pedir<Ausencia>("POST", `/api/ausencias/${id}/rechazar`, rechazo);
+export const cancelarAusencia = (id: number, version: number) => pedir<Ausencia>("POST", `/api/ausencias/${id}/cancelar`, { version });

@@ -1123,3 +1123,117 @@
     font-size: var(--t-dato);
   }
 }
+
+/* ---------- Ausencias ---------- */
+
+/* Una ausencia: los datos a la izquierda y los botones a la derecha; a 375 px los botones bajan. */
+.ausencia-fila {
+  align-items: flex-start;
+  padding-block: var(--e-3);
+}
+
+.ausencia-fila__datos {
+  display: grid;
+  flex: 1 1 16rem;
+  gap: var(--e-1);
+  min-width: 0;
+}
+
+.ausencia-fila__linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-1) var(--e-3);
+}
+
+.ausencia-fila__periodo {
+  font-size: var(--t-dato);
+}
+
+.ausencia-fila__resumen,
+.ausencia-fila__nota {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+  overflow-wrap: anywhere;
+}
+
+.ausencia-fila .cat-fila__acciones {
+  margin-block: calc(-1 * var(--e-2));
+}
+
+.ausencias__anteriores {
+  border-top: var(--borde) dashed var(--regla);
+}
+
+/* Desde y Hasta lado a lado cuando caben. */
+.ausencias__fechas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-4);
+}
+
+.ausencias__fechas > .campo {
+  flex: 1 1 11rem;
+}
+
+/* Pantalla de suplencias: el título, el atajo y una fila por actividad. */
+.suplencias {
+  display: grid;
+  gap: var(--e-4);
+}
+
+.suplencias__titulo {
+  font-size: var(--t-pestana);
+  font-weight: var(--peso-fuerte);
+}
+
+.suplencias__atajo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--e-3);
+}
+
+.suplencias__atajo > .campo {
+  flex: 0 1 18rem;
+}
+
+/* En el celular, título y selector apilados; desde 48 rem, el selector a la derecha. */
+.suplencias__fila {
+  display: grid;
+  justify-content: stretch;
+  padding-block: var(--e-3);
+}
+
+.suplencias__fila .campo__etiqueta {
+  color: var(--tinta);
+  font-size: var(--t-fila);
+  font-weight: var(--peso-medio);
+  overflow-wrap: anywhere;
+}
+
+@container app (min-width: 48rem) {
+  .suplencias__fila .campo {
+    grid-template-columns: minmax(0, 1fr) 16rem;
+    column-gap: var(--e-4);
+    align-items: center;
+  }
+
+  .suplencias__fila .campo__seleccion {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+}
+
+.suplencias__no-aplica {
+  display: flex;
+  gap: var(--e-2);
+  align-items: flex-start;
+  color: var(--peligro);
+  font-size: var(--t-dato);
+}
+
+.suplencias__no-aplica .icono {
+  flex: none;
+  margin-top: 0.15em;
+}

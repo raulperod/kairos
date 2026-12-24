@@ -24,6 +24,7 @@ export const GRUPOS: readonly [GrupoBitacora, string][] = [
   ["ocurrencias", "Fechas de actividades"],
   ["categorias", "Categorías"],
   ["conexiones", "Conexiones de IA"],
+  ["ausencias", "Ausencias"],
 ];
 
 export interface FiltrosBitacora {
