@@ -96,9 +96,12 @@ pub fn actividades(
         let de_la_serie = tramos
             .iter()
             .filter(|t| t.ausencia_id == ausencia.id && t.serie_id == serie.id);
+        // El primer tramo que llega a `inicio`, aunque empiece después: un corte de la serie
+        // deja a la nueva con su tramo desde el día del corte.
         let vigente = de_la_serie
             .clone()
-            .find(|t| t.desde <= inicio && inicio <= t.hasta && inicio <= ausencia.hasta);
+            .filter(|t| inicio <= t.hasta && inicio <= ausencia.hasta)
+            .min_by_key(|t| t.desde);
         let suplencia_no_aplica = vigente.is_some_and(|t| {
             let desde = t.desde.max(inicio);
             aprobadas
@@ -202,6 +205,28 @@ mod pruebas {
         assert_eq!(lista.resumen(), (1, 1));
         assert_eq!(lista.resumen_con(&[2]), (1, 1));
         assert_eq!(lista.resumen_con(&[1, 2]), (2, 0));
+    }
+
+    #[test]
+    fn el_tramo_que_empieza_despues_de_hoy_es_el_de_hoy_en_adelante() {
+        // Un corte dejó a la serie 1 (la nueva) con su tramo desde el 10; hoy es el 8.
+        let tramos = [tramo(1, IVAN, "2026-12-10", "2026-12-11")];
+        let caso = |hoy: &str, desde: &str| {
+            actividades(
+                &ausencia(desde, "2026-12-11"),
+                &[de_ana(1)],
+                &[],
+                &tramos,
+                &[],
+                f(hoy),
+            )
+            .0
+            .con_fechas[0]
+                .suplente_id
+        };
+        // En curso y sin empezar.
+        assert_eq!(caso("2026-12-08", "2026-12-07"), Some(IVAN));
+        assert_eq!(caso("2026-12-01", "2026-12-07"), Some(IVAN));
     }
 
     #[test]

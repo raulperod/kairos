@@ -3,7 +3,9 @@
 //! cada suplente. Lo que no se entiende se ignora.
 
 use super::asignaciones::EntradaBitacoraSerie;
+use crate::ausencias::filas::{EstadoAusencia, Tramo};
 use crate::permisos::Rol;
+use chrono::NaiveDate;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -128,6 +130,58 @@ fn suplencias(auditoria_id: i64, ausencia_id: i64, detalle: &Value) -> Vec<Aviso
             actividades,
         })
         .collect()
+}
+
+/// El aviso con la ausencia como está al momento de la pasada (`estado` y sus `tramos`), o
+/// `None` si ya no aplica: entre la acción y la pasada pudo cambiar. La solicitud sale si sigue
+/// `solicitada`; la decisión, si la ausencia sigue como se decidió (aprobada o rechazada); la
+/// suplencia, si sigue aprobada y la suplente cubre algo de `hoy` en adelante, con cuántas
+/// actividades cubre ahora.
+pub fn al_dia(
+    aviso: &AvisoAusencia,
+    estado: Option<EstadoAusencia>,
+    tramos: &[Tramo],
+    hoy: NaiveDate,
+) -> Option<AvisoAusencia> {
+    match *aviso {
+        AvisoAusencia::Solicitud { .. } => {
+            (estado == Some(EstadoAusencia::Solicitada)).then(|| aviso.clone())
+        }
+        AvisoAusencia::Decision { aprobada, .. } => {
+            let decidida = if aprobada {
+                EstadoAusencia::Aprobada
+            } else {
+                EstadoAusencia::Rechazada
+            };
+            (estado == Some(decidida)).then(|| aviso.clone())
+        }
+        AvisoAusencia::Suplencia {
+            auditoria_id,
+            ausencia_id,
+            suplente_id,
+            ..
+        } => {
+            if estado != Some(EstadoAusencia::Aprobada) {
+                return None;
+            }
+            let mut series: Vec<i64> = tramos
+                .iter()
+                .filter(|t| {
+                    t.ausencia_id == ausencia_id && t.suplente_id == suplente_id && t.hasta >= hoy
+                })
+                .map(|t| t.serie_id)
+                .collect();
+            series.sort_unstable();
+            series.dedup();
+            let actividades = u32::try_from(series.len()).ok().filter(|n| *n > 0)?;
+            Some(AvisoAusencia::Suplencia {
+                auditoria_id,
+                ausencia_id,
+                suplente_id,
+                actividades,
+            })
+        }
+    }
 }
 
 /// Lo que importa de una cuenta para saber quién decide una solicitud.
@@ -348,5 +402,95 @@ mod pruebas {
             entrada(5, "serie.crear", 2, &format!("{{{PERIODO}}}")),
         ];
         assert!(avisos_de_ausencia(&es).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod pruebas_al_dia {
+    use super::*;
+
+    fn dia(d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2027, 1, d).unwrap()
+    }
+
+    fn tramo(serie_id: i64, suplente_id: i64, desde: u32, hasta: u32) -> Tramo {
+        Tramo {
+            ausencia_id: 30,
+            serie_id,
+            suplente_id,
+            desde: dia(desde),
+            hasta: dia(hasta),
+        }
+    }
+
+    fn decision(aprobada: bool) -> AvisoAusencia {
+        AvisoAusencia::Decision {
+            auditoria_id: 6,
+            ausencia_id: 30,
+            usuario_id: 8,
+            aprobada,
+        }
+    }
+
+    fn suplencia(suplente_id: i64, actividades: u32) -> AvisoAusencia {
+        AvisoAusencia::Suplencia {
+            auditoria_id: 6,
+            ausencia_id: 30,
+            suplente_id,
+            actividades,
+        }
+    }
+
+    use EstadoAusencia::{Aprobada, Cancelada, Rechazada, Solicitada};
+
+    #[test]
+    fn la_decision_sale_solo_si_la_ausencia_sigue_asi() {
+        let hoy = dia(5);
+        assert_eq!(
+            al_dia(&decision(true), Some(Aprobada), &[], hoy),
+            Some(decision(true))
+        );
+        // Aprobada y cancelada antes de la pasada: ya no se dice "fue aprobada".
+        assert_eq!(al_dia(&decision(true), Some(Cancelada), &[], hoy), None);
+        assert_eq!(
+            al_dia(&decision(false), Some(Rechazada), &[], hoy),
+            Some(decision(false))
+        );
+        assert_eq!(al_dia(&decision(false), Some(Aprobada), &[], hoy), None);
+        let solicitud = AvisoAusencia::Solicitud {
+            auditoria_id: 5,
+            ausencia_id: 30,
+            usuario_id: 8,
+        };
+        assert_eq!(
+            al_dia(&solicitud, Some(Solicitada), &[], hoy),
+            Some(solicitud.clone())
+        );
+        assert_eq!(al_dia(&solicitud, Some(Aprobada), &[], hoy), None);
+        assert_eq!(al_dia(&solicitud, None, &[], hoy), None);
+    }
+
+    #[test]
+    fn la_suplencia_sale_con_lo_que_cubre_ahora() {
+        let hoy = dia(5);
+        // Al aprobar cubría 2 (20 y 22); antes de la pasada le quitaron la 22.
+        let tramos = [tramo(20, 7, 5, 10), tramo(21, 9, 5, 10), tramo(22, 7, 3, 4)];
+        assert_eq!(
+            al_dia(&suplencia(7, 2), Some(Aprobada), &tramos, hoy),
+            Some(suplencia(7, 1))
+        );
+        // A la 4 ya no le queda nada de hoy en adelante: sin aviso.
+        assert_eq!(al_dia(&suplencia(4, 1), Some(Aprobada), &tramos, hoy), None);
+        // Un tramo de otra ausencia no cuenta.
+        let otra = Tramo {
+            ausencia_id: 31,
+            ..tramo(23, 4, 5, 10)
+        };
+        assert_eq!(al_dia(&suplencia(4, 1), Some(Aprobada), &[otra], hoy), None);
+        // La ausencia ya no está aprobada.
+        assert_eq!(
+            al_dia(&suplencia(7, 2), Some(Cancelada), &tramos, hoy),
+            None
+        );
     }
 }

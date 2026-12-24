@@ -76,6 +76,16 @@ pub fn validar_edicion(
     validar_duracion(desde, hasta)
 }
 
+/// La solicitud tal como se aprueba. Una que pidió días ya pasados empieza hoy: lo pasado no
+/// cambia (sus atrasos y su seguimiento quedan como estaban). Así movida, se valida como una
+/// que empieza hoy (`validar_edicion`): solo se puede acortar.
+pub fn al_aprobar(solicitud: &Ausencia, hoy: NaiveDate) -> Ausencia {
+    Ausencia {
+        desde: solicitud.desde.max(hoy),
+        ..*solicitud
+    }
+}
+
 /// Qué hacer al cancelar una ausencia.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cancelacion {
@@ -95,7 +105,13 @@ pub fn cancelar(actual: &Ausencia, hoy: NaiveDate) -> Cancelacion {
 
 /// Los tramos de una ausencia tras cambiar sus suplencias. `pedido` son los pares
 /// `(serie_id, suplente_id)` de cómo queda de hoy en adelante, sin series repetidas, y
-/// `ausencia` lleva el periodo ya editado. Lo anterior a hoy no cambia.
+/// `ausencia` lleva el periodo ya editado (los `actuales`, ya ajustados a él con
+/// [`ajustar_al_periodo`]). Lo anterior a hoy no cambia.
+///
+/// Un tramo de hoy en adelante cuyo par sigue en el pedido queda igual, aunque empiece después
+/// de hoy o termine antes que la ausencia: eso lo dejó un corte de la serie (la serie nueva
+/// empieza ese día; la anterior se cerró en la víspera). Así, guardar sin cambiar suplencias no
+/// cambia ningún tramo. Los pares nuevos cubren desde `max(desde, hoy)` hasta el fin.
 pub fn rearmar_tramos(
     actuales: &[Tramo],
     pedido: &[(i64, i64)],
@@ -106,26 +122,24 @@ pub fn rearmar_tramos(
     let mut tramos = Vec::new();
     let mut siguen = Vec::new();
 
-    if ausencia.desde <= hoy {
-        for &tramo in actuales {
-            if tramo.hasta < hoy {
-                tramos.push(tramo);
-                continue;
-            }
-            let par = (tramo.serie_id, tramo.suplente_id);
-            if tramo.desde <= hoy && pedido.contains(&par) {
-                siguen.push(par);
-                // Sin alargarlo: un tramo cerrado antes (un corte de la serie) sigue cerrado.
-                tramos.push(Tramo {
-                    hasta: tramo.hasta.min(ausencia.hasta),
-                    ..tramo
-                });
-            } else if tramo.desde < hoy {
-                tramos.push(Tramo {
-                    hasta: vispera(hoy).min(ausencia.hasta),
-                    ..tramo
-                });
-            }
+    for &tramo in actuales {
+        if tramo.hasta < hoy {
+            tramos.push(tramo);
+            continue;
+        }
+        let par = (tramo.serie_id, tramo.suplente_id);
+        if pedido.contains(&par) {
+            siguen.push(par);
+            // Sin alargarlo: un tramo cerrado antes (un corte de la serie) sigue cerrado.
+            tramos.push(Tramo {
+                hasta: tramo.hasta.min(ausencia.hasta),
+                ..tramo
+            });
+        } else if tramo.desde < hoy {
+            tramos.push(Tramo {
+                hasta: vispera(hoy).min(ausencia.hasta),
+                ..tramo
+            });
         }
     }
 
@@ -159,16 +173,41 @@ pub fn recortar_tramos(tramos: &[Tramo], hasta: NaiveDate) -> Vec<Tramo> {
         .collect()
 }
 
-/// Las suplencias de la ausencia vigentes en `dia` (de hoy en adelante: `max(desde, hoy)`),
-/// como pares `(serie_id, suplente_id)` ordenados por serie.
-pub fn suplencias_en(tramos: &[Tramo], dia: NaiveDate) -> Vec<(i64, i64)> {
-    let mut pares: Vec<(i64, i64)> = tramos
+/// Los tramos de una ausencia cuyo periodo pasa de `anterior` a `nueva`. Un extremo que
+/// coincidía con el de la ausencia la sigue (si se adelanta, se atrasa o se alarga); uno propio
+/// (un corte de la serie lo movió) se queda, recortado al periodo nuevo. Lo que queda sin días
+/// se va. En una ausencia empezada (mismo inicio, solo se acorta) es [`recortar_tramos`].
+pub fn ajustar_al_periodo(tramos: &[Tramo], anterior: &Ausencia, nueva: &Ausencia) -> Vec<Tramo> {
+    tramos
         .iter()
-        .filter(|t| t.desde <= dia && dia <= t.hasta)
+        .map(|&t| Tramo {
+            desde: if t.desde == anterior.desde {
+                nueva.desde
+            } else {
+                t.desde.max(nueva.desde)
+            },
+            hasta: if t.hasta == anterior.hasta {
+                nueva.hasta
+            } else {
+                t.hasta.min(nueva.hasta)
+            },
+            ..t
+        })
+        .filter(|t| t.desde <= t.hasta)
+        .collect()
+}
+
+/// Las suplencias de la ausencia de `dia` en adelante (de hoy en adelante: `max(desde, hoy)`):
+/// por serie, la del primer tramo que llega a `dia`, aunque empiece después (lo dejó un corte).
+/// Pares `(serie_id, suplente_id)` ordenados por serie.
+pub fn suplencias_desde(tramos: &[Tramo], dia: NaiveDate) -> Vec<(i64, i64)> {
+    let mut vigentes: Vec<&Tramo> = tramos.iter().filter(|t| t.hasta >= dia).collect();
+    vigentes.sort_by_key(|t| (t.serie_id, t.desde));
+    vigentes.dedup_by_key(|t| t.serie_id);
+    vigentes
+        .iter()
         .map(|t| (t.serie_id, t.suplente_id))
-        .collect();
-    pares.sort_unstable();
-    pares
+        .collect()
 }
 
 /// Quien puede ser suplente, tal como está hoy.

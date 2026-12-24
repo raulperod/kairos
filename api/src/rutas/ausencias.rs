@@ -192,7 +192,9 @@ pub async fn actividades(_req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
 /// `PUT /api/ausencias/:id {version, desde?, hasta?, nota?, suplencias, aprobar?}` → la
 /// ausencia. Aprueba una `solicitada` (con `aprobar: true`; sin él, 422 en `aprobar`) o edita
 /// una `aprobada` que no ha terminado (si terminó, 422 en `estado`). `suplencias` es cómo queda
-/// de hoy en adelante: lo anterior a hoy no cambia (`reglas::rearmar_tramos`). Auditoría
+/// de hoy en adelante: lo anterior a hoy no cambia (`reglas::rearmar_tramos`). Una solicitud
+/// que pidió días ya pasados se aprueba desde hoy (`reglas::al_aprobar`): ese inicio queda en la
+/// ausencia y en la bitácora, y solo se puede acortar. Auditoría
 /// `ausencia.aprobar` o `ausencia.editar`; las suplencias van en el detalle solo al aprobar o si
 /// cambian.
 pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
@@ -219,9 +221,17 @@ pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
             return Err(validacion(MENSAJE_CERRADA, "estado"));
         }
     };
-    let vieja = actual.ausencia()?;
-    exigir_no_terminada(&vieja, hoy)?;
+    let guardada = actual.ausencia()?;
+    exigir_no_terminada(&guardada, hoy)?;
+    // Una solicitud que pidió días ya pasados se aprueba desde hoy: lo pasado no cambia.
+    let tardia = aprobar && guardada.desde < hoy;
+    let vieja = if aprobar {
+        reglas::al_aprobar(&guardada, hoy)
+    } else {
+        guardada
+    };
     let desde = pedido.desde.unwrap_or(vieja.desde);
+    let desde = if tardia { desde.max(hoy) } else { desde };
     let hasta = pedido.hasta.unwrap_or(vieja.hasta);
     reglas::validar_edicion(&vieja, desde, hasta, hoy)?;
     if (desde, hasta) != (vieja.desde, vieja.hasta) {
@@ -245,11 +255,11 @@ pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
     )
     .await?;
     let actuales = datos_ausencias::tramos_de_varias(&bd, &[id]).await?;
-    let recortados = reglas::recortar_tramos(&actuales, hasta);
-    let tramos = reglas::rearmar_tramos(&recortados, &pedido.suplencias, &nueva, hoy);
+    let ajustados = reglas::ajustar_al_periodo(&actuales, &vieja, &nueva);
+    let tramos = reglas::rearmar_tramos(&ajustados, &pedido.suplencias, &nueva, hoy);
     let mut pedidas = pedido.suplencias.clone();
     pedidas.sort_unstable();
-    let cambian = aprobar || reglas::suplencias_en(&actuales, vieja.desde.max(hoy)) != pedidas;
+    let cambian = aprobar || reglas::suplencias_desde(&actuales, vieja.desde.max(hoy)) != pedidas;
     let mut detalle = periodo(&nueva);
     if cambian {
         con_suplencias(&mut detalle, &pedidas, &actividades.0);

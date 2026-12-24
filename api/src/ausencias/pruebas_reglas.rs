@@ -220,8 +220,9 @@ fn rearmar_tramo_que_empezaba_hoy_se_reemplaza() {
 }
 
 #[test]
-fn rearmar_en_curso_tramo_que_empieza_despues_se_reemplaza() {
-    // Aunque sea la misma suplente, debe cubrir desde hoy.
+fn rearmar_en_curso_tramo_que_empieza_despues_se_conserva() {
+    // Un tramo que empieza después de hoy lo dejó un corte de la serie (la serie nueva empieza
+    // ese día): con la misma suplente sigue igual.
     assert_eq!(
         rearmar_tramos(
             &[tramo(11, 4, 12, 15)],
@@ -229,7 +230,94 @@ fn rearmar_en_curso_tramo_que_empieza_despues_se_reemplaza() {
             &ausencia(5, 15),
             dia(10)
         ),
-        vec![tramo(11, 4, 10, 15)]
+        vec![tramo(11, 4, 12, 15)]
+    );
+    // Con otra suplente, la nueva cubre desde hoy.
+    assert_eq!(
+        rearmar_tramos(
+            &[tramo(11, 4, 12, 15)],
+            &[(11, 6)],
+            &ausencia(5, 15),
+            dia(10)
+        ),
+        vec![tramo(11, 6, 10, 15)]
+    );
+}
+
+#[test]
+fn rearmar_en_curso_conserva_lo_que_movio_un_corte() {
+    // La serie 11 se partió el 12: su tramo se cerró el 11 y la 13 (la nueva) sigue desde el 12.
+    let actuales = [tramo(11, 4, 5, 11), tramo(13, 4, 12, 15)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4), (13, 4)], &ausencia(5, 15), dia(10)),
+        actuales.to_vec()
+    );
+    // Quitar la nueva no toca a la original.
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4)], &ausencia(5, 15), dia(10)),
+        vec![tramo(11, 4, 5, 11)]
+    );
+}
+
+#[test]
+fn rearmar_sin_empezar_sin_cambios_no_cambia_nada() {
+    // La serie 11 se partió el 13, antes de que empiece la ausencia.
+    let actuales = [tramo(11, 4, 10, 12), tramo(13, 4, 13, 15)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4), (13, 4)], &ausencia(10, 15), dia(5)),
+        actuales.to_vec()
+    );
+}
+
+#[test]
+fn ajustar_al_periodo_sigue_los_extremos_de_la_ausencia() {
+    let anterior = ausencia(10, 15);
+    // La 11 cubre todo; la 12 se cerró el 12 por un corte; la 13 (la nueva) empieza el 13.
+    let actuales = [
+        tramo(11, 4, 10, 15),
+        tramo(12, 4, 10, 12),
+        tramo(13, 4, 13, 15),
+    ];
+    assert_eq!(
+        ajustar_al_periodo(&actuales, &anterior, &ausencia(8, 20)),
+        vec![
+            tramo(11, 4, 8, 20),
+            tramo(12, 4, 8, 12),
+            tramo(13, 4, 13, 20)
+        ]
+    );
+    // Más tarde y más corta: lo que queda fuera se va.
+    assert_eq!(
+        ajustar_al_periodo(&actuales, &anterior, &ausencia(13, 14)),
+        vec![tramo(11, 4, 13, 14), tramo(13, 4, 13, 14)]
+    );
+    // Una empezada que se acorta: como `recortar_tramos`.
+    let empezada = [
+        tramo(11, 4, 5, 9),
+        tramo(11, 6, 10, 15),
+        tramo(12, 4, 11, 15),
+    ];
+    assert_eq!(
+        ajustar_al_periodo(&empezada, &ausencia(5, 15), &ausencia(5, 10)),
+        recortar_tramos(&empezada, dia(10))
+    );
+}
+
+// ---------- Aprobación tardía ----------
+
+#[test]
+fn aprobar_una_solicitud_que_ya_empezo_la_mueve_a_hoy() {
+    // Pidió del 3 al 12 y se aprueba el 5: lo pasado no cambia, empieza hoy.
+    assert_eq!(al_aprobar(&ausencia(3, 12), dia(5)), ausencia(5, 12));
+    // Una que todavía no empieza, o que empieza hoy, queda igual.
+    assert_eq!(al_aprobar(&ausencia(7, 12), dia(5)), ausencia(7, 12));
+    assert_eq!(al_aprobar(&ausencia(5, 12), dia(5)), ausencia(5, 12));
+    // Y se valida como una que empieza hoy: solo se acorta.
+    let movida = al_aprobar(&ausencia(3, 12), dia(5));
+    assert_eq!(validar_edicion(&movida, dia(5), dia(10), dia(5)), Ok(()));
+    assert_eq!(
+        validar_edicion(&movida, dia(3), dia(12), dia(5)),
+        Err(validacion(INICIO, "desde"))
     );
 }
 
@@ -298,15 +386,23 @@ fn rearmar_ausencia_que_empieza_hoy() {
 // ---------- Suplencias ----------
 
 #[test]
-fn suplencias_en_un_dia() {
+fn suplencias_desde_un_dia() {
     let tramos = [
         tramo(12, 7, 5, 9),
         tramo(12, 6, 10, 15),
         tramo(11, 4, 5, 15),
     ];
-    assert_eq!(suplencias_en(&tramos, dia(10)), vec![(11, 4), (12, 6)]);
-    assert_eq!(suplencias_en(&tramos, dia(5)), vec![(11, 4), (12, 7)]);
-    assert_eq!(suplencias_en(&tramos, dia(16)), vec![]);
+    assert_eq!(suplencias_desde(&tramos, dia(10)), vec![(11, 4), (12, 6)]);
+    assert_eq!(suplencias_desde(&tramos, dia(5)), vec![(11, 4), (12, 7)]);
+    assert_eq!(suplencias_desde(&tramos, dia(16)), vec![]);
+}
+
+#[test]
+fn suplencias_desde_cuenta_el_tramo_que_empieza_despues() {
+    // La 13 es la serie nueva de un corte del 12; la 11 se cerró el 11.
+    let tramos = [tramo(11, 4, 5, 11), tramo(13, 4, 12, 15)];
+    assert_eq!(suplencias_desde(&tramos, dia(10)), vec![(11, 4), (13, 4)]);
+    assert_eq!(suplencias_desde(&tramos, dia(12)), vec![(13, 4)]);
 }
 
 fn candidata(id: i64, equipo: i64) -> Candidata {

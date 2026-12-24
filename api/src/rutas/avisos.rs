@@ -20,7 +20,7 @@ use crate::actividades::{
 use crate::ausencias::filas::EstadoAusencia;
 use crate::avisos::asignaciones::{Asignacion, Para, VENTANA_ASIGNACION_MINUTOS, asignaciones};
 use crate::avisos::ausencias::{
-    AvisoAusencia, Cuenta, avisos_de_ausencia, destinatarios_de_solicitud,
+    AvisoAusencia, Cuenta, al_dia, avisos_de_ausencia, destinatarios_de_solicitud,
 };
 use crate::avisos::calendario::{
     ESPERA_PRUEBA_MINUTOS, TipoAviso, avisos_activos, clave_idempotencia, clave_previo,
@@ -329,8 +329,10 @@ impl Pasada {
 
     /// Solicitudes, decisiones y suplencias de ausencias de los últimos 60 minutos, con el
     /// interruptor de asignaciones (correo y push). La ausencia se lee una vez por aviso; se
-    /// salta si ya no existe, si la solicitud ya se decidió o retiró, o si la suplencia es de una
-    /// ausencia que ya no está aprobada.
+    /// salta si ya no existe o si ya no aplica como está ahora (`al_dia`): la solicitud ya se
+    /// decidió o retiró, la decisión ya no es la de la ausencia (aprobada y luego cancelada), o
+    /// la suplente ya no cubre nada de hoy en adelante (la suplencia sale con lo que cubre
+    /// ahora).
     async fn ausencias(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_ausencias(&self.bd, &desde).await?;
@@ -351,7 +353,17 @@ impl Pasada {
             else {
                 continue;
             };
-            let Some(armado) = armar_aviso_de_ausencia(aviso, &ausencia, &cuentas, &self.base)
+            // Los tramos solo hacen falta para saber qué cubre ahora cada suplente.
+            let tramos = if matches!(aviso, AvisoAusencia::Suplencia { .. }) {
+                datos_ausencias::tramos_de_varias(&self.bd, &[ausencia.id]).await?
+            } else {
+                Vec::new()
+            };
+            let estado = EstadoAusencia::desde_texto(&ausencia.estado);
+            let Some(aviso) = al_dia(aviso, estado, &tramos, self.ahora.date()) else {
+                continue;
+            };
+            let Some(armado) = armar_aviso_de_ausencia(&aviso, &ausencia, &cuentas, &self.base)
             else {
                 continue;
             };
@@ -1019,9 +1031,8 @@ struct AvisoAusenciaArmado {
     notificacion: Notificacion,
 }
 
-/// Arma el aviso con la ausencia como está ahora (nombre y fechas); `None` si ya no aplica:
-/// una solicitud que ya no está `solicitada`, una suplencia de una ausencia que ya no está
-/// `aprobada`, o fechas o rol ilegibles (se anota).
+/// Arma el aviso (ya al día: `avisos::ausencias::al_dia`) con la ausencia como está ahora
+/// (nombre y fechas); `None` si sus fechas o su rol no se pueden leer (se anota).
 fn armar_aviso_de_ausencia(
     aviso: &AvisoAusencia,
     ausencia: &AusenciaListada,
@@ -1036,12 +1047,8 @@ fn armar_aviso_de_ausencia(
         }
     };
     let (desde, hasta) = (periodo.desde, periodo.hasta);
-    let estado = EstadoAusencia::desde_texto(&ausencia.estado);
     match *aviso {
         AvisoAusencia::Solicitud { usuario_id, .. } => {
-            if estado != Some(EstadoAusencia::Solicitada) {
-                return None;
-            }
             let rol = match ausencia.rol() {
                 Ok(rol) => rol,
                 Err(error) => {
@@ -1079,23 +1086,18 @@ fn armar_aviso_de_ausencia(
             suplente_id,
             actividades,
             ..
-        } => {
-            if estado != Some(EstadoAusencia::Aprobada) {
-                return None;
-            }
-            Some(AvisoAusenciaArmado {
-                para: vec![suplente_id],
-                correo: correo::suplencia(&ausencia.nombre, actividades, desde, hasta, base),
-                notificacion: mensajes::suplencia(
-                    &ausencia.nombre,
-                    actividades,
-                    ausencia.id,
-                    desde,
-                    hasta,
-                    base,
-                ),
-            })
-        }
+        } => Some(AvisoAusenciaArmado {
+            para: vec![suplente_id],
+            correo: correo::suplencia(&ausencia.nombre, actividades, desde, hasta, base),
+            notificacion: mensajes::suplencia(
+                &ausencia.nombre,
+                actividades,
+                ausencia.id,
+                desde,
+                hasta,
+                base,
+            ),
+        }),
     }
 }
 

@@ -239,6 +239,42 @@ describe("pedir, aprobar y resolver", () => {
     expect((await resolver(e.laura, s.id, AYER, { accion: "completar", version: 0 })).status).toBe(200);
   }, LENTA);
 
+  it("aprobar tarde una solicitud la mueve a hoy y no cambia los días ya pasados", async () => {
+    const e = await equipo();
+    const s = await crearSerie(e.laura, diaria("Reporte diario", { arrastrar: true }));
+    const pedida = await exigir<Ausencia>(await crear(e.laura, { usuario_id: e.laura.id, desde: HOY, hasta: "2026-11-12" }), 201);
+    const mañana = AHORA + DIA_MS;
+    const [jefa, laura, ana] = [await en(e.jefa, mañana), await en(e.laura, mañana), await en(e.ana, mañana)];
+    // La jefa la aprueba al día siguiente: el 10 ya pasó y sigue siendo un atraso de Laura.
+    const aprobada = await exigir<Ausencia>(await guardar(jefa, pedida.id, {
+      version: 0, aprobar: true, suplencias: [{ serie_id: s.id, suplente_id: e.ana.id }],
+    }, mañana), 200);
+    expect(aprobada).toMatchObject({ estado: "aprobada", desde: "2026-11-11", hasta: "2026-11-12" });
+    expect(sql(`SELECT desde FROM ausencias WHERE id = ${lit(pedida.id)}`)).toEqual([{ desde: "2026-11-11" }]);
+    expect(tramos(pedida.id)).toEqual([{ serie_id: s.id, suplente_id: e.ana.id, desde: "2026-11-11", hasta: "2026-11-12" }]);
+    expect(filas(await hoy(laura, mañana), s.id).map((i) => [i.fecha_original, i.situacion])).toEqual([[HOY, "atrasada"]]);
+    expect(filas(await hoy(ana, mañana), s.id).map((i) => [i.fecha_original, i.cubre_a])).toEqual([["2026-11-11", "Laura Titular"]]);
+    const [entrada] = sql(
+      `SELECT detalle FROM auditoria WHERE entidad = 'ausencia' AND entidad_id = ${lit(pedida.id)} AND accion = 'ausencia.aprobar'`,
+    );
+    expect(JSON.parse(String(entrada.detalle))).toMatchObject({ usuario_id: e.laura.id, desde: "2026-11-11", hasta: "2026-11-12" });
+  }, LENTA);
+
+  it("aprobar tarde la ausencia de una suplente no le quita lo que ya cubrió", async () => {
+    const e = await equipo();
+    const s = await crearSerie(e.laura, diaria("Cubierta"));
+    await registrada(e, [{ serie_id: s.id, suplente_id: e.ana.id }]);
+    await exigir(await resolver(e.ana, s.id, HOY, { accion: "completar", version: 0 }), 200);
+    // Ana pide también desde hoy; se le aprueba mañana.
+    const deAna = await exigir<Ausencia>(await crear(e.ana, { usuario_id: e.ana.id, desde: HOY, hasta: "2026-11-12" }), 201);
+    const mañana = AHORA + DIA_MS;
+    const [jefa, ana] = [await en(e.jefa, mañana), await en(e.ana, mañana)];
+    await exigir(await guardar(jefa, deAna.id, { version: 0, aprobar: true, suplencias: [] }, mañana), 200);
+    // Lo del 10 lo cubrió Ana y sigue siendo suyo como suplente.
+    const delDia = (await calendario(ana, HOY, HOY, mañana)).filter((i) => i.serie_id === s.id);
+    expect(delDia.map((i) => [i.fecha_original, (i as Item & { cubre_a: string | null }).cubre_a])).toEqual([[HOY, "Laura Titular"]]);
+  }, LENTA);
+
   it("una fecha cubierta pospuesta más allá de la ventana sigue siendo de la suplente", async () => {
     const e = await equipo();
     const s = await crearSerie(e.laura, diaria("Pospuesta lejos"));
@@ -445,6 +481,57 @@ describe("suplencias", () => {
     }), 200);
     expect(tramos(a.id).find((t) => t.serie_id === propia.id)?.hasta).toBe("2026-11-11");
   }, LENTA);
+
+  it("corte por partición y luego guardar conserva la suplencia", async () => {
+    // En curso (empezó hoy) y sin empezar (del 20 al 25).
+    for (const [desde, hasta, corte] of [[HOY, "2026-11-14", "2026-11-12"], ["2026-11-20", "2026-11-25", "2026-11-22"]]) {
+      const e = await equipo();
+      const propia = await crearSerie(e.laura, diaria("Propia", { hora: "08:00" }));
+      const a = await exigir<Ausencia>(await crear(e.jefa, {
+        usuario_id: e.laura.id, desde, hasta, suplencias: [{ serie_id: propia.id, suplente_id: e.ana.id }],
+      }), 201);
+      const nueva = await exigir<{ id: number }>(
+        await como(e.laura, "POST", `/api/series/${propia.id}/cortar`, { desde: corte, hora: "09:00" }), 201);
+      const antes = tramos(a.id);
+      expect(antes.find((t) => t.serie_id === nueva.id)).toMatchObject({ suplente_id: e.ana.id, desde: corte, hasta });
+      // La pantalla de suplencias muestra a Ana en las dos, no «Pausada» en la nueva.
+      const lista = await exigir<Actividades>(await actividades(e.jefa, a.id), 200);
+      expect(lista.actividades.map((x) => [x.serie_id, x.suplente_id])).toEqual([[propia.id, e.ana.id], [nueva.id, e.ana.id]]);
+      // Guardar lo que muestra no cambia ningún tramo ni cuenta como cambio de suplencias.
+      const suplencias = lista.actividades.map((x) => ({ serie_id: x.serie_id, suplente_id: x.suplente_id }));
+      await exigir(await guardar(e.jefa, a.id, { version: 0, suplencias }), 200);
+      expect(tramos(a.id), desde).toEqual(antes);
+      const [editar] = sql(
+        `SELECT detalle FROM auditoria WHERE entidad = 'ausencia' AND entidad_id = ${lit(a.id)} AND accion = 'ausencia.editar'`,
+      );
+      expect(JSON.parse(String(editar.detalle)), desde).not.toHaveProperty("suplencias");
+    }
+  }, LENTA);
+
+  it("corte en sitio: si pasa a otra persona se cierra el tramo; si sigue con la titular, no", async () => {
+    const e = await equipo();
+    const pasa = await crearSerie(e.jefa, diaria("Pasa", { fecha_inicio: "2026-11-11", a_cargo: { personas: [e.laura.id] } }));
+    const sigue = await crearSerie(e.laura, diaria("Sigue", { fecha_inicio: "2026-11-11", hora: "08:00" }));
+    const a = await registrada(e, [
+      { serie_id: pasa.id, suplente_id: e.ana.id },
+      { serie_id: sigue.id, suplente_id: e.ana.id },
+    ], "2026-11-14");
+    // El corte es en su inicio: en sitio, la misma serie.
+    const pasada = await exigir<{ id: number }>(await como(e.jefa, "POST", `/api/series/${pasa.id}/cortar`, {
+      desde: "2026-11-11", a_cargo: { personas: [e.otra.id] },
+    }), 200);
+    const seguida = await exigir<{ id: number }>(
+      await como(e.laura, "POST", `/api/series/${sigue.id}/cortar`, { desde: "2026-11-11", hora: "09:00" }), 200);
+    expect([pasada.id, seguida.id]).toEqual([pasa.id, sigue.id]);
+    expect(tramos(a.id)).toEqual([
+      { serie_id: pasa.id, suplente_id: e.ana.id, desde: HOY, hasta: HOY },
+      { serie_id: sigue.id, suplente_id: e.ana.id, desde: HOY, hasta: "2026-11-14" },
+    ]);
+    const deAna = await calendario(e.ana, HOY, "2026-11-14");
+    expect(deAna.filter((i) => i.serie_id === pasa.id)).toEqual([]);
+    expect(deAna.filter((i) => i.serie_id === sigue.id).map((i) => [i.fecha_original, i.hora]))
+      .toEqual([["2026-11-11", "09:00"], ["2026-11-12", "09:00"], ["2026-11-13", "09:00"], ["2026-11-14", "09:00"]]);
+  }, LENTA);
 });
 
 describe("permisos y validaciones", () => {
@@ -541,6 +628,15 @@ describe("Hoy y bitácora", () => {
     expect((await hoy(e.jefa)).ausencias_por_revisar).toBe(1);
     const lista = await exigir<Ausencia[]>(await como(e.jefa, "GET", `/api/ausencias?equipo=${e.id}`), 200);
     expect(lista.map((a) => a.usuario_id).sort()).toEqual([e.jefa.id, e.laura.id].sort());
+  }, LENTA);
+
+  it("una solicitud vencida sin revisar ya no cuenta en Por revisar", async () => {
+    const e = await equipo();
+    await exigir(await crear(e.laura, { usuario_id: e.laura.id, desde: HOY, hasta: HOY }), 201);
+    expect((await hoy(e.jefa)).ausencias_por_revisar).toBe(1);
+    // Mañana ya no se puede aprobar: queda en Anteriores, sin aviso en Hoy.
+    const mañana = AHORA + DIA_MS;
+    expect((await hoy(await en(e.jefa, mañana), mañana)).ausencias_por_revisar).toBe(0);
   }, LENTA);
 
   it("cada acción deja su entrada en la bitácora", async () => {

@@ -575,6 +575,45 @@ describe("ausencias", () => {
     const [cubre] = correosDe(suplente.correo);
     expect(cubre.cuerpo.subject).toBe("Kairos · Cubrirás 1 actividad de Lidia Titular del 23 al 27 de noviembre");
   }, LENTA);
+
+  it("lo que cambió antes de la pasada ya no se avisa como era", async () => {
+    const equipo = sembrarEquipo(`Equipo Cambio ${SUFIJO}`);
+    const [jefa, miembro, ana, luis, otra] = sembrar([
+      { nombre: "Jovita Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Lorena Titular", equipoId: equipo },
+      { nombre: "Ana Quitada", equipoId: equipo },
+      { nombre: "Luis Puesto", equipoId: equipo },
+      { nombre: "Olga Cancelada", equipoId: equipo },
+    ]);
+    sql(`${[jefa, miembro, ana, luis, otra].map((u) => sqlPreferencias(u.id, { asignacion: true })).join("; ")};
+         ${sqlSerie({ responsable: miembro.id, titulo: "Reporte de caja", desde: "2026-11-17" })}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(miembro.id)}`);
+    const [m, o, j] = [await conSesion(miembro, T), await conSesion(otra, T), await conSesion(jefa, T)];
+    // Se aprueba con Ana y, antes de la pasada, se cambia a Luis.
+    const deLorena = await exigir<{ id: number }>(await api(m, "POST", "/api/ausencias", {
+      usuario_id: miembro.id, desde: "2026-11-23", hasta: "2026-11-27",
+    }, T), 201);
+    await exigir(await api(j, "PUT", `/api/ausencias/${deLorena.id}`, {
+      version: 0, aprobar: true, suplencias: [{ serie_id: serie.id, suplente_id: ana.id }],
+    }, T), 200);
+    await exigir(await api(j, "PUT", `/api/ausencias/${deLorena.id}`, {
+      version: 1, suplencias: [{ serie_id: serie.id, suplente_id: luis.id }],
+    }, T), 200);
+    // Se aprueba y, antes de la pasada, se cancela.
+    const deOlga = await exigir<{ id: number }>(await api(o, "POST", "/api/ausencias", {
+      usuario_id: otra.id, desde: "2026-11-23", hasta: "2026-11-24",
+    }, T), 201);
+    await exigir(await api(j, "PUT", `/api/ausencias/${deOlga.id}`, { version: 0, aprobar: true, suplencias: [] }, T), 200);
+    await exigir(await api(j, "POST", `/api/ausencias/${deOlga.id}/cancelar`, { version: 1 }, T), 200);
+
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 2 });
+    expect(correosDe(ana.correo)).toHaveLength(0);
+    expect(correosDe(otra.correo)).toHaveLength(0);
+    expect(correosDe(miembro.correo).map((c) => c.cuerpo.subject))
+      .toEqual(["Kairos · Tu ausencia del 23 al 27 de noviembre fue aprobada"]);
+    expect(correosDe(luis.correo).map((c) => c.cuerpo.subject))
+      .toEqual(["Kairos · Cubrirás 1 actividad de Lorena Titular del 23 al 27 de noviembre"]);
+  }, LENTA);
 });
 
 describe("fallos de Resend", () => {

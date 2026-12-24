@@ -165,17 +165,20 @@ pub async fn fue_suplente(bd: &D1Database, usuario_id: i64, serie_id: i64) -> Re
 /// Cuántas ausencias `solicitada` puede decidir el actor (como `Accion::DecidirAusencia`): la
 /// administración, las de cualquiera menos las suyas; un jefe, las de los miembros de su equipo
 /// actual; un miembro, ninguna. Las de cuentas desactivadas no cuentan (tampoco salen en
-/// [`listar`]).
-pub async fn por_revisar(bd: &D1Database, actor: &Actor) -> Resultado<u32> {
+/// [`listar`]), ni las que ya terminaron sin revisarse (`hasta` antes de `hoy`): ya no se
+/// pueden aprobar.
+pub async fn por_revisar(bd: &D1Database, actor: &Actor, hoy: NaiveDate) -> Resultado<u32> {
     let base = "SELECT count(*) AS n FROM ausencias a JOIN usuarios u ON u.id = a.usuario_id \
-         WHERE a.estado = 'solicitada' AND a.usuario_id <> ?1 AND u.activo = 1";
+         WHERE a.estado = 'solicitada' AND a.usuario_id <> ?1 AND u.activo = 1 \
+           AND a.hasta >= ?2";
+    let hoy = texto(&hoy.to_string());
     let cuantas: Vec<Cuantas> = match (actor.rol, actor.equipo_id) {
-        (Rol::Admin, _) => filas(bd, base, &[entero(actor.id)]).await?,
+        (Rol::Admin, _) => filas(bd, base, &[entero(actor.id), hoy]).await?,
         (Rol::Jefe, Some(equipo)) => {
             filas(
                 bd,
-                &format!("{base} AND u.rol = 'miembro' AND u.equipo_id = ?2"),
-                &[entero(actor.id), entero(equipo)],
+                &format!("{base} AND u.rol = 'miembro' AND u.equipo_id = ?3"),
+                &[entero(actor.id), hoy, entero(equipo)],
             )
             .await?
         }

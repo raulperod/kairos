@@ -23,7 +23,8 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
     let carga = series::del_alcance_presente(&bd, alcance, desde_ventana(hoy), hoy, None).await?;
     let mut vista = armar_hoy(&carga.cargado(), &contexto.actor, hoy, &zona);
     if matches!(contexto.actor.rol, Rol::Admin | Rol::Jefe) {
-        vista.ausencias_por_revisar = Some(ausencias::por_revisar(&bd, &contexto.actor).await?);
+        vista.ausencias_por_revisar =
+            Some(ausencias::por_revisar(&bd, &contexto.actor, hoy).await?);
     }
     for (serie_id, motivo) in &vista.descartadas {
         console_error!("hoy: se omitió la serie {serie_id}: {motivo}");
