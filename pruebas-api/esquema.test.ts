@@ -4,9 +4,9 @@ import { describe, expect, it } from "vitest";
 import { RAIZ, lit, sql, sqlVarias } from "./bd";
 
 const TABLAS = [
-  "accesos_mcp", "auditoria", "avisos_enviados", "categorias", "codigos_recuperacion", "conexiones_mcp", "equipos", "limites_mcp",
+  "accesos_mcp", "auditoria", "ausencias", "avisos_enviados", "categorias", "codigos_recuperacion", "conexiones_mcp", "equipos", "limites_mcp",
   "ocurrencias", "pausas", "pertenencias", "preferencias_avisos", "responsables_serie", "series",
-  "sesiones", "solicitudes_mcp", "subtareas", "subtareas_hechas", "suscripciones_push", "usuarios",
+  "sesiones", "solicitudes_mcp", "subtareas", "subtareas_hechas", "suplencias", "suscripciones_push", "usuarios",
 ];
 
 const AHORA = "2026-11-10T12:00:00Z";
@@ -120,7 +120,7 @@ function sembrarSerie(): number {
 }
 
 describe("esquema de D1", () => {
-  it("tiene exactamente las 20 tablas de la especificación", () => {
+  it("tiene exactamente las 22 tablas de la especificación", () => {
     const filas = sql(
       `SELECT name FROM sqlite_master WHERE type = 'table'
        AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'
@@ -357,6 +357,62 @@ describe("esquema de D1", () => {
     sql(`UPDATE series SET plazo_dias = 31 WHERE id = ${lit(serie)}`);
     expect(() => sql(`UPDATE series SET plazo_dias = 0 WHERE id = ${lit(serie)}`)).toThrow();
     expect(() => sql(`UPDATE series SET plazo_dias = 32 WHERE id = ${lit(serie)}`)).toThrow();
+  });
+
+  it("la migración 0011: ausencias y suplencias con sus columnas, claves, índices y CHECK", () => {
+    const [ausCols, ausClaves, supCols, supClaves, indices, defAusencias] = sqlVarias(
+      `SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('ausencias') ORDER BY cid;
+       SELECT "from" AS de, "table" AS a, "to" AS hacia, on_delete FROM pragma_foreign_key_list('ausencias') ORDER BY "from";
+       SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('suplencias') ORDER BY cid;
+       SELECT "from" AS de, "table" AS a, "to" AS hacia, on_delete FROM pragma_foreign_key_list('suplencias') ORDER BY "from";
+       SELECT i.name AS indice, c.name FROM sqlite_master i, pragma_index_info(i.name) c
+        WHERE i.type = 'index' AND i.tbl_name IN ('ausencias', 'suplencias') AND i.name LIKE 'idx_%'
+        ORDER BY i.name, c.seqno;
+       SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ausencias'`,
+    );
+    expect(ausCols.map((f) => [f.name, f.type, f.nn, f.d, f.pk])).toEqual([
+      ["id", "INTEGER", 0, null, 1],
+      ["usuario_id", "INTEGER", 1, null, 0],
+      ["desde", "TEXT", 1, null, 0],
+      ["hasta", "TEXT", 1, null, 0],
+      ["estado", "TEXT", 1, null, 0],
+      ["nota", "TEXT", 0, null, 0],
+      ["motivo_rechazo", "TEXT", 0, null, 0],
+      ["creada_por", "INTEGER", 1, null, 0],
+      ["creada_en", "TEXT", 1, null, 0],
+      ["decidida_por", "INTEGER", 0, null, 0],
+      ["decidida_en", "TEXT", 0, null, 0],
+      ["version", "INTEGER", 1, "0", 0],
+      ["actualizada_en", "TEXT", 1, null, 0],
+    ]);
+    expect(ausClaves.map((f) => [f.de, f.a, f.hacia, f.on_delete])).toEqual([
+      ["creada_por", "usuarios", "id", "NO ACTION"],
+      ["decidida_por", "usuarios", "id", "NO ACTION"],
+      ["usuario_id", "usuarios", "id", "NO ACTION"],
+    ]);
+    expect(supCols.map((f) => [f.name, f.type, f.nn, f.d, f.pk])).toEqual([
+      ["id", "INTEGER", 0, null, 1],
+      ["ausencia_id", "INTEGER", 1, null, 0],
+      ["serie_id", "INTEGER", 1, null, 0],
+      ["suplente_id", "INTEGER", 1, null, 0],
+      ["desde", "TEXT", 1, null, 0],
+      ["hasta", "TEXT", 1, null, 0],
+    ]);
+    expect(supClaves.map((f) => [f.de, f.a, f.hacia, f.on_delete])).toEqual([
+      ["ausencia_id", "ausencias", "id", "CASCADE"],
+      ["serie_id", "series", "id", "CASCADE"],
+      ["suplente_id", "usuarios", "id", "NO ACTION"],
+    ]);
+    expect(indices.map((f) => [f.indice, f.name])).toEqual([
+      ["idx_ausencias_usuario", "usuario_id"],
+      ["idx_ausencias_usuario", "desde"],
+      ["idx_suplencias_ausencia", "ausencia_id"],
+      ["idx_suplencias_ausencia", "serie_id"],
+      ["idx_suplencias_suplente", "suplente_id"],
+    ]);
+    expect(String(defAusencias[0].sql).replace(/\s+/g, " ")).toContain(
+      "CHECK (estado IN ('solicitada', 'aprobada', 'rechazada', 'cancelada'))",
+    );
   });
 
   it("una_sola_conexion_vigente_por_usuario_y_cliente", () => {

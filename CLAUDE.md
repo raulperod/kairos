@@ -47,7 +47,7 @@ D1 de Cloudflare. Lo local (`.wrangler/`) es de pruebas.
 
 ## Migraciones
 
-Van numeradas en `migrations/` (`0010_plazo_dias.sql` es la última al escribir esto). No
+Van numeradas en `migrations/` (`0011_ausencias.sql` es la última al escribir esto). No
 edites una que ya esté en `main`: ya corrió en producción y D1 no la vuelve a aplicar. Un cambio
 de esquema es siempre un archivo nuevo, y se aplica en producción antes de desplegar el Worker
 que lo usa.

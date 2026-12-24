@@ -2,6 +2,7 @@
 
 pub mod actividades;
 pub mod auth;
+pub mod ausencias;
 pub mod avisos;
 pub mod bitacora;
 pub mod categorias;
