@@ -68,8 +68,9 @@ describe("MiCuenta", () => {
     const { llamadas } = await enCuenta({ ...YO, rol, equipo_id, equipo_nombre });
     expect(screen.getByText(texto)).toBeInTheDocument();
     // `/api/personas` la pide el proveedor de alcance a jefes y administración, `/api/yo/avisos`
-    // la sección de avisos y `/api/conexiones` la de apps conectadas: ninguna es del equipo.
-    const propias = ["/api/personas", "/api/yo/avisos", "/api/conexiones"];
+    // la sección de avisos, `/api/conexiones` la de apps conectadas y `/api/ausencias` la de
+    // ausencias (las propias): ninguna es del equipo.
+    const propias = ["/api/personas", "/api/yo/avisos", "/api/conexiones", "/api/ausencias"];
     expect(llamadas.map((l) => l.ruta).filter((r) => !propias.includes(r))).toEqual(["/api/yo"]);
   });
 
@@ -493,12 +494,13 @@ describe("MiCuenta", () => {
   });
 
   describe("orden de la página (crítica, paso 4)", () => {
-    it("los saltos llevan a Avisos, Seguridad, Sesiones y Apps conectadas", async () => {
+    it("los saltos llevan a Avisos, Ausencias, Seguridad, Sesiones y Apps conectadas", async () => {
       await enCuenta(YO);
       const indice = screen.getByRole("navigation", { name: "En esta página" });
       const saltos = within(indice).getAllByRole("link");
       expect(saltos.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
         ["Avisos", "#avisos"],
+        ["Ausencias", "#ausencias"],
         ["Seguridad", "#seguridad"],
         ["Sesiones", "#sesiones"],
         ["Apps conectadas", "#apps"],

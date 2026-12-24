@@ -193,6 +193,8 @@ export interface Item {
    * Solo en Hoy, en la fila de Atrasadas de la serie o en su fila de hoy; si no, `null`.
    */
   atraso: Atraso | null;
+  /** Si la fecha la cubre una suplente: el nombre de la titular (a quien cubre); `null` si no. */
+  cubre_a: string | null;
 }
 
 /** Atraso de una serie: `desde` es `YYYY-MM-DD`; `fechas`, las ocurrencias sin hacer (≥ 1). */
@@ -206,6 +208,10 @@ export interface VistaHoy {
   fecha: string;
   atrasadas: Item[];
   del_dia: Item[];
+  /** Último día de la ausencia en curso de la persona del alcance; `null` si hoy no está ausente (o el alcance es un equipo). */
+  ausente_hasta: string | null;
+  /** Solicitudes de ausencia por revisar, para jefes y administración; `null` para los demás. */
+  ausencias_por_revisar: number | null;
 }
 
 /** Cuerpo de `GET /api/calendario`: las ocurrencias con fecha efectiva en [desde, hasta]. */
@@ -232,6 +238,8 @@ export interface EntradaHistorial {
   /** Fecha local en que se completó (solo si está completada). */
   completada_el: string | null;
   completada_por_nombre: string | null;
+  /** Si una suplente cubrió esta fecha, el nombre de la titular; `null` si no. */
+  cubre_a: string | null;
 }
 
 /** Pausa de la serie en el detalle (y respuesta de `POST /api/series/:id/pausas`). */

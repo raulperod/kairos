@@ -3,7 +3,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { conConsulta } from "../../api/actividades";
-import type { Estadisticas, GrupoEstadisticas, Resumen } from "../../api/seguimiento";
+import type { Estadisticas, GrupoPersona, Resumen } from "../../api/seguimiento";
 import { CLAVE_ALCANCE } from "../../alcance/ProveedorAlcance";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../../pruebas/api";
 import { renderizarApp } from "../../pruebas/aplicacion";
@@ -38,7 +38,7 @@ function resumen(parcial: Partial<Resumen> = {}): Resumen {
 }
 const NADA = resumen({ esperadas: 0, completadas: 0, a_tiempo: 0, tarde: 0, omitidas: 0, sin_resolver: 0, porcentaje: null });
 
-const persona = (id: number, nombre: string, r: Partial<Resumen> = {}): GrupoEstadisticas => ({ id, nombre, color: null, resumen: resumen(r) });
+const persona = (id: number, nombre: string, r: Partial<Resumen> = {}, como_suplente: Resumen | null = null): GrupoPersona => ({ id, nombre, color: null, resumen: resumen(r), como_suplente });
 
 function estadisticas(parcial: Partial<Estadisticas> = {}): Simulada {
   const cuerpo: Estadisticas = {
@@ -156,6 +156,23 @@ describe("Seguimiento › Estadísticas", () => {
     expect(within(porPersona).getByRole("rowheader", { name: "Diego Robles" })).toBeInTheDocument();
     expect(rutasEst(llamadas)).toStrictEqual([`/api/estadisticas?desde=${DESDE_30}&hasta=${HOY}&equipo=1`]);
     expect(screen.getByText(/cumplió el/)).toHaveTextContent(/^El equipo cumplió el 89 %: completó 429 de 481 fechas/);
+  });
+
+  it("estadisticas_linea_como_suplente", async () => {
+    sessionStorage.setItem(CLAVE_ALCANCE, JSON.stringify({ usuario: YO_JEFE.id, alcance: { tipo: "equipo", id: 1 } }));
+    const cubrio = resumen({ esperadas: 4, completadas: 2, a_tiempo: 2, tarde: 0, omitidas: 0, sin_resolver: 2, porcentaje: 0.5 });
+    await abrir(
+      "/seguimiento/estadisticas",
+      { "GET /api/personas": PERSONAS_JEFE, [EST_EQUIPO]: estadisticas({ por_persona: [persona(7, "Ana López", {}, cubrio), persona(9, "Diego Robles")] }) },
+      YO_JEFE,
+    );
+    const porPersona = await screen.findByRole("figure", { name: "Por persona" });
+    const tabla = within(porPersona).getByRole("table");
+    // Debajo de Ana, su línea "como suplente" con sus conteos; Diego no cubrió a nadie.
+    expect(within(tabla).getAllByRole("rowheader").map((c) => c.textContent)).toStrictEqual(["Ana López", "Ana López, como suplente", "Diego Robles"]);
+    const linea = within(tabla).getByRole("rowheader", { name: "Ana López, como suplente" });
+    expect(within(linea).getByText("como suplente")).toBeVisible();
+    expect(within(linea.closest("tr") as HTMLElement).getAllByRole("cell").map((c) => c.textContent)).toStrictEqual(["4", "0", "2", "0", "2", "50 %"]);
   });
 
   it("rachas_con_tope_dicen_mas_de_un_ano", async () => {

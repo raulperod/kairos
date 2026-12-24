@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import { type Alcance, fechaDeHoy, type Item, type VistaHoy } from "../api/actividades";
 import type { Persona } from "../api/personas";
@@ -13,6 +13,7 @@ import { Icono } from "../componentes/Icono";
 import { Nota } from "../componentes/Nota";
 import { SeccionHoy } from "../componentes/SeccionHoy";
 import { useFoco } from "../componentes/useFoco";
+import { diaCorto } from "../fechas";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { useMarcado } from "./useMarcado";
 import { claveDe, useVistaHoy } from "./useVistaHoy";
@@ -147,6 +148,8 @@ export function Hoy() {
         {marcado.anuncio}
       </p>
       {notaAviso}
+      <PorRevisar cuantas={vista.ausencias_por_revisar} />
+      {esPropio && vista.ausente_hasta && <Nota>Estás ausente hasta el {diaCorto(vista.ausente_hasta)}. Tus actividades están pausadas o las cubre alguien más.</Nota>}
       {huerfanos.map(([clave, texto]) => (
         <p key={clave} className="alerta alerta--suelta">
           <Icono nombre="alerta" />
@@ -176,6 +179,20 @@ export function Hoy() {
         <DialogoOmitir item={enPantalla} filaGuardando={guardando(claveDe(enPantalla))} alCerrar={cerrarCuadro} alOmitir={(motivo) => marcado.omitir(enPantalla, motivo, cuadro.etiqueta)} />
       )}
     </>
+  );
+}
+
+/**
+ * Jefes y administración con solicitudes de ausencia sin revisar: una línea que lleva a
+ * Administración > Ausencias (la API da `null` a los demás).
+ */
+function PorRevisar({ cuantas }: { cuantas: number | null }) {
+  if (!cuantas) return null;
+  return (
+    <p className="nota nota--enlace">
+      <Icono nombre="info" />
+      <Link to="/administracion#ausencias">{cuantas === 1 ? "1 solicitud de ausencia por revisar" : `${cuantas} solicitudes de ausencia por revisar`}</Link>
+    </p>
   );
 }
 

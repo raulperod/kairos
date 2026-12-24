@@ -1,14 +1,14 @@
-import { type ReactNode, useMemo } from "react";
+import { Fragment, type ReactNode, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useEstadoHaciaDetalle } from "../../componentes/volver";
-import type { Estadisticas as DatosEstadisticas, FiltrosSeguimiento, GrupoEstadisticas, Racha, Resumen, Tramo } from "../../api/seguimiento";
+import type { Estadisticas as DatosEstadisticas, FiltrosSeguimiento, GrupoEstadisticas, GrupoPersona, Racha, Resumen, Tramo } from "../../api/seguimiento";
 import { Boton } from "../../componentes/Boton";
 import { motivoDelFallo } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { Nota } from "../../componentes/Nota";
 import { fechaLarga, fechaSinAnio } from "../../fechas";
 import { Grafica, useColoresTema } from "./Grafica";
-import { contaba, enCurso, etiquetaTramo, opcionesATiempo, opcionesPorCategoria, opcionesPorPersona, opcionesPorTramo, porcentajeTexto, type TipoTramo } from "./opcionesGraficas";
+import { COMO_SUPLENTE, contaba, enCurso, etiquetaTramo, opcionesATiempo, opcionesPorCategoria, opcionesPorPersona, opcionesPorTramo, porcentajeTexto, renglonesPorPersona, type TipoTramo } from "./opcionesGraficas";
 import { capital, cifra, nombreEstado, periodoEnPalabras } from "./textos";
 import type { ResultadoSeguimiento } from "./useSeguimiento";
 
@@ -133,7 +133,7 @@ function Contenido({ datos, filtros, sujeto, nada }: { datos: DatosEstadisticas;
             <Grafica
               titulo="Por persona"
               opciones={opciones.persona}
-              renglones={datos.por_persona.length}
+              renglones={renglonesPorPersona(datos.por_persona)}
               nombres
               tabla={<TablaGrupos grupos={datos.por_persona} encabezado="Persona" titulo={`Cumplimiento por persona, ${rango}`} />}
             />
@@ -368,17 +368,31 @@ function TablaTramos({ tramos, tipo, hoy, titulo, total }: { tramos: Tramo[]; ti
   );
 }
 
-function TablaGrupos({ grupos, encabezado, titulo }: { grupos: GrupoEstadisticas[]; encabezado: string; titulo: string }) {
+/**
+ * Cumplimiento por persona o por categoría. Debajo de una persona que cubrió a alguien, su línea
+ * "como suplente" (el lector oye también de quién es).
+ */
+function TablaGrupos({ grupos, encabezado, titulo }: { grupos: (GrupoEstadisticas | GrupoPersona)[]; encabezado: string; titulo: string }) {
   return (
     <table className="tabla-cifras tabla-cifras--nombres">
       <caption className="solo-lector">{titulo}</caption>
       <Encabezado primera={encabezado} />
       <tbody>
         {grupos.map((g) => (
-          <tr key={g.id ?? "ninguna"}>
-            <th scope="row">{g.nombre}</th>
-            <Cifras r={g.resumen} />
-          </tr>
+          <Fragment key={g.id ?? "ninguna"}>
+            <tr>
+              <th scope="row">{g.nombre}</th>
+              <Cifras r={g.resumen} />
+            </tr>
+            {"como_suplente" in g && g.como_suplente && (
+              <tr className="tabla-cifras__suplente">
+                <th scope="row">
+                  <span className="solo-lector">{g.nombre},</span> {COMO_SUPLENTE}
+                </th>
+                <Cifras r={g.como_suplente} />
+              </tr>
+            )}
+          </Fragment>
         ))}
       </tbody>
     </table>

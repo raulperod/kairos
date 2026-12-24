@@ -255,6 +255,21 @@
   color: var(--impresa);
 }
 
+/* Una nota que es un enlace (en Hoy, "1 solicitud de ausencia por revisar"): el enlace ocupa el
+   alto táctil completo. */
+.nota--enlace {
+  align-items: center;
+  padding-block: 0;
+}
+
+.nota--enlace a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
+  color: inherit;
+  font-weight: 600;
+}
+
 /* ---------- Interruptor de tema ---------- */
 
 .tema {

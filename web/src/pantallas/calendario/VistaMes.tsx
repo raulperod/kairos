@@ -26,9 +26,9 @@ interface EstadoEleccion {
 
 const enMinuscula = (texto: string) => `${texto[0].toLowerCase()}${texto.slice(1)}`;
 
-/** "miércoles 11 de noviembre: 2 hechas, 1 pendiente" (con ", hoy" tras la fecha si lo es). */
-function nombreCelda(dia: ResumenDia, esHoy: boolean): string {
-  return `${enMinuscula(fechaLarga(dia.fecha))}${esHoy ? ", hoy" : ""}: ${resumenEnPalabras(dia)}`;
+/** "miércoles 11 de noviembre: 2 hechas, 1 pendiente" (con ", hoy" y ", ausente" tras la fecha si lo es). */
+function nombreCelda(dia: ResumenDia, esHoy: boolean, ausente: boolean): string {
+  return `${enMinuscula(fechaLarga(dia.fecha))}${esHoy ? ", hoy" : ""}${ausente ? ", ausente" : ""}: ${resumenEnPalabras(dia)}`;
 }
 
 /**
@@ -37,7 +37,7 @@ function nombreCelda(dia: ResumenDia, esHoy: boolean): string {
  * tiras de siempre. La cuadrícula es un solo punto de tabulación: las flechas, Inicio y Fin mueven
  * el foco entre días; Enter, Espacio o un toque eligen el día, que se guarda en la URL.
  */
-export function VistaMes({ items, desde, hasta, fecha, hoy, fila }: PropsVista) {
+export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente }: PropsVista) {
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const semanas = semanasDelMes(fecha);
@@ -104,6 +104,7 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila }: PropsVista) 
                 {semana.map((dia) => {
                   const resumen = resumenes.get(dia) ?? diaEnCero(dia);
                   const esHoy = dia === hoy;
+                  const deAusencia = ausente?.has(dia) ?? false;
                   const clases = ["mes__dia", dia.slice(0, 7) !== mes && "mes__dia--fuera", esHoy && "mes__dia--hoy"].filter(Boolean).join(" ");
                   return (
                     <td key={dia}>
@@ -117,11 +118,12 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila }: PropsVista) 
                         tabIndex={dia === activo ? 0 : -1}
                         aria-pressed={dia === fecha}
                         aria-current={esHoy ? "date" : undefined}
-                        aria-label={nombreCelda(resumen, esHoy)}
+                        aria-label={nombreCelda(resumen, esHoy, deAusencia)}
                         onClick={() => elegir(dia)}
                         onKeyDown={(e) => alTeclear(e, dia, semana)}
                       >
                         <span className="mes__numero">{diaYMes(dia).dia}</span>
+                        {deAusencia && <span className="marca-ausente">Ausente</span>}
                         <Cuentas resumen={resumen} />
                       </button>
                     </td>

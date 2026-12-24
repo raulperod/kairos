@@ -271,6 +271,7 @@ async function escribir(c: ContenidoPdf, reporte: Reporte): Promise<JsPdf> {
   }
   finDer += c.pieCinta ? 12 + c.pieCinta.length * 10 : 4;
   if (c.porPersona) {
+    const suplente = new Set(c.porPersona.suplente);
     tituloGrafica(doc, "Por persona", xDer, finDer + 14);
     autoTable(doc, {
       ...ESTILO_TABLA,
@@ -280,6 +281,13 @@ async function escribir(c: ContenidoPdf, reporte: Reporte): Promise<JsPdf> {
       head: [c.porPersona.columnas],
       body: c.porPersona.filas,
       columnStyles: { 1: { halign: "right", cellWidth: 40 }, 2: { halign: "right", cellWidth: 34 } },
+      // "como suplente", en cursiva y sangrado bajo su persona.
+      didParseCell: (celda) => {
+        if (celda.section === "body" && celda.column.index === 0 && suplente.has(celda.row.index)) {
+          celda.cell.styles.fontStyle = "italic";
+          celda.cell.styles.cellPadding = { left: 12, top: 3.5, right: 3.5, bottom: 3.5 };
+        }
+      },
     });
     finDer = (doc as JsPdf & { lastAutoTable: { finalY: number } }).lastAutoTable.finalY;
   }

@@ -49,6 +49,8 @@ export interface FilaSeguimiento {
   comentario: string | null;
   /** La serie se eliminó: la fila sigue en el historial, pero no hay detalle que abrir. */
   serie_eliminada: boolean;
+  /** Si una suplente cubrió esta fecha, el nombre de la titular; `null` si no. */
+  cubre_a: string | null;
 }
 
 /** Respuesta de `GET /api/busqueda`: de la más reciente a la más antigua, 500 como máximo. */
@@ -90,6 +92,11 @@ export interface GrupoEstadisticas {
   resumen: Resumen;
 }
 
+/** Una persona de "por persona": lo suyo y, aparte, lo que cubrió como suplente (`null` si no cubrió nada). */
+export interface GrupoPersona extends GrupoEstadisticas {
+  como_suplente: Resumen | null;
+}
+
 /** Racha actual de una actividad diaria. */
 export interface Racha {
   serie_id: number;
@@ -108,7 +115,7 @@ export interface Estadisticas {
   total: Resumen;
   por_semana: Tramo[];
   por_mes: Tramo[];
-  por_persona: GrupoEstadisticas[];
+  por_persona: GrupoPersona[];
   por_categoria: GrupoEstadisticas[];
   rachas: Racha[];
 }

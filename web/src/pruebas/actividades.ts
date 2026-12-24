@@ -49,6 +49,7 @@ export function item(parcial: Partial<Item> = {}): Item {
     puede_resolver: true,
     puede_editar: true,
     atraso: null,
+    cubre_a: null,
     ...parcial,
   };
 }
@@ -123,8 +124,8 @@ export function completado(base: Item, parcial: Partial<Item> = {}): Item {
 }
 
 /** Respuesta 200 de `GET /api/hoy`. */
-export function vistaHoy(del_dia: Item[] = [], atrasadas: Item[] = [], fecha = FECHA): Simulada {
-  const cuerpo: VistaHoy = { fecha, atrasadas, del_dia };
+export function vistaHoy(del_dia: Item[] = [], atrasadas: Item[] = [], fecha = FECHA, extra: Partial<Pick<VistaHoy, "ausente_hasta" | "ausencias_por_revisar">> = {}): Simulada {
+  const cuerpo: VistaHoy = { fecha, atrasadas, del_dia, ausente_hasta: null, ausencias_por_revisar: null, ...extra };
   return { estado: 200, cuerpo };
 }
 

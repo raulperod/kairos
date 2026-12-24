@@ -222,7 +222,8 @@ describe("Calendario", () => {
 
     it("en el Día, el bloque de la agenda dice «hasta mié 11»", async () => {
       await abrir("/calendario?vista=dia&fecha=2026-11-09", { [cal("2026-11-09")]: vistaCalendario([cierre], "2026-11-09", "2026-11-09") });
-      expect(await within(agenda()).findByText("hasta mié 11")).toBeInTheDocument();
+      // La agenda aparece al llegar el periodo (el título ya está mientras carga).
+      expect(await within(await screen.findByRole("list", { name: "Por hora" })).findByText("hasta mié 11")).toBeInTheDocument();
       expect(within(agenda()).getByRole("link", { name: /^Cerrar el inventario, de 09:00 a 10:00, 1 h, hasta el miércoles 11$/ })).toBeInTheDocument();
     });
 

@@ -1,8 +1,8 @@
 // Lo que dice el reporte en PDF, armado del `Reporte` de la API (`GET /api/reporte`). Función
 // pura: no toca jsPDF, ECharts ni el DOM (eso es `pdf.ts`), así que se prueba sin lienzo. Los
 // textos siguen a la pantalla de Estadísticas y a la muestra F1 de `docs/maqueta/fase-3`.
-import type { FilaSeguimiento, Reporte, Resumen, Tramo } from "../../api/seguimiento";
-import { contaba, porcentajeTexto, type TipoTramo } from "./opcionesGraficas";
+import type { FilaSeguimiento, GrupoPersona, Reporte, Resumen, Tramo } from "../../api/seguimiento";
+import { COMO_SUPLENTE, contaba, porcentajeTexto, type TipoTramo } from "./opcionesGraficas";
 import { cifra } from "./textos";
 import { nombresACargo } from "../../componentes/aCargo";
 
@@ -35,8 +35,11 @@ export interface ContenidoPdf {
   tramos: { titulo: string; tipo: TipoTramo; lista: Tramo[] };
   /** Pie de la cinta "A tiempo contra tarde"; `null` si no se completó nada (la cinta dice "Sin datos"). */
   pieCinta: [string, string][] | null;
-  /** La tabla corta "Por persona", solo con el alcance de equipo. */
-  porPersona: TablaPdf | null;
+  /**
+   * La tabla corta "Por persona", solo con el alcance de equipo. Debajo de quien cubrió a alguien,
+   * su renglón "como suplente"; `suplente` dice cuáles son (van en cursiva y sangrados).
+   */
+  porPersona: (TablaPdf & { suplente: number[] }) | null;
   /** La tabla de actividades. */
   columnas: string[];
   filas: string[][];
@@ -111,6 +114,21 @@ function filaDeTabla(f: FilaSeguimiento): string[] {
   ];
 }
 
+/** "Por persona": cumplimiento y tarde de cada una y, debajo de quien cubrió a alguien, "como suplente" (como el Excel). */
+function porPersona(personas: GrupoPersona[]): TablaPdf & { suplente: number[] } {
+  const filas: string[][] = [];
+  const suplente: number[] = [];
+  const renglon = (nombre: string, r: Resumen) => [nombre, porcentajeTexto(r.porcentaje), cifra(r.tarde)];
+  for (const p of personas) {
+    filas.push(renglon(p.nombre, p.resumen));
+    if (p.como_suplente) {
+      suplente.push(filas.length);
+      filas.push(renglon(COMO_SUPLENTE, p.como_suplente));
+    }
+  }
+  return { columnas: ["Persona", "Cumpl.", "Tarde"], filas, suplente };
+}
+
 /** Todo lo que se escribe en el PDF del reporte. */
 export function contenidoPdf(reporte: Reporte): ContenidoPdf {
   const { encabezado: e, estadisticas: est } = reporte;
@@ -137,10 +155,7 @@ export function contenidoPdf(reporte: Reporte): ContenidoPdf {
             ["Tarde", `${cifra(total.tarde)} · ${porcentajeTexto(total.tarde / total.completadas)}`],
           ]
         : null,
-    porPersona:
-      sujeto.tipo === "equipo"
-        ? { columnas: ["Persona", "Cumpl.", "Tarde"], filas: est.por_persona.map((p) => [p.nombre, porcentajeTexto(p.resumen.porcentaje), cifra(p.resumen.tarde)]) }
-        : null,
+    porPersona: sujeto.tipo === "equipo" ? porPersona(est.por_persona) : null,
     columnas: ["Fecha", "Actividad", "A cargo de", "Categoría", "Estado", "Terminada", "Motivo o comentario"],
     filas: reporte.filas.map(filaDeTabla),
     vacio: reporte.filas.length === 0 ? "Sin actividades en este periodo con estos filtros." : null,

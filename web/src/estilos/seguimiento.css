@@ -1047,6 +1047,12 @@ figure.grafica {
   letter-spacing: 0;
 }
 
+/* La línea "como suplente", sangrada bajo su persona. */
+.tabla-cifras__suplente th[scope="row"] {
+  padding-inline-start: var(--e-4);
+  color: var(--tinta-2);
+}
+
 .tabla-cifras td {
   font-family: var(--fuente-registro);
   font-size: var(--t-registro);

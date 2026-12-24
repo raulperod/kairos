@@ -16,6 +16,7 @@ import { useSesion } from "../sesion/ProveedorSesion";
 import { mover, tituloPeriodo, type Vista, VISTAS } from "./calendario/rango";
 import { resumenDeActividades } from "./calendario/resumen";
 import { useCalendario } from "./calendario/useCalendario";
+import { useDiasAusente } from "./calendario/useDiasAusente";
 import { type CasillaCompacta, type PropsVista, VistaDia } from "./calendario/VistaDia";
 import { VistaMes } from "./calendario/VistaMes";
 import { VistaSemana } from "./calendario/VistaSemana";
@@ -59,6 +60,7 @@ export function Calendario() {
   const { alcance, esPropio } = useAlcance();
   const { yo } = useSesion();
   const cal = useCalendario(vista, fecha);
+  const ausente = useDiasAusente();
   const { refs, enfocar } = useFoco<string>();
   const [cuadro, setCuadro] = useState<Cuadro>(null);
   const hoy = cal.hoy ?? fechaDeHoy();
@@ -189,7 +191,7 @@ export function Calendario() {
       </nav>
       {cal.estado === "cargando" && <CalendarioCargando />}
       {cal.estado === "error" && cal.error && <CalendarioFallo error={cal.error} alReintentar={() => void recargar(false)} />}
-      {cal.estado === "lista" && <Contenido items={cal.items} desde={cal.desde} hasta={cal.hasta} fecha={fecha} hoy={hoy} fila={fila} casilla={casilla} conResponsable={!esPropio} yoId={yo?.id} />}
+      {cal.estado === "lista" && <Contenido items={cal.items} desde={cal.desde} hasta={cal.hasta} fecha={fecha} hoy={hoy} fila={fila} casilla={casilla} conResponsable={!esPropio} yoId={yo?.id} ausente={ausente} />}
       {cuadro && enPantalla && cuadro.tipo === "posponer" && (
         <DialogoPosponer
           item={enPantalla}

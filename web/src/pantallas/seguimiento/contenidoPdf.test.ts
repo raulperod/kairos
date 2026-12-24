@@ -33,6 +33,7 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     motivo: null,
     comentario: null,
     serie_eliminada: false,
+    cubre_a: null,
     ...parcial,
   };
 }
@@ -49,8 +50,8 @@ function reporte(parcial: { de_quien?: string; filtros?: string[]; total?: Resum
       por_semana: [{ desde: "2026-09-01", hasta: "2026-09-06", resumen: total }],
       por_mes: [{ desde: "2026-09-01", hasta: "2026-09-30", resumen: total }],
       por_persona: [
-        { id: 7, nombre: "Andrés Valdez", color: null, resumen: resumen({ completadas: 104, tarde: 6, esperadas: 118, omitidas: 4, porcentaje: 104 / 114 }) },
-        { id: 8, nombre: "Iván Ruiz", color: null, resumen: resumen({ esperadas: 0, completadas: 0, a_tiempo: 0, tarde: 0, omitidas: 0, sin_resolver: 0, porcentaje: null }) },
+        { id: 7, nombre: "Andrés Valdez", color: null, resumen: resumen({ completadas: 104, tarde: 6, esperadas: 118, omitidas: 4, porcentaje: 104 / 114 }), como_suplente: null },
+        { id: 8, nombre: "Iván Ruiz", color: null, resumen: resumen({ esperadas: 0, completadas: 0, a_tiempo: 0, tarde: 0, omitidas: 0, sin_resolver: 0, porcentaje: null }), como_suplente: null },
       ],
       por_categoria: [],
       rachas: [],
@@ -128,6 +129,20 @@ describe("contenidoPdf", () => {
     expect(c.porPersona?.filas[1]).toEqual(["Iván Ruiz", "Sin datos", "0"]);
     const omitido = resumen({ esperadas: 3, completadas: 0, a_tiempo: 0, tarde: 0, omitidas: 3, sin_resolver: 0, porcentaje: null });
     expect(contenidoPdf(reporte({ total: omitido })).frase.map((p) => p.texto).join("")).toBe("Sin datos: todo lo de este periodo se omitió.");
+  });
+
+  it("pdf_incluye_como_suplente", () => {
+    const base = reporte();
+    const [andres, ivan] = base.estadisticas.por_persona;
+    const cubrio = resumen({ esperadas: 4, completadas: 2, a_tiempo: 1, tarde: 1, omitidas: 0, sin_resolver: 2, porcentaje: 0.5 });
+    const c = contenidoPdf({ ...base, estadisticas: { ...base.estadisticas, por_persona: [{ ...andres, como_suplente: cubrio }, ivan] } });
+    // Debajo de la persona, su línea "como suplente" con sus cifras (como el Excel).
+    expect(c.porPersona?.filas).toEqual([
+      ["Andrés Valdez", `91${NBSP}%`, "6"],
+      ["como suplente", `50${NBSP}%`, "1"],
+      ["Iván Ruiz", "Sin datos", "0"],
+    ]);
+    expect(c.porPersona?.suplente).toEqual([1]);
   });
 
   it("periodo_largo_usa_meses_en_la_grafica", () => {

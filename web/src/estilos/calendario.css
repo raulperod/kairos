@@ -933,3 +933,15 @@
     height: var(--icono-chico);
   }
 }
+
+/* "Ausente": los días de la ausencia de la persona del calendario, en palabra (no solo color). */
+.marca-ausente {
+  align-self: flex-start;
+  padding: 0 var(--e-1);
+  border: var(--borde) dashed var(--regla);
+  border-radius: var(--radio-s);
+  color: var(--tinta-2);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-normal);
+  line-height: 1.6;
+}

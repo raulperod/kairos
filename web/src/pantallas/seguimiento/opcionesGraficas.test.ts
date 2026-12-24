@@ -117,8 +117,17 @@ describe("opcionesGraficas", () => {
     expect((cat as Suelta).media[0].query.maxWidth).toBeGreaterThan(0);
     expect((cat as Suelta).media[0].option.yAxis[0].axisLabel.inside).toBe(true);
 
-    const per = opcionesPorPersona([{ id: 7, nombre: "Ana López", color: null, resumen: resumen() }], COLORES);
+    const per = opcionesPorPersona([{ id: 7, nombre: "Ana López", color: null, resumen: resumen(), como_suplente: null }], COLORES);
     expect(raiz(per).yAxis[0].axisLabel.formatter("Ana López", 0)).toBe("{nombre|Ana López}");
     expect(serie(per, "tarde").itemStyle.decal.color).toBe(COLORES.exito);
+    // Quien cubrió a alguien lleva debajo su renglón "como suplente".
+    const conSuplencia = opcionesPorPersona(
+      [
+        { id: 7, nombre: "Ana López", color: null, resumen: resumen(), como_suplente: resumen({ esperadas: 4 }) },
+        { id: 9, nombre: "Diego Robles", color: null, resumen: resumen(), como_suplente: null },
+      ],
+      COLORES,
+    );
+    expect(raiz(conSuplencia).yAxis[0].data).toStrictEqual(["Ana López", "como suplente", "Diego Robles"]);
   });
 });

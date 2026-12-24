@@ -12,6 +12,7 @@ import { useFoco } from "../componentes/useFoco";
 import { fechaConDia } from "../fechas";
 import { useSesion, type Yo } from "../sesion/ProveedorSesion";
 import { AvisosDiferidos } from "./cuenta/AvisosDiferidos";
+import { ANCLA_MIS_AUSENCIAS, SeccionAusencias } from "./cuenta/SeccionAusencias";
 import { ANCLA_APPS, SeccionApps } from "./cuenta/SeccionApps";
 import { SeccionContrasena } from "./cuenta/SeccionContrasena";
 import { SeccionTotp } from "./cuenta/SeccionTotp";
@@ -21,7 +22,8 @@ import { SeccionTotp } from "./cuenta/SeccionTotp";
  * de la persona una sola vez y, por debajo de 1 280 px, lo que entonces no está en la barra (el
  * tema y "Cerrar sesión"; y por debajo de 336 px, el enlace a Administración para jefes y
  * administración). Después, los saltos a cada sección (solo en celular), los avisos, "Seguridad"
- * (verificación en dos pasos y contraseña), sus sesiones y las apps de IA conectadas.
+ * (verificación en dos pasos y contraseña), sus sesiones y las apps de IA conectadas. Entre los
+ * avisos y la seguridad, sus ausencias (`#ausencias`, el enlace de los avisos de ausencias).
  * Una sola región viva anuncia lo que pasa en cualquiera de las secciones.
  *
  * Los códigos de recuperación sin confirmar viven aquí. Mientras estén a la vista, nada de esta
@@ -30,7 +32,7 @@ import { SeccionTotp } from "./cuenta/SeccionTotp";
  * pantalla se desmonta con ellos sin confirmar (la persona se fue), se recarga la sesión para
  * que `totp_activo` no quede falso en memoria.
  *
- * Los avisos y las apps conectadas no aparecen en el modo restringido (verificación obligatoria
+ * Los avisos, las ausencias y las apps conectadas no aparecen en el modo restringido (verificación obligatoria
  * sin activar): la API solo deja pasar ahí las rutas de la cuenta y la sesión, y negaría las suyas.
  * El código de los avisos llega aparte (`AvisosDiferidos`); el de Mi cuenta va en el paquete principal.
  */
@@ -95,6 +97,11 @@ export function MiCuenta() {
               Avisos
             </a>
           )}
+          {!restringido && (
+            <a className="cuenta__salto" href={`#${ANCLA_MIS_AUSENCIAS}`}>
+              Ausencias
+            </a>
+          )}
           <a className="cuenta__salto" href="#seguridad">
             Seguridad
           </a>
@@ -108,6 +115,7 @@ export function MiCuenta() {
           )}
         </nav>
         {!restringido && <AvisosDiferidos anunciar={setAnuncio} />}
+        {!restringido && <SeccionAusencias yoId={yo.id} anunciar={setAnuncio} />}
         <section className="formulario__grupo cuenta__seccion" id="seguridad" aria-labelledby="cuenta-seguridad-titulo">
           <h2 className="formulario__titulo" id="cuenta-seguridad-titulo">
             Seguridad

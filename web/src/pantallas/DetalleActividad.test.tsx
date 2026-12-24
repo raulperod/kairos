@@ -11,6 +11,7 @@ const RUTA = "GET /api/series/1";
 const NO_ENCONTRADA: Simulada = { estado: 404, cuerpo: { error: { codigo: "no_encontrado", mensaje: "No encontrado" } } };
 
 const entrada = (parcial: Partial<EntradaHistorial>): EntradaHistorial => ({
+  cubre_a: null,
   fecha_original: "2026-11-03",
   fecha_efectiva: "2026-11-03",
   situacion: "completada",
@@ -172,6 +173,29 @@ describe("DetalleActividad", () => {
       await abrir(conFecha(), { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: conFecha() } });
       await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" });
       expect(screen.queryByText(/^Plazo:/)).not.toBeInTheDocument();
+    });
+
+    describe("fechas cubiertas por una suplente", () => {
+      const deLaura = serieDetalle({ a_cargo: aCargoDe(2, "Laura Méndez"), creador_id: 2, creador_nombre: "Laura Méndez" });
+      const cubierta = (puede_resolver: boolean, resolver: boolean) =>
+        ok(detalleSerie({ serie: deLaura, ocurrencia: item({ a_cargo: deLaura.a_cargo, cubre_a: "Laura Méndez", puede_resolver }), permisos: { editar: false, resolver, borrar_definitivo: false } }));
+
+      it("la suplente ve la fecha cubierta con «Cubre a Laura» y la resuelve", async () => {
+        // La API pone `permisos.resolver` porque la fecha que mira es suya (su `puede_resolver`).
+        const detalle = cubierta(true, true);
+        await abrir(detalle, { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: detalle } });
+        const tarjeta = (await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" })).closest("section") as HTMLElement;
+        expect(within(tarjeta).getByText("Cubre a Laura")).toBeInTheDocument();
+        for (const nombre of ["Marcar como hecha", "Posponer…", "Omitir…", "Comentar"]) expect(within(tarjeta).getByRole("button", { name: nombre })).toBeInTheDocument();
+      });
+
+      it("la titular ve la fecha cubierta sin acciones", async () => {
+        const detalle = cubierta(false, true);
+        await abrir(detalle, { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: detalle }, yo: { ...YO, id: 2, nombre: "Laura Méndez" } });
+        const tarjeta = (await screen.findByRole("heading", { level: 2, name: "Hoy, martes 10 de noviembre" })).closest("section") as HTMLElement;
+        expect(within(tarjeta).queryByRole("button", { name: "Marcar como hecha" })).not.toBeInTheDocument();
+        expect(within(tarjeta).queryByText("Cubre a Laura")).not.toBeInTheDocument();
+      });
     });
 
     it("«Marcar como hecha» completa y ofrece el comentario de evidencia", async () => {

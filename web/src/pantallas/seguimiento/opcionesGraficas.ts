@@ -7,7 +7,7 @@
 // colores: a tiempo, lleno en tinta de sello; tarde, rayado (decal) en la misma tinta con borde;
 // sin resolver, hueco sobre `campo` con borde `tinta-3`. Ni ámbar ni rojo.
 import type { EChartsOption } from "echarts";
-import type { GrupoEstadisticas, Resumen, Tramo } from "../../api/seguimiento";
+import type { GrupoEstadisticas, GrupoPersona, Resumen, Tramo } from "../../api/seguimiento";
 import { diasDelMes, fechaSinAnio } from "../../fechas";
 
 /** Los tokens del tema que usan las gráficas, leídos de CSS (`leerColoresTema` en Grafica.tsx). */
@@ -258,9 +258,15 @@ export function opcionesPorTramo(tramos: Tramo[], colores: ColoresTema, como: { 
   return opcionesRenglones(renglones, colores, "tramos", `Cumplimiento ${de}: barras de lo completado a tiempo, tarde y sin resolver. Las cifras están en la tabla.`);
 }
 
-/** Renglones de cumplimiento por persona, con el nombre de cada una. */
-export function opcionesPorPersona(grupos: GrupoEstadisticas[], colores: ColoresTema): EChartsOption {
-  const renglones = grupos.map((g) => ({ etiqueta: g.nombre, resumen: g.resumen }));
+/** La línea de lo que una persona cubrió como suplente, debajo de la suya (pantalla y PDF). */
+export const COMO_SUPLENTE = "como suplente";
+
+/** Cuántos renglones lleva "por persona": cada persona y, si cubrió a alguien, su línea "como suplente". */
+export const renglonesPorPersona = (grupos: GrupoPersona[]) => grupos.reduce((n, g) => n + (g.como_suplente ? 2 : 1), 0);
+
+/** Renglones de cumplimiento por persona, con el nombre de cada una (y debajo, si cubrió a alguien, "como suplente"). */
+export function opcionesPorPersona(grupos: GrupoPersona[], colores: ColoresTema): EChartsOption {
+  const renglones = grupos.flatMap((g) => [{ etiqueta: g.nombre, resumen: g.resumen }, ...(g.como_suplente ? [{ etiqueta: COMO_SUPLENTE, resumen: g.como_suplente }] : [])]);
   return opcionesRenglones(renglones, colores, "nombres", "Cumplimiento por persona: barras de lo completado a tiempo, tarde y sin resolver. Las cifras están en la tabla.");
 }
 

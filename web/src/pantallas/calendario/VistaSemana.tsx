@@ -14,18 +14,18 @@ import { hechaPor, InicialesACargo, tituloFicha } from "../../componentes/QuienL
  * mini tarjetas que abren el detalle (aquí no se marca). La misma información se acomoda según el
  * ancho del contenedor: siete columnas desde 48 rem y, más angosto, una lista por día.
  */
-export function VistaSemana({ items, desde, hoy, conResponsable, yoId }: PropsVista) {
+export function VistaSemana({ items, desde, hoy, conResponsable, yoId, ausente }: PropsVista) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(desde, i));
   return (
     <div className="cal-charola semana">
       {dias.map((fecha) => (
-        <DiaDeLaSemana key={fecha} fecha={fecha} esHoy={fecha === hoy} items={items.filter((i) => i.fecha_efectiva === fecha)} conResponsable={conResponsable} yoId={yoId} />
+        <DiaDeLaSemana key={fecha} fecha={fecha} esHoy={fecha === hoy} deAusencia={ausente?.has(fecha) ?? false} items={items.filter((i) => i.fecha_efectiva === fecha)} conResponsable={conResponsable} yoId={yoId} />
       ))}
     </div>
   );
 }
 
-function DiaDeLaSemana({ fecha, esHoy, items, conResponsable, yoId }: { fecha: string; esHoy: boolean; items: Item[]; conResponsable: boolean; yoId?: number }) {
+function DiaDeLaSemana({ fecha, esHoy, deAusencia, items, conResponsable, yoId }: { fecha: string; esHoy: boolean; deAusencia: boolean; items: Item[]; conResponsable: boolean; yoId?: number }) {
   const id = `semana-${fecha}`;
   const largo = fechaLarga(fecha);
   const finDeSemana = [0, 6].includes(diaDeLaSemana(fecha));
@@ -37,6 +37,7 @@ function DiaDeLaSemana({ fecha, esHoy, items, conResponsable, yoId }: { fecha: s
         <span className="solo-lector">
           {largo}
           {esHoy && ", hoy"}
+          {deAusencia && ", ausente"}
         </span>
         <span aria-hidden="true">
           <span className="semana__nombre-largo">{largo.split(" ")[0]}</span>
@@ -51,6 +52,11 @@ function DiaDeLaSemana({ fecha, esHoy, items, conResponsable, yoId }: { fecha: s
         <time className="semana__fecha" dateTime={fecha} aria-hidden="true">
           {diaYMes(fecha).dia}
         </time>
+        {deAusencia && (
+          <span className="marca-ausente" aria-hidden="true">
+            Ausente
+          </span>
+        )}
       </h2>
       {items.length === 0 ? (
         <p className="semana__nada">Nada</p>

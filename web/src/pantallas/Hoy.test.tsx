@@ -1,8 +1,9 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
+import { aCargoDe, atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
 import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
+import { PERSONAS_JEFE, YO_JEFE } from "../pruebas/cuentas";
 
 const YO_OK: Simulada = { estado: 200, cuerpo: YO };
 const PUT = (i: { serie_id: number; fecha_original: string }) => `PUT /api/series/${i.serie_id}/ocurrencias/${i.fecha_original}`;
@@ -843,6 +844,57 @@ describe("Hoy", () => {
       act(() => document.dispatchEvent(new Event("visibilitychange")));
       await vi.waitFor(() => expect(casilla("Revisar el correo del turno")).not.toBeChecked());
       expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
+    });
+  });
+
+
+  describe("ausencias y suplencias", () => {
+    it("hoy_muestra_nota_de_ausente", async () => {
+      // El martes 10 de noviembre, ausente hasta el viernes 13; debajo, lo atrasado de antes.
+      await montar({ "GET /api/hoy": vistaHoy([], [minuta], FECHA, { ausente_hasta: "2026-11-13" }) });
+      const nota = await screen.findByText("Estás ausente hasta el vie 13. Tus actividades están pausadas o las cubre alguien más.");
+      const atrasadas = screen.getByRole("region", { name: /Atrasadas/ });
+      expect(within(atrasadas).getByRole("checkbox", { name: titulo("Enviar la minuta") })).toBeInTheDocument();
+      // La nota va antes de la lista.
+      expect(nota.compareDocumentPosition(atrasadas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("sin ausencia no hay nota", async () => {
+      await montar({ "GET /api/hoy": vistaHoy([correo]) });
+      await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") });
+      expect(screen.queryByText(/Estás ausente/)).not.toBeInTheDocument();
+    });
+
+    it("fila_cubierta_dice_cubre_a", async () => {
+      const cubierta = item({ serie_id: 30, titulo: "Reporte diario de caja", a_cargo: aCargoDe(2, "Laura Méndez"), cubre_a: "Laura Méndez" });
+      await montar({ "GET /api/hoy": vistaHoy([correo, cubierta]) });
+      await screen.findByRole("checkbox", { name: titulo("Reporte diario de caja") });
+      const li = fila("Reporte diario de caja");
+      // En texto, no solo con color; la fila de la titular no repite su nombre aparte.
+      expect(within(li).getByText("Cubre a Laura")).toBeInTheDocument();
+      expect(within(li).queryByText("Laura Méndez")).not.toBeInTheDocument();
+      expect(within(fila("Revisar el correo del turno")).queryByText(/Cubre a/)).not.toBeInTheDocument();
+    });
+
+    it("hoy_jefe_enlaza_solicitudes_por_revisar", async () => {
+      simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": PERSONAS_JEFE, "GET /api/hoy": vistaHoy([correo], [], FECHA, { ausencias_por_revisar: 1 }) });
+      const { usuario } = renderizarApp("/");
+      const enlace = await screen.findByRole("link", { name: "1 solicitud de ausencia por revisar" });
+      expect(enlace).toHaveAttribute("href", "/administracion#ausencias");
+      await usuario.click(enlace);
+      expect(rutaActual()).toBe("/administracion");
+    });
+
+    it.each([
+      [0, null],
+      [2, "2 solicitudes de ausencia por revisar"],
+      [null, null],
+    ])("plural_de_solicitudes (%s)", async (cuantas, texto) => {
+      simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": PERSONAS_JEFE, "GET /api/hoy": vistaHoy([correo], [], FECHA, { ausencias_por_revisar: cuantas }) });
+      renderizarApp("/");
+      await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") });
+      if (texto) expect(screen.getByRole("link", { name: texto })).toHaveAttribute("href", "/administracion#ausencias");
+      else expect(screen.queryByText(/de ausencia por revisar/)).not.toBeInTheDocument();
     });
   });
 

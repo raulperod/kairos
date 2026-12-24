@@ -30,6 +30,8 @@ export interface PropsVista {
   conResponsable: boolean;
   /** Quien mira: lo suyo dice "Tú" o, si es compartido, "con …". */
   yoId?: number;
+  /** Los días en que la persona del calendario está ausente (llevan la marca "Ausente"). */
+  ausente?: ReadonlySet<string>;
 }
 
 export interface CasillaCompacta {

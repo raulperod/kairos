@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react";
 import { estaAbierta, type Item } from "../../api/actividades";
+import { nombreDePila } from "../../componentes/aCargo";
 import { Boton } from "../../componentes/Boton";
 import { fechaTecleada } from "../../componentes/DialogoPosponer";
 import { Icono } from "../../componentes/Icono";
@@ -62,6 +63,8 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
             )}
           </span>
           {item.plazo_dias > 1 && <span>Plazo: {textoPlazo(fecha, item.vence)}</span>}
+          {/* La suplente resuelve la fecha que cubre: se dice a quién (la titular no la resuelve). */}
+          {item.cubre_a && puedeResolver && <span>Cubre a {nombreDePila(item.cubre_a)}</span>}
           {guardando && <span>Guardando…</span>}
         </div>
         {item.pospuesta && (

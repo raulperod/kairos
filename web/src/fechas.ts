@@ -105,7 +105,7 @@ export function fechaSinAnio(fecha: string): string {
 }
 
 /** "mié 11": el día de la semana corto y el número, sin mes. */
-function diaCorto(fecha: string): string {
+export function diaCorto(fecha: string): string {
   return `${diaSemanaCorto(fecha)} ${partes(fecha).dia}`;
 }
 

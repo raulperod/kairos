@@ -6,6 +6,7 @@ import type { Item } from "../../api/actividades";
 import { atrasada, completado, item, sinResolver, vistaCalendario } from "../../pruebas/actividades";
 import { simularApi, YO } from "../../pruebas/api";
 import { renderizarApp } from "../../pruebas/aplicacion";
+import { ausencia } from "../../pruebas/ausencias";
 import { PERSONAS_JEFE, YO_JEFE } from "../../pruebas/cuentas";
 import type { Yo } from "../../sesion/ProveedorSesion";
 
@@ -276,5 +277,57 @@ describe("Calendario: Mes", () => {
     expect(await screen.findByRole("table", { name: /^Diciembre de 2026/ })).toBeInTheDocument();
     expect(llamadasCalendario(llamadas)).toContain("/api/calendario?desde=2026-11-30&hasta=2027-01-03&equipo=1");
     expect(screen.getByRole("combobox", { name: "Viendo" })).toHaveDisplayValue("Todo el equipo");
+  });
+
+  describe("ausencias", () => {
+    /** Las de Ana (la de la sesión): una aprobada del jueves 12 al viernes 13, una cancelada y una solicitada. */
+    const DE_ANA = [
+      ausencia({ id: 1, usuario_id: YO.id, desde: "2026-11-12", hasta: "2026-11-13", estado: "aprobada" }),
+      ausencia({ id: 2, usuario_id: YO.id, desde: "2026-11-18", hasta: "2026-11-19", estado: "cancelada" }),
+      ausencia({ id: 3, usuario_id: YO.id, desde: "2026-11-25", hasta: "2026-11-26", estado: "solicitada" }),
+    ];
+
+    it("mes_marca_dias_ausente", async () => {
+      const { llamadas } = await abrir("/calendario?vista=mes&fecha=2026-11-10", {
+        [cal(DESDE, HASTA)]: vistaCalendario([del("2026-11-13", { serie_id: 5, titulo: "Reporte diario de caja", situacion: "sin_resolver" })], DESDE, HASTA),
+        "GET /api/ausencias": { estado: 200, cuerpo: DE_ANA },
+      });
+      const jueves = await within(await screen.findByRole("table", { name: /^Noviembre de 2026/ })).findByRole("button", { name: "jueves 12 de noviembre, ausente: sin actividades" });
+      expect(within(jueves).getByText("Ausente")).toBeInTheDocument();
+      expect(celda("viernes 13 de noviembre, ausente: 1 sin resolver")).toBeInTheDocument();
+      // Ni la cancelada ni la solicitada marcan nada.
+      expect(within(celda(/^miércoles 18 de noviembre/)).queryByText("Ausente")).not.toBeInTheDocument();
+      expect(celda("miércoles 25 de noviembre: sin actividades")).toBeInTheDocument();
+      expect(llamadas.filter((l) => l.ruta.startsWith("/api/ausencias")).map((l) => l.ruta)).toStrictEqual(["/api/ausencias"]);
+    });
+
+    it("con alcance de una persona marca sus ausencias; con el equipo no se piden", async () => {
+      const { usuario, llamadas } = await abrir(
+        "/calendario?vista=mes&fecha=2026-11-10",
+        {
+          "GET /api/personas": PERSONAS_JEFE,
+          "GET /api/ausencias": { estado: 200, cuerpo: [] },
+          "GET /api/ausencias?usuario=9": { estado: 200, cuerpo: [ausencia({ usuario_id: 9, desde: "2026-11-16", hasta: "2026-11-16", estado: "aprobada" })] },
+          [cal(DESDE, HASTA)]: vistaCalendario([], DESDE, HASTA),
+          [`${cal(DESDE, HASTA)}&usuario=9`]: vistaCalendario([], DESDE, HASTA),
+          [`${cal(DESDE, HASTA)}&equipo=1`]: vistaCalendario([], DESDE, HASTA),
+        },
+        YO_JEFE,
+      );
+      const viendo = await screen.findByRole("combobox", { name: "Viendo" });
+      await within(viendo).findByRole("option", { name: "Diego Robles" });
+      await usuario.selectOptions(viendo, "Diego Robles");
+      expect(await within(await screen.findByRole("table", { name: /^Noviembre de 2026/ })).findByRole("button", { name: "lunes 16 de noviembre, ausente: sin actividades" })).toBeInTheDocument();
+      await usuario.selectOptions(viendo, "Todo el equipo");
+      await waitFor(() => expect(llamadasCalendario(llamadas)).toContain(`/api/calendario?desde=${DESDE}&hasta=${HASTA}&equipo=1`));
+      expect(await within(await screen.findByRole("table", { name: /^Noviembre de 2026/ })).findByRole("button", { name: "lunes 16 de noviembre: sin actividades" })).toBeInTheDocument();
+      expect(llamadas.filter((l) => l.ruta.startsWith("/api/ausencias?equipo"))).toHaveLength(0);
+    });
+
+    it("si las ausencias no cargan, el calendario se ve igual, sin marcas", async () => {
+      await abrir("/calendario?vista=mes&fecha=2026-11-10", { [cal(DESDE, HASTA)]: vistaCalendario([], DESDE, HASTA), "GET /api/ausencias": "red" });
+      expect(await within(await screen.findByRole("table", { name: /^Noviembre de 2026/ })).findByRole("button", { name: "jueves 12 de noviembre: sin actividades" })).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
   });
 });
