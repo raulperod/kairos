@@ -5,7 +5,7 @@ import { sumarDias } from "../../fechas";
 import { CONFLICTO_VERSION, type Manejador, simularApi } from "../../pruebas/api";
 import { renderizarApp } from "../../pruebas/aplicacion";
 import { actividad, actividadesDe, ausencia, CAJA, CIERRE, CONCILIACION, EQUIPO_JEFE, HOY, HOY_DE_HOY, MARTA } from "../../pruebas/ausencias";
-import { ANA, DIEGO, LAURA, YO_JEFE } from "../../pruebas/cuentas";
+import { ANA, DIEGO, LAURA, PAOLA, YO_JEFE } from "../../pruebas/cuentas";
 
 const SOLICITUD = ausencia();
 /** Diego tiene una ausencia aprobada que se encima con la de Marta: no puede cubrirla. */
@@ -101,6 +101,22 @@ describe("Pantalla de suplencias", () => {
     expect(caja).toHaveAccessibleDescription(new RegExp(`${DIEGO.nombre} la cubría, pero también se ausenta`));
     expect(elegido(caja)).toBe("Pausada");
     expect(selector(seccion, CONCILIACION.titulo)).not.toHaveAccessibleDescription(/se ausenta/);
+  });
+
+  it("suplente_que_ya_no_es_candidata_se_senala: cambió de equipo o se desactivó, y queda en «Pausada»", async () => {
+    const aprobada = ausencia({ estado: "aprobada", version: 7 });
+    const { seccion, usuario, de } = await abrir(aprobada, {
+      // Paola ya no es del equipo: la API la rechazaría.
+      [`GET /api/ausencias/30/actividades`]: actividadesDe(aprobada, [actividad({ suplente_id: PAOLA.id }), CONCILIACION]),
+      "PUT /api/ausencias/30": { estado: 200, cuerpo: { ...aprobada, version: 8 } },
+    });
+    const caja = selector(seccion, CAJA.titulo);
+    expect(caja).toHaveAccessibleDescription(/ya no puede suplir/);
+    expect(elegido(caja)).toBe("Pausada");
+    expect(selector(seccion, CONCILIACION.titulo)).not.toHaveAccessibleDescription(/ya no puede suplir/);
+    await usuario.click(within(seccion).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(de("PUT /api/ausencias/30")).toHaveLength(1));
+    expect(de("PUT /api/ausencias/30")[0].cuerpo).toEqual({ version: 7, suplencias: [] });
   });
 
   it("conflicto_muestra_volver_a_cargar: el 409 dice el mensaje de la API y vuelve a pedir las actividades", async () => {

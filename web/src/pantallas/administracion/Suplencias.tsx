@@ -49,12 +49,19 @@ interface Props {
 const textoFechas = (n: number) => (n === 1 ? "1 fecha" : `${n} fechas`);
 
 /**
+ * La suplente de hoy en adelante ya no está en el equipo (cambió de equipo o se desactivó su
+ * cuenta): la API ya no la acepta. Si además se ausenta, eso es lo que se señala.
+ */
+const yaNoEsDelEquipo = (a: ActividadesDeAusencia["actividades"][number], equipo: Persona[]) =>
+  a.suplente_id !== null && !a.suplencia_no_aplica && !equipo.some((p) => p.id === a.suplente_id);
+
+/**
  * La pantalla de suplencias: cada actividad que la persona lleva sola con fechas en el periodo y
  * un selector con "Pausada" (lo de omisión) y quien puede suplirla. "Poner a … en todas" llena
  * todos los selectores de una vez. *Aprobar* (una solicitada) o *Guardar* (una aprobada) manda la
- * lista completa de suplencias; una suplencia que ya no aplica (la suplente también se ausenta)
- * se señala en su fila y arranca en "Pausada". Un 409 dice el mensaje de la API y ofrece volver a
- * cargar.
+ * lista completa de suplencias; una suplencia que ya no aplica (la suplente también se ausenta, o
+ * ya no es del equipo) se señala en su fila y arranca en "Pausada". Un 409 dice el mensaje de la
+ * API y ofrece volver a cargar.
  */
 export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }: Props) {
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
@@ -66,6 +73,9 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
   const enVuelo = useRef(false);
   const ultima = useRef(0);
   const titulo = useRef<HTMLHeadingElement>(null);
+  // El equipo al día para la carga, sin volver a pedir las actividades si cambia.
+  const delEquipo = useRef(equipo);
+  delEquipo.current = equipo;
 
   const cargar = useCallback(async () => {
     const pedida = ++ultima.current;
@@ -75,7 +85,14 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
     try {
       const datos = await actividadesDeAusencia(ausencia.id);
       if (pedida !== ultima.current) return;
-      setElecciones(Object.fromEntries(datos.actividades.map((a) => [a.serie_id, a.suplente_id === null || a.suplencia_no_aplica ? PAUSADA : String(a.suplente_id)])));
+      setElecciones(
+        Object.fromEntries(
+          datos.actividades.map((a) => [
+            a.serie_id,
+            a.suplente_id === null || a.suplencia_no_aplica || yaNoEsDelEquipo(a, delEquipo.current) ? PAUSADA : String(a.suplente_id),
+          ]),
+        ),
+      );
       setCarga({ estado: "lista", datos });
     } catch (causa) {
       const error = aErrorApi(causa);
@@ -175,13 +192,15 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
                   const valor = elecciones[a.serie_id] ?? PAUSADA;
                   // Quien ya la cubre y no sale entre las candidatas (cambió de equipo) sigue a la vista.
                   const fuera = valor !== PAUSADA && !opciones.some((p) => String(p.id) === valor);
+                  const noEsDelEquipo = yaNoEsDelEquipo(a, equipo);
+                  const nota = a.suplencia_no_aplica ? `${id}-no-aplica` : noEsDelEquipo ? `${id}-fuera` : undefined;
                   return (
                     <li key={a.serie_id} className="lista__fila suplencias__fila">
                       <CampoSeleccion
                         id={id}
                         etiqueta={a.titulo}
                         ayuda={<span>{textoFechas(a.fechas)}</span>}
-                        descritoPor={a.suplencia_no_aplica ? `${id}-no-aplica` : undefined}
+                        descritoPor={nota}
                         value={valor}
                         onChange={(e) => setElecciones((actuales) => ({ ...actuales, [a.serie_id]: e.target.value }))}
                       >
@@ -197,6 +216,12 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
                         <p className="suplencias__no-aplica" id={`${id}-no-aplica`}>
                           <Icono nombre="alerta" chico />
                           {nombreDe(a.suplente_id)} la cubría, pero también se ausenta en estos días. Quedó en «Pausada»: elige a otra persona si alguien más la cubre.
+                        </p>
+                      )}
+                      {noEsDelEquipo && (
+                        <p className="suplencias__no-aplica" id={`${id}-fuera`}>
+                          <Icono nombre="alerta" chico />
+                          Quien la cubría ya no puede suplir: cambió de equipo o su cuenta está desactivada. Quedó en «Pausada»: elige a otra persona si alguien más la cubre.
                         </p>
                       )}
                     </li>
