@@ -1,0 +1,158 @@
+//! Reglas de una ausencia: qué periodo vale, cómo se edita y cancela, y cómo quedan los tramos
+//! de sus suplencias. Funciones puras; los periodos incluyen ambos extremos.
+
+use super::filas::{Ausencia, Tramo};
+use crate::entrada::validacion;
+use crate::error::Resultado;
+use chrono::{Days, NaiveDate};
+
+const DIAS_MAXIMOS: i64 = 90;
+const MENSAJE_DURACION: &str = "La ausencia debe durar de 1 a 90 días";
+
+fn vispera(fecha: NaiveDate) -> NaiveDate {
+    // Solo la primera fecha representable no tiene víspera.
+    fecha.checked_sub_days(Days::new(1)).unwrap_or(fecha)
+}
+
+fn validar_duracion(desde: NaiveDate, hasta: NaiveDate) -> Resultado<()> {
+    let dias = (hasta - desde).num_days() + 1;
+    if (1..=DIAS_MAXIMOS).contains(&dias) {
+        Ok(())
+    } else {
+        Err(validacion(MENSAJE_DURACION, "hasta"))
+    }
+}
+
+/// El periodo de una ausencia nueva: no empieza antes de hoy y dura de 1 a 90 días.
+pub fn validar_periodo(desde: NaiveDate, hasta: NaiveDate, hoy: NaiveDate) -> Resultado<()> {
+    if desde < hoy {
+        return Err(validacion(
+            "La ausencia no puede empezar antes de hoy",
+            "desde",
+        ));
+    }
+    validar_duracion(desde, hasta)
+}
+
+/// `otras` son las ausencias `solicitada` y `aprobada` de la persona, sin la que se edita.
+pub fn sin_encimarse(
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    otras: &[(NaiveDate, NaiveDate)],
+) -> Resultado<()> {
+    let se_cruza = otras
+        .iter()
+        .any(|&(otra_desde, otra_hasta)| desde <= otra_hasta && otra_desde <= hasta);
+    if se_cruza {
+        Err(validacion("Ya hay una ausencia en esas fechas", "desde"))
+    } else {
+        Ok(())
+    }
+}
+
+/// El periodo nuevo de una ausencia que ya existe. Si ya empezó, solo se puede acortar.
+pub fn validar_edicion(
+    actual: &Ausencia,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    hoy: NaiveDate,
+) -> Resultado<()> {
+    if actual.desde > hoy {
+        return validar_periodo(desde, hasta, hoy);
+    }
+    if desde != actual.desde {
+        return Err(validacion(
+            "Una ausencia que ya empezó no puede cambiar su inicio",
+            "desde",
+        ));
+    }
+    if hasta > actual.hasta || hasta < vispera(hoy) {
+        return Err(validacion(
+            "Una ausencia que ya empezó solo se puede acortar",
+            "hasta",
+        ));
+    }
+    // Una que empezó hoy no puede acortarse a ayer: quedaría sin días.
+    validar_duracion(desde, hasta)
+}
+
+/// Qué hacer al cancelar una ausencia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cancelacion {
+    /// Todavía no hay días pasados: queda `cancelada`.
+    Cancelar,
+    /// Ya empezó: se conserva lo pasado, hasta esta fecha.
+    AcortarA(NaiveDate),
+}
+
+pub fn cancelar(actual: &Ausencia, hoy: NaiveDate) -> Cancelacion {
+    if actual.desde >= hoy {
+        Cancelacion::Cancelar
+    } else {
+        Cancelacion::AcortarA(vispera(hoy))
+    }
+}
+
+/// Los tramos de una ausencia tras cambiar sus suplencias. `pedido` son los pares
+/// `(serie_id, suplente_id)` de cómo queda de hoy en adelante, sin series repetidas, y
+/// `ausencia` lleva el periodo ya editado. Lo anterior a hoy no cambia.
+pub fn rearmar_tramos(
+    actuales: &[Tramo],
+    pedido: &[(i64, i64)],
+    ausencia: &Ausencia,
+    hoy: NaiveDate,
+) -> Vec<Tramo> {
+    let inicio = ausencia.desde.max(hoy);
+    let mut tramos = Vec::new();
+    let mut siguen = Vec::new();
+
+    if ausencia.desde <= hoy {
+        for &tramo in actuales {
+            if tramo.hasta < hoy {
+                tramos.push(tramo);
+                continue;
+            }
+            let par = (tramo.serie_id, tramo.suplente_id);
+            if tramo.desde <= hoy && pedido.contains(&par) {
+                siguen.push(par);
+                tramos.push(Tramo {
+                    hasta: ausencia.hasta,
+                    ..tramo
+                });
+            } else if tramo.desde < hoy {
+                tramos.push(Tramo {
+                    hasta: vispera(hoy).min(ausencia.hasta),
+                    ..tramo
+                });
+            }
+        }
+    }
+
+    for &(serie_id, suplente_id) in pedido {
+        if !siguen.contains(&(serie_id, suplente_id)) {
+            tramos.push(Tramo {
+                serie_id,
+                suplente_id,
+                desde: inicio,
+                hasta: ausencia.hasta,
+            });
+        }
+    }
+
+    // Una ausencia acortada a ayer deja sin días lo que empezaría hoy.
+    tramos.retain(|t| t.desde <= t.hasta);
+    tramos.sort_by_key(|t| (t.serie_id, t.desde));
+    tramos
+}
+
+/// Los tramos de una ausencia que ahora termina en `hasta`.
+pub fn recortar_tramos(tramos: &[Tramo], hasta: NaiveDate) -> Vec<Tramo> {
+    tramos
+        .iter()
+        .filter(|t| t.desde <= hasta)
+        .map(|&t| Tramo {
+            hasta: t.hasta.min(hasta),
+            ..t
+        })
+        .collect()
+}

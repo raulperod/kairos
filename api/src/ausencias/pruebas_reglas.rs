@@ -1,0 +1,254 @@
+use super::filas::{Ausencia, Tramo};
+use super::reglas::*;
+use crate::entrada::validacion;
+use chrono::NaiveDate;
+
+fn dia(d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(2027, 1, d).unwrap()
+}
+
+fn mas(fecha: NaiveDate, dias: i64) -> NaiveDate {
+    fecha + chrono::Duration::days(dias)
+}
+
+fn ausencia(desde: u32, hasta: u32) -> Ausencia {
+    Ausencia {
+        id: 1,
+        usuario_id: 3,
+        desde: dia(desde),
+        hasta: dia(hasta),
+    }
+}
+
+fn tramo(serie_id: i64, suplente_id: i64, desde: u32, hasta: u32) -> Tramo {
+    Tramo {
+        serie_id,
+        suplente_id,
+        desde: dia(desde),
+        hasta: dia(hasta),
+    }
+}
+
+const ANTES: &str = "La ausencia no puede empezar antes de hoy";
+const DURACION: &str = "La ausencia debe durar de 1 a 90 días";
+const ENCIMADA: &str = "Ya hay una ausencia en esas fechas";
+const INICIO: &str = "Una ausencia que ya empezó no puede cambiar su inicio";
+const ACORTAR: &str = "Una ausencia que ya empezó solo se puede acortar";
+
+// ---------- Periodo ----------
+
+#[test]
+fn periodo_de_un_dia_hoy_vale() {
+    assert_eq!(validar_periodo(dia(5), dia(5), dia(5)), Ok(()));
+}
+
+#[test]
+fn periodo_de_90_dias_vale() {
+    assert_eq!(validar_periodo(dia(5), mas(dia(5), 89), dia(5)), Ok(()));
+}
+
+#[test]
+fn periodo_de_91_dias_falla_en_hasta() {
+    assert_eq!(
+        validar_periodo(dia(5), mas(dia(5), 90), dia(5)),
+        Err(validacion(DURACION, "hasta"))
+    );
+}
+
+#[test]
+fn periodo_que_empieza_ayer_falla_en_desde() {
+    assert_eq!(
+        validar_periodo(dia(4), dia(8), dia(5)),
+        Err(validacion(ANTES, "desde"))
+    );
+}
+
+#[test]
+fn hasta_antes_de_desde_falla_en_hasta() {
+    assert_eq!(
+        validar_periodo(dia(8), dia(7), dia(5)),
+        Err(validacion(DURACION, "hasta"))
+    );
+}
+
+// ---------- Encimarse ----------
+
+#[test]
+fn encimada_por_un_dia_falla() {
+    let otras = [(dia(5), dia(10))];
+    let error = Err(validacion(ENCIMADA, "desde"));
+    assert_eq!(sin_encimarse(dia(10), dia(12), &otras), error);
+    assert_eq!(sin_encimarse(dia(2), dia(5), &otras), error);
+}
+
+#[test]
+fn pegada_sin_cruzarse_vale() {
+    let otras = [(dia(5), dia(9))];
+    assert_eq!(sin_encimarse(dia(10), dia(12), &otras), Ok(()));
+    assert_eq!(sin_encimarse(dia(2), dia(4), &otras), Ok(()));
+}
+
+// ---------- Edición ----------
+
+#[test]
+fn edicion_sin_empezar_se_valida_como_nueva() {
+    let actual = ausencia(10, 12);
+    assert_eq!(validar_edicion(&actual, dia(6), dia(20), dia(5)), Ok(()));
+    assert_eq!(
+        validar_edicion(&actual, dia(4), dia(12), dia(5)),
+        Err(validacion(ANTES, "desde"))
+    );
+}
+
+#[test]
+fn edicion_empezada_no_cambia_inicio() {
+    // Empezada hoy y antes de hoy.
+    for hoy in [dia(5), dia(7)] {
+        assert_eq!(
+            validar_edicion(&ausencia(5, 15), dia(6), dia(15), hoy),
+            Err(validacion(INICIO, "desde"))
+        );
+    }
+}
+
+#[test]
+fn edicion_empezada_solo_acorta() {
+    let actual = ausencia(5, 15);
+    let error = Err(validacion(ACORTAR, "hasta"));
+    assert_eq!(validar_edicion(&actual, dia(5), dia(16), dia(10)), error);
+    assert_eq!(validar_edicion(&actual, dia(5), dia(8), dia(10)), error);
+    assert_eq!(validar_edicion(&actual, dia(5), dia(12), dia(10)), Ok(()));
+    assert_eq!(validar_edicion(&actual, dia(5), dia(15), dia(10)), Ok(()));
+}
+
+#[test]
+fn edicion_empezada_acorta_a_ayer_vale() {
+    assert_eq!(
+        validar_edicion(&ausencia(5, 15), dia(5), dia(9), dia(10)),
+        Ok(())
+    );
+}
+
+#[test]
+fn edicion_empezada_hoy_no_queda_con_hasta_antes_de_desde() {
+    assert_eq!(
+        validar_edicion(&ausencia(5, 15), dia(5), dia(4), dia(5)),
+        Err(validacion(DURACION, "hasta"))
+    );
+}
+
+// ---------- Cancelación ----------
+
+#[test]
+fn cancelar_futura_es_cancelar() {
+    assert_eq!(cancelar(&ausencia(10, 12), dia(5)), Cancelacion::Cancelar);
+}
+
+#[test]
+fn cancelar_empezada_ayer_acorta_a_ayer() {
+    assert_eq!(
+        cancelar(&ausencia(4, 12), dia(5)),
+        Cancelacion::AcortarA(dia(4))
+    );
+}
+
+#[test]
+fn cancelar_empezada_hoy_queda_cancelada() {
+    assert_eq!(cancelar(&ausencia(5, 5), dia(5)), Cancelacion::Cancelar);
+}
+
+// ---------- Tramos ----------
+
+#[test]
+fn rearmar_sin_empezar_abarca_todo() {
+    let actuales = [tramo(11, 4, 10, 15), tramo(12, 4, 10, 15)];
+    // Se quita la 12, la 11 cambia de suplente y entra la 9; la ausencia se alargó.
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 6), (9, 4)], &ausencia(10, 20), dia(5)),
+        vec![tramo(9, 4, 10, 20), tramo(11, 6, 10, 20)]
+    );
+}
+
+#[test]
+fn rearmar_en_curso_cierra_en_ayer_y_abre_hoy() {
+    assert_eq!(
+        rearmar_tramos(
+            &[tramo(11, 4, 5, 15)],
+            &[(11, 6), (12, 4)],
+            &ausencia(5, 15),
+            dia(10)
+        ),
+        vec![
+            tramo(11, 4, 5, 9),
+            tramo(11, 6, 10, 15),
+            tramo(12, 4, 10, 15)
+        ]
+    );
+}
+
+#[test]
+fn rearmar_en_curso_misma_suplente_no_parte() {
+    let actuales = [tramo(11, 7, 5, 6), tramo(11, 4, 7, 15)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4)], &ausencia(5, 15), dia(10)),
+        actuales.to_vec()
+    );
+}
+
+#[test]
+fn rearmar_en_curso_quitar_cierra_en_ayer() {
+    let actuales = [tramo(11, 7, 5, 6), tramo(11, 4, 7, 15)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[], &ausencia(5, 15), dia(10)),
+        vec![tramo(11, 7, 5, 6), tramo(11, 4, 7, 9)]
+    );
+}
+
+#[test]
+fn rearmar_tramo_que_empezaba_hoy_se_reemplaza() {
+    let actuales = [tramo(11, 4, 5, 9), tramo(11, 6, 10, 15)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 7)], &ausencia(5, 15), dia(10)),
+        vec![tramo(11, 4, 5, 9), tramo(11, 7, 10, 15)]
+    );
+    assert_eq!(
+        rearmar_tramos(&actuales, &[], &ausencia(5, 15), dia(10)),
+        vec![tramo(11, 4, 5, 9)]
+    );
+}
+
+#[test]
+fn rearmar_en_curso_tramo_que_empieza_despues_se_reemplaza() {
+    // Aunque sea la misma suplente, debe cubrir desde hoy.
+    assert_eq!(
+        rearmar_tramos(
+            &[tramo(11, 4, 12, 15)],
+            &[(11, 4)],
+            &ausencia(5, 15),
+            dia(10)
+        ),
+        vec![tramo(11, 4, 10, 15)]
+    );
+}
+
+#[test]
+fn rearmar_acortada_a_ayer_no_deja_tramos_invertidos() {
+    let actuales = [tramo(11, 4, 5, 15), tramo(12, 4, 10, 15)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4), (12, 6)], &ausencia(5, 9), dia(10)),
+        vec![tramo(11, 4, 5, 9)]
+    );
+}
+
+#[test]
+fn recortar_quita_los_de_despues() {
+    let tramos = [
+        tramo(11, 4, 5, 9),
+        tramo(11, 6, 10, 15),
+        tramo(12, 4, 11, 15),
+    ];
+    assert_eq!(
+        recortar_tramos(&tramos, dia(10)),
+        vec![tramo(11, 4, 5, 9), tramo(11, 6, 10, 10)]
+    );
+}

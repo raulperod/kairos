@@ -104,6 +104,11 @@ pub enum Accion<'a> {
     VerCategoriasDe(Option<i64>),
     /// Borrado definitivo de una serie con historial.
     BorrarSerieDefinitivo,
+    /// Registrar como aprobada, aprobar, rechazar, editar o cancelar la ausencia de una persona.
+    DecidirAusencia {
+        persona: &'a Persona,
+        rol_persona: Rol,
+    },
 }
 
 /// Mismo equipo: solo si ambos tienen equipo y es el mismo. Dos `None` nunca coinciden.
@@ -197,7 +202,35 @@ pub fn puede(actor: &Actor, accion: &Accion) -> bool {
         (Rol::Admin, Accion::VerCategoriasDe(_)) => true,
         (_, Accion::VerCategoriasDe(equipo)) => mismo_equipo(actor.equipo_id, *equipo),
         (_, Accion::BorrarSerieDefinitivo) => es_admin,
+        // Nadie decide la suya. El jefe, solo la de los miembros de su equipo.
+        (Rol::Admin, Accion::DecidirAusencia { persona, .. }) => persona.id != actor.id,
+        (
+            Rol::Jefe,
+            Accion::DecidirAusencia {
+                persona,
+                rol_persona,
+            },
+        ) => {
+            persona.id != actor.id
+                && *rol_persona == Rol::Miembro
+                && mismo_equipo(actor.equipo_id, persona.equipo_id)
+        }
+        (Rol::Miembro, Accion::DecidirAusencia { .. }) => false,
     }
+}
+
+/// ¿Puede resolver esta fecha? Si la cubre una suplente, solo ella (o el admin); si no, como
+/// cualquier ocurrencia de la serie.
+pub fn puede_resolver_fecha(actor: &Actor, serie: &DatosSerie, suplente: Option<i64>) -> bool {
+    match suplente {
+        Some(suplente) => actor.rol == Rol::Admin || actor.id == suplente,
+        None => puede(actor, &Accion::ResolverOcurrencia(serie)),
+    }
+}
+
+/// ¿Puede ver la serie? Además de la regla de `VerSerie`, quien es o fue suplente en ella.
+pub fn puede_ver_serie(actor: &Actor, serie: &DatosSerie, es_o_fue_suplente: bool) -> bool {
+    es_o_fue_suplente || puede(actor, &Accion::VerSerie(serie))
 }
 
 /// `Ok(())` si el actor puede; `Err(SinPermiso)` si no.

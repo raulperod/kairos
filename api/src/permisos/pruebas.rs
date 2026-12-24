@@ -892,3 +892,92 @@ fn asignar_equipo_por_rol() {
         &Accion::AsignarEquipo(2)
     ));
 }
+
+// ---------- Ausencias y suplencias ----------
+
+fn decide(quien: &Actor, persona: &Persona, rol_persona: Rol) -> bool {
+    puede(
+        quien,
+        &Accion::DecidirAusencia {
+            persona,
+            rol_persona,
+        },
+    )
+}
+
+#[test]
+fn jefe_decide_ausencia_de_miembro_de_su_equipo() {
+    assert!(decide(&jefe(), &persona(3, Some(1)), Rol::Miembro));
+    assert!(!decide(&jefe(), &persona(3, Some(2)), Rol::Miembro));
+    assert!(!decide(&jefe(), &persona(3, None), Rol::Miembro));
+    let sin_equipo = actor(1, Rol::Jefe, None);
+    assert!(!decide(&sin_equipo, &persona(3, None), Rol::Miembro));
+}
+
+#[test]
+fn jefe_no_decide_la_de_otro_jefe() {
+    assert!(!decide(&jefe(), &persona(3, Some(1)), Rol::Jefe));
+    assert!(!decide(&jefe(), &persona(3, Some(1)), Rol::Admin));
+}
+
+#[test]
+fn jefe_no_decide_la_suya() {
+    let el = Persona::de(&jefe());
+    assert!(!decide(&jefe(), &el, Rol::Jefe));
+    assert!(!decide(&jefe(), &el, Rol::Miembro));
+}
+
+#[test]
+fn admin_decide_la_de_un_jefe() {
+    assert!(decide(&admin(), &persona(3, Some(2)), Rol::Jefe));
+    assert!(decide(&admin(), &persona(3, None), Rol::Admin));
+}
+
+#[test]
+fn admin_no_decide_la_suya() {
+    assert!(!decide(&admin(), &Persona::de(&admin()), Rol::Admin));
+}
+
+#[test]
+fn miembro_no_decide() {
+    assert!(!decide(&miembro(), &persona(3, Some(1)), Rol::Miembro));
+    assert!(!decide(&miembro(), &Persona::de(&miembro()), Rol::Miembro));
+}
+
+#[test]
+fn suplente_resuelve_fecha_cubierta() {
+    // La serie es de otra persona; el actor es la suplente.
+    let ajena = serie(3, 3, Some(1));
+    assert!(puede_resolver_fecha(&miembro(), &ajena, Some(1)));
+    assert!(puede_resolver_fecha(&admin(), &ajena, Some(5)));
+}
+
+#[test]
+fn titular_no_resuelve_fecha_cubierta() {
+    let suya = serie(1, 1, Some(1));
+    assert!(!puede_resolver_fecha(&miembro(), &suya, Some(5)));
+}
+
+#[test]
+fn jefe_no_resuelve_fecha_cubierta() {
+    let de_su_gente = serie(1, 3, Some(1));
+    assert!(!puede_resolver_fecha(&jefe(), &de_su_gente, Some(5)));
+}
+
+#[test]
+fn sin_suplente_resuelve_como_antes() {
+    let suya = serie(1, 1, Some(1));
+    let ajena = serie(3, 3, Some(1));
+    assert!(puede_resolver_fecha(&miembro(), &suya, None));
+    assert!(!puede_resolver_fecha(&miembro(), &ajena, None));
+    assert!(!puede_resolver_fecha(&jefe(), &ajena, None));
+    assert!(puede_resolver_fecha(&admin(), &ajena, None));
+}
+
+#[test]
+fn suplente_o_ex_suplente_ve_la_serie() {
+    let ajena = serie(3, 3, Some(2));
+    assert!(puede_ver_serie(&miembro(), &ajena, true));
+    assert!(!puede_ver_serie(&miembro(), &ajena, false));
+    assert!(puede_ver_serie(&admin(), &ajena, false));
+}
