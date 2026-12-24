@@ -14,6 +14,7 @@ pub mod permisos;
 pub mod push;
 pub mod recurrencia;
 pub mod reloj;
+pub mod respaldo;
 
 #[cfg(test)]
 mod pruebas_configuracion;
