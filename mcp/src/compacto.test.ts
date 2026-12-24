@@ -72,6 +72,39 @@ describe("compactarItem", () => {
   });
 });
 
+describe("cubre_a", () => {
+  it("compacta_conserva_cubre_a", () => {
+    const cubierta = item({ cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López", cubierta_por_mi: true });
+    const compacto = compactarItem(cubierta);
+    expect(compacto).toMatchObject({ actividad_id: 41, cubre_a: "Laura Méndez" });
+    expect(compacto).not.toHaveProperty("cubierta_por_nombre");
+    expect(compacto).not.toHaveProperty("cubierta_por_mi");
+    const detalle = compactarDetalle({
+      serie: { id: 41, titulo: "X", prioridad: "baja", regla_tipo: "diaria", fecha_inicio: "2026-11-02" },
+      ocurrencia: cubierta,
+      historial: [
+        { fecha_original: "2026-11-09", situacion: "completada", comentario: null, completada_por_nombre: "Ana López", cubre_a: "Laura Méndez" },
+      ],
+    });
+    expect(detalle.ocurrencia).toMatchObject({ cubre_a: "Laura Méndez" });
+    expect(detalle.historial).toEqual([
+      { fecha: "2026-11-09", estado: "completada", completada_por: "Ana López", cubre_a: "Laura Méndez" },
+    ]);
+  });
+
+  it("compacta_omite_cubre_a_nulo", () => {
+    const sinCubrir = item({ cubre_a: null, cubierta_por_nombre: null, cubierta_por_mi: false });
+    expect(compactarItem(sinCubrir)).not.toHaveProperty("cubre_a");
+    const detalle = compactarDetalle({
+      serie: { id: 41, titulo: "X", prioridad: "baja", regla_tipo: "diaria", fecha_inicio: "2026-11-02" },
+      ocurrencia: sinCubrir,
+      historial: [{ fecha_original: "2026-11-09", situacion: "pendiente", cubre_a: null }],
+    });
+    expect(detalle.ocurrencia).not.toHaveProperty("cubre_a");
+    expect(detalle.historial).toEqual([{ fecha: "2026-11-09", estado: "pendiente" }]);
+  });
+});
+
 describe("compactarSerie", () => {
   it("la serie recién escrita: id, título, fecha de inicio, prioridad, hora, categoría y repetición", () => {
     const serie = {

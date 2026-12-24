@@ -19,7 +19,8 @@ const pendientesDeHoy = definir({
   descripcion:
     "Los pendientes del día del usuario en Kairos (los mismos de su pantalla Hoy), incluidas las " +
     "ocurrencias de hoy de las actividades que se repiten. Devuelve `hoy` (fecha en America/Hermosillo) " +
-    "y cada pendiente con actividad_id, titulo, fecha, estado, prioridad, hora y categoria.",
+    "y cada pendiente con actividad_id, titulo, fecha, estado, prioridad, hora y categoria. Una fecha " +
+    "que el usuario cubre como suplente de alguien ausente trae `cubre_a` con el nombre de esa persona.",
   tipo: "lectura",
   anotaciones: ANOTACIONES,
   entrada: z.object({}),
@@ -34,7 +35,8 @@ const pendientesAtrasados = definir({
   titulo: "Pendientes atrasados",
   descripcion:
     "Los pendientes atrasados del usuario en Kairos (los de su pantalla Hoy que se arrastran sin " +
-    "resolver, de los últimos 90 días). Devuelve `hoy` y cada pendiente con su fecha original.",
+    "resolver, de los últimos 90 días). Devuelve `hoy` y cada pendiente con su fecha original; " +
+    "`cubre_a`, si es de una persona ausente a la que cubre.",
   tipo: "lectura",
   anotaciones: ANOTACIONES,
   entrada: z.object({}),
@@ -50,7 +52,8 @@ const buscarPendientes = definir({
   descripcion:
     "Busca en los pendientes del usuario por texto (título, sin distinguir acentos), con filtros " +
     "opcionales de periodo (por omisión, de 180 días antes a 180 después de hoy; como máximo 366 días), " +
-    "nombre de categoría y estado. Devuelve una fila por fecha, de la más reciente a la más antigua (hasta 500).",
+    "nombre de categoría y estado. Devuelve una fila por fecha, de la más reciente a la más antigua (hasta 500). " +
+    "Una fecha que cubrió una suplente trae `cubre_a` con el nombre de la persona ausente.",
   tipo: "lectura",
   anotaciones: ANOTACIONES,
   entrada: z.object({
@@ -89,7 +92,8 @@ const detallePendiente = definir({
   descripcion:
     "Notas, subtareas, repetición, próximas fechas e historial de ocurrencias de una actividad. Con " +
     "`fecha`, también el estado de la ocurrencia de ese día y qué subtareas están hechas (`hecha`). " +
-    "Cada subtarea trae su `subtarea_id`, que piden las herramientas de subtareas.",
+    "Cada subtarea trae su `subtarea_id`, que piden las herramientas de subtareas. La ocurrencia y las " +
+    "entradas del historial que cubrió una suplente traen `cubre_a` con el nombre de la persona ausente.",
   tipo: "lectura",
   anotaciones: ANOTACIONES,
   entrada: z.object({

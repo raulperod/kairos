@@ -1,5 +1,6 @@
 // Respuestas compactas de las herramientas: solo lo que la IA necesita, sin datos de otras
-// personas más allá del nombre de quien completó. Las notas y subtareas, solo en el detalle.
+// personas más allá del nombre de quien completó y, en una fecha que cubre una suplente, el de
+// la titular (`cubre_a`). Las notas y subtareas, solo en el detalle.
 
 /** Zona en la que Kairos interpreta todas las fechas (`ZONA_HORARIA` del Worker `kairos`). */
 export const ZONA_KAIROS = "America/Hermosillo";
@@ -17,6 +18,8 @@ export interface ItemCompacto {
   categoria?: string;
   /** Último día para terminarla; solo cuando no es la misma `fecha`. */
   vence?: string;
+  /** Si una suplente cubre esta fecha, el nombre de la titular (la persona ausente). */
+  cubre_a?: string;
 }
 
 /** Nombre de la categoría (`{id, nombre, color}`) o `undefined`. */
@@ -45,7 +48,7 @@ export function compactarItem(item: Objeto): ItemCompacto {
   // `vence` solo va si difiere de `fecha` (la original): con plazo de un día sin posponer es la
   // misma y no se repite; una pospuesta de plazo 1 sí lo lleva (vence el día al que se movió).
   if (typeof item.vence === "string" && item.vence !== compacto.fecha) compacto.vence = item.vence;
-  return compacto;
+  return siHay(compacto, "cubre_a", item.cubre_a);
 }
 
 /** La serie que responde Kairos al crear o editar, compacta. */
@@ -70,11 +73,12 @@ function repeticion(serie: Objeto): Objeto {
   return regla;
 }
 
-/** Una entrada del historial: fecha, estado, comentario y quién la completó. */
+/** Una entrada del historial: fecha, estado, comentario, quién la completó y a quién cubría. */
 function entradaDeHistorial(entrada: Objeto): Objeto {
   const compacta: Objeto = { fecha: entrada.fecha_original, estado: entrada.situacion };
   siHay(compacta, "comentario", entrada.comentario);
-  return siHay(compacta, "completada_por", entrada.completada_por_nombre);
+  siHay(compacta, "completada_por", entrada.completada_por_nombre);
+  return siHay(compacta, "cubre_a", entrada.cubre_a);
 }
 
 /** El detalle de `GET /api/series/:id`: notas, subtareas, repetición, ocurrencia e historial. */
