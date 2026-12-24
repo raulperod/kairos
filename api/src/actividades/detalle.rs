@@ -217,6 +217,7 @@ pub fn armar_detalle(
         .transpose()?
         .flatten();
     let vigente = !fila.eliminada();
+    let resuelve_la_fecha = ocurrencia.as_ref().is_some_and(|o| o.puede_resolver);
     let datos = fila.datos_permiso()?;
     // Cada fila del historial se autoriza con su serie: la pedida o la antecesora de la fila.
     let mut por_serie = HashMap::from([(fila.id, datos.clone())]);
@@ -254,7 +255,10 @@ pub fn armar_detalle(
         )?,
         permisos: PermisosDetalle {
             editar: vigente && permisos::puede(actor, &Accion::EditarSerie(&datos)),
-            resolver: vigente && permisos::puede(actor, &Accion::ResolverOcurrencia(&datos)),
+            // La suplente resuelve la fecha cubierta que mira (su `puede_resolver`), no la serie.
+            resolver: vigente
+                && (permisos::puede(actor, &Accion::ResolverOcurrencia(&datos))
+                    || resuelve_la_fecha),
             borrar_definitivo: permisos::puede(actor, &Accion::BorrarSerieDefinitivo),
         },
         personas_del_equipo: carga.personas_del_equipo.filter(|_| fila.para_equipo == 1),

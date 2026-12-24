@@ -351,6 +351,8 @@ impl Parte {
                         .map(|(dia, _)| dia),
                 );
                 // Lo de fuera de sus rachas, de punta a punta.
+                // Empezar en `NaiveDate::MIN` es seguro: una pausa solo se compara con los días que
+                // el motor genera en el rango pedido; nunca se recorre de punta a punta.
                 let mut desde = Some(NaiveDate::MIN);
                 for (inicio, fin) in suyas {
                     if let Some(antes) = desde.filter(|d| *d < inicio) {

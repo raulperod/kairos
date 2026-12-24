@@ -948,6 +948,16 @@ fn detalle_marca_fechas_cubiertas() {
     let ocurrencia = detalle.ocurrencia.clone().expect("ocurrencia");
     assert_eq!(ocurrencia.cubre_a.as_deref(), Some("Laura"));
     assert!(ocurrencia.puede_resolver);
+    // Mirando una fecha cubierta, la suplente resuelve desde el detalle; las demás, no.
+    assert!(detalle.permisos.resolver);
+    assert!(!detalle.permisos.editar);
+    for fecha in [None, Some("2026-11-08"), Some("2026-11-15")] {
+        let otra = datos.detalle(&ana(), fecha).expect("detalle");
+        assert!(!otra.permisos.resolver, "{fecha:?}");
+    }
+    // La jefa no resuelve por su gente, ni en una fecha cubierta.
+    let de_jefa = datos.detalle(&jefa(), Some("2026-11-10")).expect("detalle");
+    assert!(!de_jefa.permisos.resolver);
     let valor = serde_json::to_value(&detalle).expect("JSON");
     assert_eq!(valor["ocurrencia"]["cubre_a"], json!("Laura"));
     // La suplente ve el historial mientras la cubre; la fecha cubierta lleva a quién cubrió.
@@ -977,6 +987,8 @@ fn detalle_marca_fechas_cubiertas() {
     let de_laura = datos
         .detalle(&laura(), Some("2026-11-10"))
         .expect("detalle");
+    // Su permiso de la serie no cambia; lo que la frena es el `puede_resolver` de la fecha.
+    assert!(de_laura.permisos.resolver);
     let ocurrencia = de_laura.ocurrencia.expect("ocurrencia");
     assert_eq!(ocurrencia.cubre_a.as_deref(), Some("Laura"));
     assert!(!ocurrencia.puede_resolver);
