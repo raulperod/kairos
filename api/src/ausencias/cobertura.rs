@@ -94,7 +94,7 @@ impl Cobertura {
 }
 
 /// La persona que lleva sola una serie vigente y que no es de equipo.
-fn titular_de(serie: &FilaSerie) -> Option<i64> {
+pub(crate) fn titular_de(serie: &FilaSerie) -> Option<i64> {
     if serie.eliminada() || serie.para_equipo != 0 {
         return None;
     }

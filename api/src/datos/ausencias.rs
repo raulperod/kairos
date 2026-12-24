@@ -1,15 +1,25 @@
-//! Tablas `ausencias` y `suplencias`: lecturas (solo wasm32). Las escrituras llegan con las
-//! rutas de ausencias.
+//! Tablas `ausencias` y `suplencias` (solo wasm32): lo que se carga con cada alcance y lo que
+//! leen y escriben las rutas de ausencias. Cada escritura va en un lote con su auditoría.
 //!
 //! Lo que entra al cálculo de la cobertura son solo las ausencias `aprobada` y los tramos de
 //! ellas: una ausencia solicitada, rechazada o cancelada no pausa ni cubre nada.
 //! [`sentencias_de_series`] arma las dos consultas que acompañan cada carga de series (por
 //! alcance, del detalle o para resolver una fecha) y [`leer`] las convierte.
 
-use super::{entero, error_bd, sentencia};
-use crate::ausencias::filas::{Ausencia, FilaAusencia, FilaSuplencia, Tramo, para_el_calculo};
+use super::auditoria::{self, Registro};
+use super::series::{COLUMNAS_VISTAS, DESDE_VISTAS};
+use super::{
+    entero, entero_o_nulo, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo,
+};
+use crate::actividades::cuerpo::fecha_estricta;
+use crate::actividades::{FilaPausa, FilaResponsable, FilaSerie, llenar_a_cargo};
+use crate::ausencias::filas::{
+    Ausencia, EstadoAusencia, FilaAusencia, FilaSuplencia, Tramo, para_el_calculo,
+};
+use crate::ausencias::reglas::Candidata;
 use crate::error::{ErrorApi, Resultado};
-use crate::permisos::{Actor, Rol};
+use crate::permisos::{Actor, Persona, Rol};
+use chrono::NaiveDate;
 use worker::wasm_bindgen::JsValue;
 use worker::{D1Database, D1PreparedStatement, D1Result};
 
@@ -103,45 +113,6 @@ async fn filas<T: serde::de::DeserializeOwned>(
         .map_err(error_bd)
 }
 
-/// Las ausencias de la persona, en cualquier estado, de la más nueva a la más vieja.
-pub async fn de_la_persona(bd: &D1Database, usuario_id: i64) -> Resultado<Vec<FilaAusencia>> {
-    filas(
-        bd,
-        &format!(
-            "SELECT {COLUMNAS} FROM ausencias a WHERE a.usuario_id = ?1 \
-             ORDER BY a.desde DESC, a.id DESC"
-        ),
-        &[entero(usuario_id)],
-    )
-    .await
-}
-
-/// Las ausencias, en cualquier estado, de las personas cuyo equipo ACTUAL es `equipo_id`, de
-/// la más nueva a la más vieja.
-pub async fn del_equipo(bd: &D1Database, equipo_id: i64) -> Resultado<Vec<FilaAusencia>> {
-    filas(
-        bd,
-        &format!(
-            "SELECT {COLUMNAS} FROM ausencias a JOIN usuarios u ON u.id = a.usuario_id \
-             WHERE u.equipo_id = ?1 ORDER BY a.desde DESC, a.id DESC"
-        ),
-        &[entero(equipo_id)],
-    )
-    .await
-}
-
-/// La ausencia `id`, en cualquier estado.
-pub async fn una(bd: &D1Database, id: i64) -> Resultado<Option<FilaAusencia>> {
-    Ok(filas(
-        bd,
-        &format!("SELECT {COLUMNAS} FROM ausencias a WHERE a.id = ?1"),
-        &[entero(id)],
-    )
-    .await?
-    .into_iter()
-    .next())
-}
-
 /// Los tramos de la ausencia `ausencia_id` (en cualquier estado de ella), por serie y fecha.
 pub async fn tramos_de(bd: &D1Database, ausencia_id: i64) -> Resultado<Vec<FilaSuplencia>> {
     filas(
@@ -172,10 +143,11 @@ pub async fn fue_suplente(bd: &D1Database, usuario_id: i64, serie_id: i64) -> Re
 
 /// Cuántas ausencias `solicitada` puede decidir el actor (como `Accion::DecidirAusencia`): la
 /// administración, las de cualquiera menos las suyas; un jefe, las de los miembros de su equipo
-/// actual; un miembro, ninguna.
+/// actual; un miembro, ninguna. Las de cuentas desactivadas no cuentan (tampoco salen en
+/// [`listar`]).
 pub async fn por_revisar(bd: &D1Database, actor: &Actor) -> Resultado<u32> {
     let base = "SELECT count(*) AS n FROM ausencias a JOIN usuarios u ON u.id = a.usuario_id \
-         WHERE a.estado = 'solicitada' AND a.usuario_id <> ?1";
+         WHERE a.estado = 'solicitada' AND a.usuario_id <> ?1 AND u.activo = 1";
     let cuantas: Vec<Cuantas> = match (actor.rol, actor.equipo_id) {
         (Rol::Admin, _) => filas(bd, base, &[entero(actor.id)]).await?,
         (Rol::Jefe, Some(equipo)) => {
@@ -190,4 +162,488 @@ pub async fn por_revisar(bd: &D1Database, actor: &Actor) -> Resultado<u32> {
     };
     let n = cuantas.first().map_or(0, |c| c.n);
     u32::try_from(n).map_err(|_| ErrorApi::Interno(format!("ausencias por revisar: {n}")))
+}
+
+// ---------- Rutas de ausencias ----------
+
+/// Una ausencia con los nombres y lo que importa de la persona para decidir (su equipo y rol
+/// ACTUALES y si su cuenta sigue activa).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct AusenciaListada {
+    pub id: i64,
+    pub usuario_id: i64,
+    pub nombre: String,
+    pub equipo_id: Option<i64>,
+    pub rol: String,
+    pub activo: i64,
+    pub desde: String,
+    pub hasta: String,
+    pub estado: String,
+    pub nota: Option<String>,
+    pub motivo_rechazo: Option<String>,
+    pub creada_por: i64,
+    pub creada_por_nombre: String,
+    pub creada_en: String,
+    pub decidida_por: Option<i64>,
+    pub decidida_por_nombre: Option<String>,
+    pub decidida_en: Option<String>,
+    pub version: i64,
+}
+
+impl AusenciaListada {
+    /// Para las reglas y el cálculo; una fecha ilegible es `Interno`.
+    pub fn ausencia(&self) -> Resultado<Ausencia> {
+        let corrupta = || ErrorApi::Interno(format!("ausencia {}: fecha ilegible", self.id));
+        Ok(Ausencia {
+            id: self.id,
+            usuario_id: self.usuario_id,
+            desde: fecha_estricta(&self.desde).ok_or_else(corrupta)?,
+            hasta: fecha_estricta(&self.hasta).ok_or_else(corrupta)?,
+        })
+    }
+
+    /// La persona ausente, para `permisos`.
+    pub fn persona(&self) -> Persona {
+        Persona {
+            id: self.usuario_id,
+            equipo_id: self.equipo_id,
+        }
+    }
+
+    /// Su rol; un texto desconocido es `Interno`.
+    pub fn rol(&self) -> Resultado<Rol> {
+        Rol::desde_texto(&self.rol).ok_or_else(|| {
+            ErrorApi::Interno(format!("usuario {}: rol {}", self.usuario_id, self.rol))
+        })
+    }
+}
+
+/// Columnas de [`AusenciaListada`]; requiere [`DESDE_LISTADA`].
+const COLUMNAS_LISTADA: &str = "a.id, a.usuario_id, u.nombre, u.equipo_id, u.rol, u.activo, \
+     a.desde, a.hasta, a.estado, a.nota, a.motivo_rechazo, a.creada_por, \
+     cp.nombre AS creada_por_nombre, a.creada_en, a.decidida_por, \
+     dp.nombre AS decidida_por_nombre, a.decidida_en, a.version";
+
+const DESDE_LISTADA: &str = "FROM ausencias a JOIN usuarios u ON u.id = a.usuario_id \
+     JOIN usuarios cp ON cp.id = a.creada_por LEFT JOIN usuarios dp ON dp.id = a.decidida_por";
+
+/// Las ausencias, en cualquier estado, de la persona (`Some`) o de las personas ACTIVAS cuyo
+/// equipo actual es `equipo` (con `persona` en `None`), de la más nueva a la más vieja.
+pub async fn listar(
+    bd: &D1Database,
+    persona: Option<i64>,
+    equipo: Option<i64>,
+) -> Resultado<Vec<AusenciaListada>> {
+    let (filtro, id) = match (persona, equipo) {
+        (Some(id), _) => ("a.usuario_id = ?1", id),
+        (None, Some(id)) => ("u.equipo_id = ?1 AND u.activo = 1", id),
+        (None, None) => return Ok(Vec::new()),
+    };
+    filas(
+        bd,
+        &format!(
+            "SELECT {COLUMNAS_LISTADA} {DESDE_LISTADA} WHERE {filtro} \
+             ORDER BY a.desde DESC, a.id DESC"
+        ),
+        &[entero(id)],
+    )
+    .await
+}
+
+/// La ausencia `id` con los datos de la persona, en cualquier estado.
+pub async fn listada(bd: &D1Database, id: i64) -> Resultado<Option<AusenciaListada>> {
+    Ok(filas(
+        bd,
+        &format!("SELECT {COLUMNAS_LISTADA} {DESDE_LISTADA} WHERE a.id = ?1"),
+        &[entero(id)],
+    )
+    .await?
+    .into_iter()
+    .next())
+}
+
+/// Datos de una cuenta para registrar o pedir su ausencia.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct PersonaAusente {
+    pub id: i64,
+    pub equipo_id: Option<i64>,
+    pub rol: String,
+    pub activo: i64,
+}
+
+/// La cuenta `id`, activa o no.
+pub async fn persona(bd: &D1Database, id: i64) -> Resultado<Option<PersonaAusente>> {
+    Ok(filas(
+        bd,
+        "SELECT id, equipo_id, rol, activo FROM usuarios WHERE id = ?1",
+        &[entero(id)],
+    )
+    .await?
+    .into_iter()
+    .next())
+}
+
+/// Las series (con su `a_cargo`) que llevan solas las personas `ids`: no eliminadas, sin
+/// `para_equipo` y con un solo responsable, y sus pausas reales. El cálculo (`ausencias::
+/// resumen`) decide cuáles son de cada ausencia.
+pub async fn series_solas(
+    bd: &D1Database,
+    ids: &[i64],
+) -> Resultado<(Vec<FilaSerie>, Vec<FilaPausa>)> {
+    if ids.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    let lista = serde_json::to_string(ids).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))?;
+    let de = "SELECT s.id FROM series s WHERE s.para_equipo = 0 AND s.eliminada_en IS NULL \
+         AND (SELECT count(*) FROM responsables_serie r WHERE r.serie_id = s.id) = 1 \
+         AND EXISTS (SELECT 1 FROM responsables_serie r WHERE r.serie_id = s.id \
+           AND r.usuario_id IN (SELECT value FROM json_each(?1)))";
+    let valores = [texto(&lista)];
+    let sentencias = vec![
+        sentencia(
+            bd,
+            &format!("SELECT {COLUMNAS_VISTAS} {DESDE_VISTAS} WHERE s.id IN ({de})"),
+            &valores,
+        )?,
+        sentencia(
+            bd,
+            &format!("SELECT id, serie_id, desde, hasta FROM pausas WHERE serie_id IN ({de})"),
+            &valores,
+        )?,
+        sentencia(
+            bd,
+            &format!(
+                "SELECT rs.serie_id, u.id, u.nombre, u.equipo_id FROM responsables_serie rs \
+                 JOIN usuarios u ON u.id = rs.usuario_id WHERE rs.serie_id IN ({de})"
+            ),
+            &valores,
+        )?,
+    ];
+    let resultados = lote(bd, sentencias).await?;
+    let [series, pausas, responsables] = resultados.as_slice() else {
+        return Err(ErrorApi::Interno(
+            "lote de series solas incompleto".to_string(),
+        ));
+    };
+    let mut series: Vec<FilaSerie> = series.results().map_err(error_bd)?;
+    let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
+    llenar_a_cargo(&mut series, &responsables);
+    Ok((series, pausas.results().map_err(error_bd)?))
+}
+
+/// Los tramos de las ausencias `ids` (en cualquier estado de ellas).
+pub async fn tramos_de_varias(bd: &D1Database, ids: &[i64]) -> Resultado<Vec<Tramo>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let lista = serde_json::to_string(ids).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))?;
+    let filas: Vec<FilaSuplencia> = filas(
+        bd,
+        &format!(
+            "SELECT {COLUMNAS_TRAMO} FROM suplencias su \
+             WHERE su.ausencia_id IN (SELECT value FROM json_each(?1)) \
+             ORDER BY su.serie_id, su.desde"
+        ),
+        &[texto(&lista)],
+    )
+    .await?;
+    filas.iter().map(Tramo::try_from).collect()
+}
+
+/// Las ausencias `solicitada` o `aprobada` de la persona que se cruzan con [`desde`, `hasta`],
+/// salvo `salvo` (la que se edita), como periodos para `reglas::sin_encimarse`.
+pub async fn encimadas(
+    bd: &D1Database,
+    usuario_id: i64,
+    desde: NaiveDate,
+    hasta: NaiveDate,
+    salvo: Option<i64>,
+) -> Resultado<Vec<(NaiveDate, NaiveDate)>> {
+    let otras: Vec<FilaAusencia> = filas(
+        bd,
+        &format!(
+            "SELECT {COLUMNAS} FROM ausencias a WHERE a.usuario_id = ?1 \
+               AND a.estado IN ('solicitada', 'aprobada') AND a.desde <= ?3 AND ?2 <= a.hasta \
+               AND (?4 IS NULL OR a.id <> ?4)"
+        ),
+        &[
+            entero(usuario_id),
+            texto(&desde.to_string()),
+            texto(&hasta.to_string()),
+            entero_o_nulo(salvo),
+        ],
+    )
+    .await?;
+    otras
+        .iter()
+        .map(|f| Ausencia::try_from(f).map(|a| (a.desde, a.hasta)))
+        .collect()
+}
+
+/// Las suplentes `ids` como candidatas (las que no existen no vienen) y sus ausencias
+/// `aprobada`, para `reglas::validar_suplencias`.
+pub async fn candidatas(
+    bd: &D1Database,
+    ids: &[i64],
+) -> Resultado<(Vec<Candidata>, Vec<Ausencia>)> {
+    if ids.is_empty() {
+        return Ok((Vec::new(), Vec::new()));
+    }
+    #[derive(serde::Deserialize)]
+    struct Fila {
+        id: i64,
+        equipo_id: Option<i64>,
+        activo: i64,
+    }
+    let lista = serde_json::to_string(ids).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))?;
+    let valores = [texto(&lista)];
+    let resultados = lote(
+        bd,
+        vec![
+            sentencia(
+                bd,
+                "SELECT id, equipo_id, activo FROM usuarios \
+                 WHERE id IN (SELECT value FROM json_each(?1))",
+                &valores,
+            )?,
+            sentencia(
+                bd,
+                &format!(
+                    "SELECT {COLUMNAS} FROM ausencias a WHERE a.estado = 'aprobada' \
+                     AND a.usuario_id IN (SELECT value FROM json_each(?1))"
+                ),
+                &valores,
+            )?,
+        ],
+    )
+    .await?;
+    let [personas, ausencias] = resultados.as_slice() else {
+        return Err(ErrorApi::Interno(
+            "lote de suplentes incompleto".to_string(),
+        ));
+    };
+    let personas: Vec<Fila> = personas.results().map_err(error_bd)?;
+    let ausencias: Vec<FilaAusencia> = ausencias.results().map_err(error_bd)?;
+    Ok((
+        personas
+            .into_iter()
+            .map(|f| Candidata {
+                id: f.id,
+                equipo_id: f.equipo_id,
+                activa: f.activo == 1,
+            })
+            .collect(),
+        ausencias
+            .iter()
+            .map(Ausencia::try_from)
+            .collect::<Resultado<Vec<_>>>()?,
+    ))
+}
+
+/// Cómo queda la fila de una ausencia tras escribirla.
+#[derive(Debug, Clone)]
+pub struct Escritura<'a> {
+    pub estado: EstadoAusencia,
+    pub desde: NaiveDate,
+    pub hasta: NaiveDate,
+    pub nota: Option<&'a str>,
+    pub motivo_rechazo: Option<&'a str>,
+    pub decidida_por: Option<i64>,
+    /// Instante ISO de la decisión.
+    pub decidida_en: Option<&'a str>,
+}
+
+/// Los tramos como un arreglo JSON `[[serie_id, suplente_id, desde, hasta], …]`, para
+/// insertarlos todos en una sola sentencia con `json_each`.
+fn tramos_json(tramos: &[Tramo]) -> Resultado<String> {
+    let filas: Vec<serde_json::Value> = tramos
+        .iter()
+        .map(|t| {
+            serde_json::json!([
+                t.serie_id,
+                t.suplente_id,
+                t.desde.to_string(),
+                t.hasta.to_string()
+            ])
+        })
+        .collect();
+    serde_json::to_string(&filas).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))
+}
+
+/// `INSERT` de los tramos de `?{n}` (JSON de [`tramos_json`]) en la ausencia `{ausencia}`, si se
+/// cumple `condicion`.
+fn insertar_tramos(ausencia: &str, n: u8, condicion: &str) -> String {
+    format!(
+        "INSERT INTO suplencias (ausencia_id, serie_id, suplente_id, desde, hasta) \
+         SELECT {ausencia}, json_extract(value, '$[0]'), json_extract(value, '$[1]'), \
+           json_extract(value, '$[2]'), json_extract(value, '$[3]') \
+         FROM json_each(?{n}) WHERE {condicion}"
+    )
+}
+
+/// El id que tendrá la próxima ausencia (`ausencias.id` no es `AUTOINCREMENT`: el mayor más
+/// uno). Si otra alta lo toma antes, [`crear`] no escribe nada.
+pub async fn proxima(bd: &D1Database) -> Resultado<i64> {
+    #[derive(serde::Deserialize)]
+    struct Siguiente {
+        id: i64,
+    }
+    let siguiente: Vec<Siguiente> = filas(
+        bd,
+        "SELECT COALESCE(max(id), 0) + 1 AS id FROM ausencias",
+        &[],
+    )
+    .await?;
+    siguiente
+        .first()
+        .map(|s| s.id)
+        .ok_or_else(|| ErrorApi::Interno("sin próximo id de ausencia".to_string()))
+}
+
+/// Crea la ausencia `id` (de [`proxima`]) de `usuario_id`, con sus tramos y su auditoría, en un
+/// lote; `false` si no escribió nada (otra alta tomó el id o apareció una ausencia que se
+/// encima entre la validación y el lote).
+///
+/// La auditoría va primero, con la misma condición que el alta; los tramos, al final, solo si
+/// la fila `id` es la recién creada (de esta persona, de quien la crea y de este instante).
+#[allow(clippy::too_many_arguments)]
+pub async fn crear(
+    bd: &D1Database,
+    id: i64,
+    usuario_id: i64,
+    fila: &Escritura<'_>,
+    creada_por: i64,
+    ahora: &str,
+    tramos: &[Tramo],
+    registro: &Registro<'_>,
+) -> Resultado<bool> {
+    let desde = fila.desde.to_string();
+    let hasta = fila.hasta.to_string();
+    // ?1 id, ?2 persona, ?3 desde, ?4 hasta, ?5 estado, ?6 nota, ?7 quien la crea, ?8 instante,
+    // ?9 decidida_por, ?10 decidida_en.
+    let valores = [
+        entero(id),
+        entero(usuario_id),
+        texto(&desde),
+        texto(&hasta),
+        texto(fila.estado.como_texto()),
+        texto_o_nulo(fila.nota),
+        entero(creada_por),
+        texto(ahora),
+        entero_o_nulo(fila.decidida_por),
+        texto_o_nulo(fila.decidida_en),
+    ];
+    let libre = |n: u8| {
+        let (persona, desde, hasta) = (n + 1, n + 2, n + 3);
+        format!(
+            "NOT EXISTS (SELECT 1 FROM ausencias WHERE id = ?{n}) \
+             AND NOT EXISTS (SELECT 1 FROM ausencias o WHERE o.usuario_id = ?{persona} \
+               AND o.estado IN ('solicitada', 'aprobada') AND o.desde <= ?{hasta} \
+               AND ?{desde} <= o.hasta)"
+        )
+    };
+    let mut sentencias = vec![
+        auditoria::sentencia_si(bd, registro, "?6", &libre(6), &valores[..4])?,
+        sentencia(
+            bd,
+            &format!(
+                "INSERT INTO ausencias (id, usuario_id, desde, hasta, estado, nota, creada_por, \
+                   creada_en, decidida_por, decidida_en, version, actualizada_en) \
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0, ?8 WHERE {}",
+                libre(1)
+            ),
+            &valores,
+        )?,
+    ];
+    if !tramos.is_empty() {
+        let suya = "EXISTS (SELECT 1 FROM ausencias WHERE id = ?1 AND usuario_id = ?2 \
+             AND creada_por = ?3 AND creada_en = ?4)";
+        sentencias.push(sentencia(
+            bd,
+            &insertar_tramos("?1", 5, suya),
+            &[
+                entero(id),
+                entero(usuario_id),
+                entero(creada_por),
+                texto(ahora),
+                texto(&tramos_json(tramos)?),
+            ],
+        )?);
+    }
+    let resultados = lote(bd, sentencias).await?;
+    let alta = resultados
+        .get(1)
+        .ok_or_else(|| ErrorApi::Interno("lote sin resultados".to_string()))?;
+    Ok(filas_cambiadas(alta)? > 0)
+}
+
+/// Escribe la ausencia `id` si sigue en `version` (y la sube), con su auditoría y, con
+/// `tramos`, reemplazando todos sus tramos; `false` si no escribió nada (otra petición la
+/// cambió entre la carga y el lote).
+///
+/// Todo lleva la condición de la versión, que solo el `UPDATE` del final cambia.
+pub async fn escribir(
+    bd: &D1Database,
+    id: i64,
+    version: i64,
+    fila: &Escritura<'_>,
+    ahora: &str,
+    tramos: Option<&[Tramo]>,
+    registro: &Registro<'_>,
+) -> Resultado<bool> {
+    let como_se_leyo = |n: u8| {
+        format!(
+            "EXISTS (SELECT 1 FROM ausencias WHERE id = ?{n} AND version = ?{})",
+            n + 1
+        )
+    };
+    let llave = [entero(id), entero(version)];
+    let mut sentencias = vec![auditoria::sentencia_si(
+        bd,
+        registro,
+        "?6",
+        &como_se_leyo(6),
+        &llave,
+    )?];
+    if let Some(tramos) = tramos {
+        sentencias.push(sentencia(
+            bd,
+            &format!(
+                "DELETE FROM suplencias WHERE ausencia_id = ?1 AND {}",
+                como_se_leyo(1)
+            ),
+            &llave,
+        )?);
+        if !tramos.is_empty() {
+            sentencias.push(sentencia(
+                bd,
+                &insertar_tramos("?1", 3, &como_se_leyo(1)),
+                &[entero(id), entero(version), texto(&tramos_json(tramos)?)],
+            )?);
+        }
+    }
+    sentencias.push(sentencia(
+        bd,
+        "UPDATE ausencias SET estado = ?3, desde = ?4, hasta = ?5, nota = ?6, \
+           motivo_rechazo = ?7, decidida_por = ?8, decidida_en = ?9, actualizada_en = ?10, \
+           version = version + 1 \
+         WHERE id = ?1 AND version = ?2",
+        &[
+            entero(id),
+            entero(version),
+            texto(fila.estado.como_texto()),
+            texto(&fila.desde.to_string()),
+            texto(&fila.hasta.to_string()),
+            texto_o_nulo(fila.nota),
+            texto_o_nulo(fila.motivo_rechazo),
+            entero_o_nulo(fila.decidida_por),
+            texto_o_nulo(fila.decidida_en),
+            texto(ahora),
+        ],
+    )?);
+    let resultados = lote(bd, sentencias).await?;
+    let escrita = resultados
+        .last()
+        .ok_or_else(|| ErrorApi::Interno("lote sin resultados".to_string()))?;
+    Ok(filas_cambiadas(escrita)? > 0)
 }

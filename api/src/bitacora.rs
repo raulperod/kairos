@@ -21,6 +21,8 @@ pub enum GrupoBitacora {
     Categorias,
     /// Apps de IA conectadas por el MCP: autorizar y revocar.
     Conexiones,
+    /// Ausencias y suplencias: pedir, registrar, decidir, editar y cancelar.
+    Ausencias,
     /// Todo menos [`GrupoBitacora::Sesiones`] y [`GrupoBitacora::Consultas`]: los cambios
     /// que alguien hizo en los datos.
     Cambios,
@@ -28,7 +30,7 @@ pub enum GrupoBitacora {
 
 impl GrupoBitacora {
     /// `sesiones`, `consultas`, `cuentas`, `actividades`, `ocurrencias`, `categorias`,
-    /// `conexiones` o `cambios`.
+    /// `conexiones`, `ausencias` o `cambios`.
     pub fn desde_texto(t: &str) -> Option<Self> {
         match t {
             "sesiones" => Some(Self::Sesiones),
@@ -38,6 +40,7 @@ impl GrupoBitacora {
             "ocurrencias" => Some(Self::Ocurrencias),
             "categorias" => Some(Self::Categorias),
             "conexiones" => Some(Self::Conexiones),
+            "ausencias" => Some(Self::Ausencias),
             "cambios" => Some(Self::Cambios),
             _ => None,
         }
@@ -53,6 +56,7 @@ impl GrupoBitacora {
             Self::Ocurrencias => "ocurrencias",
             Self::Categorias => "categorias",
             Self::Conexiones => "conexiones",
+            Self::Ausencias => "ausencias",
             Self::Cambios => "cambios",
         }
     }
@@ -80,6 +84,7 @@ impl GrupoBitacora {
             Self::Ocurrencias => &["ocurrencia.%"],
             Self::Categorias => &["categoria.%"],
             Self::Conexiones => &["mcp.%"],
+            Self::Ausencias => &["ausencia.%"],
         }
     }
 }
@@ -170,8 +175,8 @@ fn id_del_detalle(detalle: &serde_json::Value, clave: &str) -> Option<i64> {
 ///   `usuario.crear` y `usuario.editar`);
 /// - categoría: `entidad = categoria` → `entidad_id`; si no, `detalle.categoria_id`;
 /// - cuenta: `usuario.*` → `entidad_id` (en `sesion.*`, `contrasena.*` y `totp.*` es quien
-///   actúa y no se nombra); si no, `detalle.responsable_id` (entradas viejas de `serie.crear`
-///   y `serie.cortar`);
+///   actúa y no se nombra); `ausencia.*` → `detalle.usuario_id` (la persona ausente); si no,
+///   `detalle.responsable_id` (entradas viejas de `serie.crear` y `serie.cortar`);
 /// - actividad: `entidad = serie` → `entidad_id`; si no, `detalle.serie_id` (`ocurrencia.*`);
 /// - responsables: `detalle.responsables` (`serie.crear`, `serie.cortar`). Una serie del
 ///   equipo entero no trae lista: la nombra `detalle.equipo_id`.
@@ -185,6 +190,8 @@ pub fn ids_mencionados(
     let de = |nombre: &str| if entidad == nombre { propio } else { None };
     let cuenta_propia = if accion.starts_with("usuario.") {
         de("usuario")
+    } else if accion.starts_with("ausencia.") {
+        id_del_detalle(detalle, "usuario_id")
     } else {
         None
     };
@@ -223,7 +230,7 @@ mod pruebas {
         }
     }
 
-    const GRUPOS: [GrupoBitacora; 7] = [
+    const GRUPOS: [GrupoBitacora; 8] = [
         GrupoBitacora::Sesiones,
         GrupoBitacora::Consultas,
         GrupoBitacora::Cuentas,
@@ -231,10 +238,11 @@ mod pruebas {
         GrupoBitacora::Ocurrencias,
         GrupoBitacora::Categorias,
         GrupoBitacora::Conexiones,
+        GrupoBitacora::Ausencias,
     ];
 
     /// Acciones que existen hoy en la bitácora.
-    const ACCIONES: [&str; 37] = [
+    const ACCIONES: [&str; 44] = [
         "sesion.inicio",
         "sesion.cierre",
         "sesion.fallo",
@@ -272,6 +280,13 @@ mod pruebas {
         "auditoria.ver",
         "mcp.autorizar",
         "mcp.revocar",
+        "ausencia.solicitar",
+        "ausencia.registrar",
+        "ausencia.aprobar",
+        "ausencia.rechazar",
+        "ausencia.editar",
+        "ausencia.cancelar",
+        "ausencia.retirar",
     ];
 
     /// ¿Coincide la acción con un patrón LIKE de la forma `prefijo%`?
@@ -431,6 +446,27 @@ mod pruebas {
     }
 
     #[test]
+    fn ausencia_nombra_a_la_persona_ausente() {
+        assert_eq!(
+            ids(
+                "ausencia.aprobar",
+                "ausencia",
+                Some(4),
+                r#"{"usuario_id":9,"desde":"2026-12-28","hasta":"2027-01-05","suplencias":[{"serie_id":12,"suplente_id":5}]}"#
+            ),
+            IdsMencionados {
+                cuenta: Some(9),
+                ..IdsMencionados::default()
+            }
+        );
+        // Fuera de las ausencias, `usuario_id` del detalle no nombra a nadie.
+        assert_eq!(
+            ids("serie.editar", "serie", Some(3), r#"{"usuario_id":9}"#).cuenta,
+            None
+        );
+    }
+
+    #[test]
     fn grupos_se_leen_por_su_nombre() {
         for (texto, grupo) in [
             ("sesiones", GrupoBitacora::Sesiones),
@@ -440,6 +476,7 @@ mod pruebas {
             ("ocurrencias", GrupoBitacora::Ocurrencias),
             ("categorias", GrupoBitacora::Categorias),
             ("conexiones", GrupoBitacora::Conexiones),
+            ("ausencias", GrupoBitacora::Ausencias),
         ] {
             assert_eq!(GrupoBitacora::desde_texto(texto), Some(grupo));
         }

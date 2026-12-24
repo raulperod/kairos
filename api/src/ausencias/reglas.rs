@@ -115,8 +115,9 @@ pub fn rearmar_tramos(
             let par = (tramo.serie_id, tramo.suplente_id);
             if tramo.desde <= hoy && pedido.contains(&par) {
                 siguen.push(par);
+                // Sin alargarlo: un tramo cerrado antes (un corte de la serie) sigue cerrado.
                 tramos.push(Tramo {
-                    hasta: ausencia.hasta,
+                    hasta: tramo.hasta.min(ausencia.hasta),
                     ..tramo
                 });
             } else if tramo.desde < hoy {
@@ -156,4 +157,60 @@ pub fn recortar_tramos(tramos: &[Tramo], hasta: NaiveDate) -> Vec<Tramo> {
             ..t
         })
         .collect()
+}
+
+/// Las suplencias de la ausencia vigentes en `dia` (de hoy en adelante: `max(desde, hoy)`),
+/// como pares `(serie_id, suplente_id)` ordenados por serie.
+pub fn suplencias_en(tramos: &[Tramo], dia: NaiveDate) -> Vec<(i64, i64)> {
+    let mut pares: Vec<(i64, i64)> = tramos
+        .iter()
+        .filter(|t| t.desde <= dia && dia <= t.hasta)
+        .map(|t| (t.serie_id, t.suplente_id))
+        .collect();
+    pares.sort_unstable();
+    pares
+}
+
+/// Quien puede ser suplente, tal como está hoy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidata {
+    pub id: i64,
+    pub equipo_id: Option<i64>,
+    pub activa: bool,
+}
+
+const MENSAJE_SUPLENTE: &str = "La suplente no es válida";
+const MENSAJE_SERIE: &str = "Esa actividad no se puede cubrir en esta ausencia";
+
+/// Las suplencias pedidas para la ausencia de `ausente` (con su equipo) en [`desde`, `hasta`]
+/// (de hoy en adelante). Cada serie debe estar afectada por la ausencia (`afectadas`) y cada
+/// suplente debe ser del mismo equipo, activa, distinta de la ausente y sin una ausencia
+/// aprobada que se cruce con el periodo (`aprobadas`, de las suplentes). `candidatas` son las
+/// suplentes pedidas que existen.
+pub fn validar_suplencias(
+    pedido: &[(i64, i64)],
+    afectadas: &[i64],
+    ausente: (i64, Option<i64>),
+    candidatas: &[Candidata],
+    aprobadas: &[Ausencia],
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Resultado<()> {
+    let (ausente_id, equipo) = ausente;
+    for &(serie_id, suplente_id) in pedido {
+        if !afectadas.contains(&serie_id) {
+            return Err(validacion(MENSAJE_SERIE, "suplencias"));
+        }
+        let valida = suplente_id != ausente_id
+            && candidatas.iter().any(|c| {
+                c.id == suplente_id && c.activa && equipo.is_some() && c.equipo_id == equipo
+            })
+            && !aprobadas
+                .iter()
+                .any(|a| a.usuario_id == suplente_id && a.desde <= hasta && desde <= a.hasta);
+        if !valida {
+            return Err(validacion(MENSAJE_SUPLENTE, "suplencias"));
+        }
+    }
+    Ok(())
 }

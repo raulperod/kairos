@@ -794,6 +794,10 @@ fn categoria_si_es_del_equipo(tabla: &str) -> String {
 /// (con `registro.detalle` completado con `serie_nueva_id`), copia de subtareas, pausas de la
 /// nueva, borrado de las pausas de la anterior que empiezan en o después de `desde`, y al final
 /// `fecha_fin` de la anterior. Dentro del lote, la serie recién insertada tiene el id mayor.
+///
+/// Los tramos de suplencia desde `desde` ([`tramos_al_cortar`]) pasan a la serie nueva si queda
+/// a cargo solo de la titular de su ausencia, y se cierran en la víspera si no (en sitio, solo
+/// se cierran los que ya no aplican).
 pub async fn cortar(
     bd: &D1Database,
     corte: &Corte<'_>,
@@ -811,6 +815,11 @@ pub async fn cortar(
     let campos = cortada.serie.regla.a_campos();
     let (responsable_id, para_equipo, personas) =
         columnas_a_cargo(&cortada.a_cargo, anterior.creador_id)?;
+    // La única persona a cargo de la serie resultante, si la lleva sola.
+    let unica = match personas {
+        [persona] if para_equipo == 0 => Some(*persona),
+        _ => None,
+    };
     let fecha_fin = cortada.serie.fecha_fin.map(|f| f.to_string());
     let condicion = [
         entero(id),
@@ -866,6 +875,7 @@ pub async fn cortar(
             )?,
         ];
         sentencias.extend(responsables_de("?1")?);
+        sentencias.extend(tramos_al_cortar(bd, &condicion, unica, false)?);
         let mut en_sitio = valores[..15].to_vec();
         en_sitio.push(entero(para_equipo));
         en_sitio.push(entero(i64::from(cortada.serie.plazo_dias)));
@@ -950,6 +960,7 @@ pub async fn cortar(
         &format!("DELETE FROM pausas WHERE serie_id = ?1 AND desde >= ?3 AND {si}"),
         &condicion,
     )?);
+    sentencias.extend(tramos_al_cortar(bd, &condicion, unica, true)?);
     let mut terminar = condicion.to_vec();
     terminar.push(texto(&fin_anterior));
     sentencias.push(sentencia(
@@ -970,6 +981,65 @@ pub async fn cortar(
         .next()
         .map(|f| Some(f.id))
         .ok_or_else(|| ErrorApi::Interno("INSERT sin RETURNING".to_string()))
+}
+
+/// Sentencias del corte para los tramos de suplencia de la serie `?1` desde `?3` (con la
+/// condición del corte en `?1`–`?3`; `?4` es `unica`, la persona que lleva sola la serie
+/// resultante, o `NULL`). Van antes de la última sentencia del corte, que cambia lo que mira su
+/// condición.
+///
+/// Con `nueva` (partición: la serie nueva es la de id mayor), primero se copian a la nueva los
+/// tramos cuya ausencia es de `unica`, desde `max(desde, ?3)`; después, en la original, todos
+/// los que siguen en `?3` se cierran en la víspera y los que empiezan desde `?3` se borran. En
+/// sitio solo se cierran y borran los de ausencias que no son de `unica`: los demás siguen
+/// valiendo en la misma serie.
+fn tramos_al_cortar(
+    bd: &D1Database,
+    condicion: &[JsValue; 3],
+    unica: Option<i64>,
+    nueva: bool,
+) -> Resultado<Vec<D1PreparedStatement>> {
+    let si = sin_cambios_desde(1, 2, 3);
+    let mut con_unica = condicion.to_vec();
+    con_unica.push(entero_o_nulo(unica));
+    // D1 exige tantos valores como parámetros: `?4` solo donde se usa. `IS NOT`: con `?4`
+    // NULL, todas las ausencias.
+    let (de_otra, valores) = if nueva {
+        ("", &condicion[..])
+    } else {
+        (
+            " AND ausencia_id IN (SELECT id FROM ausencias WHERE usuario_id IS NOT ?4)",
+            &con_unica[..],
+        )
+    };
+    let mut sentencias = Vec::new();
+    if nueva {
+        sentencias.push(sentencia(
+            bd,
+            &format!(
+                "INSERT INTO suplencias (ausencia_id, serie_id, suplente_id, desde, hasta) \
+                 SELECT su.ausencia_id, (SELECT max(id) FROM series), su.suplente_id, \
+                   max(su.desde, ?3), su.hasta \
+                 FROM suplencias su JOIN ausencias a ON a.id = su.ausencia_id \
+                 WHERE su.serie_id = ?1 AND su.hasta >= ?3 AND a.usuario_id = ?4 AND {si}"
+            ),
+            &con_unica,
+        )?);
+    }
+    sentencias.push(sentencia(
+        bd,
+        &format!(
+            "UPDATE suplencias SET hasta = date(?3, '-1 day') \
+             WHERE serie_id = ?1 AND desde < ?3 AND hasta >= ?3{de_otra} AND {si}"
+        ),
+        valores,
+    )?);
+    sentencias.push(sentencia(
+        bd,
+        &format!("DELETE FROM suplencias WHERE serie_id = ?1 AND desde >= ?3{de_otra} AND {si}"),
+        valores,
+    )?);
+    Ok(sentencias)
 }
 
 /// Borra la serie `id` en un lote con la auditoría y devuelve si la borró.

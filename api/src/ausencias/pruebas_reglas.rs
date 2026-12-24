@@ -1,6 +1,7 @@
 use super::filas::{Ausencia, Tramo};
 use super::reglas::*;
 use crate::entrada::validacion;
+use crate::error::Resultado;
 use chrono::NaiveDate;
 
 fn dia(d: u32) -> NaiveDate {
@@ -266,5 +267,132 @@ fn recortar_quita_los_de_despues() {
     assert_eq!(
         recortar_tramos(&tramos, dia(10)),
         vec![tramo(11, 4, 5, 9), tramo(11, 6, 10, 10)]
+    );
+}
+
+#[test]
+fn rearmar_no_reabre_un_tramo_cerrado() {
+    // Un corte de la serie cerró el tramo en la víspera (el 12): guardar sin cambiar la
+    // suplente no lo alarga hasta el fin de la ausencia.
+    let actuales = [tramo(11, 4, 5, 12)];
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4)], &ausencia(5, 15), dia(10)),
+        vec![tramo(11, 4, 5, 12)]
+    );
+}
+
+#[test]
+fn rearmar_ausencia_que_empieza_hoy() {
+    let actuales = [tramo(11, 4, 10, 15), tramo(12, 4, 10, 15)];
+    // La misma suplente sigue igual; otra la reemplaza desde hoy, sin dejar nada antes.
+    assert_eq!(
+        rearmar_tramos(&actuales, &[(11, 4), (12, 6)], &ausencia(10, 15), dia(10)),
+        vec![tramo(11, 4, 10, 15), tramo(12, 6, 10, 15)]
+    );
+    assert_eq!(
+        rearmar_tramos(&actuales, &[], &ausencia(10, 15), dia(10)),
+        vec![]
+    );
+}
+
+// ---------- Suplencias ----------
+
+#[test]
+fn suplencias_en_un_dia() {
+    let tramos = [
+        tramo(12, 7, 5, 9),
+        tramo(12, 6, 10, 15),
+        tramo(11, 4, 5, 15),
+    ];
+    assert_eq!(suplencias_en(&tramos, dia(10)), vec![(11, 4), (12, 6)]);
+    assert_eq!(suplencias_en(&tramos, dia(5)), vec![(11, 4), (12, 7)]);
+    assert_eq!(suplencias_en(&tramos, dia(16)), vec![]);
+}
+
+fn candidata(id: i64, equipo: i64) -> Candidata {
+    Candidata {
+        id,
+        equipo_id: Some(equipo),
+        activa: true,
+    }
+}
+
+const SUPLENTE: &str = "La suplente no es válida";
+const SERIE: &str = "Esa actividad no se puede cubrir en esta ausencia";
+
+fn validar(
+    pedido: &[(i64, i64)],
+    candidatas: &[Candidata],
+    aprobadas: &[Ausencia],
+) -> Resultado<()> {
+    validar_suplencias(
+        pedido,
+        &[11, 12],
+        (3, Some(2)),
+        candidatas,
+        aprobadas,
+        dia(5),
+        dia(15),
+    )
+}
+
+#[test]
+fn suplente_valida_del_mismo_equipo() {
+    assert_eq!(
+        validar(&[(11, 4), (12, 4)], &[candidata(4, 2)], &[]),
+        Ok(())
+    );
+    assert_eq!(validar(&[], &[], &[]), Ok(()));
+}
+
+#[test]
+fn suplente_no_valida() {
+    let inactiva = Candidata {
+        activa: false,
+        ..candidata(4, 2)
+    };
+    let error = Err(validacion(SUPLENTE, "suplencias"));
+    // De otro equipo, inactiva, inexistente o la propia ausente.
+    assert_eq!(validar(&[(11, 4)], &[candidata(4, 9)], &[]), error);
+    assert_eq!(validar(&[(11, 4)], &[inactiva], &[]), error);
+    assert_eq!(validar(&[(11, 4)], &[], &[]), error);
+    assert_eq!(validar(&[(11, 3)], &[candidata(3, 2)], &[]), error);
+    // Con una ausencia aprobada que se cruza (por un día) con el periodo.
+    let ausente = Ausencia {
+        id: 2,
+        usuario_id: 4,
+        desde: dia(15),
+        hasta: dia(20),
+    };
+    assert_eq!(validar(&[(11, 4)], &[candidata(4, 2)], &[ausente]), error);
+    let despues = Ausencia {
+        desde: dia(16),
+        ..ausente
+    };
+    assert_eq!(validar(&[(11, 4)], &[candidata(4, 2)], &[despues]), Ok(()));
+    // Una ausente sin equipo no puede tener suplente.
+    let sin_equipo = Candidata {
+        equipo_id: None,
+        ..candidata(4, 2)
+    };
+    assert_eq!(
+        validar_suplencias(
+            &[(11, 4)],
+            &[11],
+            (3, None),
+            &[sin_equipo],
+            &[],
+            dia(5),
+            dia(15)
+        ),
+        error
+    );
+}
+
+#[test]
+fn serie_no_afectada_no_se_cubre() {
+    assert_eq!(
+        validar(&[(13, 4)], &[candidata(4, 2)], &[]),
+        Err(validacion(SERIE, "suplencias"))
     );
 }

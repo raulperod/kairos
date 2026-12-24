@@ -1,6 +1,7 @@
 //! Rutas HTTP de la API (solo wasm32): traducen `Resultado` a respuestas JSON.
 
 pub mod auditoria;
+pub mod ausencias;
 pub mod avisos;
 pub mod busqueda;
 pub mod calendario;
@@ -230,6 +231,24 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
         })
         .delete_async("/api/categorias/:id", |req, ctx| {
             manejar(categorias::eliminar(req, ctx))
+        })
+        .get_async("/api/ausencias", |req, ctx| {
+            manejar(ausencias::listar(req, ctx))
+        })
+        .post_async("/api/ausencias", |req, ctx| {
+            manejar(ausencias::crear(req, ctx))
+        })
+        .get_async("/api/ausencias/:id/actividades", |req, ctx| {
+            manejar(ausencias::actividades(req, ctx))
+        })
+        .put_async("/api/ausencias/:id", |req, ctx| {
+            manejar(ausencias::guardar(req, ctx))
+        })
+        .post_async("/api/ausencias/:id/rechazar", |req, ctx| {
+            manejar(ausencias::rechazar(req, ctx))
+        })
+        .post_async("/api/ausencias/:id/cancelar", |req, ctx| {
+            manejar(ausencias::cancelar(req, ctx))
         })
         .get_async("/api/hoy", |req, ctx| manejar(hoy::ver(req, ctx)))
         .get_async("/api/calendario", |req, ctx| {
