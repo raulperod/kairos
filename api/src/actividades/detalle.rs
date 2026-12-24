@@ -281,7 +281,7 @@ pub fn subtareas_del_detalle(subtareas: &[FilaSubtarea]) -> Vec<SubtareaDetalle>
 fn ocurrencia_de(
     carga: &CargaDetalle,
     serie: &Serie,
-    atenciones: &HashMap<(i64, Parte), Atencion>,
+    atenciones: &Atenciones,
     cubiertas: &Cubiertas,
     actor: &Actor,
     fecha: NaiveDate,
@@ -344,7 +344,7 @@ fn registros_de_la_serie(
         .collect()
 }
 
-/// Racha por (serie, parte), con el mismo nombre que en [`armar_historial`].
+/// La racha de cada (serie, parte) de la cadena del detalle (ver [`Parte`]).
 type Atenciones = HashMap<(i64, Parte), Atencion>;
 
 /// [`Atencion`] y plazo de cada serie de la cadena: la pedida y sus antecesoras, cada una con su
