@@ -19,7 +19,7 @@ import { diasEntre, fechaValida } from "../../fechas";
 import { useSesion } from "../../sesion/ProveedorSesion";
 import type { Contexto } from "../Administracion";
 import { AvisoConflicto, Suplencias } from "./Suplencias";
-import { DIAS_MAXIMOS, periodoAusencia, repartir, resumenAusencia, TEXTO_MAXIMO, useAusencias } from "./useAusencias";
+import { DIAS_MAXIMOS, periodoAusencia, repartir, resumenAusencia, TEXTO_MAXIMO, useAusencias, usePorRevisarPorEquipo } from "./useAusencias";
 
 /** El ancla de los avisos de ausencias (`/administracion#ausencias`). */
 export const ANCLA_AUSENCIAS = "ausencias";
@@ -33,8 +33,9 @@ interface Props extends Contexto {
 
 /**
  * Ausencias del equipo: por revisar, próximas y en curso, y anteriores (plegadas), más
- * "Registrar ausencia". El jefe ve las de su equipo; el administrador elige el equipo. Cada
- * equipo se monta aparte (`key`). Al llegar con `#ausencias` (el enlace de los avisos), la página
+ * "Registrar ausencia". El jefe ve las de su equipo; el administrador elige el equipo, arranca en
+ * el primero con solicitudes por revisar y ve cuántas tiene cada uno en el selector. Cada equipo
+ * se monta aparte (`key`). Al llegar con `#ausencias` (el enlace de los avisos), la página
  * baja hasta aquí y el foco va al título.
  */
 export function SeccionAusencias({ equipos, anunciar }: Props) {
@@ -43,7 +44,10 @@ export function SeccionAusencias({ equipos, anunciar }: Props) {
   const [elegido, setElegido] = useState<number | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const esAdmin = equipos !== null;
-  const equipoId = esAdmin ? (equipos.find((e) => e.id === elegido) ?? equipos[0])?.id ?? null : (yo?.equipo_id ?? null);
+  const { arranque, cuentas, fijar } = usePorRevisarPorEquipo(equipos, yo?.id ?? 0);
+  /** El administrador aún no sabe con qué equipo arrancar. */
+  const buscando = esAdmin && equipos.length > 0 && elegido === null && arranque === null;
+  const equipoId = esAdmin ? (equipos.find((e) => e.id === (elegido ?? arranque)) ?? equipos[0])?.id ?? null : (yo?.equipo_id ?? null);
 
   useEffect(() => {
     if (hash !== `#${ANCLA_AUSENCIAS}`) return;
@@ -57,7 +61,7 @@ export function SeccionAusencias({ equipos, anunciar }: Props) {
         <CampoSeleccion id="ausencias-equipo" etiqueta="Equipo" value={equipoId} onChange={(e) => setElegido(Number(e.target.value))}>
           {equipos.map((e) => (
             <option key={e.id} value={e.id}>
-              {e.nombre}
+              {(cuentas[e.id] ?? 0) > 0 ? `${e.nombre} (${cuentas[e.id]} por revisar)` : e.nombre}
             </option>
           ))}
         </CampoSeleccion>
@@ -69,14 +73,19 @@ export function SeccionAusencias({ equipos, anunciar }: Props) {
       <h2 className="formulario__titulo" id="admin-ausencias" ref={titulo} tabIndex={-1}>
         Ausencias
       </h2>
-      {equipoId === null || !yo ? (
+      {buscando ? (
+        <p className="cargando">
+          <span className="cargando__giro" aria-hidden="true" />
+          Cargando ausencias…
+        </p>
+      ) : equipoId === null || !yo ? (
         <Nota>
           {esAdmin
             ? "Aún no hay equipos. Crea un equipo primero para poder registrar ausencias."
             : "Sin un equipo asignado no hay ausencias que revisar. Pide a la administración que te asigne uno."}
         </Nota>
       ) : (
-        <AusenciasDelEquipo key={equipoId} equipoId={equipoId} yoId={yo.id} selector={selector} anunciar={anunciar} />
+        <AusenciasDelEquipo key={equipoId} equipoId={equipoId} yoId={yo.id} selector={selector} alContar={esAdmin ? (n) => fijar(equipoId, n) : undefined} anunciar={anunciar} />
       )}
     </section>
   );
@@ -86,13 +95,17 @@ interface PropsEquipo extends Contexto {
   equipoId: number;
   yoId: number;
   selector: ReactNode;
+  /** Cuántas solicitudes por revisar tiene la lista, cada vez que cambia (la cuenta del selector). */
+  alContar?(porRevisar: number): void;
 }
 
 type Vista = { tipo: "lista" } | { tipo: "registrar" } | { tipo: "suplencias"; ausencia: Ausencia };
 type AvisoLista = { mensaje: string; recargar: boolean };
 
-function AusenciasDelEquipo({ equipoId, yoId, selector, anunciar }: PropsEquipo) {
+function AusenciasDelEquipo({ equipoId, yoId, selector, alContar, anunciar }: PropsEquipo) {
   const { carga, cargar, poner } = useAusencias(equipoId);
+  const contar = useRef(alContar);
+  contar.current = alContar;
   const [vista, setVista] = useState<Vista>({ tipo: "lista" });
   const [rechazando, setRechazando] = useState<Ausencia | null>(null);
   const [aviso, setAviso] = useState<AvisoLista | null>(null);
@@ -100,6 +113,11 @@ function AusenciasDelEquipo({ equipoId, yoId, selector, anunciar }: PropsEquipo)
   const { refs, enfocar } = useFoco<string>();
   const { confirmar, dialogo } = useConfirmacion();
   const hoy = fechaDeHoy();
+  const porRevisarAhora = carga.estado === "lista" ? repartir(carga.ausencias, hoy, yoId).porRevisar.length : null;
+
+  useEffect(() => {
+    if (porRevisarAhora !== null) contar.current?.(porRevisarAhora);
+  }, [porRevisarAhora]);
 
   function recargar() {
     setAviso(null);

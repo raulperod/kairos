@@ -1,6 +1,8 @@
 // Lógica de Administración > Ausencias: la lista del equipo y las personas que pueden ausentarse o
 // suplir, cómo se reparte la lista en la pantalla y cómo se dice un periodo.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { fechaDeHoy } from "../../api/actividades";
+import type { Equipo } from "../../api/administracion";
 import { type Ausencia, listarAusencias } from "../../api/ausencias";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { type Persona, personas } from "../../api/personas";
@@ -111,4 +113,37 @@ export function useAusencias(equipoId: number) {
   );
 
   return { carga, cargar, poner };
+}
+
+/**
+ * Solo el administrador (`equipos` no es `null`): pide a la vez las ausencias de cada equipo para
+ * contar sus solicitudes por revisar y arrancar en el primero que tiene alguna (si ninguno, o si
+ * todo falla, en el primero). `arranque` es `null` mientras tanto. `fijar` pone al día la cuenta
+ * de un equipo con lo que su sección ya tiene.
+ */
+export function usePorRevisarPorEquipo(equipos: Equipo[] | null, yoId: number) {
+  const [arranque, setArranque] = useState<number | null>(null);
+  const [cuentas, setCuentas] = useState<Record<number, number>>({});
+
+  useEffect(() => {
+    if (equipos === null || equipos.length === 0) return;
+    let vigente = true;
+    const hoy = fechaDeHoy();
+    void Promise.allSettled(equipos.map((e) => listarAusencias({ equipo: e.id }))).then((resultados) => {
+      if (!vigente) return;
+      const nuevas: Record<number, number> = {};
+      resultados.forEach((r, i) => {
+        if (r.status === "fulfilled") nuevas[equipos[i].id] = repartir(r.value, hoy, yoId).porRevisar.length;
+      });
+      setCuentas(nuevas);
+      setArranque((equipos.find((e) => (nuevas[e.id] ?? 0) > 0) ?? equipos[0]).id);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [equipos, yoId]);
+
+  const fijar = useCallback((equipoId: number, n: number) => setCuentas((actuales) => (actuales[equipoId] === n ? actuales : { ...actuales, [equipoId]: n })), []);
+
+  return { arranque, cuentas, fijar };
 }

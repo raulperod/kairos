@@ -4,7 +4,7 @@ import { sumarDias } from "../../fechas";
 import { CONFLICTO_VERSION, type Manejador, simularApi, YO } from "../../pruebas/api";
 import { esperarHoy, renderizarApp, rutaActual } from "../../pruebas/aplicacion";
 import { actividadesDe, ausencia, EQUIPO_JEFE, HOY, HOY_DE_HOY, MARTA } from "../../pruebas/ausencias";
-import { DIEGO, YO_JEFE } from "../../pruebas/cuentas";
+import { DIEGO, PAOLA, persona, SOPORTE, VENTAS, YO_ADMIN, YO_JEFE } from "../../pruebas/cuentas";
 import { periodoAusencia } from "./useAusencias";
 
 const SOLICITUD = ausencia({ nota: "Vacaciones de fin de año" });
@@ -176,6 +176,49 @@ describe("Administración > Ausencias", () => {
     const titulo = await screen.findByRole("heading", { level: 2, name: "Ausencias" });
     await waitFor(() => expect(titulo).toHaveFocus());
     expect(titulo.closest("section")).toHaveAttribute("id", "ausencias");
+  });
+
+  describe("administración", () => {
+    const MARTA_VENTAS = persona({ ...MARTA, equipo_id: VENTAS.id, equipo_nombre: VENTAS.nombre });
+    const DE_VENTAS = ausencia({ id: 50 });
+
+    async function comoAdmin(ventas: unknown[]) {
+      const api = simularApi({
+        "GET /api/yo": { estado: 200, cuerpo: YO_ADMIN },
+        "GET /api/hoy": HOY_DE_HOY,
+        "GET /api/equipos": { estado: 200, cuerpo: [SOPORTE, VENTAS] },
+        "GET /api/usuarios": { estado: 200, cuerpo: [] },
+        "GET /api/personas": { estado: 200, cuerpo: [MARTA_VENTAS, PAOLA] },
+        [`GET /api/categorias?equipo=${SOPORTE.id}`]: { estado: 200, cuerpo: [] },
+        [`GET /api/categorias?equipo=${VENTAS.id}`]: { estado: 200, cuerpo: [] },
+        [`GET /api/ausencias?equipo=${SOPORTE.id}`]: { estado: 200, cuerpo: [] },
+        [`GET /api/ausencias?equipo=${VENTAS.id}`]: { estado: 200, cuerpo: ventas },
+        [`POST /api/ausencias/${DE_VENTAS.id}/rechazar`]: { estado: 200, cuerpo: { ...DE_VENTAS, estado: "rechazada", version: 4 } },
+      });
+      const app = renderizarApp("/administracion#ausencias");
+      const seccion = await screen.findByRole("region", { name: "Ausencias" });
+      return { ...api, ...app, seccion };
+    }
+
+    it("admin_abre_en_el_equipo_con_solicitudes y el selector dice cuántas tiene", async () => {
+      const { seccion, usuario } = await comoAdmin([DE_VENTAS]);
+      const revisar = await lista(seccion, "Por revisar");
+      expect(fila(revisar, MARTA.nombre)).toBeInTheDocument();
+      const equipo = within(seccion).getByRole("combobox", { name: "Equipo" }) as HTMLSelectElement;
+      expect(equipo.value).toBe(String(VENTAS.id));
+      expect(within(equipo).getAllByRole("option").map((o) => o.textContent)).toEqual([SOPORTE.nombre, `${VENTAS.nombre} (1 por revisar)`]);
+
+      // Al rechazarla, la cuenta del selector se pone al día.
+      await usuario.click(within(revisar).getByRole("button", { name: `Rechazar la ausencia de ${MARTA.nombre}` }));
+      await usuario.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Rechazar" }));
+      await waitFor(() => expect(within(equipo).getAllByRole("option").map((o) => o.textContent)).toEqual([SOPORTE.nombre, VENTAS.nombre]));
+    });
+
+    it("sin solicitudes en ningún equipo arranca en el primero", async () => {
+      const { seccion } = await comoAdmin([]);
+      await within(seccion).findByText("No hay solicitudes por revisar.");
+      expect((within(seccion).getByRole("combobox", { name: "Equipo" }) as HTMLSelectElement).value).toBe(String(SOPORTE.id));
+    });
   });
 
   it("miembro_no_ve_la_seccion: no tiene Administración ni pide ausencias de nadie", async () => {
