@@ -17,9 +17,12 @@ import { useSesion } from "../sesion/ProveedorSesion";
 export const VENCIDA = "Esta solicitud venció; vuelve a conectar desde tu IA";
 const ID_AVISO = "conectar-aviso";
 
-/** Cada permiso que existe, en lenguaje claro y en este orden. */
+/**
+ * Cada permiso que existe, en lenguaje claro y en este orden. Leer incluye las cifras de
+ * cumplimiento del equipo (`cumplimiento_del_equipo`, solo para jefes y la administración).
+ */
 const PERMISOS: [string, string][] = [
-  [LEER, "Ver tus pendientes"],
+  [LEER, "Ver tus pendientes y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)"],
   [ESCRIBIR, "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes"],
 ];
 

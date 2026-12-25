@@ -87,7 +87,10 @@ test("conectar una IA con solo lectura, verla en Mi cuenta y revocarla", async (
     await expect(pagina.getByText("Claude", { exact: true })).toBeVisible();
     await expect(pagina.getByText(REDIRECCION, { exact: true })).toBeVisible();
     const permisos = pagina.getByRole("list", { name: "Podrá" });
-    await expect(permisos.getByRole("listitem")).toHaveText(["Ver tus pendientes", "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes"]);
+    await expect(permisos.getByRole("listitem")).toHaveText([
+      "Ver tus pendientes y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)",
+      "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes",
+    ]);
     // Se pulsa su etiqueta, como una persona: la caja dibujada tapa la casilla real.
     await pagina.getByText("Solo lectura", { exact: true }).click();
     await expect(pagina.getByRole("checkbox", { name: "Solo lectura" })).toBeChecked();

@@ -40,6 +40,10 @@ beforeEach(() => {
   navegador.irA.mockReset();
 });
 
+/** El permiso de lectura: también dice las cifras del equipo para jefes y la administración. */
+const LEER_TEXTO =
+  "Ver tus pendientes y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)";
+
 describe("Conectar", () => {
   it("muestra el nombre de la app, su redirección completa tal como viene y los permisos en lenguaje claro", async () => {
     await abrir();
@@ -49,7 +53,7 @@ describe("Conectar", () => {
     expect(screen.getByText(ENGANOSA, { exact: true })).toBeInTheDocument();
     const permisos = screen.getByRole("list", { name: "Podrá" });
     expect(within(permisos).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
-      "Ver tus pendientes",
+      LEER_TEXTO,
       "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes",
     ]);
     expect(screen.getByRole("checkbox", { name: "Solo lectura" })).not.toBeChecked();
@@ -64,7 +68,7 @@ describe("Conectar", () => {
   it("si solo pidió lectura no hay casilla «Solo lectura» ni permiso de escritura", async () => {
     await abrir({ [`GET ${RUTA}`]: solicitud(["pendientes:leer"]) });
     const permisos = await screen.findByRole("list", { name: "Podrá" });
-    expect(within(permisos).getAllByRole("listitem").map((i) => i.textContent)).toEqual(["Ver tus pendientes"]);
+    expect(within(permisos).getAllByRole("listitem").map((i) => i.textContent)).toEqual([LEER_TEXTO]);
     expect(screen.queryByRole("checkbox", { name: "Solo lectura" })).not.toBeInTheDocument();
   });
 
