@@ -220,21 +220,32 @@ repositorio.
 La base debe ser nueva y estar vacía. **No apliques las migraciones antes**: el archivo trae la
 estructura y la tabla `d1_migrations`.
 
-```sh
-npx wrangler d1 create kairos
-npx wrangler d1 execute <base> --remote --file kairos-respaldo-AAAA-MM-DD.sql
-```
+1. Crea la base:
 
-Pon el `database_id` de la base nueva en `wrangler.produccion.toml` y en
-`mcp/wrangler.produccion.toml`, y agrega `-c wrangler.produccion.toml` al comando si la base no
-está en `wrangler.toml`. Después, `npm run migrar:remoto` solo aplica las migraciones que sean
-más nuevas que el respaldo.
+   ```sh
+   npx wrangler d1 create kairos
+   ```
+
+2. Pon el `database_id` que te da en `wrangler.produccion.toml` y en
+   `mcp/wrangler.produccion.toml` (el servidor MCP usa la misma base). wrangler busca la base
+   por su nombre en esa configuración, así que este paso va antes de cargar el archivo.
+3. Carga el respaldo:
+
+   ```sh
+   npx wrangler d1 execute kairos --remote -c wrangler.produccion.toml --file kairos-respaldo-AAAA-MM-DD.sql
+   ```
+
+4. Después, `npm run migrar:remoto` solo aplica las migraciones que sean más nuevas que el
+   respaldo.
 
 ### Abrirlo en SQLite
 
 ```sh
 sqlite3 kairos.db < kairos-respaldo-AAAA-MM-DD.sql
 ```
+
+Al cargarlo con la línea de comandos de `sqlite3`, los saltos `\r\n` dentro de los textos pueden
+quedar como `\n`.
 
 ### Los secretos
 
