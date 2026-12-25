@@ -136,24 +136,30 @@ pub fn armar(
     generado: NaiveDateTime,
     ultima_migracion: Option<&str>,
 ) -> Respaldo {
-    let mut lineas = vec![
-        "-- Respaldo de Kairos".to_string(),
-        format!(
-            "-- Generado: {} {:02}:{:02} (America/Hermosillo)",
-            generado.date(),
-            generado.hour(),
-            generado.minute()
-        ),
-        format!(
-            "-- Última migración: {}",
-            ultima_migracion.unwrap_or("ninguna")
-        ),
+    // Todo va a un solo `String`, línea por línea, sin juntar antes las líneas en un `Vec`: así el
+    // pico de memoria es el archivo y no el doble. La capacidad inicial es una estimación.
+    let mut texto = String::with_capacity(capacidad_estimada(lectura));
+    let mut linea = |l: &str| {
+        texto.push_str(l);
+        texto.push('\n');
+    };
+    linea("-- Respaldo de Kairos");
+    linea(&format!(
+        "-- Generado: {} {:02}:{:02} (America/Hermosillo)",
+        generado.date(),
+        generado.hour(),
+        generado.minute()
+    ));
+    linea(&format!(
+        "-- Última migración: {}",
+        ultima_migracion.unwrap_or("ninguna")
+    ));
+    linea(
         "-- Trae los pendientes y los datos de acceso de todas las cuentas. \
-         Guárdalo como guardarías una contraseña y no lo compartas."
-            .to_string(),
-        "-- Para restaurarlo, sigue la sección «Respaldo y mudanza» del README.".to_string(),
-        "PRAGMA defer_foreign_keys=TRUE;".to_string(),
-    ];
+         Guárdalo como guardarías una contraseña y no lo compartas.",
+    );
+    linea("-- Para restaurarlo, sigue la sección «Respaldo y mudanza» del README.");
+    linea("PRAGMA defer_foreign_keys=TRUE;");
 
     // Primero las tablas; lo demás va después de las filas, para que no se dispare al cargarlas.
     let (tablas, resto): (Vec<&Objeto>, Vec<&Objeto>) = lectura
@@ -163,33 +169,55 @@ pub fn armar(
         .partition(|o| o.tipo == "table");
     let sentencia = |o: &&Objeto| o.sql.as_deref().map(terminar);
 
-    lineas.extend(tablas.iter().filter_map(sentencia));
+    for s in tablas.iter().filter_map(sentencia) {
+        linea(&s);
+    }
     let mut filas = 0;
     for tabla in lectura.tablas.iter().filter(|t| lleva_filas(&t.nombre)) {
         for fila in &tabla.filas {
-            lineas.push(sql::insercion(&tabla.nombre, &tabla.columnas, fila));
+            linea(&sql::insercion(&tabla.nombre, &tabla.columnas, fila));
             filas += 1;
         }
     }
-    lineas.extend(resto.iter().filter_map(sentencia));
+    for s in resto.iter().filter_map(sentencia) {
+        linea(&s);
+    }
 
     if !lectura.secuencias.is_empty() {
         // Cargar las filas ya dejó un contador por tabla, y `sqlite_sequence` no tiene llave: sin
         // borrarlo quedarían dos y SQLite haría caso al primero, con lo que reutilizaría ids.
-        lineas.push(format!(
+        linea(&format!(
             "DELETE FROM {};",
             sql::identificador("sqlite_sequence")
         ));
         let columnas = ["name".to_string(), "seq".to_string()];
         for (nombre, seq) in &lectura.secuencias {
             let fila = [Valor::Texto(nombre.clone()), Valor::Entero(*seq)];
-            lineas.push(sql::insercion("sqlite_sequence", &columnas, &fila));
+            linea(&sql::insercion("sqlite_sequence", &columnas, &fila));
         }
     }
 
-    let mut texto = lineas.join("\n");
-    texto.push('\n');
     Respaldo { texto, filas }
+}
+
+/// Bytes aproximados del archivo, para reservar de una vez: la estructura, y por cada fila sus
+/// nombres de columna y unos bytes por valor. Si se queda corta, el `String` crece solo.
+fn capacidad_estimada(lectura: &Lectura) -> usize {
+    let estructura: usize = lectura
+        .objetos
+        .iter()
+        .filter_map(|o| o.sql.as_ref())
+        .map(|s| s.len() + 2)
+        .sum();
+    let filas: usize = lectura
+        .tablas
+        .iter()
+        .map(|t| {
+            let fija = 30 + t.nombre.len() + t.columnas.iter().map(|c| c.len() + 4).sum::<usize>();
+            t.filas.len() * (fija + t.columnas.len() * 16)
+        })
+        .sum();
+    1024 + estructura + filas + lectura.secuencias.len() * 64
 }
 
 /// Cierra una sentencia de la estructura. SQLite guarda el `sql` sin los espacios del final: si
