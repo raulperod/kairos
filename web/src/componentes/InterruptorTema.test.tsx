@@ -53,6 +53,26 @@ describe("InterruptorTema", () => {
     expect(raiz()).toBe("dark");
   });
 
+  it("la lista de Mi cuenta sigue al botón de la barra, y «Como el sistema» sigue al botón", async () => {
+    simularSistema("claro");
+    const usuario = userEvent.setup();
+    render(
+      <>
+        <InterruptorTema />
+        <InterruptorTema conOpciones />
+      </>,
+    );
+    const lista = screen.getByRole("combobox", { name: "Tema" });
+    expect(lista).toHaveValue("sistema");
+    await usuario.click(screen.getByRole("button", { name: "Usar tema oscuro" }));
+    expect(lista).toHaveValue("oscuro");
+    await usuario.selectOptions(lista, "sistema");
+    expect(lista).toHaveValue("sistema");
+    expect(localStorage.getItem("tema")).toBeNull();
+    expect(screen.getByRole("button", { name: "Usar tema oscuro" })).toBeInTheDocument();
+    expect(raiz()).toBe("light");
+  });
+
   it("con localStorage inaccesible sigue funcionando", async () => {
     simularSistema("claro");
     const roto = () => {

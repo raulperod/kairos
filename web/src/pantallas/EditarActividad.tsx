@@ -346,7 +346,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
       {conflicto && (
         <div className="editar__conflicto" ref={refs("conflicto")} tabIndex={-1}>
           {conflicto === "sin-recarga" ? (
-            <AvisoConflicto mensaje={CONFLICTO_SIN_RECARGA} alRecargar={() => void ponerAlDia(escrito.current ?? valores)} />
+            <AvisoConflicto anunciar={false} mensaje={CONFLICTO_SIN_RECARGA} alRecargar={() => void ponerAlDia(escrito.current ?? valores)} />
           ) : (
             <Alerta id="editar-conflicto" titulo={CONFLICTO} anunciar={false}>
               {recuperado && recuperado.cambiados.length > 0 && <p>{`Mientras tanto cambiaron ${unirNombres(recuperado.cambiados)}.`}</p>}

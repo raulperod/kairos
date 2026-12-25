@@ -67,8 +67,24 @@ function preseleccion(yo: Yo, personas: Persona[], para: string | null, alcance:
 /** Pantalla para crear una actividad (propia o asignada) con su regla de repetición. */
 export function NuevaActividad() {
   const { yo } = useSesion();
+  const { search } = useLocation();
   // Sin sesión no hay quién cree: el formulario nunca arranca con un responsable inventado.
-  return yo ? <FormularioNueva yo={yo} /> : null;
+  // Otra consulta (`?fecha=`, `?para=`) es otro formulario: nada del anterior se queda.
+  return yo ? <FormularioNueva key={search} yo={yo} /> : null;
+}
+
+/**
+ * Al guardar se quitan todos los borradores de alta de la persona: uno que quedó con otra consulta
+ * reaparecería después y se crearía la actividad dos veces.
+ */
+function borrarBorradoresDeAlta(clave: string) {
+  try {
+    Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i))
+      .filter((k): k is string => k !== null && (k === clave || k.startsWith(`${clave}?`)))
+      .forEach((k) => sessionStorage.removeItem(k));
+  } catch {
+    // Sin almacenamiento disponible no hay borradores que quitar.
+  }
 }
 
 function FormularioNueva({ yo }: { yo: Yo }) {
@@ -110,6 +126,7 @@ function Alta({ yo, fechaPedida, para }: { yo: Yo; fechaPedida: string | null; p
 
   async function guardar(v: Valores) {
     await crearSerie(cuerpoNuevaSerie(v, yo.id));
+    borrarBorradoresDeAlta(`kairos-borrador-nueva-${yo.id}`);
     navegar(volver.a, { state: { aviso: asignando(v, yo.id) ? `Actividad asignada a ${aQuien(v, yo, personas)}` : "Actividad creada" } });
   }
 

@@ -314,6 +314,8 @@ describe("EditarActividad", () => {
     expect(screen.getByLabelText("Descripción (opcional)")).toHaveValue("Con el banco y la caja");
     expect(screen.getByRole("button", { name: "Volver a cargar" })).toBeInTheDocument();
     expect(screen.getByText(CONFLICTO_SIN_RECARGA, { selector: "[role=status]" })).toBeInTheDocument();
+    // Se anuncia una sola vez: el aviso visible no es además una alerta.
+    expect(aviso.closest("[role=alert]")).toBeNull();
     await vi.waitFor(() => expect(aviso.closest(".editar__conflicto")).toHaveFocus());
   });
 

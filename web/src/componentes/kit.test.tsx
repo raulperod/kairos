@@ -135,4 +135,17 @@ describe("AvisoAccion", () => {
     await usuario.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(region).toBeEmptyDOMElement();
   });
+
+  it("al cerrarlo con el foco dentro, el foco pasa al encabezado y no al documento", async () => {
+    const usuario = userEvent.setup();
+    render(
+      <main>
+        <h1>Hoy</h1>
+        <Pantalla alDeshacer={() => {}} />
+      </main>,
+    );
+    await usuario.click(screen.getByRole("button", { name: "Posponer" }));
+    await usuario.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.getByRole("heading", { name: "Hoy" })).toHaveFocus();
+  });
 });

@@ -19,7 +19,7 @@ import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
 import { diasEntre, fechaValida } from "../../fechas";
 import { useSesion } from "../../sesion/ProveedorSesion";
-import { alEscape, type Sucio, useEnLinea, useMarcarSucio } from "./enLinea";
+import { type Sucio, useCancelar, useEnLinea, useMarcarSucio } from "./enLinea";
 import { AvisoConflicto, Suplencias, suplenciasVigentes } from "./Suplencias";
 import { DIAS_MAXIMOS, periodoAusencia, repartir, resumenAusencia, TEXTO_MAXIMO, useAusencias, usePorRevisarPorEquipo } from "./useAusencias";
 
@@ -276,7 +276,14 @@ function AusenciasDelEquipo({ equipoId, yoId, selector, alContar, anunciar, alLi
             <Boton variante="texto" ref={refs(`fila-${a.id}`)} aria-label={`Revisar la ausencia de ${a.nombre}`} onClick={() => abrir({ tipo: "suplencias", ausencia: a })}>
               Revisar
             </Boton>
-            <Boton variante="texto" aria-label={`Rechazar la ausencia de ${a.nombre}`} onClick={() => setRechazando(a)}>
+            <Boton variante="texto" aria-label={`Rechazar la ausencia de ${a.nombre}`} onClick={() =>
+                // Rechazar regresa a la lista: con algo escrito en un formulario abierto, se pregunta antes.
+                salir(() => {
+                  setVista({ tipo: "lista" });
+                  setRechazando(a);
+                })
+              }
+            >
               Rechazar
             </Boton>
           </FilaAusencia>
@@ -455,6 +462,7 @@ function FormularioFechas({ ausencia: a, equipo, hoy, titulo, alGuardar, alRecar
   useMarcarSucio(sucio, desde !== a.desde || hasta !== a.hasta);
   const [enviando, setEnviando] = useState(false);
   const [conflicto, setConflicto] = useState<string | null>(null);
+  const salida = useCancelar(sucio, alCancelar, enviando);
   const enVuelo = useRef(false);
   const errores = useErroresDeCampo<CampoFechas>(`${id}-aviso`);
   const { refs, enfocar } = useFoco<CampoFechas | "aviso">();
@@ -517,7 +525,8 @@ function FormularioFechas({ ausencia: a, equipo, hoy, titulo, alGuardar, alRecar
   }
 
   return (
-    <form className="cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar} onKeyDown={alEscape(alCancelar, enviando)}>
+    <>
+    <form className="cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar} onKeyDown={salida.alTeclear}>
       {errores.aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
       <div className="ausencias__fechas">
         {!empezada && (
@@ -560,11 +569,13 @@ function FormularioFechas({ ausencia: a, equipo, hoy, titulo, alGuardar, alRecar
         <Boton type="submit" ocupado={enviando}>
           {enviando ? "Guardando…" : "Guardar fechas"}
         </Boton>
-        <Boton variante="texto" disabled={enviando} onClick={alCancelar}>
+        <Boton variante="texto" disabled={enviando} onClick={salida.cancelar}>
           Cancelar
         </Boton>
       </div>
     </form>
+    {salida.dialogo}
+    </>
   );
 }
 
@@ -588,6 +599,7 @@ function FormularioRegistro({ personas, hoy, alRegistrar, alCancelar, sucio }: P
   const [nota, setNota] = useState("");
   useMarcarSucio(sucio, usuario !== "" || desde !== "" || hasta !== "" || nota !== "");
   const [enviando, setEnviando] = useState(false);
+  const salida = useCancelar(sucio, alCancelar, enviando);
   const enVuelo = useRef(false);
   const errores = useErroresDeCampo<CampoRegistro>(`${id}-aviso`);
   const { refs, enfocar } = useFoco<CampoRegistro | "aviso">();
@@ -635,7 +647,8 @@ function FormularioRegistro({ personas, hoy, alRegistrar, alCancelar, sucio }: P
   }
 
   return (
-    <form className="cuenta-formulario" noValidate aria-label="Registrar ausencia" onSubmit={enviar} onKeyDown={alEscape(alCancelar, enviando)}>
+    <>
+    <form className="cuenta-formulario" noValidate aria-label="Registrar ausencia" onSubmit={enviar} onKeyDown={salida.alTeclear}>
       {errores.aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
       <CampoSeleccion
         id={`${id}-persona`}
@@ -707,11 +720,13 @@ function FormularioRegistro({ personas, hoy, alRegistrar, alCancelar, sucio }: P
         <Boton type="submit" ocupado={enviando}>
           {enviando ? "Registrando…" : "Registrar"}
         </Boton>
-        <Boton variante="texto" disabled={enviando} onClick={alCancelar}>
+        <Boton variante="texto" disabled={enviando} onClick={salida.cancelar}>
           Cancelar
         </Boton>
       </div>
     </form>
+    {salida.dialogo}
+    </>
   );
 }
 

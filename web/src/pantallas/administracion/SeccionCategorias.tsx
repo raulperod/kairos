@@ -14,7 +14,7 @@ import { Nota } from "../../componentes/Nota";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
 import { useSesion } from "../../sesion/ProveedorSesion";
-import { alEscape, type Sucio, useEnLinea, useMarcarSucio } from "./enLinea";
+import { type Sucio, useCancelar, useEnLinea, useMarcarSucio } from "./enLinea";
 
 /** Máximo de categorías por equipo (lo fija la API). */
 const MAXIMO = 30;
@@ -378,6 +378,8 @@ function FormularioCategoria({ categoria, equipoId, esAdmin, alGuardar, alCancel
   const errores = useErroresDeCampo<"nombre" | "color">(`${base}-aviso`);
   const { refs, enfocar } = useFoco<"nombre" | "color" | "aviso">();
 
+  const salida = useCancelar(sucio, alCancelar, enviando);
+
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (enVuelo.current) return;
@@ -420,7 +422,8 @@ function FormularioCategoria({ categoria, equipoId, esAdmin, alGuardar, alCancel
 
   const errorColor = errores.errores.color;
   return (
-    <form className="cuenta-formulario" noValidate aria-label={categoria ? `Editar la categoría ${categoria.nombre}` : "Nueva categoría"} onSubmit={enviar} onKeyDown={alEscape(alCancelar, enviando)}>
+    <>
+    <form className="cuenta-formulario" noValidate aria-label={categoria ? `Editar la categoría ${categoria.nombre}` : "Nueva categoría"} onSubmit={enviar} onKeyDown={salida.alTeclear}>
       {errores.aviso && <Alerta id={`${base}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
       <Campo
         id={`${base}-nombre`}
@@ -469,10 +472,12 @@ function FormularioCategoria({ categoria, equipoId, esAdmin, alGuardar, alCancel
         <Boton type="submit" ocupado={enviando}>
           {enviando ? "Guardando…" : "Guardar"}
         </Boton>
-        <Boton variante="texto" disabled={enviando} onClick={alCancelar}>
+        <Boton variante="texto" disabled={enviando} onClick={salida.cancelar}>
           Cancelar
         </Boton>
       </div>
     </form>
+    {salida.dialogo}
+    </>
   );
 }

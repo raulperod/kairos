@@ -1,6 +1,6 @@
 // Fechas `YYYY-MM-DD` en español, con aritmética propia sobre la cadena: nada pasa por la zona
 // horaria del navegador (`new Date("2026-11-10")` se lee en UTC y, mostrada en local, puede
-// dar el día anterior). Solo `hoyLocal` lee el reloj del navegador, a propósito.
+// dar el día anterior). Solo `hoyLocal` (en la zona del navegador) y `hoyEnOficina` leen el reloj.
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
@@ -12,6 +12,13 @@ const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "s
  * calcula "hoy". Si cambia allí, cambia aquí. Solo para lo que la API da como instante UTC.
  */
 export const ZONA_OFICINA = "America/Hermosillo";
+
+const DIA_OFICINA = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: ZONA_OFICINA });
+
+/** El día `YYYY-MM-DD` que es en la oficina (con el que el Worker calcula "hoy"). */
+export function hoyEnOficina(ahora = new Date()): string {
+  return DIA_OFICINA.format(ahora);
+}
 
 /** Nombres de los meses ("enero"…), para los selectores. */
 export const NOMBRES_MESES: readonly string[] = MESES;

@@ -153,6 +153,8 @@ export function Hoy() {
     const restan = atraso ? atraso.fechas - (atrasada ? 1 : 0) : 0;
     if (!atraso || restan < 1) return;
     const quedaron = restan === 1 ? "1 fecha quedó" : `${restan} fechas quedaron`;
+    // Lo dice el aviso: que la región de filas no anuncie otra cosa a la vez.
+    marcado.anunciar("");
     mostrarAviso(`«${item.titulo}»: hecha la ${cualFecha(item.fecha_efectiva, fechaHoy)}. ${quedaron} sin resolver.`, [
       { texto: restan === 1 ? "Verla" : "Verlas", alActivar: () => navegar(rutaSinResolver(item, atraso.desde)) },
     ]);

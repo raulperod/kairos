@@ -8,7 +8,7 @@ import { Campo } from "../../componentes/Campo";
 import { motivoDelFallo, Vacio } from "../../componentes/EstadoVista";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
-import { alEscape, type Sucio, useEnLinea, useMarcarSucio } from "./enLinea";
+import { type Sucio, useCancelar, useEnLinea, useMarcarSucio } from "./enLinea";
 
 /**
  * Guarda un nombre (alta o cambio) con errores junto al campo: 422 `nombre` en el campo
@@ -135,6 +135,7 @@ function RenombrarEquipo({ equipo, sucio, alTerminar }: { equipo: Equipo; sucio:
   const [nombre, setNombre] = useState(equipo.nombre);
   const guardado = useGuardarNombre(`equipo-${equipo.id}-aviso`);
   useMarcarSucio(sucio, nombre !== equipo.nombre);
+  const salida = useCancelar(sucio, () => alTerminar(null), guardado.enviando);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -146,7 +147,7 @@ function RenombrarEquipo({ equipo, sucio, alTerminar }: { equipo: Equipo; sucio:
 
   return (
     <li className="lista__fila lista__fila--abierta">
-      <form className="alta" noValidate aria-label={`Cambiar nombre de ${equipo.nombre}`} onSubmit={enviar} onKeyDown={alEscape(() => alTerminar(null), guardado.enviando)}>
+      <form className="alta" noValidate aria-label={`Cambiar nombre de ${equipo.nombre}`} onSubmit={enviar} onKeyDown={salida.alTeclear}>
         {guardado.aviso && <Alerta id={`equipo-${equipo.id}-aviso`} ref={guardado.refs("aviso")} titulo={guardado.aviso.titulo} />}
         <Campo
           id={`equipo-${equipo.id}-nombre`}
@@ -165,11 +166,12 @@ function RenombrarEquipo({ equipo, sucio, alTerminar }: { equipo: Equipo; sucio:
           <Boton type="submit" ocupado={guardado.enviando}>
             {guardado.enviando ? "Guardando…" : "Guardar nombre"}
           </Boton>
-          <Boton variante="texto" disabled={guardado.enviando} onClick={() => alTerminar(null)}>
+          <Boton variante="texto" disabled={guardado.enviando} onClick={salida.cancelar}>
             Cancelar
           </Boton>
         </div>
       </form>
+      {salida.dialogo}
     </li>
   );
 }

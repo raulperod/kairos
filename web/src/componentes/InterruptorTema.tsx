@@ -1,22 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { aplicarTema, elegirTema, olvidarTemaElegido, suscribirTema, type Tema, temaActual, temaDelSistema, temaGuardado } from "../tema";
+import { useEffect, useSyncExternalStore } from "react";
+import { aplicarTema, eleccionActual, elegirTema, seguirSistema, suscribirTema, type Tema, temaActual } from "../tema";
 import { CampoSeleccion } from "./Campo";
 import { Icono } from "./Icono";
 
 /** El color de la barra del navegador en cada tema (los mismos de `index.html`). */
 const COLOR_DE_BARRA: Record<Tema, string> = { claro: "#1b5a51", oscuro: "#171c19" };
-
-/** Olvida la elección: se vuelve a seguir al sistema. */
-function usarSistema() {
-  // Primero se avisa a los demás interruptores con el tema del sistema; luego se borra la elección.
-  elegirTema(temaDelSistema());
-  try {
-    localStorage.removeItem("tema");
-  } catch {
-    // Sin localStorage no había nada guardado.
-  }
-  olvidarTemaElegido();
-}
 
 /**
  * Botón que alterna claro y oscuro. Su nombre dice lo que hará al pulsarlo. Todos los que haya
@@ -25,7 +13,8 @@ function usarSistema() {
  */
 export function InterruptorTema({ conOpciones = false }: { conOpciones?: boolean }) {
   const tema = useSyncExternalStore(suscribirTema, temaActual);
-  const [eleccion, setEleccion] = useState<Tema | "sistema">(() => temaGuardado() ?? "sistema");
+  // También de `tema.ts`: el botón de la barra cambia lo que dice la lista de Mi cuenta.
+  const eleccion = useSyncExternalStore(suscribirTema, eleccionActual);
 
   useEffect(() => {
     aplicarTema(tema);
@@ -41,8 +30,7 @@ export function InterruptorTema({ conOpciones = false }: { conOpciones?: boolean
         value={eleccion}
         onChange={(e) => {
           const nueva = e.target.value as Tema | "sistema";
-          setEleccion(nueva);
-          if (nueva === "sistema") usarSistema();
+          if (nueva === "sistema") seguirSistema();
           else elegirTema(nueva);
         }}
       >

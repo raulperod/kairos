@@ -51,9 +51,10 @@ interface ValorSesion {
   entrar(credenciales: Credenciales): Promise<void>;
   /**
    * Cierra la sesión; la olvida aunque la petición falle. Con `yaCerrada` no pide nada: solo la
-   * olvida (p. ej. tras "Cerrar sesión en todos mis dispositivos", que ya borró la cookie).
+   * olvida (p. ej. tras "Cerrar sesión en todos mis dispositivos", que ya borró la cookie). Con
+   * `recordarRuta` ("No soy yo", en Conectar), quien entre después vuelve a la ruta actual.
    */
-  salir(opciones?: { yaCerrada?: boolean }): Promise<void>;
+  salir(opciones?: { yaCerrada?: boolean; recordarRuta?: boolean }): Promise<void>;
   /**
    * Vuelve a preguntar `GET /api/yo` y actualiza `yo` sin indicador de carga ni desmontar nada.
    * Si falla (red, servidor), `yo` se conserva y la promesa rechaza con el `ErrorApi` para que lo
@@ -149,7 +150,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     void soltarSuscripcionAjena();
   }, [fijarYo]);
 
-  const salir = useCallback(async ({ yaCerrada = false }: { yaCerrada?: boolean } = {}) => {
+  const salir = useCallback(async ({ yaCerrada = false, recordarRuta: recordar = false }: { yaCerrada?: boolean; recordarRuta?: boolean } = {}) => {
     // Al empezar y al terminar: nada pedido antes ni durante el DELETE repone la sesión.
     generacion.current += 1;
     try {
@@ -164,9 +165,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     } finally {
       // Tras el cierre, la suscripción local se suelta en el mejor esfuerzo (sin esperarla).
       if (!yaCerrada) void soltarSuscripcionLocal();
-      // Salida voluntaria: quien entre después no hereda la ruta de esta persona.
+      // Salida voluntaria: quien entre después no hereda la ruta de esta persona, salvo que se
+      // cierre justo para que otra la atienda.
       generacion.current += 1;
-      setRecordarRuta(false);
+      setRecordarRuta(recordar);
       // Los borradores de formularios pueden traer texto de trabajo: no se quedan para quien siga.
       borrarBorradores();
       fijarYo(null);

@@ -184,7 +184,8 @@ export function Conectar() {
             disabled={ocupado}
             onClick={() => {
               setSaliendo(true);
-              void salir();
+              // Quien entre después vuelve a esta solicitud.
+              void salir({ recordarRuta: true });
             }}
           >
             No soy yo: cerrar sesión

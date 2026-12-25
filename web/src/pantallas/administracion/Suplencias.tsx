@@ -16,12 +16,12 @@ const PAUSADA = "";
 
 /**
  * Un 409 (alguien más cambió la ausencia): el mensaje de la API y "Volver a cargar". Se anuncia
- * al aparecer.
+ * al aparecer, salvo con `anunciar={false}` (ya lo dice otra región viva).
  */
-export function AvisoConflicto({ mensaje, alRecargar }: { mensaje: string; alRecargar(): void }) {
+export function AvisoConflicto({ mensaje, alRecargar, anunciar }: { mensaje: string; alRecargar(): void; anunciar?: boolean }) {
   const id = useId();
   return (
-    <Alerta id={id} titulo={mensaje}>
+    <Alerta id={id} titulo={mensaje} anunciar={anunciar}>
       <Boton variante="secundario" onClick={alRecargar}>
         <Icono nombre="reintentar" />
         Volver a cargar

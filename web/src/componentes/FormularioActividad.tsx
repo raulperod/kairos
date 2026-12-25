@@ -1,8 +1,9 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useBlocker } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
-import type { CategoriaItem, Prioridad } from "../api/actividades";
+import { type CategoriaItem, fechaDeHoy, type Prioridad } from "../api/actividades";
 import { aErrorApi } from "../api/cliente";
+import { fechaValida } from "../fechas";
 import { asignando as estaAsignando, type NombreCampo, ORDEN, PLAZO_TOPE, plazoDe, textoPlazoMaximo, validarLocal, type Valores } from "../pantallas/nuevaSerie";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { Alerta } from "./Alerta";
@@ -16,7 +17,7 @@ import { Cargando } from "./EstadoVista";
 import { Icono } from "./Icono";
 import { claseCategoria } from "./Jinete";
 import { Nota } from "./Nota";
-import { arrastrePorDefecto } from "./regla";
+import { arrastrePorDefecto, reglaInicial } from "./regla";
 import { AYUDA_SENSIBLE } from "./textos";
 import { useCategoriasEquipo } from "./useCategoriasEquipo";
 import { useErroresDeCampo } from "./useErroresDeCampo";
@@ -102,14 +103,31 @@ interface Props {
   borrador?: string;
 }
 
+/**
+ * El borrador con un inicio que ya pasó (se dejó a medias otro día), llevado a hoy. De la regla,
+ * lo que salía de la fecha anterior sale de la nueva; lo que la persona eligió se queda.
+ */
+function alDia(v: Valores, hoy: string): Valores {
+  if (!fechaValida(v.fechas.inicio) || v.fechas.inicio >= hoy) return v;
+  const antes = reglaInicial(v.fechas.inicio);
+  const ahora = reglaInicial(hoy);
+  const regla = { ...v.regla };
+  if (regla.diaMes === antes.diaMes) regla.diaMes = ahora.diaMes;
+  if (regla.posicion === antes.posicion) regla.posicion = ahora.posicion;
+  if (regla.diaPosicion === antes.diaPosicion) regla.diaPosicion = ahora.diaPosicion;
+  if (regla.mes === antes.mes) regla.mes = ahora.mes;
+  return { ...v, regla, fechas: { ...v.fechas, inicio: hoy } };
+}
+
 /** El borrador guardado, con filas de subtareas nuevas (sus `id` son de esta carga). */
-function leerBorrador(clave: string | undefined, base: Valores): Valores | null {
+function leerBorrador(clave: string | undefined, base: Valores): { valores: Valores; fechaMovida: boolean } | null {
   if (!clave) return null;
   try {
     const texto = sessionStorage.getItem(clave);
     if (!texto) return null;
     const v = { ...base, ...(JSON.parse(texto) as Partial<Valores>) };
-    return { ...v, subtareas: v.subtareas.map((s) => subtareaNueva(s.texto)) };
+    const puesto = alDia(v, fechaDeHoy());
+    return { valores: { ...puesto, subtareas: puesto.subtareas.map((s) => subtareaNueva(s.texto)) }, fechaMovida: puesto !== v };
   } catch {
     return null;
   }
@@ -140,7 +158,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   const { yo } = useSesion();
   const { personas, cargaPersonas, reintentarPersonas } = useAlcance();
   const [recuperado] = useState(() => leerBorrador(borrador, valoresIniciales));
-  const [v, setV] = useState<Valores>(valoresRecuperados ?? recuperado ?? valoresIniciales);
+  const [v, setV] = useState<Valores>(valoresRecuperados ?? recuperado?.valores ?? valoresIniciales);
   const [avisoBorrador, setAvisoBorrador] = useState(recuperado !== null);
   const errores = useErroresDeCampo<NombreCampo>(ID_AVISO);
   const { aviso, mostrarErrores, mostrarAviso, alCambiar, deCampo } = errores;
@@ -158,7 +176,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   // Al guardar, la salida es a propósito: no se pregunta («Cancelar» sí, si hay cambios).
   const salidaPermitida = useRef(false);
   const bloqueo = useBlocker(
-    ({ currentLocation, nextLocation }) => protegido.current && !salidaPermitida.current && currentLocation.pathname !== nextLocation.pathname,
+    ({ currentLocation, nextLocation }) => protegido.current && !salidaPermitida.current && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search),
   );
   useEffect(() => {
     if (!sinGuardar) return;
@@ -294,7 +312,10 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
         {avisoBorrador && (
           <div className="nota nota--cerrable">
             <Icono nombre="info" />
-            <span>Recuperamos lo que estabas escribiendo y no habías guardado.</span>
+            <span>
+              Recuperamos lo que estabas escribiendo y no habías guardado.
+              {recuperado?.fechaMovida && " La fecha de inicio ya pasó: ahora empieza hoy."}
+            </span>
             <Boton
               variante="texto"
               onClick={() => {

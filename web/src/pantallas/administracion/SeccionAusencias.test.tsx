@@ -122,7 +122,26 @@ describe("Administración > Ausencias", () => {
     expect(within(seccion).queryByRole("form", { name: "Registrar ausencia" })).not.toBeInTheDocument();
     within(form).getByLabelText("Hasta").focus();
     await usuario.keyboard("{Escape}");
+    await usuario.click(within(await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Salir sin guardar" }));
     expect(within(seccion).queryByRole("form")).not.toBeInTheDocument();
+  });
+
+  it("rechazar desde la lista con el alta escrita pregunta antes de cerrarla", async () => {
+    const { seccion, usuario } = await comoJefe();
+    await lista(seccion, "Por revisar");
+    await usuario.click(within(seccion).getByRole("button", { name: "Registrar ausencia" }));
+    const alta = within(seccion).getByRole("form", { name: "Registrar ausencia" });
+    await usuario.type(within(alta).getByLabelText("Nota (opcional)"), "Curso");
+    const rechazar = within(await lista(seccion, "Por revisar")).getByRole("button", { name: `Rechazar la ausencia de ${MARTA.nombre}` });
+    await usuario.click(rechazar);
+    await usuario.click(within(await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Seguir aquí" }));
+    expect(within(alta).getByLabelText("Nota (opcional)")).toHaveValue("Curso");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await usuario.click(rechazar);
+    await usuario.click(within(await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Salir sin guardar" }));
+    expect(await screen.findByRole("dialog", { name: `Rechazar la ausencia de ${MARTA.nombre}` })).toBeInTheDocument();
+    expect(within(seccion).queryByRole("form", { name: "Registrar ausencia", hidden: true })).not.toBeInTheDocument();
   });
 
   it("cancelar pide confirmación y manda la versión", async () => {

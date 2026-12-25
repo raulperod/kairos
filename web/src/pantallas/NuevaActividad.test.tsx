@@ -654,6 +654,43 @@ describe("NuevaActividad", () => {
     };
     const jefe = { "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": PERSONAS_JEFE } as const;
 
+    const borradores = () => Object.keys(sessionStorage).filter((c) => c.startsWith("kairos-borrador-nueva-"));
+
+    it("«Nueva actividad» desde /nueva?fecha= pregunta si hay cambios y arranca un formulario limpio", async () => {
+      const app = conRuta("/nueva?fecha=2026-11-20");
+      await app.usuario.type(await screen.findByLabelText("Título"), "Cierre");
+      await app.usuario.click(screen.getByRole("link", { name: "Nueva actividad" }));
+      const cuadro = await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" });
+      await app.usuario.click(within(cuadro).getByRole("button", { name: "Salir sin guardar" }));
+      expect(await screen.findByLabelText("Fecha de inicio")).toHaveValue("2026-11-10");
+      expect(screen.getByLabelText("Título")).toHaveValue("");
+      expect(borradores()).toEqual([]);
+    });
+
+    it("sin cambios, otra consulta también reinicia el formulario", async () => {
+      const app = conRuta("/nueva?fecha=2026-11-20");
+      expect(await screen.findByLabelText("Fecha de inicio")).toHaveValue("2026-11-20");
+      await app.usuario.click(screen.getByRole("link", { name: "Nueva actividad" }));
+      await vi.waitFor(() => expect(screen.getByLabelText("Fecha de inicio")).toHaveValue("2026-11-10"));
+    });
+
+    it("al guardar se borran también los borradores de alta que quedaron con otra consulta", async () => {
+      sessionStorage.setItem(`kairos-borrador-nueva-${YO.id}?fecha=2026-11-20`, JSON.stringify({ titulo: "Vieja" }));
+      sessionStorage.setItem(`kairos-borrador-nueva-${YO.id}0`, "{}");
+      const app = conRuta("/nueva", { [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy() });
+      await app.usuario.type(await screen.findByLabelText("Título"), "Cierre");
+      await app.usuario.click(guardar());
+      await vi.waitFor(() => expect(borradores()).toEqual([`kairos-borrador-nueva-${YO.id}0`]));
+    });
+
+    it("un borrador recuperado con un inicio que ya pasó se lleva a hoy y lo dice", async () => {
+      sessionStorage.setItem(`kairos-borrador-nueva-${YO.id}`, JSON.stringify({ titulo: "A medias", fechas: { inicio: "2026-11-09", fin: "" } }));
+      conRuta("/nueva");
+      expect(await screen.findByLabelText("Fecha de inicio")).toHaveValue("2026-11-10");
+      expect(screen.getByLabelText("Título")).toHaveValue("A medias");
+      expect(screen.getByText(/La fecha de inicio ya pasó: ahora empieza hoy/)).toBeInTheDocument();
+    });
+
     it("?fecha= es la fecha de inicio", async () => {
       conRuta("/nueva?fecha=2026-11-20");
       expect(await screen.findByLabelText("Fecha de inicio")).toHaveValue("2026-11-20");

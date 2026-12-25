@@ -9,7 +9,7 @@ import type { Pregunta } from "../../componentes/Dialogo";
 import { motivoDelFallo } from "../../componentes/EstadoVista";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
-import { alEscape, type Sucio, useMarcarSucio } from "./enLinea";
+import { type Sucio, useCancelar, useMarcarSucio } from "./enLinea";
 import { Casilla } from "../../componentes/Casilla";
 
 type NombreCampo = "nombre" | "correo" | "rol" | "equipo_id" | "activo";
@@ -120,8 +120,10 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
   }
 
   const ocupadoAlgo = enviando || ocupado;
+  const salida = useCancelar(sucio, alCancelar, ocupadoAlgo);
   return (
-    <form className="formulario cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar} onKeyDown={alEscape(alCancelar, ocupadoAlgo)}>
+    <>
+    <form className="formulario cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar} onKeyDown={salida.alTeclear}>
       {!cuenta && <h3 className="cuenta-formulario__titulo">Nueva cuenta</h3>}
       {aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={aviso.titulo} />}
       <div className="regla__fila">
@@ -193,10 +195,12 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
         <Boton type="submit" ocupado={enviando}>
           {enviando ? "Guardando…" : cuenta ? "Guardar cambios" : "Crear cuenta"}
         </Boton>
-        <Boton variante="texto" disabled={ocupadoAlgo} onClick={alCancelar}>
+        <Boton variante="texto" disabled={ocupadoAlgo} onClick={salida.cancelar}>
           Cancelar
         </Boton>
       </div>
     </form>
+    {salida.dialogo}
+    </>
   );
 }

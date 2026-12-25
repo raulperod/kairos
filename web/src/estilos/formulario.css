@@ -114,8 +114,10 @@ fieldset.formulario__grupo {
   }
 }
 
-/* Al enfocar un campo (o el primero con error), que no quede bajo la navegación ni la barra fija. */
-@media (max-width: 47.99rem) {
+/* Al enfocar un campo (o el primero con error), que no quede bajo la navegación ni la barra fija.
+   El umbral lleva 2rem de holgura sobre el de arriba: `@media` cuenta la barra de desplazamiento
+   y `@container` no, así que con 47.99rem la barra se pegaría sin este margen. */
+@media (max-width: 49.99rem) {
   html {
     scroll-padding-bottom: var(--barra-inferior);
   }

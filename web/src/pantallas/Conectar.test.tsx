@@ -197,3 +197,17 @@ describe("Conectar", () => {
     expect(llamadas.some((l) => l.ruta === RUTA)).toBe(true);
   });
 });
+
+describe("Conectar: «No soy yo»", () => {
+  it("quien entra después vuelve a la misma solicitud", async () => {
+    const { usuario, llamadas } = await abrir({ "DELETE /api/sesion": { estado: 204 }, "POST /api/sesion": { estado: 200, cuerpo: CON_TOTP } });
+    await screen.findByText("Claude");
+    await usuario.click(screen.getByRole("button", { name: "No soy yo: cerrar sesión" }));
+    await usuario.type(await screen.findByLabelText("Correo"), "otra@ejemplo.mx");
+    await usuario.type(screen.getByLabelText("Contraseña"), "secreta");
+    await usuario.click(screen.getByRole("button", { name: "Entrar" }));
+    expect(await screen.findByText("Claude")).toBeInTheDocument();
+    expect(rutaActual()).toBe("/conectar");
+    expect(llamadas.filter((l) => l.metodo === "GET" && l.ruta === RUTA)).toHaveLength(2);
+  });
+});

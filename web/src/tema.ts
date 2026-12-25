@@ -43,6 +43,11 @@ let elegido: Tema | null = null;
 const oyentes = new Set<() => void>();
 const avisar = () => oyentes.forEach((oyente) => oyente());
 
+/** Lo que la persona eligió, o `"sistema"` (para `useSyncExternalStore`). */
+export function eleccionActual(): Tema | "sistema" {
+  return elegido ?? temaGuardado() ?? "sistema";
+}
+
 /** Guarda la elección (si se puede), la aplica y avisa a los interruptores. */
 export function elegirTema(tema: Tema): void {
   elegido = tema;
@@ -51,6 +56,21 @@ export function elegirTema(tema: Tema): void {
   } catch {
     // Sin localStorage la elección dura solo mientras la página siga abierta.
   }
+  cambiarA(tema);
+}
+
+/** Olvida la elección: se vuelve a seguir al sistema, y avisa a los interruptores. */
+export function seguirSistema(): void {
+  elegido = null;
+  try {
+    localStorage.removeItem(CLAVE);
+  } catch {
+    // Sin localStorage no había nada guardado.
+  }
+  cambiarA(temaDelSistema());
+}
+
+function cambiarA(tema: Tema): void {
   // Sin transiciones mientras cambia: todo pasa de un tema al otro a la vez.
   const raiz = document.documentElement;
   raiz.setAttribute("data-cambiando-tema", "");

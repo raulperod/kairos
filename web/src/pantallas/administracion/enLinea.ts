@@ -1,7 +1,10 @@
 // Los formularios que se abren dentro de una sección de Administración: uno a la vez, Escape
-// equivale a "Cancelar" y, con algo escrito, abrir otro pregunta antes.
-import { type KeyboardEvent, useCallback, useEffect, useRef } from "react";
+// equivale a "Cancelar" y, con algo escrito, cancelar o abrir otro pregunta antes.
+import { createElement, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useConfirmacion } from "../../componentes/Dialogo";
+import { DialogoDescartar } from "../../componentes/DialogoDescartar";
+
+const PREGUNTA = { titulo: "¿Salir sin guardar?", texto: "Lo que escribiste en el formulario abierto se perderá.", descartar: "Salir sin guardar", quedarse: "Seguir aquí" };
 
 /** Si el formulario abierto tiene cambios sin guardar. */
 export type Sucio = { current: boolean };
@@ -16,7 +19,7 @@ export function useEnLinea() {
   const salir = useCallback(
     (seguir: () => void) => {
       if (!sucio.current) return seguir();
-      void confirmar({ titulo: "¿Salir sin guardar?", texto: "Lo que escribiste en el formulario abierto se perderá.", confirmar: "Salir sin guardar", cancelar: "Seguir aquí" }).then((si) => {
+      void confirmar({ titulo: PREGUNTA.titulo, texto: PREGUNTA.texto, confirmar: PREGUNTA.descartar, cancelar: PREGUNTA.quedarse }).then((si) => {
         if (si) seguir();
       });
     },
@@ -35,9 +38,29 @@ export function useMarcarSucio(sucio: Sucio, cambiado: boolean) {
   }, [sucio, cambiado]);
 }
 
-/** `onKeyDown` del formulario: Escape cancela (salvo mientras se envía). */
-export const alEscape = (cancelar: () => void, ocupado: boolean) => (evento: KeyboardEvent) => {
-  if (evento.key !== "Escape" || ocupado) return;
-  evento.preventDefault();
-  cancelar();
-};
+/**
+ * Para el formulario: `cancelar` (su botón "Cancelar") y `alTeclear` (su `onKeyDown`: Escape, salvo
+ * mientras se envía) cierran de inmediato si no hay nada escrito y, si lo hay, preguntan antes.
+ * `dialogo` se pinta junto al formulario.
+ */
+export function useCancelar(sucio: Sucio, alCancelar: () => void, ocupado: boolean) {
+  const [preguntando, setPreguntando] = useState(false);
+  const cancelar = () => (sucio.current ? setPreguntando(true) : alCancelar());
+  const alTeclear = (evento: KeyboardEvent) => {
+    // La tecla que ya atendió otro control (o que cierra una composición del teclado) no cancela.
+    if (evento.key !== "Escape" || ocupado || evento.defaultPrevented || evento.nativeEvent.isComposing) return;
+    evento.preventDefault();
+    cancelar();
+  };
+  const dialogo = preguntando
+    ? createElement(DialogoDescartar, {
+        ...PREGUNTA,
+        alQuedarse: () => setPreguntando(false),
+        alDescartar: () => {
+          setPreguntando(false);
+          alCancelar();
+        },
+      })
+    : null;
+  return { cancelar, alTeclear, dialogo };
+}

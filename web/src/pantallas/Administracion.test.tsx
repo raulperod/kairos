@@ -206,8 +206,13 @@ describe("Administración", () => {
       const cuadro = await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" });
       await usuario.click(within(cuadro).getByRole("button", { name: "Seguir aquí" }));
       expect(within(equipos()).getByLabelText("Nuevo nombre para Ventas")).toHaveValue("Ventas norte");
+      // Escape y «Cancelar» también preguntan: con algo escrito no se cierra solo.
       within(equipos()).getByLabelText("Nuevo nombre para Ventas").focus();
       await usuario.keyboard("{Escape}");
+      await usuario.click(within(await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Seguir aquí" }));
+      expect(within(equipos()).getByLabelText("Nuevo nombre para Ventas")).toHaveValue("Ventas norte");
+      await usuario.click(within(equipos()).getByRole("button", { name: "Cancelar" }));
+      await usuario.click(within(await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Salir sin guardar" }));
       expect(within(equipos()).queryByLabelText("Nuevo nombre para Ventas")).not.toBeInTheDocument();
     });
 

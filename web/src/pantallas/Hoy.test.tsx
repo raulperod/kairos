@@ -492,7 +492,9 @@ describe("Hoy", () => {
       await usuario.click(casilla("Revisar alertas del firewall"));
       expect(anotacion(fila("Revisar alertas del firewall"))).not.toBeInTheDocument();
       await act(async () => respuesta.resolver({ estado: 200, cuerpo: completado(firewall, { atraso: null }) }));
-      expect(await screen.findByText(/marcada como hecha/)).toHaveTextContent(/^Revisar alertas del firewall, 10:30 · 30 min: marcada como hecha/);
+      // Con racha lo dice el aviso, y solo él: la región de las filas no anuncia otra cosa a la vez.
+      expect(await screen.findByText(/hecha la de hoy/)).toHaveTextContent("sin resolver");
+      expect(region()).toBeEmptyDOMElement();
     });
 
     // La respuesta de un PUT trae `atraso: null` (la API no calcula la racha ahí): mientras la
@@ -561,7 +563,7 @@ describe("Hoy", () => {
         });
         await screen.findByText("Revisar alertas del firewall");
         await usuario.click(casilla("Revisar alertas del firewall"));
-        await screen.findByText(/marcada como hecha/);
+        await screen.findByText(/hecha la de hoy/);
         expect(anotacion(fila("Revisar alertas del firewall"))).not.toBeInTheDocument();
         await usuario.click(casilla("Revisar alertas del firewall"));
         await screen.findByText(/vuelve a pendiente/);
@@ -1051,5 +1053,30 @@ describe("Hoy", () => {
       expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2);
       expect(casilla("Revisar el correo del turno")).toBeInTheDocument();
     });
+  });
+});
+
+describe("Hoy: cambio de día", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it("se recarga a la medianoche de Hermosillo, no a la del navegador", async () => {
+    // Un navegador en la Ciudad de México (UTC-6) cambia de día una hora antes que la oficina.
+    vi.stubEnv("TZ", "America/Mexico_City");
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date("2026-11-10T05:50:00Z"));
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+    const { llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]) });
+    await screen.findByText("Revisar el correo del turno");
+
+    vi.setSystemTime(new Date("2026-11-10T06:30:00Z"));
+    act(() => vi.advanceTimersByTime(60_000));
+    expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(1);
+
+    vi.setSystemTime(new Date("2026-11-10T07:01:00Z"));
+    act(() => vi.advanceTimersByTime(60_000));
+    await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2));
   });
 });
