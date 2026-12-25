@@ -114,6 +114,8 @@ pub struct Detalle {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProximaCubierta {
     pub fecha: NaiveDate,
+    /// La titular (la persona ausente); `null` si la serie no la lleva una sola persona.
+    pub cubre_a: Option<String>,
     /// La suplente; `null` si su cuenta ya no existe.
     pub cubierta_por_nombre: Option<String>,
     /// Quien mira es la suplente (por identidad, no por permiso).
@@ -201,6 +203,7 @@ impl Cubiertas {
                 let suplente = self.cobertura.suplente(serie_id, fecha)?;
                 Some(ProximaCubierta {
                     fecha,
+                    cubre_a: self.titulares.get(&serie_id).cloned(),
                     cubierta_por_nombre: nombre_de_suplente(&self.suplentes, suplente),
                     cubierta_por_mi: suplente == actor.id,
                 })

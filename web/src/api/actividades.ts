@@ -279,6 +279,8 @@ export interface PermisosDetalle {
 /** Una próxima fecha que cubre una suplente ("La cubre Ana"). */
 export interface ProximaCubierta {
   fecha: string;
+  /** La persona ausente (la titular). */
+  cubre_a: string | null;
   /** `null` si la cuenta de la suplente ya no existe. */
   cubierta_por_nombre: string | null;
   /** Quien mira es la suplente. */

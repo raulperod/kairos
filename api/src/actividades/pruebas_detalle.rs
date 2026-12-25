@@ -1109,7 +1109,7 @@ fn proximas_cubiertas_dicen_quien_cubre_cada_fecha() {
         );
         assert_eq!(
             valor["proximas_cubiertas"],
-            json!([{ "fecha": "2026-11-10", "cubierta_por_nombre": "Ana", "cubierta_por_mi": mia }]),
+            json!([{ "fecha": "2026-11-10", "cubre_a": "Laura", "cubierta_por_nombre": "Ana", "cubierta_por_mi": mia }]),
             "{actor:?}"
         );
     }
@@ -1118,7 +1118,7 @@ fn proximas_cubiertas_dicen_quien_cubre_cada_fecha() {
     let sin_nombre = datos.detalle(&laura(), None).expect("detalle");
     assert_eq!(
         serde_json::to_value(&sin_nombre.proximas_cubiertas).expect("JSON"),
-        json!([{ "fecha": "2026-11-10", "cubierta_por_nombre": null, "cubierta_por_mi": false }])
+        json!([{ "fecha": "2026-11-10", "cubre_a": "Laura", "cubierta_por_nombre": null, "cubierta_por_mi": false }])
     );
     // Una serie eliminada no tiene próximas, ni cubiertas.
     datos.serie = eliminada(datos.serie.clone());
