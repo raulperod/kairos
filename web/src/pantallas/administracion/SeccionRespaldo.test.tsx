@@ -77,6 +77,19 @@ describe("Administración > Respaldo", () => {
     expect(within(seccion).getByText(/^Último respaldo: .*, por Raúl Pérez$/)).toBeInTheDocument();
   });
 
+  it("el aviso de «Listo» se quita al volver a escribir la contraseña o el código", async () => {
+    const { seccion, usuario } = await comoAdmin({ "POST /api/respaldo": [ARCHIVO, ARCHIVO] });
+    for (const campo of [contrasena, codigo]) {
+      await usuario.type(contrasena(seccion), "correcta");
+      await usuario.type(codigo(seccion), "123456");
+      await usuario.click(boton(seccion));
+      expect(await within(seccion).findByText("Listo: 1.2 MB, 4 318 filas")).toBeInTheDocument();
+      await usuario.type(campo(seccion), "1");
+      expect(within(seccion).queryByText(/^Listo/)).not.toBeInTheDocument();
+      await usuario.clear(campo(seccion));
+    }
+  });
+
   it("respaldo_baja_el_archivo_y_muestra_listo (sin verificación): solo manda la contraseña", async () => {
     const { seccion, usuario, posts } = await comoAdmin({ "POST /api/respaldo": ARCHIVO }, { ...YO_ADMIN, totp_activo: false });
     await usuario.type(contrasena(seccion), "correcta");

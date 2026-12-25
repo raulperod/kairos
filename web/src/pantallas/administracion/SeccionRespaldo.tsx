@@ -30,8 +30,9 @@ type Ultimo = { estado: "cargando" } | { estado: "fallo" } | { estado: "listo"; 
 /**
  * Administración > Respaldo (solo el administrador): para qué sirve, la última descarga y el
  * formulario que pide otra vez la contraseña (y el código, con la verificación en dos pasos
- * activa) para bajar el archivo `.sql`. Al terminar, la contraseña y el código se borran. Al
- * llegar con `#respaldo`, la página baja hasta aquí y el foco va al título.
+ * activa) para bajar el archivo `.sql`. Al terminar, la contraseña y el código se borran; el aviso
+ * de «Listo» se quita en cuanto se vuelve a escribir en ellos. Al llegar con `#respaldo`, la
+ * página baja hasta aquí y el foco va al título.
  */
 export function SeccionRespaldo({ anunciar }: Contexto) {
   const { yo } = useSesion();
@@ -131,6 +132,7 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
           value={contrasena}
           onChange={(e) => {
             setContrasena(e.target.value);
+            setListo(null);
             errores.alCambiar("contrasena");
           }}
           {...errores.deCampo("contrasena")}
@@ -150,6 +152,7 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
             value={codigo}
             onChange={(e) => {
               setCodigo(e.target.value);
+              setListo(null);
               errores.alCambiar("codigo_totp");
             }}
             {...errores.deCampo("codigo_totp")}
