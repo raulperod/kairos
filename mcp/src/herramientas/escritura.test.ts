@@ -532,6 +532,7 @@ describe("posponer_pendiente, omitir_pendiente y comentar_pendiente", () => {
     expect(h?.descripcion).toContain("detalle_pendiente");
     expect(h?.descripcion).toMatch(/reemplaza/i);
     expect(h?.descripcion).toContain("comentario_anterior");
+    expect(h?.descripcion).toContain("En una actividad del equipo, la fecha y su comentario son los mismos para todos");
   });
 
   it.each(["posponer_pendiente", "omitir_pendiente"])(

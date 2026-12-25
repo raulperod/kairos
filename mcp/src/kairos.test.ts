@@ -73,6 +73,16 @@ describe("pedirKairos", () => {
     await expect(intento).rejects.toThrow("Esa subtarea no existe");
   });
 
+  it("404 con `soloSiKairosLoDice` → `noExiste` solo si Kairos dijo eso", async () => {
+    const opciones = { noExiste: "Ese equipo no existe", soloSiKairosLoDice: true };
+    const igual = entorno(() => error(404, "Ese equipo no existe"));
+    await expect(pedirKairos(igual.env, PROPS, "x", "GET", "/api/mcp/cumplimiento", undefined, opciones))
+      .rejects.toThrow("Ese equipo no existe");
+    const otro = entorno(() => error(404, "No se encontró lo que buscas"));
+    await expect(pedirKairos(otro.env, PROPS, "x", "GET", "/api/mcp/cumplimiento", undefined, opciones))
+      .rejects.toThrow("Kairos no pudo atender la petición; intenta de nuevo en un momento");
+  });
+
   it.each([403, 409, 422])("%i → el mensaje de Kairos", async (estado) => {
     const { env } = entorno(() => error(estado, `Mensaje de Kairos ${estado}`));
     const intento = pedirKairos(env, PROPS, "editar_pendiente", "PATCH", "/api/series/9", {});

@@ -128,7 +128,7 @@ const cumplimientoDelEquipo = definir({
     equipo: z
       .union([z.number().int().positive(), z.string().trim().min(1).max(100)])
       .optional()
-      .describe("Nombre (sin distinguir mayúsculas) o id del equipo; un jefe ve solo el suyo"),
+      .describe("Nombre (sin distinguir mayúsculas ni acentos) o id del equipo; un jefe ve solo el suyo"),
   }),
   async ejecutar(kairos, args) {
     const consulta = new URLSearchParams();
@@ -138,7 +138,9 @@ const cumplimientoDelEquipo = definir({
     const texto = consulta.toString();
     const ruta = `/api/mcp/cumplimiento${texto ? `?${texto}` : ""}`;
     // Kairos arma la respuesta solo con cifras (o la lista de equipos): pasa tal cual.
-    return (await kairos.pedir("GET", ruta, undefined, { noExiste: "Ese equipo no existe" })).cuerpo;
+    // El 404 de Kairos dice «Ese equipo no existe»; otro 404 no es del equipo.
+    const opciones = { noExiste: "Ese equipo no existe", soloSiKairosLoDice: true };
+    return (await kairos.pedir("GET", ruta, undefined, opciones)).cuerpo;
   },
 });
 

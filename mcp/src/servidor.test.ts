@@ -87,9 +87,13 @@ describe("tools/list", () => {
     });
     for (const nombre of [
       "editar_pendiente", "completar_pendiente", "reabrir_pendiente", "editar_subtarea", "reordenar_subtareas",
-      "posponer_pendiente", "omitir_pendiente", "comentar_pendiente",
+      "comentar_pendiente",
     ]) {
       expect(porNombre[nombre], nombre).toEqual({ destructiveHint: false, idempotentHint: true, openWorldHint: false });
+    }
+    // Repetirlas da error (ya pospuesta u omitida): no se anuncian como idempotentes.
+    for (const nombre of ["posponer_pendiente", "omitir_pendiente"]) {
+      expect(porNombre[nombre], nombre).toEqual({ destructiveHint: false, idempotentHint: false, openWorldHint: false });
     }
     expect(porNombre.agregar_subtareas).toEqual({
       readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false,

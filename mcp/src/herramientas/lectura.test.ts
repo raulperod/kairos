@@ -154,10 +154,18 @@ describe("cumplimiento_del_equipo", () => {
   });
 
   it("un equipo que no existe → «Ese equipo no existe»; un miembro → el 403 de Kairos", async () => {
-    const sinEquipo = entornoDePrueba({});
+    const sinEquipo = entornoDePrueba({
+      "GET /api/mcp/cumplimiento": () =>
+        Response.json({ error: { codigo: "no_encontrado", mensaje: "Ese equipo no existe" } }, { status: 404 }),
+    });
     const r404 = await llamar(sinEquipo.env, AMBOS, "cumplimiento_del_equipo", { equipo: "Nada" });
     expect(r404.esError).toBe(true);
     expect(r404.texto).toBe("Ese equipo no existe");
+    // Otro 404 (un Kairos sin la ruta) no culpa al equipo.
+    const sinRuta = entornoDePrueba({});
+    const otro404 = await llamar(sinRuta.env, AMBOS, "cumplimiento_del_equipo", { equipo: "Nada" });
+    expect(otro404.esError).toBe(true);
+    expect(otro404.texto).toBe("Kairos no pudo atender la petición; intenta de nuevo en un momento");
     const mensaje = "Solo jefes de equipo y la administración pueden ver el cumplimiento de un equipo.";
     const miembro = entornoDePrueba({
       "GET /api/mcp/cumplimiento": () => Response.json({ error: { codigo: "sin_permiso", mensaje } }, { status: 403 }),

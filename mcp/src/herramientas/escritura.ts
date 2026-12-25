@@ -30,6 +30,8 @@ type Objeto = Record<string, unknown>;
 const CON_INTERVALO = new Set(["diaria", "semanal", "mensual_dia", "mensual_posicion"]);
 
 const ANOTACIONES_IDEMPOTENTE = { destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
+/** Para posponer y omitir: repetirlas no cambia nada, pero la segunda vez Kairos responde con error. */
+const ANOTACIONES_REPETIR_ES_ERROR = { destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 
 /** Días de `inicio` a `limite`, contando los dos (`plazo_dias`); error si no cabe en 1 a 31. */
 function plazoHasta(inicio: string, limite: string): number {
@@ -304,7 +306,7 @@ const posponerPendiente = definir({
     "también si ya se pospuso antes (para moverla otra vez). No se pospone algo completado u omitido. " +
     `${AVISO_EQUIPO} Para volver a la fecha original, usa reabrir_pendiente.`,
   tipo: "escritura",
-  anotaciones: ANOTACIONES_IDEMPOTENTE,
+  anotaciones: ANOTACIONES_REPETIR_ES_ERROR,
   entrada: z.strictObject({
     actividad_id: actividadId,
     fecha: fechaOriginal,
@@ -327,7 +329,7 @@ const omitirPendiente = definir({
     `se pospuso. No se omite algo completado ni algo ya omitido. ${AVISO_EQUIPO} Para deshacerlo, ` +
     "usa reabrir_pendiente.",
   tipo: "escritura",
-  anotaciones: ANOTACIONES_IDEMPOTENTE,
+  anotaciones: ANOTACIONES_REPETIR_ES_ERROR,
   entrada: z.strictObject({
     actividad_id: actividadId,
     fecha: fechaOriginal,
@@ -348,7 +350,9 @@ const comentarPendiente = definir({
     "comentario y este REEMPLAZA al anterior: antes, lee el actual con detalle_pendiente (con esa " +
     "`fecha`) y, si quieres conservarlo, inclúyelo en el texto nuevo. La respuesta trae " +
     "`comentario_anterior` (el texto reemplazado, o null). `fecha` es la fecha original de la " +
-    "ocurrencia (AAAA-MM-DD, día de America/Hermosillo). El comentario no puede quedar vacío.",
+    "ocurrencia (AAAA-MM-DD, día de America/Hermosillo). El comentario no puede quedar vacío. En una " +
+    "actividad del equipo, la fecha y su comentario son los mismos para todos sus integrantes: lo ven y " +
+    "lo reemplazan todos, como en la app.",
   tipo: "escritura",
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({

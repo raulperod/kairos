@@ -15,6 +15,11 @@ const ENCABEZADO_HOY = "X-Kairos-Hoy";
 export interface OpcionesDePeticion {
   /** Mensaje del 404 cuando lo que no existe no es una actividad (p. ej. una subtarea). */
   noExiste?: string;
+  /**
+   * Con `true`, `noExiste` se usa solo si Kairos responde ese mismo mensaje; otro 404 (una ruta
+   * que ese Kairos aún no tiene, p. ej. si el MCP se desplegó antes) da el mensaje genérico.
+   */
+  soloSiKairosLoDice?: boolean;
 }
 
 /** Respuesta 2xx de Kairos, ya leída. */
@@ -70,7 +75,8 @@ async function leerJson(respuesta: Response): Promise<unknown> {
 
 /**
  * `metodo` + `ruta` en Kairos como la conexión de `props`, desde `herramienta`. Devuelve la
- * respuesta 2xx; si no, lanza: 401 → [`ErrorDeConexion`], 404 → `opciones.noExiste` o «Esa actividad no existe»,
+ * respuesta 2xx; si no, lanza: 401 → [`ErrorDeConexion`], 404 → `opciones.noExiste` o «Esa actividad no existe»
+ * (con `soloSiKairosLoDice`, el genérico si Kairos dijo otra cosa),
  * 403/409/422 → el mensaje de Kairos, 429 → [`ErrorDeLimite`] con su `Retry-After`; lo demás,
  * un mensaje genérico.
  */
@@ -108,6 +114,9 @@ export async function pedirKairos(
     case 401:
       throw new ErrorDeConexion();
     case 404:
+      if (opciones?.soloSiKairosLoDice && mensajeDeKairos(datos) !== opciones.noExiste) {
+        throw new ErrorDeHerramienta(MENSAJE_FALLA);
+      }
       throw new ErrorDeHerramienta(opciones?.noExiste ?? MENSAJE_NO_EXISTE);
     case 429: {
       const segundos = Number.parseInt(respuesta.headers.get("Retry-After") ?? "", 10);
