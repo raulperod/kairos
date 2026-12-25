@@ -11,6 +11,8 @@ interface Props {
    * nada: el cuadro solo se cierra con su propio botón.
    */
   alCancelar?(): void;
+  /** Hay algo escrito que se perdería: el clic en el velo no cancela (Escape sí). */
+  protegido?: boolean;
   /** Dónde empieza el foco (si no, en el primer botón). */
   focoInicial?: RefObject<HTMLElement | null>;
   children: ReactNode;
@@ -33,7 +35,7 @@ const ENFOCABLES = "button:not(:disabled), [href], input:not(:disabled), select:
  *   una cancelación si hay `alCancelar`; si no (un secreto), el cuadro se vuelve a abrir;
  * - al cerrarse, el foco vuelve a donde estaba al abrirse.
  */
-export function Modal({ rol, idTitulo, idDescripcion, alCancelar, focoInicial, children }: Props) {
+export function Modal({ rol, idTitulo, idDescripcion, alCancelar, protegido = false, focoInicial, children }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const cancelar = useRef(alCancelar);
   cancelar.current = alCancelar;
@@ -137,7 +139,7 @@ export function Modal({ rol, idTitulo, idDescripcion, alCancelar, focoInicial, c
       onClick={(evento) => {
         const enVelo = pulsadoEnVelo.current && evento.target === evento.currentTarget;
         pulsadoEnVelo.current = false;
-        if (enVelo) cancelar.current?.();
+        if (enVelo && !protegido) cancelar.current?.();
       }}
     >
       <div className="dialogo">{children}</div>

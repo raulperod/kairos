@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Boton } from "./Boton";
 import { CampoArea } from "./Campo";
+import { AYUDA_SENSIBLE } from "./textos";
 
 /** Máximo de la API (`COMENTARIO_MAXIMO`). */
 export const COMENTARIO_MAXIMO = 1000;
@@ -51,8 +52,7 @@ export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guar
         onChange={(e) => setTexto(e.target.value)}
         ayuda={
           <>
-            No captures datos sensibles de casos u operaciones en títulos y comentarios. Lo verá tu jefe de equipo y puede
-            ir en los correos de aviso.
+            {AYUDA_SENSIBLE}
             {quedan <= AVISAR_DESDE && <span className="evidencia__cuenta">{quedan === 1 ? "Queda 1 carácter" : `Quedan ${quedan} caracteres`}</span>}
           </>
         }

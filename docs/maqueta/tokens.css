@@ -127,10 +127,17 @@
   --sombra-alzada: 0 1px 2px rgba(22, 32, 28, 0.08), 0 6px 16px rgba(22, 32, 28, 0.06);
   --sombra-barra: 0 -1px 0 rgba(24, 52, 44, 0.16), 0 -4px 12px rgba(22, 32, 28, 0.05);
 
+  /* Capas: la barra de navegación y los menús que flotan sobre el contenido. */
+  --z-barra: 2;
+  --z-menu: 5;
+
   /* Movimiento. */
   --d-rapida: 120ms;
   --d-media: 200ms;
   --d-pulso: 1400ms;
+  /* Espera antes de mostrar "guardando": si el servidor responde antes, no se ve nada. No es
+     movimiento, así que no se anula con el movimiento reducido. */
+  --espera-lenta: 400ms;
   --curva-salida: cubic-bezier(0.16, 1, 0.3, 1);
 }
 

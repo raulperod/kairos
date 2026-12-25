@@ -5,8 +5,10 @@ import { diaSemanaCorto, fechaSinAnio, sumarDias } from "../fechas";
 import { Alerta } from "./Alerta";
 import { Boton } from "./Boton";
 import { Campo, CampoArea } from "./Campo";
+import { Giro } from "./Giro";
 import { Icono, type NombreIcono } from "./Icono";
 import { Modal } from "./Modal";
+import { AYUDA_SENSIBLE } from "./textos";
 import { useErroresDeCampo } from "./useErroresDeCampo";
 
 /** Máximo de la API (`MOTIVO_MAXIMO`). */
@@ -62,7 +64,7 @@ export function DialogoPosponer({ item, fechaHoy, alPosponer, alCerrar, filaGuar
           )}
         </>
       }
-      ayudaMotivo="Obligatorio. Lo verá tu jefe de equipo y puede ir en los correos de aviso: no captures datos sensibles."
+      ayudaMotivo={`Obligatorio. ${AYUDA_SENSIBLE}`}
       boton="Posponer"
       icono="pospuesta"
       cuadro={cuadro}
@@ -149,7 +151,7 @@ export function CuadroConMotivo<C extends string>({ titulo, item, fechaTexto, ay
   }
 
   return (
-    <Modal rol="dialog" idTitulo={`${id}-titulo`} alCancelar={() => !enviando && alCerrar()}>
+    <Modal rol="dialog" idTitulo={`${id}-titulo`} protegido={motivo.trim() !== ""} alCancelar={() => !enviando && alCerrar()}>
       <h2 className="dialogo__titulo" id={`${id}-titulo`}>
         {titulo}
       </h2>
@@ -177,7 +179,7 @@ export function CuadroConMotivo<C extends string>({ titulo, item, fechaTexto, ay
         {errores.aviso && <Alerta id={`${id}-aviso`} titulo={errores.aviso.titulo} />}
         {esperando && (
           <p className="dialogo__espera" id={`${id}-espera`}>
-            <span className="boton__giro" aria-hidden="true" />
+            <Giro tamano="chico" />
             Guardando un cambio anterior…
           </p>
         )}

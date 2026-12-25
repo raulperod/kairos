@@ -21,6 +21,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { ProveedorAlcance } from "./alcance/ProveedorAlcance";
 import { precargarHoy } from "./api/precarga";
+import { FalloDePagina } from "./componentes/FalloDePagina";
 import { registrarServiceWorker } from "./notificaciones/registro";
 import { Rutas } from "./rutas";
 import { ProveedorSesion } from "./sesion/ProveedorSesion";
@@ -41,6 +42,8 @@ if (!raiz) throw new Error("Falta el elemento #raiz en index.html");
 const enrutador = createBrowserRouter([
   {
     path: "*",
+    // Sin esto, un fallo de render muestra la pantalla en inglés de React Router.
+    errorElement: <FalloDePagina />,
     element: (
       <ProveedorSesion>
         <ProveedorAlcance>

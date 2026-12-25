@@ -150,12 +150,12 @@ describe("Administración > Respaldo", () => {
     await usuario.type(codigo(seccion), "123456");
     const elBoton = boton(seccion);
     await usuario.dblClick(elBoton);
-    await waitFor(() => expect(elBoton).toBeDisabled());
+    await waitFor(() => expect(elBoton).toHaveAttribute("aria-disabled", "true"));
     expect(posts()).toHaveLength(1);
 
     respuesta.resolver(ARCHIVO);
     expect(await within(seccion).findByText("Listo: 1.2 MB, 4 318 filas")).toBeInTheDocument();
-    expect(elBoton).toBeEnabled();
+    expect(elBoton).not.toHaveAttribute("aria-disabled");
     expect(posts()).toHaveLength(1);
   });
 

@@ -1,6 +1,7 @@
 import type { Item } from "../api/actividades";
 import type { ErrorApi } from "../api/cliente";
 import { CuadroConMotivo, fechaTecleada, useCuadroConMotivo } from "./DialogoPosponer";
+import { AYUDA_SENSIBLE } from "./textos";
 
 interface Props {
   item: Item;
@@ -27,7 +28,7 @@ export function DialogoOmitir({ item, alOmitir, alCerrar, filaGuardando }: Props
           . Las demás fechas siguen igual.
         </>
       }
-      ayudaMotivo="Obligatorio. Escríbelo para poder omitirla."
+      ayudaMotivo={`Obligatorio. ${AYUDA_SENSIBLE}`}
       placeholder="Por ejemplo: el servidor está en mantenimiento"
       boton="Omitir"
       icono="omitir"

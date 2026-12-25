@@ -332,7 +332,7 @@ describe("NuevaActividad", () => {
     await usuario.click(guardar());
     await usuario.type(screen.getByLabelText("Título"), "{Enter}");
     expect(cuerpos(llamadas)).toHaveLength(1);
-    expect(guardar()).toBeDisabled();
+    expect(guardar()).toHaveAttribute("aria-disabled", "true");
     respuesta.resolver(SERIE_CREADA);
     await vi.waitFor(() => expect(rutaActual()).toBe("/"));
   });

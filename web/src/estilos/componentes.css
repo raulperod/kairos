@@ -100,16 +100,24 @@
 }
 
 .boton:disabled,
-.boton[aria-disabled="true"] {
+.boton[aria-disabled="true"]:not([aria-busy="true"]) {
   background: var(--campo);
   border-color: var(--regla);
   color: var(--tinta-apagada);
   cursor: not-allowed;
 }
 
-/* Nuevo: un botón ocupado (enviando) no es un botón deshabilitado sin más. */
+/* Ocupado ("Guardando…", "Generando…") no es deshabilitado: conserva su color y lleva el giro. El
+   secundario se hunde en `campo` con tinta legible (DESIGN.md, botón "Generando…"). */
 .boton[aria-busy="true"] {
   cursor: progress;
+}
+
+.boton--secundario[aria-busy="true"],
+.boton--secundario[aria-busy="true"]:hover {
+  background: var(--campo);
+  border-color: var(--regla-fuerte);
+  color: var(--tinta-2);
 }
 
 .boton--texto:disabled {
@@ -117,15 +125,48 @@
   border-color: transparent;
 }
 
-/* Nuevo: giro dentro del botón mientras se envía (mismo trazo que .casilla__giro). */
-.boton__giro {
-  width: var(--icono-chico);
-  height: var(--icono-chico);
+/* ---------- Giro (uno solo; ver componentes/Giro.tsx) ---------- */
+
+/* `.boton__giro`, `.cargando__giro` y `.casilla__giro` son alias mientras las pantallas migran. */
+.giro,
+.boton__giro,
+.cargando__giro,
+.casilla__giro {
+  width: var(--icono);
+  height: var(--icono);
   flex: none;
   border: var(--borde-foco) solid var(--regla-fuerte);
   border-top-color: var(--impresa);
   border-radius: var(--radio-pleno);
   animation: girar var(--d-pulso) linear infinite;
+}
+
+.giro--chico,
+.boton__giro {
+  width: var(--icono-chico);
+  height: var(--icono-chico);
+}
+
+.cargando__giro,
+.casilla__giro {
+  width: var(--caja-casilla);
+  height: var(--caja-casilla);
+}
+
+/* Sobre la tinta impresa del primario, el giro toma el color del texto. */
+.boton--primario .giro,
+.boton--primario .boton__giro {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .giro,
+  .boton__giro,
+  .cargando__giro,
+  .casilla__giro {
+    animation: none;
+  }
 }
 
 /* ---------- Campos ---------- */
@@ -267,7 +308,7 @@
   align-items: center;
   min-height: var(--tactil);
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--peso-fuerte);
 }
 
 /* ---------- Interruptor de tema ---------- */
@@ -345,20 +386,62 @@
   font-size: var(--t-dato);
 }
 
-.cargando__giro {
-  width: var(--caja-casilla);
-  height: var(--caja-casilla);
-  border: var(--borde-foco) solid var(--regla-fuerte);
-  border-top-color: var(--impresa);
-  border-radius: var(--radio-pleno);
-  animation: girar var(--d-pulso) linear infinite;
+/* `Cargando`: si responde antes de la espera, no se ve nada (`mostrar-tarde`, de app.css). */
+.cargando--tarde {
+  opacity: 0;
+  animation: mostrar-tarde 1ms var(--espera-lenta) forwards;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .boton__giro,
-  .cargando__giro {
-    animation: none;
-  }
+/* `Fallo` dentro de una `.hoja__tarjeta`: sin caja dentro de caja. */
+.fallo--plano {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* ---------- Aviso con acciones (componentes/AvisoAccion.tsx) ---------- */
+
+.aviso-accion {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: var(--e-5);
+  padding-block: var(--e-1);
+}
+
+.aviso-accion__texto {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.aviso-accion__botones {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  margin-left: auto;
+}
+
+/* El icono del botón de cerrar va en tinta, no en la impresa del icono de la nota. */
+.aviso-accion__botones .icono {
+  color: inherit;
+}
+
+/* ---------- Títulos de sección ---------- */
+
+.seccion__titulo {
+  font-size: var(--t-encabezado);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-justa);
+  letter-spacing: var(--espaciado-encabezado);
+  color: var(--tinta);
+}
+
+.seccion__subtitulo {
+  font-size: var(--t-dato);
+  font-weight: var(--peso-fuerte);
+  line-height: var(--interlinea-fila);
+  color: var(--tinta-2);
 }
 
 /* ---------- Nuevo (Tarea 23): piezas de Mi cuenta y Administración ---------- */

@@ -84,9 +84,10 @@ fieldset.formulario__grupo {
 }
 
 /* En celular "Guardar" queda a la mano sobre la barra de navegación: el formulario es largo y
-   antes había que bajar hasta el final para encontrarlo. Va de orilla a orilla de la tarjeta. */
+   antes había que bajar hasta el final para encontrarlo. Va de orilla a orilla de la tarjeta.
+   Solo en el formulario de página (el que es la tarjeta); los formularios en línea no se pegan. */
 @container app (max-width: 47.99rem) {
-  .formulario__acciones {
+  form.hoja__tarjeta > .formulario__acciones {
     position: sticky;
     bottom: var(--barra-inferior);
     z-index: 1;
@@ -94,6 +95,17 @@ fieldset.formulario__grupo {
     padding: var(--e-3) var(--e-4);
     background: var(--tarjeta);
     box-shadow: var(--sombra-barra);
+  }
+}
+
+/* Al enfocar un campo (o el primero con error), que no quede bajo la navegación ni la barra fija. */
+@media (max-width: 47.99rem) {
+  html {
+    scroll-padding-bottom: var(--barra-inferior);
+  }
+
+  html:has(form.hoja__tarjeta > .formulario__acciones) {
+    scroll-padding-bottom: calc(var(--barra-inferior) + var(--tactil) + var(--e-6));
   }
 }
 

@@ -3,8 +3,11 @@ import { Boton } from "./Boton";
 import { Icono, type NombreIcono } from "./Icono";
 import { Modal } from "./Modal";
 
-/** Lo que se pregunta: título (una pregunta), consecuencia, el texto del botón que confirma y, si se quiere, su icono. */
-export type Pregunta = { titulo: string; texto: string; confirmar: string; icono?: NombreIcono };
+/**
+ * Lo que se pregunta: título (una pregunta), consecuencia, el texto del botón que confirma (con
+ * icono si se quiere) y el del botón que no hace nada (`cancelar`, por omisión "Cancelar").
+ */
+export type Pregunta = { titulo: string; texto: string; confirmar: string; icono?: NombreIcono; cancelar?: string };
 
 interface Props extends Pregunta {
   alResponder(confirmado: boolean): void;
@@ -12,14 +15,14 @@ interface Props extends Pregunta {
 
 /**
  * Confirmación de una acción delicada: un `alertdialog` modal (`Modal`). El foco empieza en
- * "Cancelar"; Escape y un clic en el velo cancelan; al cerrarse, el foco vuelve a donde estaba.
+ * el botón que no hace nada; Escape y un clic en el velo cancelan; al cerrarse, el foco vuelve a donde estaba.
  */
-export function Dialogo({ titulo, texto, confirmar, icono, alResponder }: Props) {
+export function Dialogo({ titulo, texto, confirmar, icono, cancelar = "Cancelar", alResponder }: Props) {
   const id = useId();
-  const cancelar = useRef<HTMLButtonElement>(null);
+  const quedarse = useRef<HTMLButtonElement>(null);
 
   return (
-    <Modal rol="alertdialog" idTitulo={`${id}-titulo`} idDescripcion={`${id}-texto`} focoInicial={cancelar} alCancelar={() => alResponder(false)}>
+    <Modal rol="alertdialog" idTitulo={`${id}-titulo`} idDescripcion={`${id}-texto`} focoInicial={quedarse} alCancelar={() => alResponder(false)}>
       <h2 className="dialogo__titulo" id={`${id}-titulo`}>
         {titulo}
       </h2>
@@ -27,8 +30,8 @@ export function Dialogo({ titulo, texto, confirmar, icono, alResponder }: Props)
         {texto}
       </p>
       <div className="dialogo__acciones">
-        <Boton variante="secundario" ref={cancelar} onClick={() => alResponder(false)}>
-          Cancelar
+        <Boton variante="secundario" ref={quedarse} onClick={() => alResponder(false)}>
+          {cancelar}
         </Boton>
         <Boton onClick={() => alResponder(true)}>
           {icono && <Icono nombre={icono} />}
@@ -52,6 +55,7 @@ export function useConfirmacion() {
       texto={pendiente.texto}
       confirmar={pendiente.confirmar}
       icono={pendiente.icono}
+      cancelar={pendiente.cancelar}
       alResponder={(confirmado) => {
         setPendiente(null);
         pendiente.resolver(confirmado);

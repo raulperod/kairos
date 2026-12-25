@@ -178,7 +178,7 @@ describe("Hoy", () => {
       const formulario = await screen.findByRole("form", { name: "Comentario de evidencia" });
       // El aviso de datos sensibles de la especificación, como ayuda del campo (se lee al enfocarlo).
       expect(within(formulario).getByLabelText("Comentario de evidencia (opcional)")).toHaveAccessibleDescription(
-        "No captures datos sensibles de casos u operaciones en títulos y comentarios. Lo verá tu jefe de equipo y puede ir en los correos de aviso.",
+        "Lo verá tu jefe de equipo y queda en el historial: no captures datos sensibles.",
       );
       expect(await screen.findByText(/marcada como hecha/)).toBeInTheDocument();
 

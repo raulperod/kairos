@@ -1,6 +1,8 @@
+import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { ErrorApi } from "../api/cliente";
 import { Boton } from "./Boton";
+import { Giro } from "./Giro";
 import { Icono } from "./Icono";
 
 /** Esqueleto mientras carga "Hoy" (sin pulso si se pide movimiento reducido). */
@@ -40,6 +42,20 @@ export function VistaCargando() {
   );
 }
 
+/**
+ * No hay nada que mostrar: título y, si se quiere, una línea y una acción. `plano` es para dentro de
+ * una charola o una tarjeta (sin marco propio).
+ */
+export function Vacio({ titulo, texto, accion, plano = false }: { titulo: string; texto?: string; accion?: ReactNode; plano?: boolean }) {
+  return (
+    <div className={plano ? "vacio vacio--plano" : "vacio"}>
+      <p className="vacio__titulo">{titulo}</p>
+      {texto && <p className="vacio__texto">{texto}</p>}
+      {accion}
+    </div>
+  );
+}
+
 /** Sin nada atrasado ni para hoy: lo dice y ofrece crear una actividad. */
 export function VistaVacia({
   titulo = "No tienes actividades para hoy",
@@ -49,14 +65,26 @@ export function VistaVacia({
   texto?: string;
 }) {
   return (
-    <div className="vacio">
-      <p className="vacio__titulo">{titulo}</p>
-      <p className="vacio__texto">{texto}</p>
-      <Link className="boton boton--secundario" to="/nueva">
-        <Icono nombre="mas" />
-        Nueva actividad
-      </Link>
-    </div>
+    <Vacio
+      titulo={titulo}
+      texto={texto}
+      accion={
+        <Link className="boton boton--secundario" to="/nueva">
+          <Icono nombre="mas" />
+          Nueva actividad
+        </Link>
+      }
+    />
+  );
+}
+
+/** Cargando algo: giro y texto, que solo se ven si tarda más de `--espera-lenta`. */
+export function Cargando({ texto }: { texto: string }) {
+  return (
+    <p className="cargando cargando--tarde" role="status">
+      <Giro />
+      <span>{texto}</span>
+    </p>
   );
 }
 
@@ -65,14 +93,27 @@ export function motivoDelFallo(error: ErrorApi): string {
   return error.codigo === "red" ? "Revisa tu conexión a la red de la oficina e inténtalo de nuevo." : error.mensaje;
 }
 
-/** No se pudo cargar la lista. "Reintentar" repite la petición (no recarga la página). */
-export function VistaFallo({ error, alReintentar }: { error: ErrorApi; alReintentar(): void }) {
+interface PropsFallo {
+  /** Qué no se pudo hacer, con punto final. */
+  titulo: string;
+  error: ErrorApi;
+  /** "Reintentar" repite la petición (no recarga la página). */
+  alReintentar(): void;
+  /** Si el título es un encabezado de la pantalla, su nivel; sin él, es un párrafo. */
+  nivel?: 1 | 2 | 3;
+  /** Dentro de una `.hoja__tarjeta`: sin caja propia. */
+  plano?: boolean;
+}
+
+/** No se pudo cargar algo: título con icono, el motivo y "Reintentar". */
+export function Fallo({ titulo, error, alReintentar, nivel, plano = false }: PropsFallo) {
+  const Titulo = nivel ? (`h${nivel}` as const) : "p";
   return (
-    <div className="fallo" role="alert">
-      <p className="fallo__titulo">
+    <div className={plano ? "fallo fallo--plano" : "fallo"} role="alert">
+      <Titulo className="fallo__titulo">
         <Icono nombre="alerta" />
-        No se pudo cargar tu lista.
-      </p>
+        {titulo}
+      </Titulo>
       <p className="fallo__texto">{motivoDelFallo(error)}</p>
       <Boton onClick={alReintentar}>
         <Icono nombre="reintentar" />
@@ -80,4 +121,9 @@ export function VistaFallo({ error, alReintentar }: { error: ErrorApi; alReinten
       </Boton>
     </div>
   );
+}
+
+/** No se pudo cargar la lista de "Hoy". */
+export function VistaFallo({ error, alReintentar }: { error: ErrorApi; alReintentar(): void }) {
+  return <Fallo titulo="No se pudo cargar tu lista." error={error} alReintentar={alReintentar} />;
 }

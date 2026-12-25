@@ -131,7 +131,7 @@ describe("Entrar", () => {
     const { usuario, enviarCredenciales, posts } = await enEntrar(() => respuesta.promesa);
     await enviarCredenciales();
     const boton = screen.getByRole("button", { name: /Entrando/ });
-    expect(boton).toBeDisabled();
+    expect(boton).toHaveAttribute("aria-disabled", "true");
     await usuario.click(boton);
     await usuario.type(screen.getByLabelText("Contraseña"), "{Enter}");
     expect(posts()).toHaveLength(1);

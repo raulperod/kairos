@@ -51,8 +51,9 @@ proyectos.
 ## Operating Context
 
 Oficina en horario laboral. Las actividades pueden referirse a casos u operaciones
-delicados; los títulos y comentarios viajan en correos de aviso, por lo que los
-formularios llevan un aviso para no capturar datos sensibles. La red de la oficina tiene
+delicados; los títulos viajan en correos de aviso (las descripciones, comentarios y motivos
+no) y el jefe de equipo ve lo capturado, por lo que los formularios llevan un aviso para no
+capturar datos sensibles. La red de la oficina tiene
 restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
 
 ## Capabilities and Constraints

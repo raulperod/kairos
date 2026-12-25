@@ -419,32 +419,6 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   }
 }
 
-/* Ocupado: no es un botón deshabilitado sin más (gana a `.boton[aria-disabled]` de componentes.css). */
-.exportar .boton[aria-busy="true"] {
-  background: var(--campo);
-  border-color: var(--regla-fuerte);
-  color: var(--tinta-2);
-  cursor: progress;
-}
-
-.giro {
-  width: var(--icono);
-  height: var(--icono);
-  flex: none;
-  border: var(--borde-foco) solid var(--regla-fuerte);
-  border-top-color: var(--impresa);
-  border-radius: var(--radio-pleno);
-  animation: girar 900ms linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .giro {
-    animation: none;
-    border-top-color: var(--regla-fuerte);
-    border-right-color: var(--impresa);
-  }
-}
-
 /* ==========================================================================
    Pestañas Historial / Estadísticas y la charola
    ========================================================================== */
