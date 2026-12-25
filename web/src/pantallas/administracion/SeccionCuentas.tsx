@@ -1,18 +1,19 @@
 import { useRef, useState } from "react";
 import { type Cuenta, type CuentaCreada, type Equipo, restablecerContrasena, restablecerTotp } from "../../api/administracion";
 import { aErrorApi } from "../../api/cliente";
-import { Alerta } from "../../componentes/Alerta";
+import { useAvisoAccion } from "../../componentes/AvisoAccion";
 import { Boton } from "../../componentes/Boton";
 import { useConfirmacion } from "../../componentes/Dialogo";
+import { motivoDelFallo } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { SecretoUnaVez } from "../../componentes/SecretoUnaVez";
 import { useFoco } from "../../componentes/useFoco";
 import { useSesion } from "../../sesion/ProveedorSesion";
-import type { Contexto } from "../Administracion";
+import { useEnLinea } from "./enLinea";
 import { FilaCuenta } from "./FilaCuenta";
 import { FormularioCuenta } from "./FormularioCuenta";
 
-interface Props extends Contexto {
+interface Props {
   cuentas: Cuenta[];
   equipos: Equipo[];
   yoId: number;
@@ -54,11 +55,12 @@ function agrupar(cuentas: Cuenta[], equipos: Equipo[]): Grupo[] {
  * restablecer el acceso. La contraseña temporal vive solo en el estado de esta sección mientras se muestra; mientras
  * está a la vista no se puede pedir otra (para no perderla al sustituirla).
  */
-export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, ...contexto }: Props) {
-  const { anunciar } = contexto;
+export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar }: Props) {
+  const { aviso, mostrar: anunciar } = useAvisoAccion();
+  const enLinea = useEnLinea();
   const { recargar } = useSesion();
-  const [alta, setAlta] = useState(false);
-  const [editando, setEditando] = useState<number | null>(null);
+  /** El único formulario abierto: el alta, la edición de una cuenta o ninguno. */
+  const [abierto, setAbierto] = useState<"alta" | number | null>(null);
   const [temporal, setTemporal] = useState<Temporal | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -66,9 +68,15 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
   const { confirmar, dialogo } = useConfirmacion();
   const { refs, enfocar } = useFoco<string>();
 
+  const abrir = (cual: "alta" | number) =>
+    enLinea.salir(() => {
+      setError(null);
+      setAbierto(cual);
+    });
+
   function creada({ contrasena_temporal, ...cuenta }: CuentaCreada) {
     alAgregar(cuenta);
-    setAlta(false);
+    setAbierto(null);
     setTemporal({ nombre: cuenta.nombre, valor: contrasena_temporal });
     anunciar(`Cuenta de ${cuenta.nombre} creada.`);
   }
@@ -80,7 +88,8 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
       // La propia cuenta: la barra (y la sesión) muestran el nombre nuevo.
       if (cambiada.id === yoId) void recargar().catch(() => undefined);
     }
-    setEditando(null);
+    setAbierto(null);
+    setError(null);
     enfocar(`editar-${id}`);
   }
 
@@ -99,7 +108,7 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
       if (que === "contrasena") {
         const { contrasena_temporal } = await restablecerContrasena(cuenta.id);
         alCambiar({ ...cuenta, debe_cambiar_contrasena: true, bloqueado: false });
-        setEditando(null);
+        setAbierto(null);
         setTemporal({ nombre: cuenta.nombre, valor: contrasena_temporal });
         anunciar(`Contraseña de ${cuenta.nombre} restablecida.`);
       } else {
@@ -110,7 +119,7 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
       }
     } catch (causa) {
       if (aErrorApi(causa).estado !== 401) {
-        setError(aErrorApi(causa).mensaje);
+        setError(motivoDelFallo(aErrorApi(causa)));
         enfocar("error");
       }
     } finally {
@@ -122,14 +131,15 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
   return (
     <section className="formulario__grupo admin__seccion" id="cuentas" aria-labelledby="admin-cuentas">
       <div className="admin__cabeza">
-        <h2 className="formulario__titulo" id="admin-cuentas">
+        <h2 className="seccion__titulo" id="admin-cuentas">
           Cuentas
         </h2>
-        <Boton variante="secundario" ref={refs("nueva")} disabled={alta || temporal !== null} onClick={() => setAlta(true)}>
+        <Boton variante="secundario" ref={refs("nueva")} disabled={abierto === "alta" || temporal !== null} onClick={() => abrir("alta")}>
           <Icono nombre="mas" />
           Nueva cuenta
         </Boton>
       </div>
+      {aviso}
       {temporal && (
         <SecretoUnaVez
           titulo={`Contraseña temporal de ${temporal.nombre}`}
@@ -144,28 +154,27 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
           }}
         />
       )}
-      {error && <Alerta id="admin-cuentas-error" ref={refs("error")} titulo={error} />}
-      {alta && (
+      {abierto === "alta" && (
         <FormularioCuenta
           equipos={equipos}
           alCrear={creada}
           alCancelar={() => {
-            setAlta(false);
+            setAbierto(null);
             enfocar("nueva");
           }}
           confirmar={confirmar}
-          {...contexto}
+          sucio={enLinea.sucio}
         />
       )}
       {agrupar(cuentas, equipos).map((grupo) => (
         <section key={grupo.clave} className="admin__grupo" aria-labelledby={`grupo-${grupo.clave}`}>
-          <h3 className="cuenta__subtitulo" id={`grupo-${grupo.clave}`}>
+          <h3 className="seccion__subtitulo" id={`grupo-${grupo.clave}`}>
             {grupo.titulo}
           </h3>
           <ul className="lista">
             {grupo.cuentas.map((cuenta) => (
-              <FilaCuenta key={cuenta.id} cuenta={cuenta} propia={cuenta.id === yoId} refEditar={refs(`editar-${cuenta.id}`)} alEditar={() => setEditando(cuenta.id)}>
-                {editando === cuenta.id && (
+              <FilaCuenta key={cuenta.id} cuenta={cuenta} propia={cuenta.id === yoId} refEditar={refs(`editar-${cuenta.id}`)} alEditar={() => abrir(cuenta.id)}>
+                {abierto === cuenta.id && (
                   <FormularioCuenta
                     cuenta={cuenta}
                     propia={cuenta.id === yoId}
@@ -176,7 +185,9 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
                     alCancelar={() => cerrarEdicion(cuenta.id)}
                     alRestablecer={(que) => void restablecer(cuenta, que)}
                     confirmar={confirmar}
-                    {...contexto}
+                    sucio={enLinea.sucio}
+                    errorAcceso={error}
+                    refError={refs("error")}
                   />
                 )}
               </FilaCuenta>
@@ -185,6 +196,7 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar, .
         </section>
       ))}
       {dialogo}
+      {enLinea.dialogo}
     </section>
   );
 }

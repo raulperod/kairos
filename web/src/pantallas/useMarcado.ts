@@ -16,7 +16,7 @@ const filaOcupada = () => new ErrorApi(0, "ocupada", MENSAJE_OCUPADA);
  * `completar`); `comentar`: el que se abre desde el menú (acción `comentar`, en cualquier estado).
  * Marcar no manda comentario: la API conserva la nota que la fila ya tuviera.
  */
-export type Comentarios = Record<string, { modo: ModoComentario; guardando: boolean }>;
+export type Comentarios = Record<string, { modo: ModoComentario; guardando: boolean; sucio?: boolean; abierto?: boolean }>;
 export type ModoComentario = "evidencia" | "comentar";
 
 /** Lo que `useMarcado` necesita de la lista (`useVistaHoy`) y de la pantalla. */
@@ -40,6 +40,11 @@ interface Opciones {
   enfocar(clave: string): void;
   /** Lo mismo, pero solo si el foco sigue en su comentario o en ningún control (al terminar de guardarlo). */
   enfocarSiLibre(clave: string): void;
+  /**
+   * El comentario de evidencia se ofrece plegado (una línea; `abrirEvidencia` lo abre): así la
+   * oferta no empuja la lista y puede quedarse en varias filas a la vez.
+   */
+  ofertasPlegadas?: boolean;
 }
 
 const quitar = <T>(registro: Record<string, T>, clave: string) => {
@@ -48,8 +53,17 @@ const quitar = <T>(registro: Record<string, T>, clave: string) => {
   return resto;
 };
 
-/** Deja solo los comentarios que se están guardando (los demás se cierran). */
-const soloGuardando = (comentarios: Comentarios) => Object.fromEntries(Object.entries(comentarios).filter(([, c]) => c.guardando));
+/**
+ * Al marcar otra fila se cierran los comentarios sin cambios: el que se está guardando y el que
+ * tiene algo escrito se quedan. Con `plegadas`, las ofertas de evidencia vuelven a su línea.
+ */
+const alSeguir = (comentarios: Comentarios, plegadas: boolean): Comentarios =>
+  Object.fromEntries(
+    Object.entries(comentarios).flatMap(([clave, c]): [string, Comentarios[string]][] => {
+      if (c.guardando || c.sucio) return [[clave, c]];
+      return plegadas && c.modo === "evidencia" ? [[clave, { ...c, abierto: false }]] : [];
+    }),
+  );
 
 /** Con estos fallos el cuadro de posponer u omitir se cierra (la lista se recarga o la sesión cayó). */
 export const cierraElCuadro = (error: ErrorApi) => error.estado === 409 || error.estado === 404 || error.estado === 401;
@@ -66,13 +80,13 @@ export const cierraElCuadro = (error: ErrorApi) => error.estado === 409 || error
  * Cada operación anota la generación de la vista al salir: si al volver el alcance ya cambió,
  * su respuesta (o su fallo) no toca la vista nueva.
  *
- * Comentarios: uno por fila. Marcar otra fila cierra los que no se están guardando; el que se
- * está guardando sigue abierto con su texto hasta que termina (si falla, se queda abierto).
+ * Comentarios: uno por fila. Marcar otra fila cierra los que no tienen cambios; el que tiene algo
+ * escrito (`marcarSucio`) o se está guardando sigue abierto con su texto (si falla, también).
  * `alternar` ofrece por defecto el comentario de evidencia al completar; con `ofrecerEvidencia`
  * en `false` (una casilla sin lugar para él) solo anuncia que quedó hecha.
  * Todo se anuncia por UNA región viva (`anuncio`), nombrando la fila (`etiqueta`).
  */
-export function useMarcado({ modificar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar, recargar, enfocar, enfocarSiLibre }: Opciones) {
+export function useMarcado({ modificar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar, recargar, enfocar, enfocarSiLibre, ofertasPlegadas = false }: Opciones) {
   const [guardando, setGuardando] = useState<Record<string, true>>({});
   const [mensajes, setMensajes] = useState<Record<string, string>>({});
   const [comentarios, setComentarios] = useState<Comentarios>({});
@@ -137,11 +151,11 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
   );
 
   const alternar = useCallback(
-    async (item: Item, marcar: boolean, situacionAbierta: Item["situacion"], etiqueta: string, ofrecerEvidencia = true) => {
+    async (item: Item, marcar: boolean, situacionAbierta: Item["situacion"], etiqueta: string, ofrecerEvidencia = true, alGuardarse?: () => void) => {
       const clave = claveDe(item);
       if (ocupada(clave)) return;
-      // Seguir con otra cosa cierra los comentarios abiertos, salvo el que se está guardando.
-      setComentarios(soloGuardando);
+      // Seguir con otra cosa cierra los comentarios sin cambios.
+      setComentarios((c) => alSeguir(c, ofertasPlegadas));
       // Optimista: sin hora inventada; la pone el servidor. Completar sin comentario y reabrir
       // conservan el comentario (como la API). Marcar es retomar: el atraso de la serie se va.
       const cambio: Item = marcar
@@ -157,9 +171,10 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
         } else {
           setAnuncio(`${etiqueta}: vuelve a pendiente.`);
         }
+        alGuardarse?.();
       });
     },
-    [ocupada, optimista],
+    [ocupada, optimista, ofertasPlegadas],
   );
 
   /**
@@ -241,12 +256,14 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
     [ocupada, generacion, vigente, empezarFila, colocar, tratarFallo, terminarFila],
   );
 
+  /** Con `alPosponerse`, quien llama dice lo que pasó (con la fila que respondió el servidor). */
   const posponer = useCallback(
-    (item: Item, fechaNueva: string, motivo: string, etiqueta: string) => {
+    (item: Item, fechaNueva: string, motivo: string, etiqueta: string, alPosponerse?: (respuesta: Item) => void) => {
       setComentarios((c) => quitar(c, claveDe(item)));
-      return resolver(item, () => resolverOcurrencia(item, { accion: "posponer", fecha_nueva: fechaNueva, motivo: motivo.trim(), version: item.version }), etiqueta, () =>
-        setAnuncio(`${etiqueta}: pospuesta al ${diaSemanaCorto(fechaNueva)} ${fechaSinAnio(fechaNueva)}.`),
-      );
+      return resolver(item, () => resolverOcurrencia(item, { accion: "posponer", fecha_nueva: fechaNueva, motivo: motivo.trim(), version: item.version }), etiqueta, (respuesta) => {
+        if (alPosponerse) alPosponerse(respuesta);
+        else setAnuncio(`${etiqueta}: pospuesta al ${diaSemanaCorto(fechaNueva)} ${fechaSinAnio(fechaNueva)}.`);
+      });
     },
     [resolver],
   );
@@ -267,12 +284,22 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
       );
       // Sin cuadro donde decirlo: el fallo va junto a la fila.
       if (error && !cierraElCuadro(error)) tratarFallo(error, claveDe(item), etiqueta);
+      return error;
     },
     [resolver, tratarFallo],
   );
 
   /** Abre el comentario de la fila desde el menú. */
   const abrirComentario = useCallback((clave: string) => setComentarios((c) => (c[clave]?.guardando ? c : { ...c, [clave]: { modo: "comentar", guardando: false } })), []);
+
+  /** Abre la oferta plegada del comentario de evidencia. */
+  const abrirEvidencia = useCallback((clave: string) => setComentarios((c) => (c[clave] ? { ...c, [clave]: { ...c[clave], abierto: true } } : c)), []);
+
+  /** El cuadro de comentario de la fila tiene (o ya no) algo escrito sin guardar. */
+  const marcarSucio = useCallback(
+    (clave: string, sucio: boolean) => setComentarios((c) => (c[clave] && Boolean(c[clave].sucio) !== sucio ? { ...c, [clave]: { ...c[clave], sucio } } : c)),
+    [],
+  );
 
   const cerrarComentario = useCallback(
     (clave: string) => {
@@ -298,7 +325,7 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
       if (ocupada(clave)) return;
       const gen = generacion();
       empezarFila(clave);
-      setComentarios((c) => ({ ...c, [clave]: { modo, guardando: true } }));
+      setComentarios((c) => ({ ...c, [clave]: { ...c[clave], modo, guardando: true } }));
       try {
         const pedido = modo === "evidencia" ? ({ accion: "completar", comentario: limpio, version: item.version } as const) : ({ accion: "comentar", comentario: limpio, version: item.version } as const);
         const respuesta = await resolverOcurrencia(item, pedido);
@@ -311,7 +338,7 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
       } catch (causa) {
         if (!vigente(gen)) return;
         // El formulario sigue abierto con lo escrito mientras la fila lo admita.
-        setComentarios((c) => (clave in c ? { ...c, [clave]: { modo, guardando: false } } : c));
+        setComentarios((c) => (clave in c ? { ...c, [clave]: { ...c[clave], modo, guardando: false } } : c));
         tratarFallo(aErrorApi(causa), clave, etiqueta);
       } finally {
         // Si cambió el alcance, el comentario era de la vista anterior.
@@ -335,6 +362,8 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
     omitir,
     deshacerPosponer,
     abrirComentario,
+    abrirEvidencia,
+    marcarSucio,
     guardarComentario,
     cerrarComentario,
     descartarComentario,

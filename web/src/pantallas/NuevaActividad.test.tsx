@@ -33,7 +33,7 @@ describe("NuevaActividad", () => {
 
   it("lleva el aviso de datos sensibles", async () => {
     abrir();
-    expect(await screen.findByText("No captures datos sensibles de casos u operaciones en títulos, descripciones, subtareas ni comentarios: pueden ir en los correos de aviso.")).toBeInTheDocument();
+    expect(await screen.findByText("Lo verá tu jefe de equipo y queda en el historial: no captures datos sensibles.")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "Nueva actividad" })).toBeInTheDocument();
   });
 
@@ -125,16 +125,16 @@ describe("NuevaActividad", () => {
     expect(cuerpos(llamadas)[0]).toStrictEqual({ titulo: "Archivar", prioridad: "media", regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-11-10" });
   });
 
-  it("la duración solo se habilita con hora; al borrar la hora se limpia", async () => {
+  it("la duración solo aparece con hora; al borrar la hora se limpia", async () => {
     const { usuario } = abrir();
-    const duracion = await screen.findByLabelText("Duración en minutos (opcional)");
-    expect(duracion).toBeDisabled();
+    await screen.findByLabelText("Título");
+    expect(screen.queryByLabelText("Duración en minutos (opcional)")).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Hora (opcional)"), { target: { value: "09:00" } });
-    expect(duracion).toBeEnabled();
-    await usuario.type(duracion, "45");
+    await usuario.type(screen.getByLabelText("Duración en minutos (opcional)"), "45");
     fireEvent.change(screen.getByLabelText("Hora (opcional)"), { target: { value: "" } });
-    expect(duracion).toBeDisabled();
-    expect(duracion).toHaveValue(null);
+    expect(screen.queryByLabelText("Duración en minutos (opcional)")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Hora (opcional)"), { target: { value: "09:00" } });
+    expect(screen.getByLabelText("Duración en minutos (opcional)")).toHaveValue(null);
   });
 
   it("el arrastre toma el valor del tipo, salvo que se haya tocado a mano", async () => {
@@ -214,14 +214,14 @@ describe("NuevaActividad", () => {
   describe("plazo", () => {
     const SEMANAL_7: Simulada = { estado: 200, cuerpo: { fechas: ["2026-12-14", "2026-12-21"], plazo_maximo: 7 } };
     const UNICA_31: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-10"], plazo_maximo: 31 } };
-    const dias = () => screen.getByLabelText("Días para terminarla");
+    const dias = () => screen.getByLabelText("Días para terminarla (opcional)");
 
     it("con «Cada semana» se ve «Días para terminarla» con la ayuda del máximo, y las fechas con su plazo", async () => {
       const { usuario } = abrir({ "POST /api/series/vista-previa": SEMANAL_7 });
       await usuario.selectOptions(await screen.findByLabelText("Se repite"), "Cada semana");
       expect(screen.queryByLabelText("Fecha límite (opcional)")).not.toBeInTheDocument();
       await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
-      expect(await screen.findByText("Hasta 7 días.")).toBeInTheDocument();
+      expect(await screen.findByText(/Hasta 7 días\./)).toBeInTheDocument();
       expect(dias()).toHaveAccessibleDescription(/Hasta 7 días\./);
       const lista = screen.getByRole("list", { name: "Próximas fechas" });
       expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic 2026", "lun 21 dic 2026"]);
@@ -232,7 +232,7 @@ describe("NuevaActividad", () => {
     it("«Una sola vez» muestra «Fecha límite (opcional)» y manda plazo_dias", async () => {
       const { usuario, llamadas } = abrir({ "POST /api/series/vista-previa": UNICA_31, [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy() });
       await usuario.type(await screen.findByLabelText("Título"), "Entregar el informe");
-      expect(screen.queryByLabelText("Días para terminarla")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Días para terminarla (opcional)")).not.toBeInTheDocument();
       fireEvent.change(screen.getByLabelText("Fecha límite (opcional)"), { target: { value: "2026-11-12" } });
       await usuario.click(guardar());
       await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
@@ -255,7 +255,7 @@ describe("NuevaActividad", () => {
       await usuario.type(await screen.findByLabelText("Título"), "Algo");
       await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada semana");
       await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
-      await screen.findByText("Hasta 7 días.");
+      await screen.findByText(/Hasta 7 días\./);
       await usuario.type(dias(), "8");
       await usuario.click(guardar());
       expect(dias()).toHaveFocus();
@@ -268,7 +268,7 @@ describe("NuevaActividad", () => {
       await usuario.type(await screen.findByLabelText("Título"), "Algo");
       await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada semana");
       await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
-      await screen.findByText("Hasta 7 días.");
+      await screen.findByText(/Hasta 7 días\./);
       // "3 días" en un campo numérico: el navegador deja value="" con validity.badInput. Se lee al enviar.
       Object.defineProperty(dias(), "validity", { configurable: true, value: { badInput: true } });
       await usuario.click(guardar());
@@ -328,11 +328,12 @@ describe("NuevaActividad", () => {
     const respuesta = diferida<Simulada>();
     const { usuario, llamadas } = abrir({ [CREAR]: () => respuesta.promesa, "GET /api/hoy": vistaHoy() });
     await usuario.type(await screen.findByLabelText("Título"), "Algo");
-    await usuario.click(guardar());
-    await usuario.click(guardar());
+    const boton = guardar();
+    await usuario.click(boton);
+    await usuario.click(boton);
     await usuario.type(screen.getByLabelText("Título"), "{Enter}");
     expect(cuerpos(llamadas)).toHaveLength(1);
-    expect(guardar()).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Guardando…" })).toHaveAttribute("aria-disabled", "true");
     respuesta.resolver(SERIE_CREADA);
     await vi.waitFor(() => expect(rutaActual()).toBe("/"));
   });
@@ -344,7 +345,7 @@ describe("NuevaActividad", () => {
     await usuario.click(guardar());
     // Visible en la nota (y, aparte, anunciado en la región viva de la pantalla).
     expect(await screen.findByText("Actividad creada", { selector: ".nota span" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Actividad creada");
+    expect(screen.getAllByRole("status").some((r) => r.textContent?.includes("Actividad creada"))).toBe(true);
     expect(rutaActual()).toBe("/");
     expect(await screen.findByRole("checkbox", { name: "Revisar correo sin hora" })).toBeInTheDocument();
     expect(llamadas.filter((l) => l.ruta === "/api/hoy")).toHaveLength(1);
@@ -371,7 +372,8 @@ describe("NuevaActividad", () => {
 
     it("la duración muestra «Duración (opcional)» con «min» junto al campo, y su nombre dice minutos", async () => {
       abrir();
-      const duracion = await screen.findByLabelText("Duración en minutos (opcional)");
+      fireEvent.change(await screen.findByLabelText("Hora (opcional)"), { target: { value: "09:00" } });
+      const duracion = screen.getByLabelText("Duración en minutos (opcional)");
       const campo = duracion.closest(".campo") as HTMLElement;
       // Lo que se ve es «Duración (opcional)»: «en minutos» es solo para lectores de pantalla.
       expect(campo.querySelector(".solo-lector")).toHaveTextContent("en minutos");
@@ -635,8 +637,67 @@ describe("NuevaActividad", () => {
     await usuario.type(await screen.findByLabelText("Título"), "Algo");
     const formulario = screen.getByRole("form", { name: "Nueva actividad" });
     await usuario.click(within(formulario).getByRole("button", { name: "Cancelar" }));
-    expect(rutaActual()).toBe("/");
+    // Con algo escrito, «Cancelar» también pregunta.
+    const cuadro = screen.getByRole("alertdialog", { name: "¿Salir sin guardar?" });
+    await usuario.click(within(cuadro).getByRole("button", { name: "Salir sin guardar" }));
+    await vi.waitFor(() => expect(rutaActual()).toBe("/"));
+    expect(sessionStorage).toHaveLength(0);
     expect(cuerpos(llamadas)).toHaveLength(0);
+  });
+
+  describe("lo que llega por la URL y el borrador", () => {
+    const conRuta = (ruta: string, rutas: Parameters<typeof simularApi>[0] = {}) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 10, 9, 30));
+      simularApi({ "GET /api/yo": YO_OK, "POST /api/series/vista-previa": PREVIA, "GET /api/categorias?equipo=1": CATEGORIAS_EQUIPO_1, ...rutas });
+      return renderizarApp(ruta);
+    };
+    const jefe = { "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": PERSONAS_JEFE } as const;
+
+    it("?fecha= es la fecha de inicio", async () => {
+      conRuta("/nueva?fecha=2026-11-20");
+      expect(await screen.findByLabelText("Fecha de inicio")).toHaveValue("2026-11-20");
+    });
+
+    it("?fecha= pasada usa hoy y lo dice", async () => {
+      conRuta("/nueva?fecha=2026-11-01");
+      expect(await screen.findByLabelText("Fecha de inicio")).toHaveValue("2026-11-10");
+      expect(screen.getByText("La fecha que elegiste ya pasó: la actividad empieza hoy.")).toBeInTheDocument();
+    });
+
+    it("?para= deja marcada a esa persona", async () => {
+      conRuta(`/nueva?para=${DIEGO.id}`, jefe);
+      expect(await screen.findByRole("checkbox", { name: "Diego Robles" })).toBeChecked();
+      expect(screen.getByRole("checkbox", { name: `Tú (${YO_JEFE.nombre})` })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Asignar actividad" })).toBeInTheDocument();
+    });
+
+    it("lo escrito se recupera al volver a montar y se puede descartar", async () => {
+      const primera = conRuta("/nueva");
+      await primera.usuario.type(await screen.findByLabelText("Título"), "A medias");
+      primera.unmount();
+      const { usuario } = conRuta("/nueva");
+      expect(await screen.findByLabelText("Título")).toHaveValue("A medias");
+      await usuario.click(screen.getByRole("button", { name: "Empezar de cero" }));
+      expect(screen.getByLabelText("Título")).toHaveValue("");
+      expect(sessionStorage).toHaveLength(0);
+    });
+
+    it("sin personas cargadas, «A cargo de» lo dice y ofrece reintentar", async () => {
+      conRuta("/nueva", { "GET /api/yo": { estado: 200, cuerpo: YO_JEFE }, "GET /api/personas": "red" });
+      expect(await screen.findByRole("button", { name: "Reintentar cargar las personas" })).toBeInTheDocument();
+      expect(screen.getByText(/Si guardas así, queda a tu cargo\./)).toBeInTheDocument();
+    });
+  });
+
+  it("quitar una subtarea con texto se puede deshacer", async () => {
+    const { usuario } = abrir();
+    await usuario.click(await screen.findByRole("button", { name: "Agregar subtarea" }));
+    await usuario.type(screen.getByLabelText("Subtarea 1"), "Descargar");
+    await usuario.click(screen.getByRole("button", { name: "Quitar Descargar" }));
+    await usuario.click(screen.getByRole("button", { name: "Deshacer" }));
+    expect(screen.getByLabelText("Subtarea 1")).toHaveValue("Descargar");
+    expect(screen.getByLabelText("Subtarea 1")).toHaveFocus();
   });
 
   describe("salir con lo capturado sin guardar", () => {

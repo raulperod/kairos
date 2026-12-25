@@ -39,7 +39,8 @@ function fila(titulo: string): HTMLElement {
   return li;
 }
 
-const region = () => screen.getByRole("status");
+/** La región de la pantalla (el aviso con acciones es otra). */
+const region = () => document.querySelector<HTMLElement>(".solo-lector[role='status']")!;
 
 /** Abre el menú de acciones de la fila y devuelve el menú. */
 async function abrirMenu(usuario: ReturnType<typeof renderizarApp>["usuario"], titulo: string) {
@@ -107,12 +108,13 @@ describe("Hoy ampliada", () => {
       const menu = screen.getByRole("menu");
       expect(boton).toHaveAttribute("aria-expanded", "true");
       const opciones = within(menu).getAllByRole("menuitem");
-      expect(opciones.map((o) => o.textContent)).toEqual(["Ver detalle", "Comentar", "Posponer…", "Omitir…", "Editar actividad"]);
+      // Sin "Ver detalle": para eso está el título.
+      expect(opciones.map((o) => o.textContent)).toEqual(["Comentar", "Posponer…", "Omitir…", "Editar actividad"]);
       expect(opciones[0]).toHaveFocus();
       await usuario.keyboard("{ArrowDown}");
       expect(opciones[1]).toHaveFocus();
       await usuario.keyboard("{ArrowUp}{ArrowUp}");
-      expect(opciones[4]).toHaveFocus();
+      expect(opciones[3]).toHaveFocus();
       await usuario.keyboard("{Home}");
       expect(opciones[0]).toHaveFocus();
       await usuario.keyboard("{Escape}");
@@ -121,11 +123,12 @@ describe("Hoy ampliada", () => {
       expect(boton).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("«Ver detalle» y «Editar actividad» llevan a sus rutas; sin puede_editar no hay Editar", async () => {
+    it("el título y «Editar actividad» llevan a sus rutas; sin puede_editar no hay Editar", async () => {
       const ajena = item({ serie_id: 6, titulo: "Llamar al proveedor", puede_editar: false });
       const { usuario } = await montar({ "GET /api/hoy": vistaHoy([permisos, ajena]) });
       let menu = await abrirMenu(usuario, "Revisar los permisos");
-      expect(within(menu).getByRole("menuitem", { name: /^Ver detalle/ })).toHaveAttribute("href", "/actividad/5?fecha=2026-11-10");
+      expect(within(menu).queryByRole("menuitem", { name: /^Ver detalle/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Revisar los permisos" })).toHaveAttribute("href", "/actividad/5?fecha=2026-11-10");
       expect(within(menu).getByRole("menuitem", { name: "Editar actividad" })).toHaveAttribute("href", "/actividad/5/editar?desde=2026-11-10");
       await usuario.keyboard("{Escape}");
       menu = await abrirMenu(usuario, "Llamar al proveedor");
@@ -182,7 +185,9 @@ describe("Hoy ampliada", () => {
       expect(llamadasA(llamadas, PUT(permisos))[0].cuerpo).toStrictEqual({ accion: "posponer", fecha_nueva: "2026-11-11", motivo: "Falta Sistemas", version: 2 });
       await vi.waitFor(() => expect(screen.queryByText("Revisar los permisos")).not.toBeInTheDocument());
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-      expect(region()).toHaveTextContent("Revisar los permisos, 12:30: pospuesta al mié 11 nov.");
+      expect(screen.getByText("«Revisar los permisos» pospuesta al mié 11 nov.")).toBeInTheDocument();
+      // El foco pasa a la fila que queda, sin mandar la página arriba.
+      expect(screen.getByRole("checkbox", { name: /^Actualizar el inventario / })).toHaveFocus();
       expect(screen.getByText("Actualizar el inventario")).toBeInTheDocument();
     });
 
@@ -416,15 +421,6 @@ describe("Hoy ampliada", () => {
       await usuario.selectOptions(lista, "Todo el equipo");
       await screen.findByText("Tú");
       expect(screen.queryByText("No se pudo conectar con el servidor. Inténtalo de nuevo.")).not.toBeInTheDocument();
-    });
-
-    it("«Ver detalle» del menú se activa con Espacio", async () => {
-      const { usuario } = await montar({ "GET /api/hoy": vistaHoy([permisos]) });
-      within(fila("Revisar los permisos")).getByRole("button", { name: /^Acciones de «/ }).focus();
-      await usuario.keyboard("{Enter}");
-      expect(screen.getByRole("menuitem", { name: /^Ver detalle/ })).toHaveFocus();
-      await usuario.keyboard(" ");
-      expect(rutaActual()).toBe("/actividad/5");
     });
 
     it("«Editar actividad» del menú se activa con Espacio", async () => {

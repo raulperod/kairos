@@ -52,7 +52,7 @@ export function DialogoPosponer({ item, fechaHoy, alPosponer, alCerrar, filaGuar
       item={item}
       fechaTexto={
         <>
-          Le toca el{" "}
+          {item.fecha_efectiva < fechaHoy ? "Le tocaba el" : "Le toca el"}{" "}
           <time className="registro" dateTime={item.fecha_efectiva}>
             {fechaTecleada(item.fecha_efectiva)}
           </time>

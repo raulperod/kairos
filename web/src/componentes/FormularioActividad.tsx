@@ -11,11 +11,13 @@ import { Boton } from "./Boton";
 import { Campo, CampoArea, CampoSeleccion } from "./Campo";
 import { ConstructorRegla } from "./ConstructorRegla";
 import { DialogoDescartar } from "./DialogoDescartar";
-import { EditorSubtareas } from "./EditorSubtareas";
+import { EditorSubtareas, subtareaNueva } from "./EditorSubtareas";
+import { Cargando } from "./EstadoVista";
 import { Icono } from "./Icono";
 import { claseCategoria } from "./Jinete";
 import { Nota } from "./Nota";
 import { arrastrePorDefecto } from "./regla";
+import { AYUDA_SENSIBLE } from "./textos";
 import { useCategoriasEquipo } from "./useCategoriasEquipo";
 import { useErroresDeCampo } from "./useErroresDeCampo";
 import { useFoco } from "./useFoco";
@@ -85,16 +87,60 @@ interface Props {
   notaACargo?(valores: Valores): ReactNode;
   /** Quién la lleva ya (al editar), con sus nombres: los de quien ya no está en el equipo. */
   aCargoGuardado?: { id: number; nombre: string }[];
+  /** Lo que se dice junto a los botones (donde se ve al pulsar "Guardar"). */
+  notaAcciones?: ReactNode;
+  /**
+   * Lo que la persona ya tenía escrito (tras un conflicto): el formulario arranca con ello y
+   * cuenta como sin guardar frente a `valoresIniciales`.
+   */
+  valoresRecuperados?: Valores;
+  /**
+   * Clave de `sessionStorage` donde se guarda el borrador mientras haya cambios. Se borra al
+   * guardar o al salir a propósito; si la pantalla se cierra sola, se recupera al volver.
+   */
+  borrador?: string;
+}
+
+/** El borrador guardado, con filas de subtareas nuevas (sus `id` son de esta carga). */
+function leerBorrador(clave: string | undefined, base: Valores): Valores | null {
+  if (!clave) return null;
+  try {
+    const texto = sessionStorage.getItem(clave);
+    if (!texto) return null;
+    const v = { ...base, ...(JSON.parse(texto) as Partial<Valores>) };
+    return { ...v, subtareas: v.subtareas.map((s) => subtareaNueva(s.texto)) };
+  } catch {
+    return null;
+  }
+}
+
+function escribirBorrador(clave: string | undefined, v: Valores | null) {
+  if (!clave) return;
+  try {
+    if (v) sessionStorage.setItem(clave, JSON.stringify(v));
+    else sessionStorage.removeItem(clave);
+  } catch {
+    // Sin almacenamiento (modo privado estricto) no hay borrador.
+  }
+}
+
+/** Aviso bajo un campo de texto cuando se acerca a su tope (lo que sobre al pegar se recorta). */
+function cuentaDe(texto: string, maximo: number): string | undefined {
+  if (texto.length < maximo * 0.9) return undefined;
+  if (texto.length >= maximo) return `Llegaste al máximo de ${maximo} caracteres; lo que sobre no se escribe.`;
+  return `${texto.length} de ${maximo} caracteres.`;
 }
 
 /**
  * Formulario de una actividad: datos, responsable, categoría, prioridad, horario, repetición y
  * subtareas. No sabe a dónde se envía: la pantalla que lo usa recibe los valores en `alEnviar`.
  */
-export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBoton, alEnviar, alCancelar, cabecera, inicioFijo, avisoSubtareas, alCambiarValores, categoriaGuardada = null, notaACargo, aCargoGuardado }: Props) {
+export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBoton, alEnviar, alCancelar, cabecera, inicioFijo, avisoSubtareas, alCambiarValores, categoriaGuardada = null, notaACargo, aCargoGuardado, notaAcciones, valoresRecuperados, borrador }: Props) {
   const { yo } = useSesion();
-  const { personas } = useAlcance();
-  const [v, setV] = useState<Valores>(valoresIniciales);
+  const { personas, cargaPersonas, reintentarPersonas } = useAlcance();
+  const [recuperado] = useState(() => leerBorrador(borrador, valoresIniciales));
+  const [v, setV] = useState<Valores>(valoresRecuperados ?? recuperado ?? valoresIniciales);
+  const [avisoBorrador, setAvisoBorrador] = useState(recuperado !== null);
   const errores = useErroresDeCampo<NombreCampo>(ID_AVISO);
   const { aviso, mostrarErrores, mostrarAviso, alCambiar, deCampo } = errores;
   const { refs, enfocar } = useFoco<NombreCampo | "aviso">();
@@ -104,7 +150,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   const [plazoMaximo, setPlazoMaximo] = useState<number | null>(null);
   // Lo capturado sin guardar no se pierde por un toque en la barra, "Atrás" o al cerrar la
   // pestaña: se pregunta antes. Solo cuenta lo que tocó la persona y difiere de lo de inicio.
-  const [tocado, setTocado] = useState(false);
+  const [tocado, setTocado] = useState(valoresRecuperados !== undefined || recuperado !== null);
   const sinGuardar = tocado && JSON.stringify(v) !== JSON.stringify(valoresIniciales);
   const protegido = useRef(false);
   protegido.current = sinGuardar;
@@ -123,6 +169,9 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
     window.addEventListener("beforeunload", advertir);
     return () => window.removeEventListener("beforeunload", advertir);
   }, [sinGuardar]);
+  useEffect(() => {
+    if (tocado) escribirBorrador(borrador, sinGuardar ? v : null);
+  }, [borrador, tocado, sinGuardar, v]);
   // El campo de duración en sí: su `validity.badInput` se lee al enviar (con texto no numérico
   // el navegador entrega "" y ni siquiera avisa un cambio).
   const duracionRef = useRef<HTMLInputElement | null>(null);
@@ -200,6 +249,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
     salidaPermitida.current = true;
     try {
       await alEnviar({ ...v, fechas });
+      escribirBorrador(borrador, null);
     } catch (causa) {
       const error = aErrorApi(causa);
       const campo = ORDEN.find((c) => c === error.campo);
@@ -219,6 +269,9 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
 
   const muestra = (g: GrupoFormulario) => grupos.includes(g);
   const conResponsable = muestra("responsable") && hayResponsable;
+  // Para jefes y administración, "A cargo de" no desaparece en silencio mientras faltan las personas.
+  const sinPersonas = muestra("responsable") && !hayResponsable && cargaPersonas !== "lista";
+  const soloYo = !valoresIniciales.paraEquipo && valoresIniciales.responsables.length === 1 && valoresIniciales.responsables[0] === yoId;
   const conClasificacion = muestra("clasificacion");
   const ayudaCategoriaLector = categorias.estado === "lista" && categorias.lista.length > 0 && nombreEquipo ? `Las categorías de ${nombreEquipo}.` : null;
   /** `deCampo` más otro elemento que también describe al campo (una ayuda fuera de él). */
@@ -236,13 +289,30 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
       </h1>
       <form className="hoja__tarjeta formulario" aria-labelledby="nueva-encabezado" noValidate onSubmit={enviar}>
         {cabecera}
-        <Nota>No captures datos sensibles de casos u operaciones en títulos, descripciones, subtareas ni comentarios: pueden ir en los correos de aviso.</Nota>
+        {(muestra("datos") || muestra("subtareas")) && <Nota>{AYUDA_SENSIBLE}</Nota>}
+        {avisoBorrador && (
+          <div className="nota nota--cerrable">
+            <Icono nombre="info" />
+            <span>Recuperamos lo que estabas escribiendo y no habías guardado.</span>
+            <Boton
+              variante="texto"
+              onClick={() => {
+                escribirBorrador(borrador, null);
+                setV(valoresIniciales);
+                setTocado(false);
+                setAvisoBorrador(false);
+              }}
+            >
+              Empezar de cero
+            </Boton>
+          </div>
+        )}
         {aviso && <Alerta id={ID_AVISO} ref={refs("aviso")} titulo={aviso.titulo} texto={aviso.texto} icono={aviso.icono} />}
 
         {muestra("datos") && (
           <div className="formulario__grupo">
-            <Campo id="nueva-titulo" ref={refs("titulo")} etiqueta="Título" maxLength={200} autoComplete="off" value={v.titulo} onChange={(e) => poner({ titulo: e.target.value }, "titulo")} {...deCampo("titulo")} />
-            <CampoArea id="nueva-descripcion" ref={refs("descripcion")} etiqueta="Descripción (opcional)" rows={3} maxLength={2000} value={v.descripcion} onChange={(e) => poner({ descripcion: e.target.value }, "descripcion")} {...deCampo("descripcion")} />
+            <Campo id="nueva-titulo" ref={refs("titulo")} etiqueta="Título" maxLength={200} autoComplete="off" ayuda={cuentaDe(v.titulo, 200)} value={v.titulo} onChange={(e) => poner({ titulo: e.target.value }, "titulo")} {...deCampo("titulo")} />
+            <CampoArea id="nueva-descripcion" ref={refs("descripcion")} etiqueta="Descripción (opcional)" rows={3} maxLength={2000} ayuda={cuentaDe(v.descripcion, 2000)} value={v.descripcion} onChange={(e) => poner({ descripcion: e.target.value }, "descripcion")} {...deCampo("descripcion")} />
           </div>
         )}
 
@@ -262,28 +332,28 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
                     onChange={(e) => poner(e.target.value ? { hora: e.target.value } : { hora: "", duracion: "" }, "hora")}
                     {...deCampo("hora")}
                   />
-                  <Campo
-                    id="nueva-duracion"
-                    ref={refDuracionDoble}
-                    // Se ve "Duración (opcional)" con "min" junto al campo; el nombre accesible dice minutos.
-                    etiqueta={
-                      <>
-                        Duración<span className="solo-lector"> en minutos</span> (opcional)
-                      </>
-                    }
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={1440}
-                    step={1}
-                    className="campo__control--corto"
-                    sufijo="min"
-                    disabled={!v.hora}
-                    ayuda={v.hora ? undefined : "Indica primero la hora."}
-                    value={v.duracion}
-                    onChange={(e) => poner({ duracion: e.target.value }, "duracion_min")}
-                    {...describir("duracion_min", "nueva-duracion-sufijo")}
-                  />
+                  {v.hora && (
+                    <Campo
+                      id="nueva-duracion"
+                      ref={refDuracionDoble}
+                      // Se ve "Duración (opcional)" con "min" junto al campo; el nombre accesible dice minutos.
+                      etiqueta={
+                        <>
+                          Duración<span className="solo-lector"> en minutos</span> (opcional)
+                        </>
+                      }
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={1440}
+                      step={1}
+                      className="campo__control--corto"
+                      sufijo="min"
+                      value={v.duracion}
+                      onChange={(e) => poner({ duracion: e.target.value }, "duracion_min")}
+                      {...describir("duracion_min", "nueva-duracion-sufijo")}
+                    />
+                  )}
                 </>
               }
               regla={v.regla}
@@ -323,7 +393,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
                     <Campo
                       id="nueva-plazo"
                       ref={refPlazoDoble}
-                      etiqueta="Días para terminarla"
+                      etiqueta="Días para terminarla (opcional)"
                       type="number"
                       inputMode="numeric"
                       min={1}
@@ -331,10 +401,11 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
                       step={1}
                       placeholder="1"
                       className="campo__control--corto"
-                      ayuda={plazoMaximo === null ? undefined : textoPlazoMaximo(plazoMaximo)}
+                      sufijo={v.plazoDias.trim() === "1" ? "día" : "días"}
+                      ayuda={`Mientras dura el plazo aparece como pendiente, no atrasada.${plazoMaximo === null ? "" : ` ${textoPlazoMaximo(plazoMaximo)}`}`}
                       value={v.plazoDias}
                       onChange={(e) => poner({ plazoDias: e.target.value }, "plazo_dias")}
-                      {...deCampo("plazo_dias")}
+                      {...describir("plazo_dias", "nueva-plazo-sufijo")}
                     />
                   )}
                 </div>
@@ -365,9 +436,22 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
           </fieldset>
         )}
 
-        {(conResponsable || conClasificacion) && (
+        {(conResponsable || sinPersonas || conClasificacion) && (
           <fieldset className="formulario__grupo">
-            <legend className="formulario__titulo">{!conClasificacion ? "Quién" : conResponsable ? "Quién y cómo" : "Categoría y prioridad"}</legend>
+            <legend className="formulario__titulo">{!conClasificacion ? "Quién" : conResponsable || sinPersonas ? "Quién y cómo" : "Categoría y prioridad"}</legend>
+            {sinPersonas && cargaPersonas === "cargando" && <Cargando texto="Cargando personas…" />}
+            {sinPersonas && cargaPersonas === "error" && (
+              <div className="formulario__sin-personas">
+                <p className="campo__error" role="alert">
+                  <Icono nombre="alerta" chico />
+                  {`No se pudieron cargar las personas, así que no se puede elegir a cargo de quién.${soloYo ? " Si guardas así, queda a tu cargo." : ""}`}
+                </p>
+                <Boton variante="secundario" aria-label="Reintentar cargar las personas" onClick={reintentarPersonas}>
+                  <Icono nombre="reintentar" />
+                  Reintentar
+                </Boton>
+              </div>
+            )}
             {conResponsable && yo && (
               <BloqueACargo yo={yo} personas={personas} valores={v} poner={poner} error={deCampo("a_cargo").error} refFoco={refs("a_cargo")} nota={notaACargo?.(v)} guardadas={aCargoGuardado} />
             )}
@@ -447,17 +531,12 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
         )}
 
         <div className="formulario__acciones">
+          {notaAcciones}
           <Boton type="submit" ocupado={enviando}>
-            {textoBoton(asignando)}
+            {enviando ? "Guardando…" : textoBoton(asignando)}
           </Boton>
-          <Boton
-            variante="texto"
-            disabled={enviando}
-            onClick={() => {
-              salidaPermitida.current = true;
-              alCancelar();
-            }}
-          >
+          {/* Con cambios sin guardar, la salida se pregunta como cualquier otra. */}
+          <Boton variante="texto" className="formulario__cancelar" disabled={enviando} onClick={alCancelar}>
             Cancelar
           </Boton>
         </div>
@@ -469,7 +548,10 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
           quedarse="Seguir aquí"
           descartar="Salir sin guardar"
           alQuedarse={() => bloqueo.reset()}
-          alDescartar={() => bloqueo.proceed()}
+          alDescartar={() => {
+            escribirBorrador(borrador, null);
+            bloqueo.proceed();
+          }}
         />
       )}
     </div>

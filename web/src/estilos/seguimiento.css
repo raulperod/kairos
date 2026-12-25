@@ -316,6 +316,11 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
     display: none;
   }
 
+  /* En la bitácora la línea de búsqueda no existe: sin botón ni resumen no queda nada. */
+  .filtros--hoja .filtros__buscar {
+    display: none;
+  }
+
   .filtros__mas,
   .filtros__mas[hidden] {
     display: grid;
@@ -368,17 +373,19 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   color: var(--tinta);
 }
 
-/* Exportar: dos botones secundarios. "Generando…" deja el botón con su foco
-   (aria-disabled, no disabled), con un giro en el lugar del icono. El error va justo debajo. */
+/* Exportar: dos botones secundarios (el estado "Generando…" es el ocupado de `Boton`). El error
+   va justo debajo. */
 .exportar {
   display: grid;
   gap: var(--e-2);
-  flex: 1 1 100%;
+  flex: 0 1 auto;
+  max-width: 100%;
 }
 
+/* Compactos, junto a la cuenta: las descargas no empujan el historial. */
 .exportar__botones {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--e-2);
 }
 
@@ -391,13 +398,8 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   max-width: 60ch;
 }
 
-/* En celular los dos botones van lado a lado y solo dicen el formato: antes no cabían en una
-   fila y ocupaban dos, arriba del historial. El verbo sigue en el nombre accesible. */
+/* En celular los dos botones solo dicen el formato. El verbo sigue en el nombre accesible. */
 @container app (max-width: 47.99rem) {
-  .exportar__botones {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .exportar__verbo {
     position: absolute;
     width: 1px;
@@ -410,12 +412,7 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
 
 @container app (min-width: 48rem) {
   .exportar {
-    flex: 0 1 auto;
     justify-items: end;
-  }
-
-  .exportar__botones {
-    display: flex;
   }
 }
 
@@ -699,12 +696,6 @@ mark {
 /* ==========================================================================
    Estados del historial: carga, vacío (sin y con filtros) y filtros inválidos
    ========================================================================== */
-
-.seg-vacio {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
 
 .esqueleto--hist {
   padding: var(--e-4);
@@ -1051,7 +1042,9 @@ figure.grafica {
   display: grid;
 }
 
+/* Todo el renglón responde (el `::after` del título), como en el historial. */
 .racha {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
@@ -1075,14 +1068,21 @@ figure.grafica {
   font-weight: var(--peso-medio);
   line-height: var(--interlinea-fila);
   color: var(--tinta);
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-thickness: var(--borde);
+  text-underline-offset: 0.2em;
   overflow-wrap: anywhere;
+}
+
+.racha__titulo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .racha__titulo:hover {
     color: var(--impresa-fuerte);
-    text-decoration: underline;
   }
 }
 
@@ -1168,9 +1168,13 @@ figure.grafica {
 
 /* Entrada de bitácora: hora tecleada al margen, icono del tipo y la frase. Quién, en
    negrita; los nombres entre « » y solo el título de la actividad, con enlace si existe. */
+.bita {
+  --bita-hora: 3.25rem;
+}
+
 .entrada {
   display: grid;
-  grid-template-columns: 3.25rem var(--icono) minmax(0, 1fr);
+  grid-template-columns: var(--bita-hora) var(--icono) minmax(0, 1fr);
   align-items: start;
   column-gap: var(--e-3);
   padding: var(--e-3) 0;
@@ -1254,19 +1258,13 @@ figure.grafica {
   text-align: center;
 }
 
-.bita-vacio {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
 .bita-esqueleto {
   gap: var(--e-4);
   padding: 0;
 }
 
 .bita-esqueleto .esqueleto__renglon {
-  grid-template-columns: 3.25rem var(--icono) minmax(0, 1fr);
+  grid-template-columns: var(--bita-hora) var(--icono) minmax(0, 1fr);
   column-gap: var(--e-3);
 }
 
@@ -1278,11 +1276,7 @@ figure.grafica {
 }
 
 @container app (min-width: 48rem) {
-  .entrada {
-    grid-template-columns: 4rem var(--icono) minmax(0, 1fr);
-  }
-
-  .bita-esqueleto .esqueleto__renglon {
-    grid-template-columns: 4rem var(--icono) minmax(0, 1fr);
+  .bita {
+    --bita-hora: 4rem;
   }
 }

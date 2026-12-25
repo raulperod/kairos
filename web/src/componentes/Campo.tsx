@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes, useState } from "react";
 import { Icono } from "./Icono";
 
 /** Lo común de todo campo: etiqueta, ayuda, error y otro elemento que lo describe. */
@@ -47,23 +47,34 @@ type PropsCampo = Comun &
     codigo?: boolean;
     /** Texto junto al control, en la misma línea (p. ej. la unidad: "días"). */
     sufijo?: ReactNode;
+    /** En una contraseña, botón "Mostrar" para ver lo escrito. */
+    mostrable?: boolean;
     ref?: Ref<HTMLInputElement>;
   };
 
 /** Campo de texto con su etiqueta visible arriba, ayuda y error abajo. */
-export function Campo({ id, etiqueta, error, ayuda, descritoPor, invalido, codigo = false, sufijo, className, ref, ...resto }: PropsCampo) {
+export function Campo({ id, etiqueta, error, ayuda, descritoPor, invalido, codigo = false, sufijo, mostrable = false, className, type, ref, ...resto }: PropsCampo) {
   const { aria, pie } = partes({ id, etiqueta, error, ayuda, descritoPor, invalido });
   const clases = ["campo__control", codigo && "campo__control--codigo", className].filter(Boolean).join(" ");
+  const [visible, setVisible] = useState(false);
+  const tipo = mostrable && visible ? "text" : type;
   return (
     <div className="campo">
       <label className="campo__etiqueta" htmlFor={id}>
         {etiqueta}
       </label>
-      {sufijo === undefined ? (
-        <input {...resto} ref={ref} id={id} className={clases} {...aria} />
+      {mostrable && type === "password" ? (
+        <span className="campo__con-sufijo">
+          <input {...resto} type={tipo} ref={ref} id={id} className={clases} {...aria} />
+          <button type="button" className="boton boton--texto" aria-controls={id} aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
+            Mostrar
+          </button>
+        </span>
+      ) : sufijo === undefined ? (
+        <input {...resto} type={tipo} ref={ref} id={id} className={clases} {...aria} />
       ) : (
         <span className="campo__con-sufijo">
-          <input {...resto} ref={ref} id={id} className={clases} {...aria} />
+          <input {...resto} type={tipo} ref={ref} id={id} className={clases} {...aria} />
           <span className="campo__sufijo" id={`${id}-sufijo`}>
             {sufijo}
           </span>

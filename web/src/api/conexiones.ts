@@ -43,9 +43,9 @@ export const listarConexiones = () => pedir<ConexionApp[]>("GET", "/api/conexion
 /** 204; 404 si ya estaba revocada (o no es de la persona). */
 export const revocarConexion = (id: number) => pedir<void>("POST", `/api/conexiones/${id}/revocar`);
 
-/** "Lectura y escritura" o "Lectura". */
+/** "Lectura y escritura" o "Solo lectura". */
 export function nombreDePermisos(scopes: readonly string[]): string {
-  return scopes.includes(ESCRIBIR) ? "Lectura y escritura" : "Lectura";
+  return scopes.includes(ESCRIBIR) ? "Lectura y escritura" : "Solo lectura";
 }
 
 /** Esta API da instantes UTC y no la fecha local ya calculada: la conversión a la oficina va aquí. */

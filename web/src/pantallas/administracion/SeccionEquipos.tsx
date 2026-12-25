@@ -2,11 +2,13 @@ import { type FormEvent, useRef, useState } from "react";
 import { crearEquipo, type Equipo, renombrarEquipo } from "../../api/administracion";
 import { aErrorApi } from "../../api/cliente";
 import { Alerta } from "../../componentes/Alerta";
+import { useAvisoAccion } from "../../componentes/AvisoAccion";
 import { Boton } from "../../componentes/Boton";
 import { Campo } from "../../componentes/Campo";
+import { motivoDelFallo, Vacio } from "../../componentes/EstadoVista";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
-import type { Contexto } from "../Administracion";
+import { alEscape, type Sucio, useEnLinea, useMarcarSucio } from "./enLinea";
 
 /**
  * Guarda un nombre (alta o cambio) con errores junto al campo: 422 `nombre` en el campo
@@ -32,7 +34,7 @@ function useGuardarNombre(idAviso: string) {
         errores.mostrarErrores({ nombre: error.mensaje });
         enfocar("nombre");
       } else {
-        errores.mostrarAviso({ titulo: error.mensaje });
+        errores.mostrarAviso({ titulo: motivoDelFallo(error) });
         enfocar("aviso");
       }
       return null;
@@ -45,7 +47,7 @@ function useGuardarNombre(idAviso: string) {
   return { ...errores, refs, enviando, guardar };
 }
 
-interface Props extends Contexto {
+interface Props {
   equipos: Equipo[];
   alAgregar(equipo: Equipo): void;
   alRenombrar(equipo: Equipo): void;
@@ -55,7 +57,9 @@ interface Props extends Contexto {
  * Lista compacta de equipos con alta y cambio de nombre en línea (no se borran en esta fase).
  * "Cambiar nombre" va siempre en el renglón del nombre: un nombre largo se parte, el botón no baja.
  */
-export function SeccionEquipos({ equipos, alAgregar, alRenombrar, ...contexto }: Props) {
+export function SeccionEquipos({ equipos, alAgregar, alRenombrar }: Props) {
+  const { aviso, mostrar: anunciar } = useAvisoAccion();
+  const enLinea = useEnLinea();
   const [nombre, setNombre] = useState("");
   const alta = useGuardarNombre("equipo-nuevo-aviso");
   const [editando, setEditando] = useState<number | null>(null);
@@ -67,31 +71,35 @@ export function SeccionEquipos({ equipos, alAgregar, alRenombrar, ...contexto }:
     if (!nuevo) return;
     alAgregar(nuevo);
     setNombre("");
-    contexto.anunciar(`Equipo «${nuevo.nombre}» creado.`);
+    anunciar(`Equipo «${nuevo.nombre}» creado.`);
   }
 
   function terminar(id: number, nuevo: Equipo | null) {
-    if (nuevo) alRenombrar(nuevo);
+    if (nuevo) {
+      alRenombrar(nuevo);
+      anunciar(`Equipo renombrado a «${nuevo.nombre}».`);
+    }
     setEditando(null);
     enfocar(`cambiar-${id}`);
   }
 
   return (
     <section className="formulario__grupo admin__seccion" id="equipos" aria-labelledby="admin-equipos">
-      <h2 className="formulario__titulo" id="admin-equipos">
+      <h2 className="seccion__titulo" id="admin-equipos">
         Equipos
       </h2>
+      {aviso}
       {equipos.length === 0 ? (
-        <p className="admin__vacio">Aún no hay equipos</p>
+        <Vacio plano titulo="Aún no hay equipos." />
       ) : (
         <ul className="lista">
           {equipos.map((equipo) =>
             editando === equipo.id ? (
-              <RenombrarEquipo key={equipo.id} equipo={equipo} contexto={contexto} alTerminar={(nuevo) => terminar(equipo.id, nuevo)} />
+              <RenombrarEquipo key={equipo.id} equipo={equipo} sucio={enLinea.sucio} alTerminar={(nuevo) => terminar(equipo.id, nuevo)} />
             ) : (
               <li key={equipo.id} className="lista__fila equipo-fila">
                 <span className="lista__nombre">{equipo.nombre}</span>
-                <Boton variante="texto" ref={refs(`cambiar-${equipo.id}`)} aria-label={`Cambiar nombre de ${equipo.nombre}`} onClick={() => setEditando(equipo.id)}>
+                <Boton variante="texto" ref={refs(`cambiar-${equipo.id}`)} aria-label={`Cambiar nombre de ${equipo.nombre}`} onClick={() => enLinea.salir(() => setEditando(equipo.id))}>
                   Cambiar nombre
                 </Boton>
               </li>
@@ -117,27 +125,28 @@ export function SeccionEquipos({ equipos, alAgregar, alRenombrar, ...contexto }:
           {alta.enviando ? "Agregando…" : "Agregar equipo"}
         </Boton>
       </form>
+      {enLinea.dialogo}
     </section>
   );
 }
 
 /** El cambio de nombre de un equipo, en su propia fila. `alTerminar(null)` si se cancela o no cambió. */
-function RenombrarEquipo({ equipo, contexto, alTerminar }: { equipo: Equipo; contexto: Contexto; alTerminar(nuevo: Equipo | null): void }) {
+function RenombrarEquipo({ equipo, sucio, alTerminar }: { equipo: Equipo; sucio: Sucio; alTerminar(nuevo: Equipo | null): void }) {
   const [nombre, setNombre] = useState(equipo.nombre);
   const guardado = useGuardarNombre(`equipo-${equipo.id}-aviso`);
+  useMarcarSucio(sucio, nombre !== equipo.nombre);
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (nombre.trim() === equipo.nombre) return alTerminar(null);
     const nuevo = await guardado.guardar(() => renombrarEquipo(equipo.id, nombre.trim()));
     if (!nuevo) return;
-    contexto.anunciar(`Equipo «${equipo.nombre}» renombrado a «${nuevo.nombre}».`);
     alTerminar(nuevo);
   }
 
   return (
     <li className="lista__fila lista__fila--abierta">
-      <form className="alta" noValidate aria-label={`Cambiar nombre de ${equipo.nombre}`} onSubmit={enviar}>
+      <form className="alta" noValidate aria-label={`Cambiar nombre de ${equipo.nombre}`} onSubmit={enviar} onKeyDown={alEscape(() => alTerminar(null), guardado.enviando)}>
         {guardado.aviso && <Alerta id={`equipo-${equipo.id}-aviso`} ref={guardado.refs("aviso")} titulo={guardado.aviso.titulo} />}
         <Campo
           id={`equipo-${equipo.id}-nombre`}

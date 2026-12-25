@@ -4,6 +4,16 @@ import { recargarPagina } from "../navegador";
 import { endpointActual, soltarSuscripcionAjena, soltarSuscripcionLocal } from "../notificaciones/registro";
 import { FalloConexion } from "../pantallas/FalloConexion";
 
+/** Quita de `sessionStorage` los borradores de formularios (`kairos-borrador-…`). */
+function borrarBorradores() {
+  try {
+    const claves = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i)).filter((clave): clave is string => clave?.startsWith("kairos-borrador-") ?? false);
+    claves.forEach((clave) => sessionStorage.removeItem(clave));
+  } catch {
+    // Sin almacenamiento disponible no hay borradores que quitar.
+  }
+}
+
 /** Cuerpo de `GET /api/yo` (también lo devuelven el inicio de sesión y el cambio de contraseña). */
 export type Yo = {
   id: number;
@@ -75,7 +85,7 @@ const ContextoSesion = createContext<ValorSesion | null>(null);
 export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [yo, setYo] = useState<Yo | null>(null);
   const [cargando, setCargando] = useState(true);
-  const [fallo, setFallo] = useState(false);
+  const [fallo, setFallo] = useState<ErrorApi | null>(null);
   const [recordarRuta, setRecordarRuta] = useState(true);
   // Generación de la sesión: sube al entrar, al salir y al perderla. Una respuesta pedida en
   // una generación anterior llega tarde y se descarta (no repone una sesión ya cerrada).
@@ -93,7 +103,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     pedir<Yo>("GET", "/api/yo")
       .then((respuesta) => vigente && fijarYo(respuesta))
       .catch((error: unknown) => {
-        if (vigente && !(error instanceof ErrorApi && error.estado === 401)) setFallo(true);
+        if (vigente && !(error instanceof ErrorApi && error.estado === 401)) setFallo(aErrorApi(error));
       })
       .finally(() => vigente && setCargando(false));
     return () => {
@@ -157,6 +167,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       // Salida voluntaria: quien entre después no hereda la ruta de esta persona.
       generacion.current += 1;
       setRecordarRuta(false);
+      // Los borradores de formularios pueden traer texto de trabajo: no se quedan para quien siga.
+      borrarBorradores();
       fijarYo(null);
     }
   }, [fijarYo]);
@@ -213,7 +225,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   // "Reintentar" recarga la página entera: si Access caducó, fetch rechaza (redirección a otro
   // origen) y solo una navegación completa pasa por su página de inicio.
-  if (fallo) return <FalloConexion alReintentar={recargarPagina} />;
+  if (fallo) return <FalloConexion alReintentar={recargarPagina} error={fallo} />;
   return <ContextoSesion.Provider value={valor}>{children}</ContextoSesion.Provider>;
 }
 

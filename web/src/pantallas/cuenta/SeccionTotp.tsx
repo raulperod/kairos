@@ -37,6 +37,7 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
   const [paso, setPaso] = useState<Paso>({ paso: "reposo" });
   const [error, setError] = useState<string | null>(null);
   const [generando, setGenerando] = useState(false);
+  const [hecho, setHecho] = useState<string | null>(null);
   const enVuelo = useRef(false);
   const { refs, enfocar } = useFoco<"activar" | "desactivar" | "error">();
   const restringido = yo.totp_requerido && !yo.totp_activo;
@@ -56,6 +57,7 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
     enVuelo.current = true;
     setGenerando(true);
     setError(null);
+    setHecho(null);
     try {
       setPaso({ paso: "activando", uri: (await generarTotp()).uri });
     } catch (causa) {
@@ -83,6 +85,7 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
     // En el modo restringido, al salir de él se va a Hoy (la ruta de la app completa lo atiende).
     if (restringido) navegar("/cuenta", { replace: true, state: IR_A_HOY });
     anunciar("Verificación en dos pasos activada.");
+    setHecho("Verificación en dos pasos activada.");
     await actualizarCuenta();
     enfocar("desactivar");
   }
@@ -90,6 +93,7 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
   function desactivada(nuevo: Yo) {
     actualizar(nuevo);
     anunciar("Verificación en dos pasos desactivada.");
+    setHecho("Verificación en dos pasos desactivada.");
     volver("activar");
   }
 
@@ -126,6 +130,7 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
                 : "Tu rol exige la verificación en dos pasos. No podrás usar la aplicación hasta activarla."}
             </Nota>
           )}
+          {hecho && <Nota icono="check">{hecho}</Nota>}
           {error && <Alerta id="cuenta-totp-error" ref={refs("error")} titulo={error} />}
           {paso.paso === "activando" && (
             <ActivarTotp
@@ -147,14 +152,21 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
           {paso.paso === "reposo" && !yo.totp_activo && (
             <div className="cuenta__acciones">
               <Boton ref={refs("activar")} ocupado={generando} onClick={() => void empezar()}>
-                Activar
+                {generando ? "Preparando…" : "Activar verificación"}
               </Boton>
             </div>
           )}
           {paso.paso === "reposo" && yo.totp_activo && !yo.totp_requerido && (
             <div className="cuenta__acciones">
-              <Boton variante="secundario" ref={refs("desactivar")} onClick={() => setPaso({ paso: "desactivando" })}>
-                Desactivar
+              <Boton
+                variante="secundario"
+                ref={refs("desactivar")}
+                onClick={() => {
+                  setHecho(null);
+                  setPaso({ paso: "desactivando" });
+                }}
+              >
+                Desactivar verificación
               </Boton>
             </div>
           )}

@@ -2,10 +2,11 @@ import type { ReactNode, Ref } from "react";
 import { estaAbierta, type Item } from "../../api/actividades";
 import { nombreDePila, textoCubre } from "../../componentes/aCargo";
 import { Boton } from "../../componentes/Boton";
-import { fechaTecleada } from "../../componentes/DialogoPosponer";
 import { Icono } from "../../componentes/Icono";
+import { Vacio } from "../../componentes/EstadoVista";
 import { ListaSubtareas } from "../../componentes/ListaSubtareas";
 import { fechaLarga, textoPlazo } from "../../fechas";
+import { fechaLegible } from "./fechasEnTexto";
 
 interface Props {
   item: Item;
@@ -41,6 +42,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
   const abierta = estaAbierta(item.situacion);
   // Mientras guarda no se deshabilita (el foco se perdería): se ignora el clic.
   const si = (accion: () => void) => () => !guardando && accion();
+  const idMensaje = mensaje ? `${ID}-mensaje` : undefined;
 
   return (
     <section className="separador" aria-labelledby={`${ID}-titulo`}>
@@ -56,7 +58,9 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
           <span>
             {item.hora ? (
               <>
-                Le toca a las <time className="registro">{item.hora}</time>
+                {/* Pasada, hecha u omitida ya no "le toca". */}
+                {abierta && fecha >= fechaHoy ? "Le toca a las " : "Hora: "}
+                <time className="registro">{item.hora}</time>
               </>
             ) : (
               "Sin hora"
@@ -70,7 +74,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
           <p className="anotacion">
             <Icono nombre="pospuesta" />
             <span className="anotacion__titulo">
-              <strong>Pospuesta</strong> desde <time dateTime={item.fecha_original}>{fechaTecleada(item.fecha_original)}</time>
+              <strong>Pospuesta</strong> desde <time dateTime={item.fecha_original}>{fechaLegible(item.fecha_original, fechaHoy)}</time>
             </span>
             {item.situacion !== "omitida" && item.motivo && <span>{item.motivo}</span>}
           </p>
@@ -105,7 +109,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
           <div className="botonera">
             {abierta ? (
               <>
-                <Boton ref={refFoco} aria-disabled={guardando || undefined} onClick={si(() => alAlternar(true))}>
+                <Boton ref={refFoco} aria-disabled={guardando || undefined} aria-describedby={idMensaje} onClick={si(() => alAlternar(true))}>
                   <Icono nombre="check" />
                   Marcar como hecha
                 </Boton>
@@ -119,7 +123,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
                 </Boton>
               </>
             ) : (
-              <Boton variante="secundario" ref={refFoco} aria-disabled={guardando || undefined} onClick={si(item.situacion === "omitida" ? alReabrir : () => alAlternar(false))}>
+              <Boton variante="secundario" ref={refFoco} aria-disabled={guardando || undefined} aria-describedby={idMensaje} onClick={si(item.situacion === "omitida" ? alReabrir : () => alAlternar(false))}>
                 <Icono nombre="reintentar" />
                 Reabrir
               </Boton>
@@ -132,7 +136,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
           </div>
         )}
         {mensaje && (
-          <p className="detalle__aviso">
+          <p className="error-en-linea" id={idMensaje}>
             <Icono nombre="alerta" chico />
             {mensaje}
           </p>
@@ -153,10 +157,11 @@ export function textoDeCobertura(cubreA: string, cubiertaPor: string | null, sup
   return !suplente && cubiertaPor ? `La cubre ${nombreDePila(cubiertaPor)}` : textoCubre(cubreA, null, false);
 }
 
-/** "Hoy, martes 10 de noviembre" o "Miércoles 11 de noviembre". */
+/** "Hoy, martes 10 de noviembre" o "Miércoles 11 de noviembre" (de otro año, con el año). */
 function tituloDeFecha(fecha: string, fechaHoy: string): string {
   const larga = fechaLarga(fecha);
-  return fecha === fechaHoy ? `Hoy, ${enMinuscula(larga)}` : larga;
+  if (fecha === fechaHoy) return `Hoy, ${enMinuscula(larga)}`;
+  return fecha.slice(0, 4) === fechaHoy.slice(0, 4) ? larga : `${larga} de ${fecha.slice(0, 4)}`;
 }
 
 const enMinuscula = (texto: string) => `${texto[0].toLocaleLowerCase("es")}${texto.slice(1)}`;
@@ -175,9 +180,7 @@ export function SinOcurrencia({ fecha, fechaHoy }: { fecha: string; fechaHoy: st
         </h2>
       </div>
       <div className="charola">
-        <div className="vacio vacio--plano">
-          <p className="vacio__texto">Esta actividad no tiene nada el {enMinuscula(fechaLarga(fecha))}.</p>
-        </div>
+        <Vacio plano titulo="Nada para este día" texto={`Esta actividad no tiene nada el ${enMinuscula(fechaLarga(fecha))}.`} />
       </div>
     </section>
   );

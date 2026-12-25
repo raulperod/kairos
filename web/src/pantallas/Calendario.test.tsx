@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Item } from "../api/actividades";
-import { aCargoDe, aCargoDelEquipo, aCargoDeVarias, atrasada, completado, item, sinResolver, vistaCalendario } from "../pruebas/actividades";
+import { aCargoDe, aCargoDelEquipo, aCargoDeVarias, atrasada, completado, detalleSerie, item, serieDetalle, sinResolver, vistaCalendario } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
 import { renderizarApp } from "../pruebas/aplicacion";
 import { CONSULTA_CELULAR } from "../componentes/useCelular";
@@ -35,6 +35,8 @@ async function abrir(ruta: string, rutas: Parameters<typeof simularApi>[0], yo: 
 const agenda = () => screen.getByRole("list", { name: "Por hora" });
 const sinHora = () => screen.getByRole("region", { name: /^Sin hora/ });
 const periodo = () => screen.getByRole("group", { name: "Periodo" });
+/** La región que anuncia la pantalla (el aviso de una acción es otra, siempre montada). */
+const anuncio = () => document.querySelector('p[role="status"]') as HTMLElement;
 
 describe("Calendario", () => {
   afterEach(() => {
@@ -166,7 +168,7 @@ describe("Calendario", () => {
       [cal("2026-11-11")]: vistaCalendario([], "2026-11-11", "2026-11-11", "2026-11-11"),
     });
     await screen.findByText("Nada para este día");
-    await usuario.click(within(periodo()).getByRole("link", { name: "Hoy" }));
+    await usuario.click(within(periodo()).getByRole("link", { name: "Ir a hoy" }));
     expect(consulta()).toBe("?vista=dia&fecha=2026-11-11");
     expect(await screen.findByRole("heading", { level: 1, name: "Miércoles 11 de noviembre de 2026" })).toBeInTheDocument();
   });
@@ -371,7 +373,7 @@ describe("Calendario", () => {
       await usuario.click(casilla);
       await waitFor(() => expect(casilla).not.toBeChecked());
       expect(llamadasA(llamadas, PUT(archivo))[0].cuerpo).toStrictEqual({ accion: "completar", version: 2 });
-      expect(screen.getByRole("status")).toHaveTextContent("Archivar facturas, sin hora: Algo falló");
+      expect(anuncio()).toHaveTextContent("Archivar facturas, sin hora: Algo falló");
     });
 
     it("un bloque de la agenda se completa y se reabre con su casilla; si falla, revierte con aviso", async () => {
@@ -386,16 +388,16 @@ describe("Calendario", () => {
       await waitFor(() => expect(llamadasA(llamadas, PUT(inventario))).toHaveLength(1));
       expect(casilla).toBeChecked();
       expect(llamadasA(llamadas, PUT(inventario))[0].cuerpo).toStrictEqual({ accion: "completar", version: 1 });
-      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Actualizar el inventario, 10:00: marcada como hecha."));
-      // El bloque no tiene dónde escribir evidencia: ni se invita a ello ni se abre el comentario.
-      expect(screen.getByRole("status")).not.toHaveTextContent("comentario de evidencia");
+      expect(await screen.findByText("«Actualizar el inventario» marcada como hecha.")).toBeInTheDocument();
+      // El bloque no tiene dónde escribir evidencia: no se abre la caja; el aviso ofrece el comentario.
+      expect(screen.getByRole("button", { name: "Agregar comentario" })).toBeInTheDocument();
       expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
 
       await usuario.click(casilla);
       await waitFor(() => expect(llamadasA(llamadas, PUT(inventario))).toHaveLength(2));
       expect(llamadasA(llamadas, PUT(inventario))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 2 });
       await waitFor(() => expect(casilla).toBeChecked());
-      expect(screen.getByRole("status")).toHaveTextContent("Algo falló");
+      expect(anuncio()).toHaveTextContent("Algo falló");
       expect(screen.getByText(/Actualizar el inventario: Algo falló/)).toBeInTheDocument();
     });
 
@@ -472,7 +474,9 @@ describe("Calendario", () => {
       await waitFor(() => expect(screen.queryByText("Revisar el correo del turno", { selector: ".tira__enlace" })).not.toBeInTheDocument());
       expect(llamadasA(llamadas, PUT(correo))[0].cuerpo).toMatchObject({ accion: "posponer", motivo: "Sin sistema", version: 3 });
       expect(await screen.findByText("Nada para este día")).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent("pospuesta al mié 11 nov");
+      expect(screen.getByText("«Revisar el correo del turno» pospuesta al mié 11 nov.")).toBeInTheDocument();
+      // Lo dice solo el aviso, no también la región oculta.
+      expect(anuncio().textContent).toBe("");
     });
   });
 
@@ -497,10 +501,10 @@ describe("Calendario", () => {
     });
     await screen.findByRole("region", { name: /^Sin hora/ });
     await usuario.click(within(sinHora()).getByRole("checkbox", { name: /Revisar el correo del turno/ }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("marcada como hecha"));
+    await waitFor(() => expect(anuncio()).toHaveTextContent("marcada como hecha"));
     await usuario.click(within(periodo()).getByRole("link", { name: "Día siguiente" }));
     await screen.findByText("Nada para este día");
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(anuncio().textContent).toBe("");
   });
 
   describe("marcar desde el Mes", () => {
@@ -644,7 +648,7 @@ describe("Calendario", () => {
       const casilla = within(lista()).getByRole("checkbox", { name: /Archivar facturas/ });
       await usuario.click(casilla);
       await waitFor(() => expect(llamadasA(llamadas, PUT(facturas))).toHaveLength(1));
-      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("marcada como hecha"));
+      await waitFor(() => expect(anuncio()).toHaveTextContent("marcada como hecha"));
       // Llega la recarga vieja: las facturas sin marcar y con la versión anterior.
       await act(async () => lenta.resolver(vistaCalendario([pospuesta, facturas], DESDE, HASTA)));
       expect(within(lista()).getByRole("checkbox", { name: /Archivar facturas/ })).toBeChecked();
@@ -669,5 +673,108 @@ describe("Calendario", () => {
     await usuario.selectOptions(lista, "Todo el equipo");
     expect(await screen.findByText("Lo del equipo")).toBeInTheDocument();
     expect(llamadas.some((l) => l.ruta === `/api/calendario?desde=${HOY}&hasta=${HOY}&equipo=1`)).toBe(true);
+  });
+
+  describe("crítica 3", () => {
+    const correo = item({ serie_id: 1, titulo: "Revisar el correo del turno", version: 3 });
+    const pospuesta = { ...correo, fecha_efectiva: "2026-11-11", pospuesta: true, motivo: "Sin sistema", version: 4 };
+
+    async function posponer(usuario: Awaited<ReturnType<typeof abrir>>["usuario"]) {
+      await screen.findByRole("region", { name: /^Sin hora/ });
+      await usuario.click(within(sinHora()).getByRole("button", { name: /^Acciones de «/ }));
+      await usuario.click(screen.getByRole("menuitem", { name: "Posponer…" }));
+      const cuadro = screen.getByRole("dialog", { name: "Posponer" });
+      await usuario.type(within(cuadro).getByLabelText("Motivo"), "Sin sistema");
+      await usuario.click(within(cuadro).getByRole("button", { name: "Posponer" }));
+      await screen.findByText("«Revisar el correo del turno» pospuesta al mié 11 nov.");
+    }
+
+    it("un día vacío enlaza «Nueva actividad» con su fecha", async () => {
+      await abrir("/calendario?vista=dia&fecha=2026-11-22", { [cal("2026-11-22")]: vistaCalendario([], "2026-11-22", "2026-11-22") });
+      await screen.findByText("Nada para este día");
+      expect(screen.getAllByRole("link", { name: "Nueva actividad" }).map((a) => a.getAttribute("href"))).toContain("/nueva?fecha=2026-11-22");
+    });
+
+    it("tras posponer, «Deshacer» la reabre con la versión nueva y vuelve a verse", async () => {
+      const { usuario, llamadas } = await abrir("/calendario", {
+        [cal(HOY)]: [vistaCalendario([correo]), vistaCalendario([]), vistaCalendario([{ ...correo, version: 5 }])],
+        [PUT(correo)]: [
+          { estado: 200, cuerpo: pospuesta },
+          { estado: 200, cuerpo: { ...correo, version: 5 } },
+        ],
+      });
+      await posponer(usuario);
+      await usuario.click(screen.getByRole("button", { name: "Deshacer" }));
+      expect(await screen.findByRole("checkbox", { name: /Revisar el correo del turno/ })).toBeInTheDocument();
+      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 4 });
+      expect(screen.queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument();
+    });
+
+    it("tras posponer, «Ver» lleva al día al que se fue", async () => {
+      const { usuario } = await abrir("/calendario", {
+        [cal(HOY)]: [vistaCalendario([correo]), vistaCalendario([])],
+        [cal("2026-11-11")]: vistaCalendario([pospuesta], "2026-11-11", "2026-11-11"),
+        [PUT(correo)]: { estado: 200, cuerpo: pospuesta },
+      });
+      await posponer(usuario);
+      await usuario.click(screen.getByRole("button", { name: "Ver" }));
+      expect(consulta()).toBe("?vista=dia&fecha=2026-11-11");
+      expect(screen.queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument();
+    });
+
+    it("con un comentario a medio escribir, cambiar de día pregunta antes", async () => {
+      const { usuario } = await abrir("/calendario", {
+        [cal(HOY)]: vistaCalendario([correo]),
+        [cal("2026-11-11")]: vistaCalendario([], "2026-11-11", "2026-11-11"),
+      });
+      await screen.findByRole("region", { name: /^Sin hora/ });
+      await usuario.click(within(sinHora()).getByRole("button", { name: /^Acciones de «/ }));
+      await usuario.click(screen.getByRole("menuitem", { name: "Comentar" }));
+      await usuario.type(screen.getByRole("textbox", { name: "Comentario" }), "A medias");
+      await usuario.click(within(periodo()).getByRole("link", { name: "Día siguiente" }));
+      await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Seguir escribiendo" }));
+      expect(screen.getByRole("textbox", { name: "Comentario" })).toHaveValue("A medias");
+      expect(consulta()).toBe("");
+      await usuario.click(within(periodo()).getByRole("link", { name: "Día siguiente" }));
+      await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Descartar" }));
+      expect(consulta()).toBe("?vista=dia&fecha=2026-11-11");
+    });
+
+    it("elegir una fecha en el selector del título lleva a ese día; un año a medias, no", async () => {
+      await abrir("/calendario", { [cal(HOY)]: vistaCalendario([]), [cal("2026-08-03")]: vistaCalendario([], "2026-08-03", "2026-08-03") });
+      const campo = screen.getByLabelText("Ir a una fecha");
+      fireEvent.change(campo, { target: { value: "0002-08-03" } });
+      expect(consulta()).toBe("");
+      fireEvent.change(campo, { target: { value: "2026-08-03" } });
+      expect(consulta()).toBe("?vista=dia&fecha=2026-08-03");
+    });
+
+    it("con más de tres a la misma hora, el Día pasa de la agenda a tiras", async () => {
+      const cuatro = [1, 2, 3, 4].map((n) => item({ serie_id: n, titulo: `Diaria ${n}`, hora: "09:00" }));
+      await abrir("/calendario", { [cal(HOY)]: vistaCalendario(cuatro) });
+      expect(await screen.findByRole("region", { name: /^Por hora · 4/ })).toBeInTheDocument();
+      expect(screen.queryByRole("list", { name: "Por hora" })).not.toBeInTheDocument();
+    });
+
+    it("el bloque corto dice «Omitida» a la vista", async () => {
+      const omitida = item({ serie_id: 3, titulo: "Inventario", hora: "10:00", situacion: "omitida", motivo: "Feriado" });
+      await abrir("/calendario", { [cal(HOY)]: vistaCalendario([omitida]) });
+      await screen.findByRole("list", { name: "Por hora" });
+      expect(agenda().querySelector(".bloque__margen .sello--omitida")).toHaveTextContent("Omitida");
+    });
+
+    it("tras marcar un bloque, «Agregar comentario» abre el detalle con la caja de comentario", async () => {
+      const inventario = item({ serie_id: 3, titulo: "Actualizar el inventario", hora: "10:00", duracion_min: 60, version: 1 });
+      const hecho = completado(inventario);
+      const { usuario } = await abrir("/calendario", {
+        [cal(HOY)]: vistaCalendario([inventario]),
+        [PUT(inventario)]: { estado: 200, cuerpo: hecho },
+        [`GET /api/series/3?fecha=${HOY}`]: { estado: 200, cuerpo: detalleSerie({ serie: serieDetalle({ id: 3 }), ocurrencia: hecho }) },
+      });
+      await usuario.click(await within(await screen.findByRole("list", { name: "Por hora" })).findByRole("checkbox", { name: /Actualizar el inventario/ }));
+      await usuario.click(await screen.findByRole("button", { name: "Agregar comentario" }));
+      expect(await screen.findByRole("textbox", { name: "Comentario" })).toHaveFocus();
+      expect(screen.getByRole("link", { name: "Volver al calendario" })).toBeInTheDocument();
+    });
   });
 });

@@ -4,9 +4,12 @@ import { useAlcance } from "../../alcance/ProveedorAlcance";
 import type { Alcance } from "../../api/actividades";
 import type { Persona } from "../../api/personas";
 import { buscar, estadisticas } from "../../api/seguimiento";
+import { Nota } from "../../componentes/Nota";
 import { useCategoriasEquipo } from "../../componentes/useCategoriasEquipo";
+import { useAvisoDeLlegada } from "../Hoy";
 import { type Yo, useSesion } from "../../sesion/ProveedorSesion";
 import type { SujetoEstadisticas } from "./Estadisticas";
+import { EstadisticasCargando } from "./EstadisticasCargando";
 import { Exportar } from "./Exportar";
 import { Filtros } from "./Filtros";
 import { Historial } from "./Historial";
@@ -52,6 +55,7 @@ export function Seguimiento() {
   const pestana: Pestana = pathname.endsWith("/estadisticas") ? "estadisticas" : "historial";
   const { yo } = useSesion();
   const { alcance, personas, esPropio } = useAlcance();
+  const llegada = useAvisoDeLlegada(false, null);
   const f = useFiltrosSeguimiento();
   const [anuncioDescarga, setAnuncioDescarga] = useState("");
   // Otros filtros, otra pestaña u otro alcance: el anuncio de la descarga era de la vista anterior
@@ -100,6 +104,8 @@ export function Seguimiento() {
           </p>
         </div>
       </header>
+      {/* Lo que dejó la pantalla de la que se volvió (p. ej. «Actividad eliminada»). */}
+      {llegada && <Nota>{llegada}</Nota>}
       <Filtros
         filtros={f.filtros}
         hoy={f.hoy}
@@ -138,7 +144,7 @@ export function Seguimiento() {
           alQuitarFiltros={f.quitarFiltros}
         />
       ) : (
-        <Suspense fallback={<div className="cal-charola seg-charola" data-testid="seg-charola" aria-busy="true" />}>
+        <Suspense fallback={<EstadisticasCargando />}>
           <Estadisticas resultado={estad} filtros={f.filtros} sujeto={sujetoDeEstadisticas(alcance, personas)} nada={nadaParaElAlcance(alcance, personas)} />
         </Suspense>
       )}

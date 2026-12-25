@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aCargoDelEquipo, aCargoDeVarias, detalleSerie, serieDetalle } from "../pruebas/actividades";
 import { subtareaNueva } from "../componentes/EditorSubtareas";
-import { cambiosToda, notaCorteACargo, pedidoCorte, valoresDeSerie } from "./edicionSerie";
+import { cambiosToda, fusionarEscrito, notaCorteACargo, pedidoCorte, valoresDeSerie } from "./edicionSerie";
 
 const COMPRAS = { id: 21, nombre: "Compras", color: "verde" as const };
 
@@ -182,5 +182,28 @@ describe("a cargo al cortar", () => {
         aviso: "A Rosa Díaz le llega un aviso.",
       });
     });
+  });
+});
+
+describe("fusionarEscrito", () => {
+  const reciente = detalleSerie({
+    serie: serieDetalle({ ...detalle.serie, titulo: "Conciliar pagos y cobros" }),
+    subtareas: [
+      { id: 41, titulo: "Cruzar", orden: 1 },
+      { id: 42, titulo: "Archivar", orden: 2 },
+    ],
+  });
+
+  it("conserva lo escrito sobre lo más reciente y nombra lo que cambió otra persona", () => {
+    const antes = valoresDeSerie(detalle);
+    const ahora = valoresDeSerie(reciente);
+    const [descargar, cruzar] = antes.valores.subtareas;
+    const escrito = { ...antes.valores, prioridad: "baja" as const, subtareas: [descargar, { ...cruzar, texto: "Cruzar todo" }, subtareaNueva("Anotar")] };
+    const { valores, cambiados } = fusionarEscrito(antes, escrito, ahora, "toda");
+    expect(valores.titulo).toBe("Conciliar pagos y cobros");
+    expect(valores.prioridad).toBe("baja");
+    // «Descargar» la borró la otra persona y aquí no se tocó: no revive. «Archivar» la agregó: se queda.
+    expect(cambiosToda(reciente, valores, ahora.idsServidor).subtareas).toStrictEqual([{ id: 41, titulo: "Cruzar todo" }, { titulo: "Anotar" }, { id: 42, titulo: "Archivar" }]);
+    expect(cambiados).toStrictEqual(["el título", "las subtareas"]);
   });
 });

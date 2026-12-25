@@ -82,6 +82,14 @@ export function fechaValida(texto: string): boolean {
   return mes >= 1 && mes <= 12 && dia >= 1 && dia <= diasDelMes(anio, mes);
 }
 
+/**
+ * Una fecha que ya se terminó de teclear: válida y con año de 2000 en adelante. Al escribir el año
+ * en un `<input type="date">`, cada dígito da una fecha válida (0002, 0020, 0202).
+ */
+export function fechaCompleta(texto: string): boolean {
+  return fechaValida(texto) && partes(texto).anio >= 2000;
+}
+
 /** "vie 27 nov 2026". */
 export function fechaCorta(fecha: string): string {
   const { anio } = partes(fecha);

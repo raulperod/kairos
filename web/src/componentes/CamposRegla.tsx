@@ -22,6 +22,9 @@ const UNIDADES: Partial<Record<EstadoRegla["tipo"], [string, string]>> = {
   mensual_posicion: ["mes", "meses"],
 };
 
+/** Lo que mide cada mes en un año no bisiesto. */
+const LARGO_DEL_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
 const DIAS_DEL_MES = Array.from({ length: 31 }, (_, i) => String(i + 1));
 
 /** Los controles que dependen del tipo de regla (el tipo y las fechas van aparte). */
@@ -116,7 +119,7 @@ export function CamposRegla({ regla, cambiar, deCampo, refs }: PropsCampos) {
               </option>
             ))}
           </CampoSeleccion>
-          <CampoSeleccion id="regla-dia-anual" ref={refs("regla_dia_mes")} etiqueta="Día" value={regla.diaMes} onChange={(e) => cambiar({ diaMes: e.target.value }, "regla_dia_mes")} {...deCampo("regla_dia_mes")}>
+          <CampoSeleccion id="regla-dia-anual" ref={refs("regla_dia_mes")} etiqueta="Día" value={regla.diaMes} onChange={(e) => cambiar({ diaMes: e.target.value }, "regla_dia_mes")} ayuda={Number(regla.diaMes) > LARGO_DEL_MES[Number(regla.mes) - 1] ? "En los años en que el mes no llega a ese día, cae en su último día." : undefined} {...deCampo("regla_dia_mes")}>
             {DIAS_DEL_MES.map((d) => (
               <option key={d} value={d}>
                 {d}

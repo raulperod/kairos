@@ -16,7 +16,6 @@ import { useFoco } from "../../componentes/useFoco";
 import { fechaSinAnio } from "../../fechas";
 import { guardarArchivo } from "../../navegador";
 import { useSesion } from "../../sesion/ProveedorSesion";
-import type { Contexto } from "../Administracion";
 
 /** El ancla de la sección (`/administracion#respaldo`, el enlace del recordatorio de Hoy). */
 export const ANCLA_RESPALDO = "respaldo";
@@ -31,10 +30,10 @@ type Ultimo = { estado: "cargando" } | { estado: "fallo" } | { estado: "listo"; 
  * Administración > Respaldo (solo el administrador): para qué sirve, la última descarga y el
  * formulario que pide otra vez la contraseña (y el código, con la verificación en dos pasos
  * activa) para bajar el archivo `.sql`. Al terminar, la contraseña y el código se borran; el aviso
- * de «Listo» se quita en cuanto se vuelve a escribir en ellos. Al llegar con `#respaldo`, la
- * página baja hasta aquí y el foco va al título.
+ * de «Listo» se quita en cuanto se vuelve a escribir en ellos. Al llegar con `#respaldo`, cuando
+ * las secciones de arriba terminan de cargar, la página baja hasta aquí y el foco va al título.
  */
-export function SeccionRespaldo({ anunciar }: Contexto) {
+export function SeccionRespaldo({ arribaListo = true }: { /** Lo de arriba ya no cambia de alto. */ arribaListo?: boolean }) {
   const { yo } = useSesion();
   const { hash } = useLocation();
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -49,10 +48,10 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
   const conCodigo = yo?.totp_activo ?? false;
 
   useEffect(() => {
-    if (hash !== `#${ANCLA_RESPALDO}`) return;
+    if (hash !== `#${ANCLA_RESPALDO}` || !arribaListo) return;
     titulo.current?.scrollIntoView?.({ block: "start" });
     titulo.current?.focus({ preventScroll: true });
-  }, [hash]);
+  }, [hash, arribaListo]);
 
   useEffect(() => {
     let vigente = true;
@@ -89,7 +88,6 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
       errores.limpiar();
       const mensaje = `Listo: ${resumenRespaldo(bytes, filas)}`;
       setListo(mensaje);
-      anunciar(mensaje);
       if (yo) setUltimo({ estado: "listo", ultimo: { fecha: fechaDeHoy(), por_nombre: yo.nombre } });
     } catch (causa) {
       const error = aErrorApi(causa);
@@ -114,14 +112,14 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
 
   return (
     <section className="formulario__grupo admin__seccion" id={ANCLA_RESPALDO} aria-labelledby="admin-respaldo">
-      <h2 className="formulario__titulo" id="admin-respaldo" ref={titulo} tabIndex={-1}>
+      <h2 className="seccion__titulo" id="admin-respaldo" ref={titulo} tabIndex={-1}>
         Respaldo
       </h2>
       <p className="cuenta__explicacion">Una copia completa de la base para guardarla fuera de Cloudflare o llevarla a otra plataforma.</p>
       <Nota icono="candado">Trae los pendientes y los datos de acceso de todas las cuentas. Guárdalo como guardarías una contraseña y no lo compartas.</Nota>
       <p className="cuenta__explicacion">{textoUltimo(ultimo)}</p>
 
-      <form className="cuenta__formulario" noValidate aria-label="Bajar respaldo" onSubmit={enviar}>
+      <form className="cuenta__formulario" noValidate aria-label="Descargar respaldo" onSubmit={enviar}>
         {errores.aviso && <Alerta id={ID_AVISO} ref={refs("aviso")} titulo={errores.aviso.titulo} texto={errores.aviso.texto} icono={errores.aviso.icono} />}
         <Campo
           id="respaldo-contrasena"
@@ -161,10 +159,10 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
         <div className="cuenta__acciones">
           <Boton type="submit" ocupado={enviando}>
             {!enviando && <Icono nombre="bajar" />}
-            Bajar respaldo
+            {enviando ? "Descargando…" : "Descargar respaldo"}
           </Boton>
         </div>
-        {listo && <Nota icono="check">{listo}</Nota>}
+        <div role="status">{listo && <Nota icono="check">{listo}</Nota>}</div>
       </form>
     </section>
   );
@@ -174,7 +172,7 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
 function textoUltimo(ultimo: Ultimo): string {
   if (ultimo.estado === "cargando") return "Consultando el último respaldo…";
   if (ultimo.estado === "fallo") return "No se pudo consultar el último respaldo.";
-  if (!ultimo.ultimo) return "Todavía no se ha bajado ningún respaldo";
+  if (!ultimo.ultimo) return "Todavía no se ha bajado ningún respaldo.";
   const { fecha, por_nombre } = ultimo.ultimo;
   const dia = fecha.slice(0, 4) === fechaDeHoy().slice(0, 4) ? fechaSinAnio(fecha) : `${fechaSinAnio(fecha)} ${fecha.slice(0, 4)}`;
   return `Último respaldo: ${dia}, por ${por_nombre}`;

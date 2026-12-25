@@ -3,17 +3,18 @@ import { ordenar, type Equipo } from "../../api/administracion";
 import { type Categoria, categorias, type ColorCategoria, crearCategoria, editarCategoria, eliminarCategoria } from "../../api/categorias";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { Alerta } from "../../componentes/Alerta";
+import { useAvisoAccion } from "../../componentes/AvisoAccion";
 import { Boton } from "../../componentes/Boton";
 import { Campo, CampoSeleccion } from "../../componentes/Campo";
 import { useConfirmacion } from "../../componentes/Dialogo";
-import { motivoDelFallo } from "../../componentes/EstadoVista";
+import { Cargando, Fallo, motivoDelFallo, Vacio } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { claseColor } from "../../componentes/Jinete";
 import { Nota } from "../../componentes/Nota";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
 import { useSesion } from "../../sesion/ProveedorSesion";
-import type { Contexto } from "../Administracion";
+import { alEscape, type Sucio, useEnLinea, useMarcarSucio } from "./enLinea";
 
 /** Máximo de categorías por equipo (lo fija la API). */
 const MAXIMO = 30;
@@ -33,9 +34,11 @@ const NOMBRE_COLOR = Object.fromEntries(COLORES.map((c) => [c.valor, c.nombre]))
 
 type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; lista: Categoria[] };
 
-interface Props extends Contexto {
+interface Props {
   /** Los equipos entre los que elige el administrador; `null` para un jefe (solo el suyo). */
   equipos: Equipo[] | null;
+  /** La lista ya está a la vista (o no la habrá): lo de abajo ya no se mueve. */
+  alListar?(): void;
 }
 
 /** El equipo con el que arranca el administrador y su lista, si ya se pidió (`null` si falló). */
@@ -82,7 +85,9 @@ function useArranque(equipos: Equipo[] | null): Arranque | null {
  * el primero que tiene categorías (`useArranque`). Cada equipo se monta aparte (`key`), así
  * cambiar de equipo descarta formularios abiertos y la lista anterior sin que se mezclen.
  */
-export function SeccionCategorias({ equipos, ...contexto }: Props) {
+export function SeccionCategorias({ equipos, alListar }: Props) {
+  const { aviso, mostrar: anunciar, cerrar } = useAvisoAccion();
+  const enLinea = useEnLinea();
   const { yo } = useSesion();
   const [elegido, setElegido] = useState<number | null>(null);
   const arranque = useArranque(equipos);
@@ -101,11 +106,22 @@ export function SeccionCategorias({ equipos, ...contexto }: Props) {
     nombreEquipo = yo?.equipo_nombre ?? "tu equipo";
   }
 
+  const sinEquipo = !buscando && equipoId === null;
+  useEffect(() => {
+    if (sinEquipo) alListar?.();
+  }, [sinEquipo, alListar]);
+
   const titulo = esAdmin ? "Categorías" : `Categorías de ${nombreEquipo}`;
   const selector =
     esAdmin && equipoId !== null ? (
       <div className="admin__selector">
-        <CampoSeleccion id="categorias-equipo" etiqueta="Equipo" value={equipoId} onChange={(e) => setElegido(Number(e.target.value))}>
+        <CampoSeleccion id="categorias-equipo" etiqueta="Equipo" value={equipoId} onChange={(e) => {
+          const id = Number(e.target.value);
+          enLinea.salir(() => {
+            cerrar();
+            setElegido(id);
+          });
+        }}>
           {equipos.map((e) => (
             <option key={e.id} value={e.id}>
               {e.nombre}
@@ -117,14 +133,12 @@ export function SeccionCategorias({ equipos, ...contexto }: Props) {
 
   return (
     <section className="formulario__grupo admin__seccion" id="categorias" aria-labelledby="admin-categorias">
-      <h2 className="formulario__titulo" id="admin-categorias">
+      <h2 className="seccion__titulo" id="admin-categorias">
         {titulo}
       </h2>
+      {aviso}
       {buscando ? (
-        <p className="cargando">
-          <span className="cargando__giro" aria-hidden="true" />
-          Cargando categorías…
-        </p>
+        <Cargando texto="Cargando categorías…" />
       ) : equipoId === null ? (
         <Nota>
           {esAdmin
@@ -140,14 +154,22 @@ export function SeccionCategorias({ equipos, ...contexto }: Props) {
           selector={selector}
           // Solo al arrancar: la lista que ya trajo la búsqueda. Al elegir otro equipo se vuelve a pedir.
           inicial={elegido === null && arranque?.equipoId === equipoId ? (arranque.lista ?? undefined) : undefined}
-          {...contexto}
+          anunciar={anunciar}
+          alListar={alListar}
+          sucio={enLinea.sucio}
+          salir={enLinea.salir}
         />
       )}
+      {enLinea.dialogo}
     </section>
   );
 }
 
-interface PropsEquipo extends Contexto {
+interface PropsEquipo {
+  anunciar(mensaje: string): void;
+  alListar?(): void;
+  sucio: Sucio;
+  salir(seguir: () => void): void;
   equipoId: number;
   /** Para decir de quién son las actividades que se quedan sin categoría al borrar una. */
   nombreEquipo: string;
@@ -157,7 +179,7 @@ interface PropsEquipo extends Contexto {
   inicial?: Categoria[];
 }
 
-function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicial, anunciar }: PropsEquipo) {
+function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicial, anunciar, alListar, sucio, salir }: PropsEquipo) {
   const [carga, setCarga] = useState<Carga>(inicial ? { estado: "lista", lista: ordenar(inicial) } : { estado: "cargando" });
   /** Se fija al montar: si ya llegó la lista, no se pide al entrar (ni al repetir el efecto). */
   const precargada = useRef(inicial !== undefined);
@@ -191,6 +213,11 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
     };
   }, [cargar]);
 
+  const llego = carga.estado !== "cargando";
+  useEffect(() => {
+    if (llego) alListar?.();
+  }, [llego, alListar]);
+
   const cambiar = (cambio: (lista: Categoria[]) => Categoria[]) => setCarga((actual) => (actual.estado === "lista" ? { estado: "lista", lista: ordenar(cambio(actual.lista)) } : actual));
 
   /** Otra persona ya la borró: se avisa y se vuelve a pedir la lista. */
@@ -205,7 +232,6 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
       titulo: `¿Eliminar la categoría ${categoria.nombre}?`,
       texto: `Las actividades de ${nombreEquipo} que la usan quedarán sin categoría. No se borra ninguna actividad.`,
       confirmar: "Eliminar categoría",
-      icono: "eliminar",
     });
     if (!si || enVuelo.current) return;
     enVuelo.current = true;
@@ -235,30 +261,17 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
       <div className="admin__cabeza admin__cabeza--abajo">
         {selector}
         {carga.estado === "lista" && (
-          <Boton variante="secundario" ref={refs("nueva")} disabled={lleno || abierto === "alta"} aria-describedby="categorias-contador" onClick={() => setAbierto("alta")}>
+          <Boton variante="secundario" ref={refs("nueva")} disabled={lleno || abierto === "alta"} aria-describedby="categorias-contador" onClick={() => salir(() => setAbierto("alta"))}>
             <Icono nombre="mas" />
             Nueva categoría
           </Boton>
         )}
       </div>
       {carga.estado === "cargando" && (
-        <p className="cargando">
-          <span className="cargando__giro" aria-hidden="true" />
-          Cargando categorías…
-        </p>
+        <Cargando texto="Cargando categorías…" />
       )}
       {carga.estado === "error" && (
-        <div className="fallo" role="alert">
-          <p className="fallo__titulo">
-            <Icono nombre="alerta" />
-            No se pudieron cargar las categorías
-          </p>
-          <p className="fallo__texto">{motivoDelFallo(carga.error)}</p>
-          <Boton onClick={() => void cargar()}>
-            <Icono nombre="reintentar" />
-            Reintentar
-          </Boton>
-        </div>
+        <Fallo plano titulo="No se pudieron cargar las categorías." error={carga.error} alReintentar={() => void cargar()} />
       )}
       {carga.estado === "lista" && (
         <>
@@ -270,6 +283,8 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
             <FormularioCategoria
               equipoId={equipoId}
               esAdmin={esAdmin}
+              sucio={sucio}
+              usados={lista.map((c) => c.color)}
               alGuardar={(nueva) => {
                 cambiar((actual) => [...actual, nueva]);
                 setAbierto(null);
@@ -284,7 +299,7 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
             />
           )}
           {lista.length === 0 ? (
-            <p className="admin__vacio">Este equipo aún no tiene categorías.</p>
+            <Vacio plano titulo="Este equipo aún no tiene categorías." />
           ) : (
             <ul className="lista">
               {lista.map((categoria) =>
@@ -294,6 +309,7 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
                       categoria={categoria}
                       equipoId={equipoId}
                       esAdmin={esAdmin}
+                      sucio={sucio}
                       alGuardar={(nueva) => {
                         cambiar((actual) => actual.map((c) => (c.id === nueva.id ? nueva : c)));
                         setAbierto(null);
@@ -316,7 +332,7 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
                       <span className="cat-fila__color">{NOMBRE_COLOR[categoria.color]}</span>
                     </span>
                     <span className="cat-fila__acciones">
-                      <Boton variante="texto" ref={refs(`editar-${categoria.id}`)} aria-label={`Editar la categoría ${categoria.nombre}`} onClick={() => setAbierto(categoria.id)}>
+                      <Boton variante="texto" ref={refs(`editar-${categoria.id}`)} aria-label={`Editar la categoría ${categoria.nombre}`} onClick={() => salir(() => setAbierto(categoria.id))}>
                         Editar
                       </Boton>
                       <Boton variante="texto" aria-label={`Eliminar la categoría ${categoria.nombre}`} onClick={() => void eliminar(categoria)}>
@@ -336,6 +352,9 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
 }
 
 interface PropsFormulario {
+  sucio: Sucio;
+  /** Los colores que ya tiene el equipo: el alta arranca en el primero libre. */
+  usados?: ColorCategoria[];
   /** La categoría que se edita; sin ella, es un alta. */
   categoria?: Categoria;
   equipoId: number;
@@ -348,10 +367,12 @@ interface PropsFormulario {
 }
 
 /** Alta y edición: nombre y ocho colores con nombre. Errores 422 junto a su campo. */
-function FormularioCategoria({ categoria, equipoId, esAdmin, alGuardar, alCancelar, alNoExiste }: PropsFormulario) {
+function FormularioCategoria({ categoria, equipoId, esAdmin, alGuardar, alCancelar, alNoExiste, sucio, usados = [] }: PropsFormulario) {
   const base = `categoria-${categoria?.id ?? "nueva"}`;
   const [nombre, setNombre] = useState(categoria?.nombre ?? "");
-  const [color, setColor] = useState<ColorCategoria>(categoria?.color ?? "azul");
+  const [colorInicial] = useState<ColorCategoria>(() => categoria?.color ?? COLORES.find((c) => !usados.includes(c.valor))?.valor ?? "azul");
+  const [color, setColor] = useState(colorInicial);
+  useMarcarSucio(sucio, nombre !== (categoria?.nombre ?? "") || color !== colorInicial);
   const [enviando, setEnviando] = useState(false);
   const enVuelo = useRef(false);
   const errores = useErroresDeCampo<"nombre" | "color">(`${base}-aviso`);
@@ -399,7 +420,7 @@ function FormularioCategoria({ categoria, equipoId, esAdmin, alGuardar, alCancel
 
   const errorColor = errores.errores.color;
   return (
-    <form className="cuenta-formulario" noValidate aria-label={categoria ? `Editar la categoría ${categoria.nombre}` : "Nueva categoría"} onSubmit={enviar}>
+    <form className="cuenta-formulario" noValidate aria-label={categoria ? `Editar la categoría ${categoria.nombre}` : "Nueva categoría"} onSubmit={enviar} onKeyDown={alEscape(alCancelar, enviando)}>
       {errores.aviso && <Alerta id={`${base}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
       <Campo
         id={`${base}-nombre`}

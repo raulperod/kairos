@@ -98,7 +98,7 @@ describe("Bitácora", () => {
     });
     const rechazada = (await screen.findByText("Entrada rechazada")).closest("li") as HTMLElement;
     expect(within(rechazada).getByText("Entrada rechazada").tagName).toBe("STRONG");
-    expect(rechazada).toHaveTextContent("Correo de Access: visitante@ejemplo.com");
+    expect(rechazada).toHaveTextContent("Correo con el que pasó el acceso de la red: visitante@ejemplo.com");
     const bloqueada = screen.getByText("Cuenta bloqueada").closest("li") as HTMLElement;
     expect(bloqueada).toHaveTextContent("Cuenta bloqueada 15 minutos: Iván Ruiz.");
     expect(within(bloqueada).getByText("Iván Ruiz").tagName).toBe("STRONG");
@@ -158,12 +158,32 @@ describe("Bitácora", () => {
     expect(rutasBitacora(llamadas)).toHaveLength(2);
   });
 
+  it("el año a medio teclear no pide nada; al salir del campo incompleto vuelve la fecha puesta", async () => {
+    const { llamadas } = await abrir({ [aud()]: pagina([entrada()]) });
+    const desde = await screen.findByLabelText("Desde");
+    await waitFor(() => expect(rutasBitacora(llamadas)).toHaveLength(1));
+    for (const anio of ["0002", "0020", "0202"]) fireEvent.change(desde, { target: { value: `${anio}-11-01` } });
+    expect(desde).toHaveValue("0202-11-01");
+    fireEvent.blur(desde);
+    expect(desde).toHaveValue(DESDE_7);
+    expect(rutasBitacora(llamadas)).toHaveLength(1);
+  });
+
+  it("los periodos de un toque cambian la consulta", async () => {
+    const { usuario, llamadas } = await abrir({ [aud()]: pagina([entrada()]), [aud([], HOY, HOY)]: pagina([entrada()]) });
+    await usuario.click(await screen.findByRole("button", { name: /Periodo y filtros/ }));
+    await usuario.click(screen.getByRole("button", { name: "Hoy", pressed: false }));
+    await waitFor(() => expect(rutasBitacora(llamadas)).toHaveLength(2));
+    expect(screen.getByRole("button", { name: "Hoy", pressed: true })).toBeInTheDocument();
+  });
+
   it("persona (de la lista de cuentas) y tipo van a la consulta", async () => {
     const { usuario, llamadas } = await abrir({
       [aud()]: pagina([entrada()]),
       [aud([["usuario", "9"]])]: pagina([entrada()]),
       [aud([["usuario", "9"], ["grupo", "sesiones"]])]: pagina([entrada()]),
     });
+    await usuario.click(await screen.findByRole("button", { name: /Periodo y filtros/ }));
     const persona = await screen.findByLabelText("Persona");
     await waitFor(() => expect(within(persona).getAllByRole("option").map((o) => o.textContent)).toEqual(["Todas", "Ana López", "Iván Ruiz", "Raúl Pérez"]));
     expect(within(screen.getByLabelText("Tipo")).getAllByRole("option").map((o) => o.textContent)).toEqual([

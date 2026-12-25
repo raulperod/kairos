@@ -1,4 +1,6 @@
 import { type ReactNode, useId } from "react";
+import { Boton } from "../../componentes/Boton";
+import { Cargando } from "../../componentes/EstadoVista";
 import { Icono, type NombreIcono } from "../../componentes/Icono";
 import type { EstadoVisible } from "../../notificaciones/useNotificaciones";
 
@@ -41,6 +43,23 @@ function recibesSinEste(equipos: number): string {
   return `Las recibes en ${equipos} ${equipos === 1 ? "navegador" : "navegadores"}, pero no en este.`;
 }
 
+/** La PWA instalada no tiene barra de direcciones: ahí el permiso se cambia en el dispositivo. */
+function comoPermitir(): ReactNode {
+  if (window.matchMedia?.("(display-mode: standalone)").matches) {
+    return (
+      <>
+        Para permitirlas, abre los ajustes de tu dispositivo, busca las notificaciones de Kairos, cámbialas a <em>Permitir</em> y vuelve a esta página.
+      </>
+    );
+  }
+  return (
+    <>
+      Para permitirlas, abre el candado (o el icono de ajustes) junto a la dirección, en <em>Permisos</em> cambia <em>Notificaciones</em> a <em>Permitir</em> y
+      vuelve a esta página.
+    </>
+  );
+}
+
 /**
  * "Este equipo" (maqueta de la fase 5, A y B): si ESTE navegador recibe las notificaciones y el
  * único botón que lo cambia. Activadas, con borde y marco interior en tinta impresa; bloqueadas,
@@ -60,10 +79,7 @@ export function EsteEquipo(props: Props) {
   switch (estado) {
     case "cargando":
       cuerpo = (
-        <p className="equipo__estado equipo__estado--cargando">
-          <span className="giro" aria-hidden="true" />
-          Revisando este navegador…
-        </p>
+        <Cargando texto="Revisando este navegador…" />
       );
       break;
     case "error":
@@ -72,10 +88,10 @@ export function EsteEquipo(props: Props) {
           <p className="equipo__estado">No se pudo saber si este navegador recibe notificaciones.</p>
           <p className="equipo__texto">Revisa tu conexión e inténtalo de nuevo. Tus avisos por correo no cambian.</p>
           <div className="equipo__acciones">
-            <button className="boton boton--secundario" type="button" ref={refs("reintentarEquipo")} onClick={alReintentar}>
+            <Boton variante="secundario" ref={refs("reintentarEquipo")} onClick={alReintentar}>
               <Icono nombre="reintentar" />
               Reintentar
-            </button>
+            </Boton>
           </div>
         </>
       );
@@ -90,18 +106,9 @@ export function EsteEquipo(props: Props) {
           </p>
           <p className="equipo__texto">{recibesConEste(equipos)}</p>
           <div className="equipo__acciones">
-            <button
-              className="boton boton--texto"
-              type="button"
-              ref={refs("desactivar")}
-              aria-busy={desactivando || undefined}
-              aria-disabled={desactivando || undefined}
-              aria-describedby={error ? idError : undefined}
-              onClick={alDesactivar}
-            >
-              {desactivando && <span className="giro" aria-hidden="true" />}
+            <Boton variante="texto" ref={refs("desactivar")} ocupado={desactivando} aria-describedby={error ? idError : undefined} onClick={alDesactivar}>
               {desactivando ? "Desactivando…" : "Desactivar en este navegador"}
-            </button>
+            </Boton>
           </div>
         </>
       );
@@ -124,18 +131,17 @@ export function EsteEquipo(props: Props) {
           </p>
           {conClave && (
             <div className="equipo__acciones">
-              <button
-                className="boton boton--secundario"
-                type="button"
+              <Boton
+                variante="secundario"
                 ref={refs("activar")}
-                aria-busy={activando || undefined}
-                aria-disabled={activando || guardando || undefined}
+                ocupado={activando}
+                aria-disabled={guardando || undefined}
                 aria-describedby={error ? idError : undefined}
                 onClick={alActivar}
               >
-                {activando ? <span className="giro" aria-hidden="true" /> : <Icono nombre="campana" />}
+                {!activando && <Icono nombre="campana" />}
                 {activando ? (pidiendoPermiso ? "Esperando el permiso…" : "Activando…") : "Activar notificaciones en este navegador"}
-              </button>
+              </Boton>
             </div>
           )}
         </>
@@ -148,10 +154,7 @@ export function EsteEquipo(props: Props) {
           <p className="equipo__estado">
             Notificaciones en este navegador: <strong>bloqueadas por el navegador</strong>
           </p>
-          <p className="equipo__texto">
-            Para permitirlas, toca el candado junto a la dirección, en <em>Permisos</em> cambia <em>Notificaciones</em> a <em>Permitir</em> y vuelve a esta
-            página.
-          </p>
+          <p className="equipo__texto">{comoPermitir()}</p>
         </>
       );
       break;

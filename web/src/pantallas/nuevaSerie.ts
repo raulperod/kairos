@@ -77,7 +77,7 @@ export interface Valores {
 export const MENSAJE_SIN_PERSONAS = "Elige al menos una persona.";
 export const MENSAJE_INTERVALO = "Escribe un número entero mayor o igual a 1.";
 export const MENSAJE_DURACION = "La duración debe ser un número entero de minutos mayor o igual a 1.";
-export const MENSAJE_PLAZO = "El plazo es de 1 a 31 días";
+export const MENSAJE_PLAZO = "El plazo es de 1 a 31 días.";
 export const MENSAJE_LIMITE_ANTERIOR = "La fecha límite no puede ser anterior a la de inicio.";
 
 /** El tope de días que admite cualquier regla. */
@@ -111,7 +111,7 @@ const CON_INTERVALO = new Set(["diaria", "semanal", "mensual_dia", "mensual_posi
  */
 export function validarLocal(v: Valores & { duracionIlegible: boolean; plazoIlegible: boolean; plazoMaximo: number | null }): Partial<Record<NombreCampo, string>> {
   const errores: Partial<Record<NombreCampo, string>> = {};
-  if (!v.titulo.trim()) errores.titulo = "El título es obligatorio";
+  if (!v.titulo.trim()) errores.titulo = "El título es obligatorio.";
   if (!(v.paraEquipo && v.equipo !== null) && v.responsables.length === 0) errores.a_cargo = MENSAJE_SIN_PERSONAS;
   if (v.hora && (v.duracionIlegible || (v.duracion.trim() !== "" && !enteroPositivo(v.duracion)))) {
     errores.duracion_min = MENSAJE_DURACION;

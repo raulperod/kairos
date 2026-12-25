@@ -11,7 +11,7 @@ const SOLICITUD = ausencia();
 /** Diego tiene una ausencia aprobada que se encima con la de Marta: no puede cubrirla. */
 const DE_DIEGO = ausencia({ id: 35, usuario_id: DIEGO.id, nombre: DIEGO.nombre, estado: "aprobada", desde: sumarDias(HOY, 5), hasta: sumarDias(HOY, 9) });
 
-/** Entra como jefa y abre la pantalla de suplencias de `a` desde su fila ("Revisar" o "Editar"). */
+/** Entra como jefa y abre la pantalla de suplencias de `a` desde su fila ("Revisar" o "Suplencias"). */
 async function abrir(a: Ausencia, rutas: Record<string, Manejador | Manejador[]> = {}, otras: Ausencia[] = []) {
   const api = simularApi({
     "GET /api/yo": { estado: 200, cuerpo: YO_JEFE },
@@ -24,7 +24,7 @@ async function abrir(a: Ausencia, rutas: Record<string, Manejador | Manejador[]>
   });
   const app = renderizarApp("/administracion");
   const seccion = await screen.findByRole("region", { name: "Ausencias" });
-  const accion = a.estado === "solicitada" ? "Revisar" : "Editar";
+  const accion = a.estado === "solicitada" ? "Revisar" : "Suplencias de";
   await app.usuario.click(await within(seccion).findByRole("button", { name: `${accion} la ausencia de ${a.nombre}` }));
   await within(seccion).findByRole("heading", { name: new RegExp(`^Ausencia de ${a.nombre}`) });
   return { ...api, ...app, seccion, de: (clave: string) => api.llamadas.filter((l) => `${l.metodo} ${l.ruta}` === clave) };
@@ -44,7 +44,7 @@ describe("Pantalla de suplencias", () => {
     expect(opciones).toEqual(["Pausada", ANA.nombre, LAURA.nombre]);
     expect(within(seccion).getByText("5 fechas")).toBeInTheDocument();
     expect(within(seccion).getAllByText("1 fecha")).toHaveLength(2);
-    expect(within(seccion).getByRole("button", { name: "Aprobar" })).toBeInTheDocument();
+    expect(within(seccion).getByRole("button", { name: "Aprobar ausencia" })).toBeInTheDocument();
   });
 
   it("atajo_pone_a_la_misma_en_todas", async () => {
@@ -62,7 +62,7 @@ describe("Pantalla de suplencias", () => {
     const { seccion, usuario, de } = await abrir(SOLICITUD, { "PUT /api/ausencias/30": { estado: 200, cuerpo: aprobada } });
     await usuario.selectOptions(selector(seccion, CAJA.titulo), ANA.nombre);
     await usuario.selectOptions(selector(seccion, CIERRE.titulo), DIEGO.nombre);
-    await usuario.click(within(seccion).getByRole("button", { name: "Aprobar" }));
+    await usuario.click(within(seccion).getByRole("button", { name: "Aprobar ausencia" }));
 
     await waitFor(() => expect(de("PUT /api/ausencias/30")).toHaveLength(1));
     expect(de("PUT /api/ausencias/30")[0].cuerpo).toEqual({
@@ -76,7 +76,7 @@ describe("Pantalla de suplencias", () => {
     // De vuelta en la lista: ya está en "Próximas y en curso", con su resumen.
     const proximas = await within(seccion).findByRole("list", { name: "Próximas y en curso" });
     expect(proximas).toHaveTextContent("1 pausada · 2 cubiertas");
-    expect(screen.getByRole("status")).toHaveTextContent(`Ausencia de ${MARTA.nombre} aprobada.`);
+    expect(within(screen.getByRole("region", { name: "Ausencias" })).getAllByRole("status")[0]).toHaveTextContent(`Ausencia de ${MARTA.nombre} aprobada.`);
   });
 
   it("en una aprobada el botón dice «Guardar», arranca con las suplentes actuales y no manda `aprobar`", async () => {
@@ -119,18 +119,41 @@ describe("Pantalla de suplencias", () => {
     expect(de("PUT /api/ausencias/30")[0].cuerpo).toEqual({ version: 7, suplencias: [] });
   });
 
+  it("volver sin cambios sale de inmediato; con cambios pregunta antes de perderlos", async () => {
+    const { seccion, usuario } = await abrir(SOLICITUD);
+    await usuario.selectOptions(selector(seccion, CAJA.titulo), ANA.nombre);
+    const volver = within(seccion).getByRole("button", { name: "Volver a las ausencias" });
+    await usuario.click(volver);
+    const cuadro = await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" });
+    await usuario.click(within(cuadro).getByRole("button", { name: "Seguir aquí" }));
+    expect(elegido(selector(seccion, CAJA.titulo))).toBe(ANA.nombre);
+    await usuario.click(volver);
+    await usuario.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Salir sin guardar" }));
+    expect(await within(seccion).findByRole("list", { name: "Por revisar" })).toBeInTheDocument();
+  });
+
+  it("una solicitada se puede rechazar desde sus suplencias, y «Poner en todas» lo anuncia", async () => {
+    const { seccion, usuario } = await abrir(SOLICITUD);
+    expect(within(seccion).getByText("Pausada: no corre ni cuenta como atraso.")).toBeInTheDocument();
+    await usuario.selectOptions(within(seccion).getByRole("combobox", { name: "Poner a" }), ANA.nombre);
+    await usuario.click(within(seccion).getByRole("button", { name: "Poner en todas" }));
+    expect(within(seccion).getByText(`3 actividades quedan con ${ANA.nombre}.`)).toHaveAttribute("role", "status");
+    await usuario.click(within(seccion).getByRole("button", { name: "Rechazar" }));
+    expect(await screen.findByRole("dialog", { name: `Rechazar la ausencia de ${MARTA.nombre}` })).toBeInTheDocument();
+  });
+
   it("conflicto_muestra_volver_a_cargar: el 409 dice el mensaje de la API y vuelve a pedir las actividades", async () => {
     const { seccion, usuario, de } = await abrir(SOLICITUD, {
       "PUT /api/ausencias/30": CONFLICTO_VERSION,
       [`GET /api/ausencias/30/actividades`]: [actividadesDe(SOLICITUD), actividadesDe({ ...SOLICITUD, version: 4 })],
     });
-    await usuario.click(within(seccion).getByRole("button", { name: "Aprobar" }));
+    await usuario.click(within(seccion).getByRole("button", { name: "Aprobar ausencia" }));
     const alerta = await within(seccion).findByRole("alert");
     expect(alerta).toHaveTextContent("Alguien más modificó esto; recarga e inténtalo de nuevo");
     await usuario.click(within(alerta).getByRole("button", { name: "Volver a cargar" }));
     await waitFor(() => expect(de("GET /api/ausencias/30/actividades")).toHaveLength(2));
     await waitFor(() => expect(within(seccion).queryByRole("alert")).not.toBeInTheDocument());
-    await usuario.click(within(seccion).getByRole("button", { name: "Aprobar" }));
+    await usuario.click(within(seccion).getByRole("button", { name: "Aprobar ausencia" }));
     await waitFor(() => expect(de("PUT /api/ausencias/30")).toHaveLength(2));
     expect((de("PUT /api/ausencias/30")[1].cuerpo as { version: number }).version).toBe(4);
   });

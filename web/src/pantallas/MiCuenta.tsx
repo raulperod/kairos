@@ -41,6 +41,8 @@ export function MiCuenta() {
   const [anuncio, setAnuncio] = useState("");
   const [saliendo, setSaliendo] = useState(false);
   const [codigos, setCodigos] = useState<string[] | null>(null);
+  // Los avisos van arriba de las ausencias: al terminar de cargar mueven el destino de `#ausencias`.
+  const [avisosListos, setAvisosListos] = useState(false);
   const pendientes = useRef(false);
   pendientes.current = codigos !== null;
 
@@ -67,7 +69,7 @@ export function MiCuenta() {
         </p>
         <section className="cuenta__datos" aria-label="Tus datos">
           <p className="cuenta__nombre">{yo.nombre}</p>
-          <p className="acceso__cuenta">{yo.correo}</p>
+          <p className="cuenta__correo">{yo.correo}</p>
           <p className="cuenta__papel">{papel}</p>
           {/* En escritorio esto ya está en la barra (y aquí se oculta). */}
           <div className="hoja__acciones cuenta__rapido">
@@ -77,7 +79,7 @@ export function MiCuenta() {
                 Administración
               </Link>
             )}
-            <InterruptorTema />
+            <InterruptorTema conOpciones />
             <Boton
               variante="secundario"
               ocupado={saliendo}
@@ -86,7 +88,7 @@ export function MiCuenta() {
                 void salir();
               }}
             >
-              Cerrar sesión
+              {saliendo ? "Cerrando sesión…" : "Cerrar sesión"}
             </Boton>
           </div>
         </section>
@@ -114,8 +116,8 @@ export function MiCuenta() {
             </a>
           )}
         </nav>
-        {!restringido && <AvisosDiferidos anunciar={setAnuncio} />}
-        {!restringido && <SeccionAusencias yoId={yo.id} anunciar={setAnuncio} />}
+        {!restringido && <AvisosDiferidos anunciar={setAnuncio} alTerminarDeCargar={() => setAvisosListos(true)} />}
+        {!restringido && <SeccionAusencias yoId={yo.id} anunciar={setAnuncio} arribaLista={avisosListos} />}
         <section className="formulario__grupo cuenta__seccion" id="seguridad" aria-labelledby="cuenta-seguridad-titulo">
           <h2 className="formulario__titulo" id="cuenta-seguridad-titulo">
             Seguridad
@@ -124,7 +126,7 @@ export function MiCuenta() {
           <SeccionContrasena anunciar={setAnuncio} bloqueada={codigos !== null} />
         </section>
         <SeccionSesiones yo={yo} bloqueada={codigos !== null} />
-        {!restringido && <SeccionApps urlMcp={yo.url_mcp} anunciar={setAnuncio} />}
+        {!restringido && <SeccionApps urlMcp={yo.url_mcp} conEquipo={yo.rol === "admin" || yo.rol === "jefe"} anunciar={setAnuncio} />}
       </div>
     </div>
   );

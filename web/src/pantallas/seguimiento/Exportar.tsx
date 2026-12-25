@@ -5,6 +5,7 @@ import { useId, useRef, useState } from "react";
 import type { Alcance } from "../../api/actividades";
 import { ErrorApi } from "../../api/cliente";
 import { descargarXlsx, type FiltrosSeguimiento, reporte } from "../../api/seguimiento";
+import { Boton } from "../../componentes/Boton";
 import { Icono } from "../../componentes/Icono";
 import { guardarArchivo } from "../../navegador";
 
@@ -33,8 +34,8 @@ interface Props {
 }
 
 /**
- * Dos botones secundarios con icono. Mientras se genera, el mismo botón conserva el foco
- * (`aria-busy` y `aria-disabled`, no `disabled`), cambia el icono por un giro y dice "Generando
+ * Dos botones secundarios con icono. Mientras se genera, el mismo botón queda ocupado (conserva
+ * el foco), cambia el icono por un giro y dice "Generando
  * el Excel…" o "Generando el PDF…"; la región viva de la pantalla lo anuncia (`anunciar`), y
  * también cuando está listo. El error va justo debajo de los botones, como el de un campo,
  * enlazado al botón que falló (y se anuncia como alerta).
@@ -73,20 +74,18 @@ export function Exportar({ filtros, alcance, anunciar }: Props) {
   const boton = (formato: Formato, icono: "hoja-calculo" | "documento") => {
     const ocupado = ocupados.includes(formato);
     return (
-      <button
-        className="boton boton--secundario"
-        type="button"
-        aria-busy={ocupado || undefined}
-        aria-disabled={ocupado || undefined}
+      <Boton
+        variante="secundario"
+        ocupado={ocupado}
         aria-describedby={error?.formato === formato ? idError : undefined}
         onClick={() => void descargar(formato)}
       >
-        {ocupado ? <span className="giro" aria-hidden="true" /> : <Icono nombre={icono} />}
+        {!ocupado && <Icono nombre={icono} />}
         {/* En celular solo se ve el formato ("Excel", "PDF"): el verbo se queda para el lector. */}
         <span className="exportar__verbo">{ocupado ? "Generando el" : "Descargar"}</span>{" "}
         {NOMBRE[formato]}
         {ocupado && "…"}
-      </button>
+      </Boton>
     );
   };
 

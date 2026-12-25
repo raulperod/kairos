@@ -33,6 +33,8 @@ export function Entrar() {
   const [confiar, setConfiar] = useState(false);
   const { aviso, mostrarErrores, mostrarAviso, alCambiar, limpiar, deCampo } = useErroresDeCampo<NombreCampo>(ID_AVISO);
   const [enviando, setEnviando] = useState(false);
+  // En escritorio se empieza escribiendo; en celular no, para no abrir el teclado de golpe.
+  const [enEscritorio] = useState(() => window.matchMedia?.("(hover: hover) and (pointer: fine)").matches ?? false);
   const enVuelo = useRef(false);
   const { refs, enfocar } = useFoco<NombreCampo | "aviso">();
 
@@ -130,7 +132,8 @@ export function Entrar() {
             {...campo("codigo", codigo, setCodigo)}
             etiqueta="Código"
             codigo
-            inputMode="numeric"
+            // Sin teclado numérico: el código de recuperación lleva letras.
+            className="campo__control--corto-codigo"
             autoComplete="one-time-code"
             autoCapitalize="none"
             spellCheck={false}
@@ -157,12 +160,13 @@ export function Entrar() {
           {...campo("correo", correo, setCorreo)}
           etiqueta="Correo"
           type="email"
+          autoFocus={enEscritorio}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
           placeholder="nombre@ejemplo.mx"
         />
-        <Campo {...campo("contrasena", contrasena, setContrasena)} etiqueta="Contraseña" type="password" autoComplete="current-password" />
+        <Campo {...campo("contrasena", contrasena, setContrasena)} etiqueta="Contraseña" type="password" mostrable autoComplete="current-password" />
         <div className="opcion">
           <span className="casilla casilla--opcion">
             <input
@@ -187,6 +191,7 @@ export function Entrar() {
         <Boton type="submit" ancho ocupado={enviando}>
           {enviando ? "Entrando…" : "Entrar"}
         </Boton>
+        <p className="acceso__texto">¿Olvidaste tu contraseña? Pide a la administración que la restablezca.</p>
       </form>
     </MarcoAcceso>
   );

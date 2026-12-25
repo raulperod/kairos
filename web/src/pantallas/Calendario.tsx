@@ -1,26 +1,31 @@
-import { type ComponentType, useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { type ComponentType, useCallback, useEffect, useRef, useState } from "react";
+import { Link, useBlocker, useNavigate, useSearchParams } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import { fechaDeHoy, type Item } from "../api/actividades";
-import type { ErrorApi } from "../api/cliente";
-import { Boton } from "../componentes/Boton";
+import { useAvisoAccion } from "../componentes/AvisoAccion";
 import { ComentarioEvidencia } from "../componentes/ComentarioEvidencia";
+import { DialogoDescartar } from "../componentes/DialogoDescartar";
 import { DialogoOmitir } from "../componentes/DialogoOmitir";
 import { DialogoPosponer } from "../componentes/DialogoPosponer";
-import { motivoDelFallo } from "../componentes/EstadoVista";
+import { Fallo } from "../componentes/EstadoVista";
 import { FilaActividad, registroTexto } from "../componentes/FilaActividad";
+import { rutaDetalle } from "../componentes/AccionesFila";
 import { Icono } from "../componentes/Icono";
+import { useCelular } from "../componentes/useCelular";
 import { useFoco } from "../componentes/useFoco";
+import { useEstadoHaciaDetalle } from "../componentes/volver";
 import { fechaValida } from "../fechas";
 import { useSesion } from "../sesion/ProveedorSesion";
-import { mover, tituloPeriodo, type Vista, VISTAS } from "./calendario/rango";
+import { mover, rangoDe, tituloPeriodo, type Vista, VISTAS } from "./calendario/rango";
 import { resumenDeActividades } from "./calendario/resumen";
 import { useCalendario } from "./calendario/useCalendario";
 import { useDiasAusente } from "./calendario/useDiasAusente";
-import { type CasillaCompacta, type PropsVista, VistaDia } from "./calendario/VistaDia";
+import { type CasillaCompacta, enTiras, type PropsVista, VistaDia } from "./calendario/VistaDia";
 import { VistaMes } from "./calendario/VistaMes";
 import { VistaSemana } from "./calendario/VistaSemana";
-import { useMarcado } from "./useMarcado";
+import { fechaLegible } from "./detalle/fechasEnTexto";
+import { useAvisoDeLlegada } from "./Hoy";
+import { cierraElCuadro, useMarcado } from "./useMarcado";
 import { claveDe } from "./useVistaHoy";
 
 /** El foco del título del periodo (cuando la fila que lo tenía se fue del periodo). */
@@ -65,7 +70,15 @@ export function Calendario() {
   const [cuadro, setCuadro] = useState<Cuadro>(null);
   const hoy = cal.hoy ?? fechaDeHoy();
   const { recargar } = cal;
-
+  const celular = useCelular();
+  const navegar = useNavigate();
+  const haciaDetalle = useEstadoHaciaDetalle();
+  const { aviso, mostrar: mostrarAviso, cerrar: cerrarAviso } = useAvisoAccion();
+  // Se llega con un aviso (p. ej. "Actividad eliminada" desde el detalle).
+  const llegada = useAvisoDeLlegada(cal.estado === "error", null);
+  useEffect(() => {
+    if (llegada) mostrarAviso(llegada);
+  }, [llegada, mostrarAviso]);
   const enfocarSiLibre = useCallback(
     (clave: string) => {
       const activo = document.activeElement;
@@ -80,7 +93,11 @@ export function Calendario() {
 
   // Otro periodo u otro alcance: lo abierto (cuadro, comentarios) y los avisos eran de la vista anterior.
   const claveConsulta = `${cal.desde}|${cal.hasta}|${JSON.stringify(alcance)}`;
+  const consultaAnterior = useRef(claveConsulta);
   useEffect(() => {
+    // El aviso de la acción era de la consulta anterior (el de llegada, al montar, se queda).
+    if (consultaAnterior.current !== claveConsulta) cerrarAviso();
+    consultaAnterior.current = claveConsulta;
     setCuadro(null);
     Object.keys(comentarios).forEach(descartarComentario);
     limpiarMensajes();
@@ -98,6 +115,10 @@ export function Calendario() {
       if (!admite) descartarComentario(clave);
     });
   }, [cal.items, comentarios, descartarComentario]);
+
+  // Cambiar de día, vista o pantalla con un comentario a medio escribir: se pregunta antes.
+  const sinGuardar = Object.values(comentarios).some((c) => c.sucio);
+  const bloqueo = useBlocker(({ currentLocation: a, nextLocation: b }) => sinGuardar && (a.pathname !== b.pathname || a.search !== b.search));
 
   const guardando = (item: Item) => Boolean(marcado.guardando[claveDe(item)]);
   // Reabrir algo ya vencido (`vence`, no su fecha: dentro del plazo sigue pendiente): no se sabe
@@ -117,8 +138,8 @@ export function Calendario() {
         item={item}
         atrasada={false}
         marcaAtraso
-        // En la lista del día del Mes, como en la maqueta (H1), la atrasada lleva además la casilla ámbar.
-        casillaAtraso={vista === "mes"}
+        // Como en la maqueta (H1): la atrasada lleva además la casilla ámbar, en el Día y en el Mes.
+        casillaAtraso
         fechaHoy={hoy}
         guardando={guardando(item)}
         mensaje={marcado.mensajes[clave]}
@@ -139,6 +160,7 @@ export function Calendario() {
             modo={comentario.modo}
             inicial={item.comentario ?? ""}
             guardando={comentario.guardando}
+            alCambiarSucio={(sucio) => marcado.marcarSucio(clave, sucio)}
             alGuardar={(texto) => void marcado.guardarComentario(item, texto, etiqueta, comentario.modo)}
             alOmitir={() => marcado.cerrarComentario(clave)}
           />
@@ -147,19 +169,60 @@ export function Calendario() {
     );
   };
 
+  /**
+   * Marcar desde un bloque: no hay dónde escribir el comentario de evidencia, así que el aviso
+   * ofrece abrirlo en el detalle.
+   */
+  const marcarBloque = (item: Item, marcar: boolean) => {
+    cerrarAviso();
+    const alGuardarse = () => {
+      anunciar(""); // Lo dice el aviso.
+      mostrarAviso(`«${item.titulo}» marcada como hecha.`, [
+        { texto: "Agregar comentario", alActivar: () => navegar(rutaDetalle(item), { state: { ...haciaDetalle, comentar: true } }) },
+      ]);
+    };
+    void marcado.alternar(item, marcar, situacionAbierta(item), `${item.titulo}, ${item.hora ?? "sin hora"}`, false, marcar ? alGuardarse : undefined);
+  };
+
   const casilla: CasillaCompacta = {
     guardando,
     refFoco: (item) => refs(claveDe(item)),
-    alAlternar: (item, marcar) => {
-      // La casilla compacta no tiene dónde ofrecer el comentario de evidencia: no se ofrece (se agrega en el detalle).
-      void marcado.alternar(item, marcar, situacionAbierta(item), `${item.titulo}, ${item.hora ?? "sin hora"}`, false);
-    },
+    alAlternar: marcarBloque,
+  };
+
+  /** Tras posponer: a dónde se fue, con "Deshacer" y "Ver". */
+  const avisarPospuesta = (respuesta: Item, etiqueta: string) => {
+    const nueva = respuesta.fecha_efectiva;
+    // El botón usado desaparece con el aviso: el foco pasa al título.
+    const alTerminar = () => {
+      cerrarAviso();
+      enfocar(ENCABEZADO);
+    };
+    let enCurso = false;
+    const deshacer = async () => {
+      if (enCurso) return;
+      enCurso = true;
+      const error = await marcado.deshacerPosponer(respuesta, etiqueta);
+      enCurso = false;
+      // Si falló y se puede reintentar, el aviso se queda.
+      if (!error || cierraElCuadro(error)) alTerminar();
+    };
+    mostrarAviso(`«${respuesta.titulo}» pospuesta al ${fechaLegible(nueva, hoy)}.`, [
+      { texto: "Deshacer", alActivar: () => void deshacer() },
+      {
+        texto: "Ver",
+        alActivar: () => {
+          alTerminar();
+          navegar(rutaCalendario(vista, nueva));
+        },
+      },
+    ]);
   };
 
   // Los avisos de fallo de lo que no tiene tira propia en la vista (bloques, o lo que ya no
   // está) se ven arriba, con su título; los de las tiras ("Sin hora" del Día, la lista del día
   // elegido en el Mes), junto a ellas.
-  const tiras = vista === "dia" ? cal.items.filter((i) => !i.hora) : vista === "mes" ? cal.items.filter((i) => i.fecha_efectiva === fecha) : [];
+  const tiras = vista === "dia" ? cal.items.filter((i) => !i.hora || enTiras(cal.items, celular)) : vista === "mes" ? cal.items.filter((i) => i.fecha_efectiva === fecha) : [];
   const conTira = new Set(tiras.map(claveDe));
   const titulos = new Map(cal.items.map((i) => [claveDe(i), i.titulo]));
   const sueltos = Object.entries(marcado.mensajes).filter(([clave]) => !conTira.has(clave));
@@ -171,15 +234,26 @@ export function Calendario() {
 
   return (
     <>
-      <Cabeza vista={vista} fecha={fecha} hoy={hoy} items={cal.estado === "lista" && vista !== "mes" ? cal.items : null} refTitulo={refs(ENCABEZADO)} />
+      <Cabeza
+        vista={vista}
+        fecha={fecha}
+        hoy={hoy}
+        items={cal.estado === "lista" && vista !== "mes" ? cal.items : null}
+        cargando={cal.estado === "cargando" && vista !== "mes"}
+        ausente={vista === "dia" && (ausente?.has(fecha) ?? false)}
+        refTitulo={refs(ENCABEZADO)}
+      />
       {/* La única región viva de la pantalla: carga, cambios de estado, errores y avisos. */}
       <p className="solo-lector" role="status">
         {cal.estado === "cargando" ? "Cargando el calendario…" : marcado.anuncio}
       </p>
       {sueltos.map(([clave, texto]) => (
-        <p key={clave} className="alerta alerta--suelta">
+        <p key={clave} className="alerta alerta--suelta cal-alerta">
           <Icono nombre="alerta" />
           <span className="alerta__titulo">{titulos.has(clave) ? `${titulos.get(clave)}: ${texto}` : texto}</span>
+          <button type="button" className="boton-icono" aria-label="Cerrar el aviso de fallo" onClick={limpiarMensajes}>
+            <Icono nombre="quitar" />
+          </button>
         </p>
       ))}
       <nav className="pestanas" aria-label="Vista del calendario">
@@ -189,9 +263,9 @@ export function Calendario() {
           </Link>
         ))}
       </nav>
-      {cal.estado === "cargando" && <CalendarioCargando />}
-      {cal.estado === "error" && cal.error && <CalendarioFallo error={cal.error} alReintentar={() => void recargar(false)} />}
-      {cal.estado === "lista" && <Contenido items={cal.items} desde={cal.desde} hasta={cal.hasta} fecha={fecha} hoy={hoy} fila={fila} casilla={casilla} conResponsable={!esPropio} yoId={yo?.id} ausente={ausente} />}
+      {cal.estado === "cargando" && <CalendarioCargando vista={vista} />}
+      {cal.estado === "error" && cal.error && <Fallo titulo="No se pudo cargar el calendario." error={cal.error} alReintentar={() => void recargar(false)} />}
+      {cal.estado === "lista" && <Contenido items={cal.items} desde={cal.desde} hasta={cal.hasta} fecha={fecha} hoy={hoy} fila={fila} casilla={casilla} conResponsable={!esPropio} yoId={yo?.id} ausente={ausente} para={alcance.tipo === "persona" ? alcance.id : undefined} />}
       {cuadro && enPantalla && cuadro.tipo === "posponer" && (
         <DialogoPosponer
           item={enPantalla}
@@ -199,7 +273,7 @@ export function Calendario() {
           filaGuardando={guardando(enPantalla)}
           alCerrar={cerrarCuadro}
           alPosponer={async (nueva, motivo) => {
-            const error = await marcado.posponer(enPantalla, nueva, motivo, cuadro.etiqueta);
+            const error = await marcado.posponer(enPantalla, nueva, motivo, cuadro.etiqueta, (respuesta) => avisarPospuesta(respuesta, cuadro.etiqueta));
             // La actividad se va del periodo: el foco, que estaba en ella, pasa al título.
             if (!error && (nueva < cal.desde || nueva > cal.hasta)) enfocar(ENCABEZADO);
             // En el Mes, a otro día del periodo: sale de la lista del día elegido y el foco pasa al título de esa lista.
@@ -208,33 +282,101 @@ export function Calendario() {
           }}
         />
       )}
+      {bloqueo.state === "blocked" && (
+        <DialogoDescartar
+          titulo="¿Descartar el comentario?"
+          texto="Lo que escribiste no se ha guardado."
+          quedarse="Seguir escribiendo"
+          descartar="Descartar"
+          alQuedarse={() => bloqueo.reset()}
+          alDescartar={() => {
+            Object.keys(comentarios).forEach(descartarComentario);
+            bloqueo.proceed();
+          }}
+        />
+      )}
       {cuadro && enPantalla && cuadro.tipo === "omitir" && (
         <DialogoOmitir item={enPantalla} filaGuardando={guardando(enPantalla)} alCerrar={cerrarCuadro} alOmitir={(motivo) => marcado.omitir(enPantalla, motivo, cuadro.etiqueta)} />
       )}
+      {/* Flota al pie, como en Hoy: se ve aunque se haya desplazado. Siempre montado: así se anuncia. */}
+      <div className="aviso-flotante">{aviso}</div>
     </>
   );
 }
 
-/** El periodo en palabras (con su resumen en el Día y la Semana; el Mes lo dice por día) y Anterior, Hoy y Siguiente. */
-function Cabeza({ vista, fecha, hoy, items, refTitulo }: { vista: Vista; fecha: string; hoy: string; items: Item[] | null; refTitulo: (e: HTMLElement | null) => void }) {
+interface PropsCabeza {
+  vista: Vista;
+  fecha: string;
+  hoy: string;
+  items: Item[] | null;
+  /** El resumen aún no se sabe: se guarda su renglón para que la página no salte. */
+  cargando: boolean;
+  /** Vista de Día y la persona está ausente ese día. */
+  ausente: boolean;
+  refTitulo(e: HTMLElement | null): void;
+}
+
+/**
+ * El periodo en palabras (con su resumen en el Día y la Semana; el Mes lo dice por día) y Anterior,
+ * Hoy y Siguiente. El título abre el selector de fecha del sistema. Anterior, Siguiente y la fecha
+ * elegida reemplazan la entrada del historial: "Atrás" no recorre cada día visitado.
+ */
+function Cabeza({ vista, fecha, hoy, items, cargando, ausente, refTitulo }: PropsCabeza) {
   const resumen = [vista === "dia" && fecha === hoy && "Hoy", items && items.length > 0 && resumenDeActividades(items)].filter(Boolean).join(" · ");
   const nombre = NOMBRES[vista];
+  const navegar = useNavigate();
+  const entrada = useRef<HTMLInputElement>(null);
+  const { desde, hasta } = rangoDe(vista, fecha);
+  const conHoy = vista === "mes" ? fecha.slice(0, 7) === hoy.slice(0, 7) : desde <= hoy && hoy <= hasta;
+  const elegirFecha = () => {
+    try {
+      entrada.current?.showPicker();
+    } catch {
+      // Sin selector que abrir: el campo, que se ve al tener el foco.
+      entrada.current?.focus();
+    }
+  };
   return (
     <header className="cal-cabeza">
       <div className="cal-cabeza__titulo">
         <h1 ref={refTitulo} tabIndex={-1}>
-          {tituloPeriodo(vista, fecha)}
+          <button type="button" className="cal-cabeza__fecha" title="Ir a otra fecha" onClick={elegirFecha}>
+            {tituloPeriodo(vista, fecha)}
+            <Icono nombre="abajo" />
+          </button>
         </h1>
-        {resumen && <p className="cal-cabeza__resumen">{resumen}</p>}
+        <input
+          ref={entrada}
+          className="cal-cabeza__entrada campo__control"
+          type="date"
+          aria-label="Ir a una fecha"
+          tabIndex={-1}
+          value={fecha}
+          onChange={(e) => {
+            // Al teclear el año llegan fechas a medias ("0002-…"): no se navega a ellas.
+            const elegida = e.target.value;
+            if (fechaValida(elegida) && elegida >= "2000-01-01") navegar(rutaCalendario(vista, elegida), { replace: true });
+          }}
+        />
+        {ausente && <span className="marca-ausente">Ausente</span>}
+        {resumen ? (
+          <p className="cal-cabeza__resumen">{resumen}</p>
+        ) : (
+          cargando && (
+            <p className="cal-cabeza__resumen" aria-hidden="true">
+              {"\u00a0"}
+            </p>
+          )
+        )}
       </div>
       <div className="cal-mover" role="group" aria-label="Periodo">
-        <Link className="boton boton--secundario boton--cuadrado" to={rutaCalendario(vista, mover(vista, fecha, -1))} aria-label={`${nombre} anterior`}>
+        <Link className="boton boton--secundario boton--cuadrado" to={rutaCalendario(vista, mover(vista, fecha, -1))} replace aria-label={`${nombre} anterior`}>
           <Icono nombre="izquierda" />
         </Link>
-        <Link className="boton boton--secundario" to={rutaCalendario(vista, hoy)}>
+        <Link className="boton boton--secundario" to={rutaCalendario(vista, hoy)} aria-label="Ir a hoy" aria-current={conHoy ? "date" : undefined}>
           Hoy
         </Link>
-        <Link className="boton boton--secundario boton--cuadrado" to={rutaCalendario(vista, mover(vista, fecha, 1))} aria-label={`${nombre} siguiente`}>
+        <Link className="boton boton--secundario boton--cuadrado" to={rutaCalendario(vista, mover(vista, fecha, 1))} replace aria-label={`${nombre} siguiente`}>
           <Icono nombre="derecha" />
         </Link>
       </div>
@@ -242,31 +384,18 @@ function Cabeza({ vista, fecha, hoy, items, refTitulo }: { vista: Vista; fecha: 
   );
 }
 
-/** Esqueleto mientras carga el periodo (sin pulso si se pide movimiento reducido). */
-function CalendarioCargando() {
-  return (
-    <div className="cal-charola cal-cargando esqueleto" aria-hidden="true">
-      <span className="esqueleto__barra esqueleto__barra--titulo" />
-      <span className="esqueleto__barra esqueleto__barra--corta" />
-      <span className="esqueleto__barra esqueleto__barra--titulo" />
-      <span className="esqueleto__barra esqueleto__barra--corta" />
-    </div>
-  );
-}
+/** Cuántas piezas pinta el esqueleto de cada vista (en el Mes, cinco semanas). */
+const PIEZAS: Record<Vista, number> = { dia: 6, semana: 7, mes: 35 };
 
-/** No se pudo cargar el periodo: el motivo y "Reintentar" (repite la petición). */
-function CalendarioFallo({ error, alReintentar }: { error: ErrorApi; alReintentar(): void }) {
+/** Esqueleto mientras carga el periodo, con la forma de su vista (sin pulso si se pide movimiento reducido). */
+function CalendarioCargando({ vista }: { vista: Vista }) {
   return (
-    <div className="fallo cal-fallo" role="alert">
-      <p className="fallo__titulo">
-        <Icono nombre="alerta" />
-        No se pudo cargar el calendario
-      </p>
-      <p className="fallo__texto">{motivoDelFallo(error)}</p>
-      <Boton onClick={alReintentar}>
-        <Icono nombre="reintentar" />
-        Reintentar
-      </Boton>
+    <div className={`cal-charola cal-cargando cal-cargando--${vista} esqueleto`} aria-hidden="true">
+      {Array.from({ length: PIEZAS[vista] }, (_, i) => (
+        <span key={i} className="cal-cargando__pieza">
+          <span className="esqueleto__barra esqueleto__barra--corta" />
+        </span>
+      ))}
     </div>
   );
 }

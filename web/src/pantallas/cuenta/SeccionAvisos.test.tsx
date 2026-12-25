@@ -651,7 +651,7 @@ describe("SeccionAvisos", () => {
       await enAvisos(YO);
       expect(await within(seccion()).findByText(conTexto("Notificaciones en este navegador: bloqueadas por el navegador"))).toBeInTheDocument();
       expect(equipo()).toHaveTextContent(
-        "Para permitirlas, toca el candado junto a la dirección, en Permisos cambia Notificaciones a Permitir y vuelve a esta página.",
+        "Para permitirlas, abre el candado (o el icono de ajustes) junto a la dirección, en Permisos cambia Notificaciones a Permitir y vuelve a esta página.",
       );
       expect(within(equipo()).queryByRole("button")).not.toBeInTheDocument();
     });

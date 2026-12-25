@@ -36,14 +36,14 @@ describe("SeccionApps", () => {
     montar({ estado: 200, cuerpo: [CLAUDE, CHATGPT] });
     await within(seccion()).findByText("Claude");
     expect(seccion()).toHaveTextContent(
-      "Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran actividades. Si eres jefe o administrador, también ven las cifras de cumplimiento del equipo.",
+      "Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran actividades.",
     );
     const [claude, chatgpt] = filas();
     expect(within(claude).getByText("Lectura y escritura")).toBeInTheDocument();
     expect(claude).toHaveTextContent("Autorizada el 1 dic 2026");
     expect(claude).toHaveTextContent("Último uso 13 dic 2026, 10:24");
     expect(within(chatgpt).getByText("ChatGPT")).toBeInTheDocument();
-    expect(within(chatgpt).getByText("Lectura")).toBeInTheDocument();
+    expect(within(chatgpt).getByText("Solo lectura")).toBeInTheDocument();
     // 06:30 UTC del 30 nov es el 29 nov en Hermosillo.
     expect(chatgpt).toHaveTextContent("Autorizada el 29 nov 2026");
     expect(chatgpt).toHaveTextContent("Sin uso todavía");

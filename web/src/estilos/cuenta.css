@@ -35,7 +35,23 @@
   scroll-margin-top: var(--e-4);
 }
 
-/* Índice de la página: tres saltos con la forma de los atajos de minutos. */
+.cuenta__correo {
+  color: var(--tinta-2);
+  font-family: var(--fuente-registro);
+  font-size: var(--t-registro);
+  overflow-wrap: anywhere;
+}
+
+.vacio-seccion {
+  color: var(--tinta-2);
+}
+
+.fila-acciones {
+  display: flex;
+  gap: var(--e-1);
+}
+
+/* Índice de la página: un salto por sección, con la forma de los atajos de minutos. */
 .cuenta__indice {
   display: flex;
   flex-wrap: wrap;
@@ -58,13 +74,18 @@
 
 @media (hover: hover) and (pointer: fine) {
   .cuenta__salto:hover {
-    border-color: var(--tinta);
+    border-color: var(--impresa);
   }
 }
 
-/* Solo en el celular: en escritorio la página cabe casi entera (maqueta aprobada). Va aquí, tras
-   su `display: flex`, para que no lo pise. */
-@container app (min-width: 80rem) {
+.cuenta__salto:active,
+.minuto:active,
+.color:active {
+  background: var(--impresa-tinte);
+}
+
+/* Solo en el celular (DESIGN.md). Va aquí, tras su `display: flex`, para que no lo pise. */
+@container app (min-width: 48rem) {
   .cuenta__indice {
     display: none;
   }
@@ -107,6 +128,13 @@
   font-weight: var(--peso-fuerte);
 }
 
+/* Pruebas y los clientes de IA son subsecciones: por debajo del h2 y como su padre. */
+.prueba .plegable__titulo,
+.conectar-ia .plegable__titulo {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
 .plegable__texto {
   grid-column: 1;
   color: var(--tinta-2);
@@ -119,7 +147,7 @@
   width: 1.25rem;
   height: 1.25rem;
   color: var(--tinta-2);
-  transition: transform 160ms ease-out;
+  transition: transform var(--d-rapida) var(--curva-salida);
 }
 
 .plegable[open] .plegable__flecha {
@@ -214,6 +242,17 @@
   flex: 1 1 14rem;
   gap: var(--e-2);
   justify-items: start;
+}
+
+/* "Abrir en mi app de autenticación": con ratón no hay app que lo atienda, queda el QR. */
+.activar__abrir {
+  justify-self: start;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .activar__abrir {
+    display: none;
+  }
 }
 
 .clave {
@@ -674,13 +713,19 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--col-canal) var(--col-canal);
   align-items: end;
+  column-gap: var(--e-4);
   padding: 0 var(--e-4) var(--e-2);
+}
+
+.avisos__sin-equipos {
+  padding: 0 var(--e-4) var(--e-2);
+  text-align: right;
 }
 
 .avisos__col {
   display: grid;
   justify-items: center;
-  gap: 2px;
+  gap: var(--borde-foco);
   font-size: var(--t-registro);
   font-weight: var(--peso-fuerte);
   color: var(--tinta-2);
@@ -736,7 +781,7 @@
 
 .equipo--activo {
   border-color: var(--impresa);
-  box-shadow: inset 0 0 0 1px var(--impresa);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
 }
 
 .equipo--bloqueado {
@@ -772,13 +817,6 @@
   color: var(--tinta);
 }
 
-.equipo__estado--cargando {
-  display: flex;
-  align-items: center;
-  gap: var(--e-3);
-  color: var(--tinta-2);
-}
-
 .equipo__texto {
   max-width: 56ch;
   font-size: var(--t-dato);
@@ -809,19 +847,6 @@
   vertical-align: -0.2em;
 }
 
-/* Ocupado ("Esperando el permiso…", "Desactivando…"), como "Guardando…". */
-.equipo__acciones .boton[aria-busy="true"] {
-  background: var(--campo);
-  border-color: var(--regla-fuerte);
-  color: var(--tinta-2);
-  cursor: progress;
-}
-
-.equipo__acciones .boton--texto[aria-busy="true"] {
-  background: transparent;
-  border-color: transparent;
-}
-
 .pruebas__botones {
   display: flex;
   flex-wrap: wrap;
@@ -850,7 +875,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 2.75rem;
+  min-height: var(--tactil);
   padding: 0 var(--e-1);
   white-space: nowrap;
   border: var(--borde) solid var(--campo-borde);
@@ -873,14 +898,14 @@
 
 @media (hover: hover) and (pointer: fine) {
   .minuto:hover {
-    border-color: var(--tinta);
+    border-color: var(--impresa);
   }
 }
 
 .minuto:has(input:checked) {
   border-color: var(--impresa);
   background: var(--impresa-tinte);
-  box-shadow: inset 0 0 0 1px var(--impresa);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
   font-weight: var(--peso-fuerte);
   color: var(--impresa-fuerte);
 }
@@ -946,18 +971,6 @@
   justify-items: start;
 }
 
-/* Cargando: la hoja de avisos con renglones vacíos (sin brillo animado), y la frase. */
-.avisos__cargando {
-  display: flex;
-  align-items: center;
-  gap: var(--e-3);
-  padding: var(--e-4);
-  border: var(--borde) dashed var(--regla-fuerte);
-  border-radius: var(--radio-l);
-  color: var(--tinta-2);
-  font-size: var(--t-dato);
-}
-
 /* ---------- Hora del resumen: dos listas nativas en 24 h ---------- */
 .hora {
   display: grid;
@@ -989,15 +1002,6 @@
   font-size: var(--t-fila);
   font-weight: var(--peso-fuerte);
   color: var(--tinta-2);
-}
-
-/* Ocupado ("Guardando…", "Enviando…"): como "Generando…" de Seguimiento, no un botón
-   deshabilitado sin más (gana a `.boton[aria-disabled]` de componentes.css). */
-.pruebas__botones .boton[aria-busy="true"] {
-  background: var(--campo);
-  border-color: var(--regla-fuerte);
-  color: var(--tinta-2);
-  cursor: progress;
 }
 
 /* ---------- Apps conectadas ----------
@@ -1157,6 +1161,7 @@
   overflow-wrap: anywhere;
 }
 
+.ausencia-fila .fila-acciones,
 .ausencia-fila .cat-fila__acciones {
   margin-block: calc(-1 * var(--e-2));
 }

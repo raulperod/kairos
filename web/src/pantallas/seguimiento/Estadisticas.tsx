@@ -2,16 +2,15 @@ import { Fragment, type ReactNode, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { useEstadoHaciaDetalle } from "../../componentes/volver";
 import type { Estadisticas as DatosEstadisticas, FiltrosSeguimiento, GrupoEstadisticas, GrupoPersona, Racha, Resumen, Tramo } from "../../api/seguimiento";
-import { Boton } from "../../componentes/Boton";
-import { motivoDelFallo } from "../../componentes/EstadoVista";
-import { Icono } from "../../componentes/Icono";
+import { Fallo, Vacio } from "../../componentes/EstadoVista";
 import { Nota } from "../../componentes/Nota";
 import { fechaLarga, fechaSinAnio } from "../../fechas";
-import { Grafica, useColoresTema } from "./Grafica";
+import { EstadisticasCargando } from "./EstadisticasCargando";
+import { Grafica, useCifrasVisibles, useColoresTema } from "./Grafica";
 import { COMO_SUPLENTE, contaba, enCurso, etiquetaTramo, opcionesATiempo, opcionesPorCategoria, opcionesPorPersona, opcionesPorTramo, porcentajeTexto, renglonesPorPersona, type TipoTramo } from "./opcionesGraficas";
 import { cifra } from "../../cifras";
 import { capital, nombreEstado, periodoEnPalabras } from "./textos";
-import type { ResultadoSeguimiento } from "./useSeguimiento";
+import { consultaDe, type ResultadoSeguimiento } from "./useSeguimiento";
 
 /** De quién se habla en la frase: tú, el equipo o una persona (por su nombre). */
 export type SujetoEstadisticas = { tipo: "yo" } | { tipo: "equipo" } | { tipo: "persona"; nombre: string | null };
@@ -36,27 +35,12 @@ export function Estadisticas({ resultado, filtros, sujeto, nada }: Props) {
   if (estado === "inactiva" || (estado === "error" && error?.estado === 422)) {
     return (
       <Charola>
-        <div className="vacio seg-vacio">
-          <p className="vacio__titulo">Revisa el periodo o los filtros</p>
-          <p className="vacio__texto">Las estadísticas aparecen en cuanto el campo marcado sea válido.</p>
-        </div>
+        <Vacio plano titulo="Revisa el periodo o los filtros" texto="Las estadísticas aparecen en cuanto el campo marcado sea válido." />
       </Charola>
     );
   }
   if (estado === "error" && error) {
-    return (
-      <div className="fallo cal-fallo" role="alert">
-        <p className="fallo__titulo">
-          <Icono nombre="alerta" />
-          No se pudieron cargar las estadísticas
-        </p>
-        <p className="fallo__texto">{motivoDelFallo(error)}</p>
-        <Boton onClick={recargar}>
-          <Icono nombre="reintentar" />
-          Reintentar
-        </Boton>
-      </div>
-    );
+    return <Fallo titulo="No se pudieron cargar las estadísticas." error={error} alReintentar={recargar} />;
   }
   if (estado !== "lista" || !datos) return <EstadisticasCargando />;
   return <Contenido datos={datos} filtros={filtros} sujeto={sujeto} nada={nada} />;
@@ -97,7 +81,7 @@ function Contenido({ datos, filtros, sujeto, nada }: { datos: DatosEstadisticas;
             </h2>
             <Frase total={total} sujeto={sujeto} nada={nada} />
             <p className="resumen-seg__nota">
-              <NotaPeriodo datos={datos} />
+              <NotaPeriodo datos={datos} filtros={filtros} />
             </p>
           </div>
           {total.completadas > 0 && (
@@ -145,7 +129,7 @@ function Contenido({ datos, filtros, sujeto, nada }: { datos: DatosEstadisticas;
               opciones={opciones.categoria}
               renglones={datos.por_categoria.length}
               nombres
-              tabla={<TablaGrupos grupos={datos.por_categoria} encabezado="Categoría" titulo={`Cumplimiento por categoría, ${rango}`} />}
+              tabla={<TablaGrupos grupos={datos.por_categoria} encabezado="Categoría" titulo={`Cumplimiento por categoría, ${rango}`} haciaSinResolver={(id) => aSinResolver(filtros, id ?? "ninguna")} />}
             />
           )}
         </div>
@@ -193,7 +177,7 @@ function Frase({ total, sujeto, nada }: { total: Resumen; sujeto: SujetoEstadist
 }
 
 /** "Del lunes 19 de octubre a hoy. 52 siguen sin resolver; 23 se omitieron y no cuentan." */
-function NotaPeriodo({ datos }: { datos: DatosEstadisticas }) {
+function NotaPeriodo({ datos, filtros }: { datos: DatosEstadisticas; filtros: FiltrosSeguimiento }) {
   const { desde, hasta, hoy, total } = datos;
   let periodo: string;
   if (desde <= hoy && hoy <= hasta) {
@@ -236,8 +220,22 @@ function NotaPeriodo({ datos }: { datos: DatosEstadisticas }) {
           .
         </>
       )}
+      {total.sin_resolver > 0 && (
+        <>
+          {" "}
+          <Link to={aSinResolver(filtros, filtros.categoria)}>Ver las «Sin resolver» en el historial</Link>
+        </>
+      )}
     </>
   );
+}
+
+/**
+ * El historial con el mismo periodo, la categoría y el estado «Sin resolver». El texto no pasa: las
+ * estadísticas no lo usan.
+ */
+function aSinResolver({ desde, hasta }: FiltrosSeguimiento, categoria: FiltrosSeguimiento["categoria"]): string {
+  return `/seguimiento?${consultaDe({ desde, hasta, categoria, estado: "sin_resolver" })}`;
 }
 
 /** Las tres formas de las series con su palabra (la gráfica no se lee solo con color). */
@@ -315,14 +313,14 @@ function TablaCinta({ total, rango }: { total: Resumen; rango: string }) {
 }
 
 /** Las seis columnas de cifras de un renglón de cumplimiento. */
-function Cifras({ r }: { r: Resumen }) {
+function Cifras({ r, sinResolver }: { r: Resumen; sinResolver?: ReactNode }) {
   return (
     <>
       <td>{cifra(r.esperadas)}</td>
       <td>{cifra(r.omitidas)}</td>
       <td>{cifra(r.a_tiempo)}</td>
       <td>{cifra(r.tarde)}</td>
-      <td>{cifra(r.sin_resolver)}</td>
+      <td>{sinResolver ?? cifra(r.sin_resolver)}</td>
       <td>{porcentajeTexto(r.porcentaje)}</td>
     </>
   );
@@ -373,7 +371,7 @@ function TablaTramos({ tramos, tipo, hoy, titulo, total }: { tramos: Tramo[]; ti
  * Cumplimiento por persona o por categoría. Debajo de una persona que cubrió a alguien, su línea
  * "como suplente" (el lector oye también de quién es).
  */
-function TablaGrupos({ grupos, encabezado, titulo }: { grupos: (GrupoEstadisticas | GrupoPersona)[]; encabezado: string; titulo: string }) {
+function TablaGrupos({ grupos, encabezado, titulo, haciaSinResolver }: { grupos: (GrupoEstadisticas | GrupoPersona)[]; encabezado: string; titulo: string; haciaSinResolver?: (id: number | null) => string }) {
   return (
     <table className="tabla-cifras tabla-cifras--nombres">
       <caption className="solo-lector">{titulo}</caption>
@@ -383,7 +381,10 @@ function TablaGrupos({ grupos, encabezado, titulo }: { grupos: (GrupoEstadistica
           <Fragment key={g.id ?? "ninguna"}>
             <tr>
               <th scope="row">{g.nombre}</th>
-              <Cifras r={g.resumen} />
+              <Cifras
+                r={g.resumen}
+                sinResolver={haciaSinResolver && g.resumen.sin_resolver > 0 ? <EnlaceCifra a={haciaSinResolver(g.id)} cuantas={g.resumen.sin_resolver} de={g.nombre} /> : undefined}
+              />
             </tr>
             {"como_suplente" in g && g.como_suplente && (
               <tr className="tabla-cifras__suplente">
@@ -397,6 +398,17 @@ function TablaGrupos({ grupos, encabezado, titulo }: { grupos: (GrupoEstadistica
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Una cifra de la tabla que lleva al historial. Con la tabla oculta no entra al orden del teclado. */
+function EnlaceCifra({ a, cuantas, de }: { a: string; cuantas: number; de: string }) {
+  const visible = useCifrasVisibles();
+  return (
+    <Link to={a} tabIndex={visible ? undefined : -1}>
+      {cifra(cuantas)}
+      <span className="solo-lector"> sin resolver de {de}: ver en el historial</span>
+    </Link>
   );
 }
 
@@ -437,19 +449,5 @@ function Rachas({ rachas }: { rachas: Racha[] }) {
         </ol>
       )}
     </section>
-  );
-}
-
-function EstadisticasCargando() {
-  return (
-    <div className="cal-charola seg-charola" data-testid="seg-charola" aria-busy="true">
-      <div className="esqueleto esqueleto--estad" aria-hidden="true">
-        <span className="esqueleto__barra esqueleto__barra--resumen" />
-        <span className="esqueleto__barra esqueleto__barra--corta" />
-        <span className="esqueleto__barra esqueleto__barra--titulo" />
-        <span className="esqueleto__barra esqueleto__barra--titulo" />
-        <span className="esqueleto__barra esqueleto__barra--titulo" />
-      </div>
-    </div>
   );
 }

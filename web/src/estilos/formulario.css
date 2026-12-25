@@ -83,6 +83,22 @@ fieldset.formulario__grupo {
   border-top: var(--borde) solid var(--regla);
 }
 
+/* Lo que se dice junto a los botones ("No hay cambios que guardar") ocupa su renglón. */
+.formulario__acciones > .nota {
+  flex-basis: 100%;
+}
+
+/* "Cancelar" al extremo opuesto de "Guardar": un roce no lo alcanza. */
+.formulario__cancelar {
+  margin-left: auto;
+}
+
+.formulario__sin-personas {
+  display: grid;
+  justify-items: start;
+  gap: var(--e-2);
+}
+
 /* En celular "Guardar" queda a la mano sobre la barra de navegación: el formulario es largo y
    antes había que bajar hasta el final para encontrarlo. Va de orilla a orilla de la tarjeta.
    Solo en el formulario de página (el que es la tarjeta); los formularios en línea no se pegan. */
@@ -229,7 +245,14 @@ select.campo__control optgroup {
   cursor: inherit;
 }
 
-/* Marcado: el día se imprime en tinta (relleno y peso), no solo cambia de color. */
+/* Con 7 columnas cada día mediría menos de 44 px: cuatro y tres. */
+@container app (max-width: 25.99rem) {
+  .dias__lista {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Marcado: marco interior sobre el tinte y peso (The Ring Not Frame Rule), como lo demás que se elige. */
 .dias__dia input + span {
   display: flex;
   align-items: center;
@@ -251,11 +274,28 @@ select.campo__control optgroup {
   }
 }
 
+.dias__dia:active input + span {
+  background: var(--impresa-tinte);
+}
+
 .dias__dia input:checked + span {
   border-color: var(--impresa);
-  background: var(--impresa);
-  color: var(--sobre-impresa);
+  background: var(--impresa-tinte);
+  box-shadow: inset 0 0 0 var(--borde) var(--impresa);
+  color: var(--impresa-fuerte);
   font-weight: var(--peso-fuerte);
+}
+
+/* Las opciones grandes ("A cargo de", "Qué quieres cambiar") responden como lo demás elegible. */
+@media (hover: hover) and (pointer: fine) {
+  .formulario .alternativa:hover {
+    border-color: var(--impresa);
+  }
+}
+
+.formulario .alternativa:has(> input:active),
+.formulario .alternativa:has(> label:active) {
+  background: var(--impresa-tinte);
 }
 
 .dias__dia input:focus-visible + span {
@@ -342,21 +382,10 @@ select.campo__control optgroup {
   gap: var(--e-1);
 }
 
-.dias__dia input:checked + span .prioridad__barras > span {
-  background: color-mix(in srgb, var(--sobre-impresa) 35%, transparent);
-}
-
-.dias__dia input:checked + span .prioridad--alta .prioridad__barras > span,
-.dias__dia input:checked + span.prioridad--alta .prioridad__barras > span,
-.dias__dia input:checked + span.prioridad--media .prioridad__barras > span:nth-child(-n + 2),
-.dias__dia input:checked + span.prioridad--baja .prioridad__barras > span:nth-child(1) {
-  background: var(--sobre-impresa);
-}
-
-.dias__dia input:checked + span.prioridad--alta,
-.dias__dia input:checked + span.prioridad--media,
-.dias__dia input:checked + span.prioridad--baja {
-  color: var(--sobre-impresa);
+@media (forced-colors: active) {
+  .dias__dia input:checked + span {
+    border: var(--borde-foco) solid Highlight;
+  }
 }
 
 .segmentos__lista .prioridad__barras {
@@ -406,6 +435,16 @@ select.campo__control optgroup {
 
 .editor-sub__botones {
   display: flex;
+  gap: var(--e-1);
+}
+
+/* "Quitar", apartado de subir y bajar. */
+.editor-sub__quitar {
+  margin-left: var(--e-3);
+}
+
+.previa__lista--vieja {
+  opacity: 0.55;
 }
 
 /* En celular los botones bajan para que el texto de la subtarea se lea completo. */

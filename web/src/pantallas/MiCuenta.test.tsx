@@ -135,7 +135,7 @@ describe("MiCuenta", () => {
       const montada = await enCuenta(yo, rutas);
       const s = seccion("Verificación en dos pasos");
       expect(within(s).getByText("Inactiva")).toBeInTheDocument();
-      await montada.usuario.click(within(s).getByRole("button", { name: "Activar" }));
+      await montada.usuario.click(within(s).getByRole("button", { name: "Activar verificación" }));
       return montada;
     }
 
@@ -236,7 +236,7 @@ describe("MiCuenta", () => {
       const antes = llamadas.length;
       await usuario.click(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Cancelar" }));
       expect(screen.queryByRole("img", { name: /Código QR/ })).not.toBeInTheDocument();
-      expect(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Activar" })).toHaveFocus();
+      expect(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Activar verificación" })).toHaveFocus();
       expect(llamadas).toHaveLength(antes);
     });
 
@@ -325,7 +325,7 @@ describe("MiCuenta", () => {
       const { usuario, de } = await enCuenta({ ...YO, totp_activo: true }, { "DELETE /api/yo/totp": { estado: 200, cuerpo: YO } });
       const s = seccion("Verificación en dos pasos");
       expect(within(s).getByText("Activa")).toBeInTheDocument();
-      await usuario.click(within(s).getByRole("button", { name: "Desactivar" }));
+      await usuario.click(within(s).getByRole("button", { name: "Desactivar verificación" }));
       await usuario.type(within(s).getByLabelText("Tu contraseña actual"), ACTUAL);
       await usuario.click(within(s).getByRole("button", { name: "Desactivar verificación" }));
       expect(await within(s).findByText("Inactiva")).toBeInTheDocument();
@@ -345,7 +345,7 @@ describe("MiCuenta", () => {
         },
       );
       const s = seccion("Verificación en dos pasos");
-      await usuario.click(within(s).getByRole("button", { name: "Desactivar" }));
+      await usuario.click(within(s).getByRole("button", { name: "Desactivar verificación" }));
       await usuario.type(within(s).getByLabelText("Tu contraseña actual"), "equivocada");
       await usuario.click(within(s).getByRole("button", { name: "Desactivar verificación" }));
       const campo = within(s).getByLabelText("Tu contraseña actual");
@@ -359,7 +359,7 @@ describe("MiCuenta", () => {
     it("con totp_requerido y activa no se ofrece «Desactivar»: lo explica una nota", async () => {
       await enCuenta({ ...YO, rol: "admin", totp_requerido: true, totp_activo: true });
       const s = seccion("Verificación en dos pasos");
-      expect(within(s).queryByRole("button", { name: "Desactivar" })).not.toBeInTheDocument();
+      expect(within(s).queryByRole("button", { name: "Desactivar verificación" })).not.toBeInTheDocument();
       expect(within(s).getByText(/Tu rol exige la verificación en dos pasos/)).toBeInTheDocument();
     });
 
@@ -367,22 +367,21 @@ describe("MiCuenta", () => {
       await enCuenta({ ...YO, rol: "admin", totp_requerido: true, totp_activo: false });
       const s = seccion("Verificación en dos pasos");
       expect(within(s).getByText("Tu rol exige la verificación en dos pasos. No podrás usar la aplicación hasta activarla.")).toBeInTheDocument();
-      expect(within(s).getByRole("button", { name: "Activar" })).toBeInTheDocument();
+      expect(within(s).getByRole("button", { name: "Activar verificación" })).toBeInTheDocument();
     });
   });
 
   describe("sesión", () => {
-    it("el tema y «Cerrar sesión» van con tus datos, sin repetir el nombre; los dos interruptores de tema no se desfasan", async () => {
+    it("el tema (con palabras) y «Cerrar sesión» van con tus datos, sin repetir el nombre; el tema elegido aquí llega al botón de la barra", async () => {
       const { usuario } = await enCuenta(YO);
       expect(screen.queryByRole("region", { name: "Sesión" })).not.toBeInTheDocument();
       const sesion = seccion("Tus datos");
       expect(within(screen.getByRole("main")).getAllByText("Ana López")).toHaveLength(1);
       expect(within(sesion).getByText("Ana López")).toBeInTheDocument();
       expect(within(sesion).getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
-      const interruptores = screen.getAllByRole("button", { name: "Usar tema oscuro" });
-      expect(interruptores).toHaveLength(2);
-      await usuario.click(within(sesion).getByRole("button", { name: "Usar tema oscuro" }));
-      expect(screen.getAllByRole("button", { name: "Usar tema claro" })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: "Usar tema oscuro" })).toHaveLength(1);
+      await usuario.selectOptions(within(sesion).getByRole("combobox", { name: "Tema" }), "oscuro");
+      expect(screen.getAllByRole("button", { name: "Usar tema claro" })).toHaveLength(1);
       expect(document.documentElement).toHaveAttribute("data-theme", "dark");
     });
   });
@@ -454,7 +453,7 @@ describe("MiCuenta", () => {
       "POST /api/yo/totp": [{ estado: 200, cuerpo: { uri: URI_TOTP } }, { estado: 200, cuerpo: { codigos_recuperacion: CODIGOS } }],
       "POST /api/yo/contrasena": { estado: 200, cuerpo: { ...restringido, totp_activo: true } },
     });
-    await usuario.click(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Activar" }));
+    await usuario.click(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Activar verificación" }));
     await usuario.type(await screen.findByLabelText("Código de 6 dígitos"), "123456");
     await usuario.type(screen.getByLabelText("Tu contraseña actual"), ACTUAL);
     await usuario.click(screen.getByRole("button", { name: "Confirmar y activar" }));
@@ -479,7 +478,7 @@ describe("MiCuenta", () => {
     });
     const boton = within(seccion("Tus sesiones")).getByRole("button", { name: "Cerrar sesión en todos mis dispositivos" });
     expect(boton).toBeEnabled();
-    await usuario.click(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Activar" }));
+    await usuario.click(within(seccion("Verificación en dos pasos")).getByRole("button", { name: "Activar verificación" }));
     await usuario.type(await screen.findByLabelText("Código de 6 dígitos"), "123456");
     await usuario.type(screen.getByLabelText("Tu contraseña actual"), ACTUAL);
     await usuario.click(screen.getByRole("button", { name: "Confirmar y activar" }));

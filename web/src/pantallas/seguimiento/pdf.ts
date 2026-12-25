@@ -14,7 +14,7 @@ import { type ColoresTema, MEDIDAS, opcionesATiempo, opcionesPorTramo } from "./
 // Tinta de impresión: los valores del tema claro (`tokens.css`), sobre blanco de papel.
 const TINTA = "#16201c";
 const TINTA_2 = "#3c4a44";
-const REGLA = "#c9d2cd";
+const REGLA = "#d2d9d5";
 /** Renglones alternos de la tabla: un tinte apenas verde. */
 const TINTE = "#eef2ef";
 const SELLO = "#33388f";

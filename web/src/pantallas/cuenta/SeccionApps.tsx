@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { aErrorApi } from "../../api/cliente";
+import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { type ConexionApp, enLaOficina, listarConexiones, nombreDePermisos, revocarConexion } from "../../api/conexiones";
 import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { useConfirmacion } from "../../componentes/Dialogo";
-import { Icono } from "../../componentes/Icono";
+import { Cargando, Fallo } from "../../componentes/EstadoVista";
+import { Nota } from "../../componentes/Nota";
 import { useFoco } from "../../componentes/useFoco";
 import { ConectarIa } from "./ConectarIa";
 
@@ -30,9 +31,10 @@ function Instante({ valor, conHora = false }: { valor: string; conHora?: boolean
  * dispositivos" no toca estas apps: se revocan aquí. Al pie, "Conectar una IA" con la dirección del
  * servidor (`urlMcp`, de `url_mcp` de la sesión) y los pasos; sin dirección, ese bloque no sale.
  */
-export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anunciar(mensaje: string): void }) {
+export function SeccionApps({ urlMcp, conEquipo = false, anunciar }: { urlMcp?: string | null; /** Jefes y administración. */ conEquipo?: boolean; anunciar(mensaje: string): void }) {
   const [apps, setApps] = useState<ConexionApp[] | null>(null);
-  const [fallo, setFallo] = useState(false);
+  const [fallo, setFallo] = useState<ErrorApi | null>(null);
+  const [hecho, setHecho] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
   const [revocando, setRevocando] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -47,9 +49,9 @@ export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anun
         setApps(lista);
         if (intento > 0) enfocar("titulo");
       },
-      () => {
+      (causa) => {
         if (!vigente) return;
-        setFallo(true);
+        setFallo(aErrorApi(causa));
         if (intento > 0) enfocar("reintentar");
       },
     );
@@ -67,6 +69,7 @@ export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anun
     if (!si) return;
     setRevocando(app.id);
     setError(null);
+    setHecho(null);
     try {
       await revocarConexion(app.id);
     } catch (causa) {
@@ -84,6 +87,7 @@ export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anun
     setRevocando(null);
     setApps((actuales) => actuales?.filter((a) => a.id !== app.id) ?? null);
     anunciar(`«${app.cliente_nombre}» ya no tiene acceso.`);
+    setHecho(`«${app.cliente_nombre}» ya no tiene acceso.`);
     enfocar("titulo");
   }
 
@@ -92,37 +96,32 @@ export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anun
       <h2 className="formulario__titulo" id="cuenta-apps-titulo" ref={refs("titulo")} tabIndex={-1}>
         Apps conectadas
       </h2>
-      <p className="cuenta__explicacion">Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran actividades. Si eres jefe o administrador, también ven las cifras de cumplimiento del equipo.</p>
+      <p className="cuenta__explicacion">
+        Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran
+        actividades.
+      </p>
+      {conEquipo && <p className="cuenta__explicacion">También ven las cifras de cumplimiento del equipo.</p>}
 
+      {hecho && <Nota icono="check">{hecho}</Nota>}
       {error && <Alerta id="cuenta-apps-error" ref={refs("error")} titulo={error} />}
 
-      {apps === null && !fallo && (
-        <p className="avisos__cargando">
-          <span className="giro" aria-hidden="true" />
-          Cargando tus apps…
-        </p>
-      )}
+      {apps === null && !fallo && <Cargando texto="Cargando tus apps…" />}
 
       {apps === null && fallo && (
-        <>
-          <Alerta id="cuenta-apps-carga" titulo="No se pudo cargar la lista de apps." texto="Revisa tu conexión." />
-          <div>
-            <Boton
-              variante="secundario"
-              ref={refs("reintentar")}
-              onClick={() => {
-                setFallo(false);
-                setIntento((n) => n + 1);
-              }}
-            >
-              <Icono nombre="reintentar" />
-              Reintentar
-            </Boton>
-          </div>
-        </>
+        <div ref={(el) => refs("reintentar")(el?.querySelector("button") ?? null)}>
+          <Fallo
+            titulo="No se pudo cargar la lista de apps."
+            error={fallo}
+            alReintentar={() => {
+              setFallo(null);
+              setIntento((n) => n + 1);
+            }}
+            plano
+          />
+        </div>
       )}
 
-      {apps !== null && apps.length === 0 && <p className="admin__vacio">Ninguna IA conectada todavía.{urlMcp && " Abajo dice cómo conectar una."}</p>}
+      {apps !== null && apps.length === 0 && <p className="vacio-seccion">Ninguna IA conectada todavía.{urlMcp && " Abajo dice cómo conectar una."}</p>}
 
       {apps !== null && apps.length > 0 && (
         <ul className="lista" aria-label="Tus apps conectadas">
@@ -144,7 +143,7 @@ export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anun
                 </p>
               </div>
               <Boton variante="secundario" ocupado={revocando === app.id} disabled={revocando !== null} aria-label={`Revocar «${app.cliente_nombre}»`} onClick={() => void revocar(app)}>
-                Revocar
+                {revocando === app.id ? "Revocando…" : "Revocar"}
               </Boton>
             </li>
           ))}

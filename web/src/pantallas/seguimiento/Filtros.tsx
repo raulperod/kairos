@@ -2,9 +2,10 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { CategoriaItem } from "../../api/actividades";
 import type { EstadoFiltro, FiltrosSeguimiento } from "../../api/seguimiento";
 import { Boton } from "../../componentes/Boton";
-import { Campo, CampoSeleccion } from "../../componentes/Campo";
+import { CampoSeleccion } from "../../componentes/Campo";
 import { Icono } from "../../componentes/Icono";
-import { fechaSinAnio, fechaValida } from "../../fechas";
+import { fechaSinAnio } from "../../fechas";
+import { CamposPeriodo } from "./Periodo";
 import { ESTADOS, nombreEstado } from "./textos";
 import { type Atajo, ATAJOS, atajoDe, type CambioFiltros, type CampoFiltro, TEXTO_MAXIMO } from "./useSeguimiento";
 
@@ -74,10 +75,7 @@ export function Filtros({ filtros, hoy, categorias, errores, hayFiltros, alCambi
               </button>
             ))}
           </div>
-          <div className="filtros__fechas">
-            <Campo id="seg-desde" etiqueta="Desde" type="date" value={filtros.desde} error={errores.desde} onChange={(e) => fechaValida(e.target.value) && alCambiar({ desde: e.target.value })} />
-            <Campo id="seg-hasta" etiqueta="Hasta" type="date" value={filtros.hasta} error={errores.hasta} onChange={(e) => fechaValida(e.target.value) && alCambiar({ hasta: e.target.value })} />
-          </div>
+          <CamposPeriodo prefijo="seg" desde={filtros.desde} hasta={filtros.hasta} errores={errores} alCambiar={alCambiar} />
         </fieldset>
         <div className="filtros__listas">
           <CampoSeleccion
@@ -114,15 +112,16 @@ export function Filtros({ filtros, hoy, categorias, errores, hayFiltros, alCambi
             ))}
           </CampoSeleccion>
         </div>
-        {hayFiltros && (
-          <div className="filtros__pie">
-            <Boton variante="texto" onClick={alQuitarFiltros}>
-              <Icono nombre="quitar" />
-              Quitar filtros
-            </Boton>
-          </div>
-        )}
       </div>
+      {/* Fuera de lo plegado: en celular se puede quitar sin abrir la hoja. */}
+      {hayFiltros && (
+        <div className="filtros__pie">
+          <Boton variante="texto" onClick={alQuitarFiltros}>
+            <Icono nombre="quitar" />
+            Quitar filtros
+          </Boton>
+        </div>
+      )}
     </form>
   );
 }

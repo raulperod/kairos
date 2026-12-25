@@ -1,0 +1,24 @@
+/* Lo propio de Administración, encima de las piezas de Mi cuenta (cuenta.css). */
+
+/* La región del aviso está siempre montada: vacía, no suma espacio a la rejilla. */
+.admin__seccion > [role="status"]:empty {
+  margin-top: calc(-1 * var(--e-4));
+}
+
+/* Los vacíos de una sección o de un grupo: una línea, no un bloque. */
+.admin__seccion .vacio--plano {
+  padding: var(--e-3) 0;
+  text-align: left;
+  justify-items: start;
+}
+
+/* Con tres acciones, a 320 px bajan de renglón; separadas para no tocar la de al lado. */
+.admin__seccion .cat-fila__acciones {
+  flex-wrap: wrap;
+  gap: var(--e-2);
+}
+
+/* Una suplencia que ya no aplica es una advertencia, no un error: tinta normal con su icono. */
+.admin__seccion .suplencias__no-aplica {
+  color: var(--tinta);
+}

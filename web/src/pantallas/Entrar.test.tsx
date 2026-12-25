@@ -148,7 +148,8 @@ describe("Entrar", () => {
       expect(await screen.findByRole("heading", { name: "Código de verificación" })).toBeInTheDocument();
       const codigo = screen.getByLabelText("Código");
       expect(codigo).toHaveFocus();
-      expect(codigo).toHaveAttribute("inputmode", "numeric");
+      // Sin teclado numérico: el código de recuperación lleva letras.
+      expect(codigo).not.toHaveAttribute("inputmode");
       expect(codigo).toHaveAttribute("autocomplete", "one-time-code");
       expect(codigo).not.toHaveAttribute("maxlength");
       expect(codigo).not.toHaveAttribute("pattern");

@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   type AvisosAGuardar,
@@ -10,8 +10,8 @@ import {
   type MinutosPrevio,
   type PreferenciasAvisos,
 } from "../../api/avisos";
-import { aErrorApi } from "../../api/cliente";
-import { Alerta } from "../../componentes/Alerta";
+import { aErrorApi, type ErrorApi } from "../../api/cliente";
+import { Cargando, Fallo } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { Interruptor } from "../../componentes/Interruptor";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
@@ -90,6 +90,8 @@ function fraseDeFallo(inicio: string, causa: unknown): string | null {
 interface Props {
   /** Anuncia en la región viva de Mi cuenta. */
   anunciar(mensaje: string): void;
+  /** Ya no va a cambiar de alto por la carga (llegaron los avisos o falló). */
+  alTerminarDeCargar?(): void;
 }
 
 /**
@@ -103,13 +105,14 @@ interface Props {
  * las dos pruebas. Al llegar con `#avisos` (el enlace de los correos),
  * la página baja hasta aquí y el foco va al título.
  */
-export function SeccionAvisos({ anunciar }: Props) {
+export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
   const { yo } = useSesion();
   const { hash } = useLocation();
   const id = useId();
   const idTitulo = `${id}-titulo`;
   const idAviso = `${id}-aviso`;
   const [carga, setCarga] = useState<"cargando" | "error" | "lista">("cargando");
+  const [falloCarga, setFalloCarga] = useState<ErrorApi | null>(null);
   const [intento, setIntento] = useState(0);
   const [guardadas, setGuardadas] = useState<PreferenciasAvisos | null>(null);
   const [eleccion, setEleccion] = useState<AvisosEditables | null>(null);
@@ -141,8 +144,9 @@ export function SeccionAvisos({ anunciar }: Props) {
         setCarga("lista");
         if (intento > 0) enfocar("titulo");
       },
-      () => {
+      (causa) => {
         if (!vigente) return;
+        setFalloCarga(aErrorApi(causa));
         setCarga("error");
         if (intento > 0) enfocar("reintentar");
       },
@@ -151,6 +155,12 @@ export function SeccionAvisos({ anunciar }: Props) {
       vigente = false;
     };
   }, [intento, enfocar]);
+
+  const terminar = useRef(alTerminarDeCargar);
+  terminar.current = alTerminarDeCargar;
+  useEffect(() => {
+    if (carga !== "cargando") terminar.current?.();
+  }, [carga]);
 
   useEffect(() => {
     if (hash !== `#${ANCLA_AVISOS}`) return;
@@ -322,6 +332,9 @@ export function SeccionAvisos({ anunciar }: Props) {
     setErrorEquipo(null);
   }, [estadoEquipo]);
 
+  // El error de guardado queda bajo la tabla: en el celular se lleva a la vista.
+  const aLaVista = useCallback((elemento: HTMLElement | null) => elemento?.scrollIntoView?.({ block: "nearest" }), []);
+
   if (!yo) return null;
   const correo = guardadas?.correo ?? yo.correo;
 
@@ -332,23 +345,13 @@ export function SeccionAvisos({ anunciar }: Props) {
       </h2>
       <DestinoDeAvisos correo={correo} />
 
-      {carga === "cargando" && (
-        <p className="avisos__cargando">
-          <span className="giro" aria-hidden="true" />
-          Cargando tus avisos…
-        </p>
-      )}
+      {carga === "cargando" && <Cargando texto="Cargando tus avisos…" />}
 
-      {carga === "error" && (
-        <>
-          <Alerta id={`${id}-carga`} titulo="No se pudieron cargar tus avisos." texto="Revisa tu conexión." />
-          <div>
-            <button className="boton boton--secundario" type="button" ref={refs("reintentar")} onClick={reintentar}>
-              <Icono nombre="reintentar" />
-              Reintentar
-            </button>
-          </div>
-        </>
+      {carga === "error" && falloCarga && (
+        // El foco de un "Reintentar" que volvió a fallar va a su botón.
+        <div ref={(el) => refs("reintentar")(el?.querySelector("button") ?? null)}>
+          <Fallo titulo="No se pudieron cargar tus avisos." error={falloCarga} alReintentar={reintentar} plano />
+        </div>
       )}
 
       {carga === "lista" && guardadas && eleccion && (
@@ -382,6 +385,9 @@ export function SeccionAvisos({ anunciar }: Props) {
                 Notificación
               </span>
             </div>
+            {guardadas.equipos_con_notificaciones === 0 && (
+              <p className="campo__ayuda avisos__sin-equipos">La columna Notificación aún no llega a ningún lado: no la has activado en ningún navegador.</p>
+            )}
             <ul className="avisos__lista">
               <Renglon
                 id={`${id}-resumen`}
@@ -453,7 +459,7 @@ export function SeccionAvisos({ anunciar }: Props) {
                 Guardando…
               </p>
             ) : aviso ? (
-              <p className="campo__error" id={idAviso} role="alert">
+              <p className="campo__error" id={idAviso} role="alert" ref={aLaVista}>
                 <Icono nombre="alerta" chico />
                 {aviso.titulo}
               </p>

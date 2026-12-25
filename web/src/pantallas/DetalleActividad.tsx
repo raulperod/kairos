@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { volverDe } from "../componentes/volver";
+import { type Volver, volverDe } from "../componentes/volver";
 import { type DetalleSerie, fechaDeHoy, type Item, type SerieDetalle } from "../api/actividades";
 import type { ErrorApi } from "../api/cliente";
 import { Boton } from "../componentes/Boton";
 import { ComentarioEvidencia } from "../componentes/ComentarioEvidencia";
 import { DialogoOmitir } from "../componentes/DialogoOmitir";
-import { DialogoPosponer, fechaTecleada } from "../componentes/DialogoPosponer";
-import { motivoDelFallo } from "../componentes/EstadoVista";
+import { DialogoPosponer } from "../componentes/DialogoPosponer";
+import { Fallo } from "../componentes/EstadoVista";
 import { Icono } from "../componentes/Icono";
 import { claseCategoria } from "../componentes/Jinete";
 import { Nota } from "../componentes/Nota";
@@ -17,6 +17,7 @@ import { duracionTexto, fechaCorta, fechaValida } from "../fechas";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { DialogoEliminar } from "./detalle/DialogoEliminar";
 import { Historial } from "./detalle/Historial";
+import { fechaLegible } from "./detalle/fechasEnTexto";
 import { SeccionPausas } from "./detalle/SeccionPausas";
 import { ID_OCURRENCIA, SinOcurrencia, TarjetaOcurrencia, textoDeCobertura } from "./detalle/TarjetaOcurrencia";
 import { useDetalle } from "./detalle/useDetalle";
@@ -70,7 +71,8 @@ interface PropsDetalle {
 
 function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
   // A donde se estaba (calendario, seguimiento…, con su vista y filtros), o a Hoy.
-  const volver = volverDe(useLocation().state);
+  const ubicacion = useLocation();
+  const volver = volverDe(ubicacion.state);
   const { cargar, fijarOcurrencia, ocurrenciaDelServidor, generacion, vigente } = lista;
   const { serie, permisos, ocurrencia } = detalle;
   const { yo } = useSesion();
@@ -124,22 +126,36 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
   const puedeResolver = Boolean(ocurrencia && permisos.resolver && ocurrencia.puede_resolver && !eliminada);
   const clave = ocurrencia ? claveDe(ocurrencia) : "";
   const comentario = marcado.comentarios[clave];
+
+  // Se llega desde "Agregar comentario" del calendario: la caja se abre sola, una vez.
+  const pideComentar = (ubicacion.state as { comentar?: boolean } | null)?.comentar === true;
+  const { abrirComentario } = marcado;
+  useEffect(() => {
+    if (!pideComentar || !puedeResolver) return;
+    abrirComentario(clave);
+    const { comentar: _comentar, ...resto } = ubicacion.state as Record<string, unknown>;
+    navegar(`${ubicacion.pathname}${ubicacion.search}`, { replace: true, state: resto });
+  }, [pideComentar, puedeResolver, clave]);
   const comentarioAbierto = ocurrencia && comentario && (comentario.modo === "comentar" || ocurrencia.situacion === "completada");
   const etiqueta = serie.titulo;
 
   return (
     <>
-      <Link className="volver" to={volver.a}>
-        <Icono nombre="izquierda" />
-        {volver.texto}
-      </Link>
+      <EnlaceVolver volver={volver} />
       {/* La única región viva de la pantalla: cambios, errores y avisos. */}
       <p className="solo-lector" role="status">
         {marcado.anuncio}
       </p>
       {aviso && <Nota>{aviso}</Nota>}
       <article>
-        <Cabeza serie={serie} subtareas={detalle.subtareas.length} personasDelEquipo={detalle.personas_del_equipo ?? null} yoId={yo?.id} />
+        <Cabeza serie={serie} subtareas={detalle.subtareas.length}>
+          {editable && (
+            <Link className="boton boton--texto" to={`/actividad/${serie.id}/editar`} state={{ fecha: fecha ?? undefined, volver }}>
+              <Icono nombre="editar" />
+              Editar
+            </Link>
+          )}
+        </Cabeza>
 
         {ocurrencia && (
           <TarjetaOcurrencia
@@ -166,6 +182,7 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
                 modo={comentario.modo}
                 inicial={ocurrencia.comentario ?? ""}
                 guardando={comentario.guardando}
+                alCambiarSucio={(sucio) => marcado.marcarSucio(clave, sucio)}
                 alGuardar={(texto) => void marcado.guardarComentario(ocurrencia, texto, etiqueta, comentario.modo)}
                 alOmitir={() => marcado.cerrarComentario(clave)}
               />
@@ -174,6 +191,9 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
         )}
         {/* Con `?fecha=` y nada ese día (p. ej. recién pausada): el detalle sigue, con una nota en su lugar. */}
         {!ocurrencia && fecha && fechaValida(fecha) && <SinOcurrencia fecha={fecha} fechaHoy={fechaHoy} />}
+
+        {/* La ficha va después de la fecha: en celular, lo principal (marcarla) queda arriba. */}
+        <FichaDatos serie={serie} personasDelEquipo={detalle.personas_del_equipo ?? null} yoId={yo?.id} />
 
         {serie.descripcion && (
           <section className="detalle__seccion" aria-labelledby="detalle-descripcion">
@@ -184,39 +204,38 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
           </section>
         )}
 
-        <section className="detalle__seccion" aria-labelledby="detalle-proximas">
-          <h2 className="detalle__subtitulo" id="detalle-proximas">
-            Próximas fechas
-          </h2>
-          {detalle.proximas.length === 0 ? (
-            <p className="detalle__nota">{eliminada ? "Está eliminada: ya no tiene fechas próximas." : "No tiene fechas próximas."}</p>
-          ) : (
-            <ul className="previa__lista" aria-labelledby="detalle-proximas">
-              {detalle.proximas.map((proxima) => {
-                const cubierta = coberturaDeProxima(detalle, proxima);
-                return (
-                  <li key={proxima}>
-                    <time dateTime={proxima}>{proxima.slice(0, 4) === fechaHoy.slice(0, 4) ? fechaTecleada(proxima) : fechaCorta(proxima)}</time>
-                    {cubierta && ` · ${cubierta}`}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        {/* De una sola vez y sin nada por venir, la sección no dice nada. */}
+        {(detalle.proximas.length > 0 || eliminada || serie.regla_tipo !== "unica") && (
+          <section className="detalle__seccion" aria-labelledby="detalle-proximas">
+            <h2 className="detalle__subtitulo" id="detalle-proximas">
+              Próximas fechas
+            </h2>
+            {detalle.proximas.length === 0 ? (
+              <p className="detalle__nota">{eliminada ? "Está eliminada: ya no tiene fechas próximas." : "No tiene fechas próximas."}</p>
+            ) : (
+              <ul className="previa__lista" aria-labelledby="detalle-proximas">
+                {detalle.proximas.map((proxima) => {
+                  const cubierta = coberturaDeProxima(detalle, proxima);
+                  return (
+                    <li key={proxima}>
+                      <Link className="detalle__fecha" to={`/actividad/${serie.id}?fecha=${proxima}`} state={{ volver }}>
+                        <time dateTime={proxima}>{fechaLegible(proxima, fechaHoy)}</time>
+                      </Link>
+                      {cubierta && ` · ${cubierta}`}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        )}
 
-        <Historial historial={detalle.historial} />
+        <Historial historial={detalle.historial} serieId={serie.id} fechaHoy={fechaHoy} volver={volver} />
 
         <SeccionPausas serieId={serie.id} pausas={detalle.pausas} fechaHoy={fechaHoy} editable={editable} anunciar={anunciar} alCambiar={recargarResto} />
 
         {(editable || (eliminada && permisos.borrar_definitivo)) && (
           <div className="detalle__acciones">
-            {editable && (
-              <Link className="boton boton--secundario" to={`/actividad/${serie.id}/editar`} state={{ fecha: fecha ?? undefined, volver }}>
-                <Icono nombre="editar" />
-                Editar
-              </Link>
-            )}
             <Boton variante="secundario" className="boton--apartado" onClick={() => setCuadro("eliminar")}>
               <Icono nombre="eliminar" />
               {eliminada ? "Borrar definitivamente" : "Eliminar"}
@@ -245,7 +264,7 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
           puedeBorrarHistorial={permisos.borrar_definitivo}
           soloDefinitivo={eliminada}
           alCerrar={() => setCuadro(null)}
-          alEliminar={() => navegar("/", { state: { aviso: "Actividad eliminada" } })}
+          alEliminar={() => navegar(volver.a, { state: { aviso: "Actividad eliminada" } })}
         />
       )}
     </>
@@ -279,10 +298,18 @@ function ACargoEnFicha({ serie, personasDelEquipo, yoId }: { serie: SerieDetalle
   );
 }
 
-/** Marbete de categoría, título, prioridad y subtareas, y la ficha de datos. */
-function Cabeza({ serie, subtareas, personasDelEquipo, yoId }: { serie: SerieDetalle; subtareas: number; personasDelEquipo: number | null; yoId?: number }) {
-  const unica = serie.regla_tipo === "unica";
-  const aCargo = <ACargoEnFicha serie={serie} personasDelEquipo={personasDelEquipo} yoId={yoId} />;
+/** El "Volver" a donde se estaba. */
+function EnlaceVolver({ volver }: { volver: Volver }) {
+  return (
+    <Link className="volver" to={volver.a}>
+      <Icono nombre="izquierda" />
+      {volver.texto}
+    </Link>
+  );
+}
+
+/** Marbete de categoría, título (con "Editar" al lado), prioridad y subtareas. */
+function Cabeza({ serie, subtareas, children }: { serie: SerieDetalle; subtareas: number; children?: ReactNode }) {
   return (
     <header className="detalle__cabeza">
       {serie.categoria && (
@@ -291,7 +318,10 @@ function Cabeza({ serie, subtareas, personasDelEquipo, yoId }: { serie: SerieDet
           {serie.categoria.nombre}
         </p>
       )}
-      <h1 className="detalle__titulo">{serie.titulo}</h1>
+      <div className="detalle__titulo-fila">
+        <h1 className="detalle__titulo">{serie.titulo}</h1>
+        {children}
+      </div>
       <ul className="tira__datos">
         {serie.eliminada && (
           <li>
@@ -317,7 +347,15 @@ function Cabeza({ serie, subtareas, personasDelEquipo, yoId }: { serie: SerieDet
           </li>
         )}
       </ul>
-      <dl className="ficha-datos">
+    </header>
+  );
+}
+
+/** La ficha de datos: cada cuánto, quién, desde cuándo y qué pasa si se atrasa. */
+function FichaDatos({ serie, personasDelEquipo, yoId }: { serie: SerieDetalle; personasDelEquipo: number | null; yoId?: number }) {
+  const unica = serie.regla_tipo === "unica";
+  return (
+      <dl className="ficha-datos detalle__ficha">
         <dt>Se repite</dt>
         <dd>
           {reglaEnPalabras(serie)}
@@ -334,7 +372,9 @@ function Cabeza({ serie, subtareas, personasDelEquipo, yoId }: { serie: SerieDet
           )}
         </dd>
         <dt>A cargo de</dt>
-        <dd>{aCargo}</dd>
+        <dd>
+          <ACargoEnFicha serie={serie} personasDelEquipo={personasDelEquipo} yoId={yoId} />
+        </dd>
         {serie.asignada && (
           <>
             <dt>Asignada por</dt>
@@ -365,20 +405,31 @@ function Cabeza({ serie, subtareas, personasDelEquipo, yoId }: { serie: SerieDet
         <dt>Si se atrasa</dt>
         <dd>{serie.arrastrar ? "Sigue en Hoy hasta resolverla" : "Deja de aparecer al pasar su día"}</dd>
       </dl>
-    </header>
   );
 }
 
 function DetalleCargando() {
+  const volver = volverDe(useLocation().state);
   return (
     <>
+      <EnlaceVolver volver={volver} />
       <p className="solo-lector" role="status">
         Cargando la actividad…
       </p>
       <div className="detalle__cabeza esqueleto" aria-hidden="true">
         <span className="esqueleto__barra esqueleto__barra--titulo" />
         <span className="esqueleto__barra esqueleto__barra--corta" />
-        <span className="esqueleto__barra esqueleto__barra--resumen" />
+      </div>
+      <div className="separador esqueleto" aria-hidden="true">
+        <div className="separador__cabeza">
+          <span className="separador__pestana">
+            <span className="esqueleto__barra esqueleto__barra--registro" />
+          </span>
+        </div>
+        <div className="charola ocurrencia">
+          <span className="esqueleto__barra esqueleto__barra--corta" />
+          <span className="esqueleto__barra esqueleto__barra--titulo" />
+        </div>
       </div>
     </>
   );
@@ -386,37 +437,26 @@ function DetalleCargando() {
 
 /** 404: no existe o no se alcanza. Otro fallo: el motivo y "Reintentar". */
 function DetalleFallo({ error, alReintentar }: { error: ErrorApi; alReintentar(): void }) {
+  const volver = volverDe(useLocation().state);
   if (error.estado === 404) return <NoEncontrada />;
   return (
     <>
-      <Link className="volver" to="/">
-        <Icono nombre="izquierda" />
-        Volver a Hoy
-      </Link>
-      <div className="fallo" role="alert">
-        <p className="fallo__titulo">
-          <Icono nombre="alerta" />
-          No se pudo cargar la actividad.
-        </p>
-        <p className="fallo__texto">{motivoDelFallo(error)}</p>
-        <Boton onClick={alReintentar}>
-          <Icono nombre="reintentar" />
-          Reintentar
-        </Boton>
-      </div>
+      <EnlaceVolver volver={volver} />
+      <Fallo titulo="No se pudo cargar la actividad." error={error} alReintentar={alReintentar} />
     </>
   );
 }
 
 /** La actividad no existe o quien mira no la alcanza (la API responde igual: 404). */
 export function NoEncontrada() {
+  const volver = volverDe(useLocation().state);
   return (
     <div className="vacio">
       <h1 className="vacio__titulo">No se encontró la actividad</h1>
       <p className="vacio__texto">Puede que se haya eliminado o que no tengas acceso a ella.</p>
-      <Link className="boton boton--secundario" to="/">
+      <Link className="boton boton--secundario" to={volver.a}>
         <Icono nombre="izquierda" />
-        Volver a Hoy
+        {volver.texto}
       </Link>
     </div>
   );

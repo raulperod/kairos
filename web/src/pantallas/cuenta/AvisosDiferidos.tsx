@@ -1,5 +1,7 @@
 import { lazy, type ReactNode, Suspense, useId, useState } from "react";
 import { Alerta } from "../../componentes/Alerta";
+import { Boton } from "../../componentes/Boton";
+import { Cargando } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { LimiteDeError } from "../../componentes/LimiteDeError";
 import { useSesion } from "../../sesion/ProveedorSesion";
@@ -32,7 +34,7 @@ function Marco({ children }: { children: ReactNode }) {
  * restringido, donde esta sección no se monta. Si el código no llega (sin red, o tras un
  * despliegue), solo esta sección lo dice, con "Reintentar".
  */
-export function AvisosDiferidos({ anunciar }: { anunciar(mensaje: string): void }) {
+export function AvisosDiferidos({ anunciar, alTerminarDeCargar }: { anunciar(mensaje: string): void; alTerminarDeCargar?(): void }) {
   const [SeccionAvisos, setSeccionAvisos] = useState(cargar);
   return (
     <LimiteDeError
@@ -41,10 +43,10 @@ export function AvisosDiferidos({ anunciar }: { anunciar(mensaje: string): void 
         <Marco>
           <Alerta id="avisos-sin-codigo" titulo="No se pudo cargar esta sección." texto="Revisa tu conexión." />
           <div>
-            <button className="boton boton--secundario" type="button" onClick={reintentar}>
+            <Boton variante="secundario" onClick={reintentar}>
               <Icono nombre="reintentar" />
               Reintentar
-            </button>
+            </Boton>
           </div>
         </Marco>
       )}
@@ -52,14 +54,11 @@ export function AvisosDiferidos({ anunciar }: { anunciar(mensaje: string): void 
       <Suspense
         fallback={
           <Marco>
-            <p className="avisos__cargando">
-              <span className="giro" aria-hidden="true" />
-              Cargando tus avisos…
-            </p>
+            <Cargando texto="Cargando tus avisos…" />
           </Marco>
         }
       >
-        <SeccionAvisos anunciar={anunciar} />
+        <SeccionAvisos anunciar={anunciar} alTerminarDeCargar={alTerminarDeCargar} />
       </Suspense>
     </LimiteDeError>
   );

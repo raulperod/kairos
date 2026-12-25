@@ -532,7 +532,7 @@ describe("DetalleActividad", () => {
       const casilla = within(cuadro).getByRole("checkbox", { name: "Borrar también el historial" });
       expect(casilla).not.toBeChecked();
       await usuario.click(casilla);
-      await usuario.click(within(cuadro).getByRole("button", { name: "Eliminar" }));
+      await usuario.click(within(cuadro).getByRole("button", { name: "Eliminar y borrar historial" }));
       await vi.waitFor(() => expect(rutaActual()).toBe("/"));
       expect(llamadas.some((l) => l.metodo === "DELETE" && l.ruta === "/api/series/1?definitivo=1")).toBe(true);
       expect((await screen.findAllByText("Actividad eliminada")).length).toBeGreaterThan(0);
@@ -575,5 +575,31 @@ describe("DetalleActividad", () => {
     await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Borrar definitivamente" }));
     await vi.waitFor(() => expect(rutaActual()).toBe("/"));
     expect(llamadas.some((l) => l.metodo === "DELETE" && l.ruta === "/api/series/1?definitivo=1")).toBe(true);
+  });
+
+  describe("crítica 3", () => {
+    it("la fecha y sus acciones van antes que la ficha de datos, y «Editar» junto al título", async () => {
+      await abrir(ok(detalleSerie({ ocurrencia: item() })));
+      const marcar = await screen.findByRole("button", { name: "Marcar como hecha" });
+      const ficha = screen.getByText("Se repite");
+      expect(marcar.compareDocumentPosition(ficha) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(screen.getByRole("link", { name: "Editar" }).compareDocumentPosition(marcar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("el historial y las próximas fechas enlazan a su fecha; la pospuesta tacha la original", async () => {
+      await abrir(ok(detalleSerie({ historial: [entrada({ pospuesta: true, fecha_efectiva: "2026-11-04", motivo: "Sin red" })], proximas: ["2026-11-12"] })));
+      const historial = await screen.findByRole("list", { name: "Historial" });
+      expect(within(historial).getByRole("link", { name: "mié 4 nov" })).toHaveAttribute("href", "/actividad/1?fecha=2026-11-03");
+      expect(historial.querySelector("s")).toHaveTextContent("mar 3 nov");
+      expect(within(historial).getByText("Pospuesta")).toBeInTheDocument();
+      expect(within(screen.getByRole("list", { name: "Próximas fechas" })).getByRole("link", { name: "jue 12 nov" })).toHaveAttribute("href", "/actividad/1?fecha=2026-11-12");
+    });
+
+    it("una de una sola vez, sin nada por venir ni permiso, no pinta «Próximas fechas» ni «Pausas»", async () => {
+      await abrir(ok(detalleSerie({ serie: serieDetalle({ regla_tipo: "unica" }), proximas: [], pausas: [], permisos: { editar: false, resolver: true, borrar_definitivo: false } })));
+      await screen.findByRole("heading", { level: 2, name: "Historial" });
+      expect(screen.queryByRole("heading", { name: "Próximas fechas" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Pausas" })).not.toBeInTheDocument();
+    });
   });
 });

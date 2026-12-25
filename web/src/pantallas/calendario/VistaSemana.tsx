@@ -1,8 +1,10 @@
+import { useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { useEstadoHaciaDetalle } from "../../componentes/volver";
 import type { Item } from "../../api/actividades";
 import { rutaDetalle } from "../../componentes/AccionesFila";
 import { Icono } from "../../componentes/Icono";
+import { useCelular } from "../../componentes/useCelular";
 import { diaDeLaSemana, diaSemanaCorto, diaYMes, fechaLarga, hastaEnPalabras, sumarDias, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
 import type { PropsVista } from "./VistaDia";
@@ -12,12 +14,19 @@ import { hechaPor, InicialesACargo, tituloFicha } from "../../componentes/QuienL
 /**
  * Semana: un día por columna, de lunes a domingo, con sus actividades en el orden recibido como
  * mini tarjetas que abren el detalle (aquí no se marca). La misma información se acomoda según el
- * ancho del contenedor: siete columnas desde 48 rem y, más angosto, una lista por día.
+ * ancho del contenedor: siete columnas desde 64 rem y, más angosto, una lista por día. En
+ * celular, al abrir la semana de hoy la lista se desplaza a hoy.
  */
 export function VistaSemana({ items, desde, hoy, conResponsable, yoId, ausente }: PropsVista) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(desde, i));
+  const celular = useCelular();
+  const lista = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // El lunes ya se ve sin desplazar.
+    if (celular && dias.indexOf(hoy) > 0) lista.current?.querySelector(".semana__dia--hoy")?.scrollIntoView?.({ block: "start" });
+  }, []);
   return (
-    <div className="cal-charola semana">
+    <div className="cal-charola semana" ref={lista}>
       {dias.map((fecha) => (
         <DiaDeLaSemana key={fecha} fecha={fecha} esHoy={fecha === hoy} deAusencia={ausente?.has(fecha) ?? false} items={items.filter((i) => i.fecha_efectiva === fecha)} conResponsable={conResponsable} yoId={yoId} />
       ))}

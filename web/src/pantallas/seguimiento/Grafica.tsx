@@ -1,7 +1,7 @@
 // Una gráfica de Estadísticas con su tabla de cifras, y los colores del tema que reciben sus
 // opciones. ECharts se baja aparte (`cargarECharts`) la primera vez que se abre la pestaña.
 import type { EChartsOption } from "echarts";
-import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type CSSProperties, createContext, type ReactNode, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ColorCategoria } from "../../api/categorias";
 import { Icono } from "../../componentes/Icono";
 import { suscribirTema, temaActual } from "../../tema";
@@ -41,6 +41,10 @@ export function useColoresTema(): ColoresTema {
   // `tema` solo dispara la nueva lectura: los valores salen de CSS, ya con `data-theme` aplicado.
   return useMemo(() => leerColoresTema(), [tema]);
 }
+
+const CifrasVisibles = createContext(false);
+/** Para lo tocable dentro de una tabla de cifras: está a la vista (o solo la lee el lector). */
+export const useCifrasVisibles = () => useContext(CifrasVisibles);
 
 type Instancia = ReturnType<(typeof import("./echarts"))["init"]>;
 
@@ -118,6 +122,8 @@ export function Grafica({ titulo, opciones, tabla, renglones, nombres = false, c
         <button className="boton boton--texto grafica__cifras-boton" type="button" aria-expanded={verCifras} aria-controls={`${id}-cifras`} onClick={() => setVerCifras((v) => !v)}>
           <Icono nombre="tabla" />
           {verCifras ? "Ocultar cifras" : "Ver cifras"}
+          {/* Para distinguirlos en la lista de botones del lector. */}
+          <span className="solo-lector"> {titulo}</span>
         </button>
       </div>
       {clave}
@@ -129,7 +135,7 @@ export function Grafica({ titulo, opciones, tabla, renglones, nombres = false, c
       {pie}
       {/* Solo visible es región: ocultas, cuatro o cinco tablas serían puntos de referencia de más. */}
       <div className={verCifras ? "cifras cifras--visible" : "cifras"} id={`${id}-cifras`} role={verCifras ? "region" : undefined} aria-label={verCifras ? nombreCifras : undefined} tabIndex={verCifras ? 0 : -1}>
-        {tabla}
+        <CifrasVisibles.Provider value={verCifras}>{tabla}</CifrasVisibles.Provider>
       </div>
     </figure>
   );

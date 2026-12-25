@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { enviarNotificacionPrueba, enviarPrueba, horasDeEspera, type NotificacionPruebaEnviada, type PruebaEnviada } from "../../api/avisos";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
+import { Boton } from "../../componentes/Boton";
 import { Icono, type NombreIcono } from "../../componentes/Icono";
 import { Nota } from "../../componentes/Nota";
 
@@ -134,17 +135,16 @@ function usePrueba<T extends PruebaEnviada>(clase: Clase<T>, anunciar: (mensaje:
   const conDescripcion = resultado !== null && (resultado.tipo !== "enviada" || bloqueado);
 
   const boton = (
-    <button
-      className="boton boton--secundario"
-      type="button"
-      aria-busy={enviando || undefined}
-      aria-disabled={enviando || bloqueado || undefined}
+    <Boton
+      variante="secundario"
+      ocupado={enviando}
+      aria-disabled={bloqueado || undefined}
       aria-describedby={conDescripcion ? idDescripcion : undefined}
       onClick={() => void enviar()}
     >
-      {enviando ? <span className="giro" aria-hidden="true" /> : <Icono nombre={clase.icono} />}
+      {!enviando && <Icono nombre={clase.icono} />}
       {enviando ? clase.enviando : clase.boton}
-    </button>
+    </Boton>
   );
 
   const explicacion = resultado && (

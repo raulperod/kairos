@@ -57,7 +57,7 @@ export function SelectorAlcance() {
               </optgroup>
             ))}
           </select>
-          <Icono nombre="abajo" />
+          <Icono nombre="abajo" chico />
         </span>
         {cargaPersonas === "cargando" && <span className="alcance__estado">Cargando personas…</span>}
         {cargaPersonas === "error" && (

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Marca } from "./Marca";
 import { InterruptorTema } from "./InterruptorTema";
 
@@ -14,6 +14,9 @@ interface Props {
  * navegación es otro componente.
  */
 export function MarcoAcceso({ titulo, children }: Props) {
+  useEffect(() => {
+    document.title = titulo ? `${titulo} · Kairos` : "Kairos";
+  }, [titulo]);
   return (
     <div className="app app--pagina">
       <main className="acceso">

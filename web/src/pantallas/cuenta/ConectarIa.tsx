@@ -37,8 +37,7 @@ export function ConectarIa({ url, anunciar }: { url: string; anunciar(mensaje: s
         Conectar una IA
       </h3>
       <p className="conectar-ia__texto">
-        Sirve con Claude, ChatGPT, Cursor y cualquier IA que acepte servidores MCP remotos con OAuth. No le das tu contraseña: la IA te
-        trae aquí y aceptas con tu código de verificación.
+        Sirve con Claude, ChatGPT, Cursor y otras IA. No le das tu contraseña: la IA te trae aquí y aceptas con tu código de verificación.
       </p>
 
       <div className="conectar-ia__direccion">
@@ -102,7 +101,7 @@ export function ConectarIa({ url, anunciar }: { url: string; anunciar(mensaje: s
           </li>
           <li>El cliente abre Kairos en el navegador: entra si te lo pide y acepta.</li>
         </ol>
-        <p className="conectar-ia__nota">Una IA que no sepa OAuth no puede conectarse: Kairos no da llaves de API.</p>
+        <p className="conectar-ia__nota">La IA debe aceptar servidores MCP remotos con OAuth; sin eso no puede conectarse, porque Kairos no da llaves de API.</p>
       </details>
 
       <p className="conectar-ia__texto">

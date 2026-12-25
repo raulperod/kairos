@@ -42,7 +42,7 @@ beforeEach(() => {
 
 /** El permiso de lectura: también dice las cifras del equipo para jefes y la administración. */
 const LEER_TEXTO =
-  "Ver tus pendientes y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)";
+  "Ver tus actividades y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)";
 
 describe("Conectar", () => {
   it("muestra el nombre de la app, su redirección completa tal como viene y los permisos en lenguaje claro", async () => {
@@ -54,7 +54,7 @@ describe("Conectar", () => {
     const permisos = screen.getByRole("list", { name: "Podrá" });
     expect(within(permisos).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
       LEER_TEXTO,
-      "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes",
+      "Crear, editar, completar, reabrir, posponer, omitir y comentar tus actividades",
     ]);
     expect(screen.getByRole("checkbox", { name: "Solo lectura" })).not.toBeChecked();
   });
@@ -72,14 +72,21 @@ describe("Conectar", () => {
     expect(screen.queryByRole("checkbox", { name: "Solo lectura" })).not.toBeInTheDocument();
   });
 
-  it("el código vacío deshabilita Aceptar", async () => {
-    const { usuario } = await abrir();
+  it("aceptar con el código vacío lo pide en el campo, sin llamar a la API", async () => {
+    const { usuario, decisiones } = await abrir();
     await screen.findByText("Claude");
-    expect(aceptar()).toBeDisabled();
     await usuario.type(codigo(), "   ");
-    expect(aceptar()).toBeDisabled();
-    await usuario.type(codigo(), "123456");
-    expect(aceptar()).toBeEnabled();
+    await usuario.click(aceptar());
+    expect(codigo()).toHaveAccessibleDescription(/Escribe el código/);
+    expect(codigo()).toHaveFocus();
+    expect(decisiones()).toEqual([]);
+  });
+
+  it("dice de qué cuenta se trata y deja cerrar sesión", async () => {
+    await abrir();
+    await screen.findByText("Claude");
+    expect(screen.getByText(YO.correo)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "No soy yo: cerrar sesión" })).toBeEnabled();
   });
 
   it("aceptar manda el código y lleva el navegador a la redirección (navegación completa)", async () => {

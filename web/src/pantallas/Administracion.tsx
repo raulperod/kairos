@@ -2,8 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { type Cuenta, type Equipo, listarCuentas, listarEquipos, ordenar } from "../api/administracion";
 import { aErrorApi, type ErrorApi } from "../api/cliente";
-import { Boton } from "../componentes/Boton";
-import { motivoDelFallo } from "../componentes/EstadoVista";
+import { Cargando, Fallo } from "../componentes/EstadoVista";
 import { Icono } from "../componentes/Icono";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { SeccionAusencias } from "./administracion/SeccionAusencias";
@@ -13,11 +12,6 @@ import { SeccionEquipos } from "./administracion/SeccionEquipos";
 import { SeccionRespaldo } from "./administracion/SeccionRespaldo";
 
 type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; equipos: Equipo[]; cuentas: Cuenta[] };
-
-/** Lo que las secciones necesitan de la pantalla. */
-export interface Contexto {
-  anunciar(mensaje: string): void;
-}
 
 /**
  * Administración: para el administrador, cuentas, equipos, categorías, ausencias y respaldo; para un jefe,
@@ -45,11 +39,11 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
           <a className="cuenta__salto" href="#equipos">
             Equipos
           </a>
-          <a className="cuenta__salto" href="#categorias">
-            Categorías
-          </a>
           <a className="cuenta__salto" href="#ausencias">
             Ausencias
+          </a>
+          <a className="cuenta__salto" href="#categorias">
+            Categorías
           </a>
           <a className="cuenta__salto" href="#respaldo">
             Respaldo
@@ -65,19 +59,14 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
   );
 }
 
-/** El jefe: las ausencias y las categorías de su equipo, con su propia región viva de avisos. */
+/** El jefe: las ausencias y las categorías de su equipo. */
 function CategoriasDelJefe() {
-  const [anuncio, setAnuncio] = useState("");
   return (
     <div className="hoja">
       <h1 className="separador__pestana">Administración</h1>
       <div className="hoja__tarjeta admin">
-        {/* La única región viva de la pantalla. */}
-        <p className="solo-lector" role="status">
-          {anuncio}
-        </p>
-        <SeccionAusencias equipos={null} anunciar={setAnuncio} />
-        <SeccionCategorias equipos={null} anunciar={setAnuncio} />
+        <SeccionAusencias equipos={null} />
+        <SeccionCategorias equipos={null} />
       </div>
     </div>
   );
@@ -92,7 +81,11 @@ function CategoriasDelJefe() {
 function EquiposYCuentas() {
   const { yo } = useSesion();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
-  const [anuncio, setAnuncio] = useState("");
+  // Lo que está arriba de Respaldo cambia de alto al cargar: su ancla espera a las dos.
+  const [ausenciasListas, setAusenciasListas] = useState(false);
+  const [categoriasListas, setCategoriasListas] = useState(false);
+  const alListarAusencias = useCallback(() => setAusenciasListas(true), []);
+  const alListarCategorias = useCallback(() => setCategoriasListas(true), []);
   const ultima = useRef(0);
 
   const cargar = useCallback(async () => {
@@ -117,36 +110,18 @@ function EquiposYCuentas() {
 
   const cambiar = (cambio: (lista: { equipos: Equipo[]; cuentas: Cuenta[] }) => Partial<{ equipos: Equipo[]; cuentas: Cuenta[] }>) =>
     setCarga((actual) => (actual.estado === "lista" ? { ...actual, ...cambio(actual) } : actual));
-  const contexto: Contexto = { anunciar: setAnuncio };
 
   return (
     <div className="hoja">
       <h1 className="separador__pestana">Administración</h1>
       <div className="hoja__tarjeta admin">
-        {/* La única región viva de la pantalla. */}
-        <p className="solo-lector" role="status">
-          {carga.estado === "cargando" ? "Cargando equipos y cuentas…" : anuncio}
-        </p>
         {/* La Bitácora siempre; los saltos, cuando están las secciones a las que llevan. */}
         <Arriba conSaltos={carga.estado === "lista"} />
         {carga.estado === "cargando" && (
-          <p className="cargando" aria-hidden="true">
-            <span className="cargando__giro" />
-            Cargando equipos y cuentas…
-          </p>
+          <Cargando texto="Cargando equipos y cuentas…" />
         )}
         {carga.estado === "error" && (
-          <div className="fallo" role="alert">
-            <p className="fallo__titulo">
-              <Icono nombre="alerta" />
-              No se pudo cargar la administración
-            </p>
-            <p className="fallo__texto">{motivoDelFallo(carga.error)}</p>
-            <Boton onClick={() => void cargar()}>
-              <Icono nombre="reintentar" />
-              Reintentar
-            </Boton>
-          </div>
+          <Fallo plano titulo="No se pudo cargar la administración." error={carga.error} alReintentar={() => void cargar()} />
         )}
         {carga.estado === "lista" && yo && (
           <>
@@ -156,17 +131,15 @@ function EquiposYCuentas() {
               yoId={yo.id}
               alAgregar={(nueva) => cambiar(({ cuentas }) => ({ cuentas: ordenar([...cuentas, nueva]) }))}
               alCambiar={(nueva) => cambiar(({ cuentas }) => ({ cuentas: ordenar(cuentas.map((c) => (c.id === nueva.id ? nueva : c))) }))}
-              {...contexto}
             />
             <SeccionEquipos
               equipos={carga.equipos}
               alAgregar={(nuevo) => cambiar(({ equipos }) => ({ equipos: ordenar([...equipos, nuevo]) }))}
               alRenombrar={(nuevo) => cambiar(({ equipos }) => ({ equipos: ordenar(equipos.map((e) => (e.id === nuevo.id ? nuevo : e))) }))}
-              {...contexto}
             />
-            <SeccionCategorias equipos={carga.equipos} {...contexto} />
-            <SeccionAusencias equipos={carga.equipos} {...contexto} />
-            <SeccionRespaldo {...contexto} />
+            <SeccionAusencias equipos={carga.equipos} alListar={alListarAusencias} />
+            <SeccionCategorias equipos={carga.equipos} alListar={alListarCategorias} />
+            <SeccionRespaldo arribaListo={ausenciasListas && categoriasListas} />
           </>
         )}
       </div>

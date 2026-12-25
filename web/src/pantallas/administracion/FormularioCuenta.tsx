@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type Ref, useEffect, useRef, useState } from "react";
 import { type CambiosCuenta, type Cuenta, type CuentaCreada, crearCuenta, editarCuenta, type Equipo, type Rol } from "../../api/administracion";
 import { aErrorApi } from "../../api/cliente";
 import { NOMBRE_ROL } from "../../api/cuenta";
@@ -6,16 +6,21 @@ import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { Campo, CampoSeleccion } from "../../componentes/Campo";
 import type { Pregunta } from "../../componentes/Dialogo";
+import { motivoDelFallo } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
-import type { Contexto } from "../Administracion";
+import { alEscape, type Sucio, useMarcarSucio } from "./enLinea";
 
 type NombreCampo = "nombre" | "correo" | "rol" | "equipo_id" | "activo";
 const ORDEN: NombreCampo[] = ["nombre", "correo", "rol", "equipo_id", "activo"];
 const ROLES: Rol[] = ["admin", "jefe", "miembro"];
 
-interface Props extends Contexto {
+interface Props {
+  sucio: Sucio;
+  /** Por qué no se pudo restablecer el acceso, y la referencia para llevar ahí el foco. */
+  errorAcceso?: string | null;
+  refError?: Ref<HTMLDivElement>;
   /** Sin `cuenta`, es el alta; con ella, la edición de esa cuenta. */
   cuenta?: Cuenta;
   /** La cuenta es la de quien administra: sin rol ni "activa" (la API lo rechaza) ni restablecer. */
@@ -38,7 +43,7 @@ interface Props extends Contexto {
  * además del 422 del servidor). La edición envía SOLO lo que cambió; sin cambios no pide nada.
  */
 export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = false, temporalPendiente = false, ...resto }: Props) {
-  const { alCrear, alGuardar, alCancelar, alRestablecer, confirmar } = resto;
+  const { alCrear, alGuardar, alCancelar, alRestablecer, confirmar, sucio, errorAcceso, refError } = resto;
   const [v, setV] = useState({
     nombre: cuenta?.nombre ?? "",
     correo: "",
@@ -54,6 +59,12 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
   const titulo = cuenta ? `Editar la cuenta de ${cuenta.nombre}` : "Nueva cuenta";
 
   useEffect(() => enfocar("nombre"), [enfocar]);
+  useMarcarSucio(
+    sucio,
+    cuenta
+      ? v.nombre !== cuenta.nombre || v.rol !== cuenta.rol || v.equipo !== (cuenta.equipo_id?.toString() ?? "") || v.activo !== cuenta.activo
+      : v.nombre !== "" || v.correo !== "" || v.equipo !== "" || v.rol !== "miembro",
+  );
 
   const poner = (cambio: Partial<typeof v>, campo: NombreCampo) => {
     setV((actual) => ({ ...actual, ...cambio }));
@@ -65,7 +76,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
     if (enVuelo.current) return;
     const equipoId = v.equipo === "" ? null : Number(v.equipo);
     if (v.rol !== "admin" && equipoId === null) {
-      mostrarErrores({ equipo_id: "El equipo es obligatorio para este rol" });
+      mostrarErrores({ equipo_id: "El equipo es obligatorio para este papel" });
       return enfocar("equipo_id");
     }
     let cambios: CambiosCuenta = {};
@@ -99,7 +110,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
         mostrarErrores({ [campo]: error.mensaje });
         enfocar(campo);
       } else {
-        mostrarAviso({ titulo: error.mensaje });
+        mostrarAviso({ titulo: motivoDelFallo(error) });
         enfocar("aviso");
       }
     } finally {
@@ -110,7 +121,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
 
   const ocupadoAlgo = enviando || ocupado;
   return (
-    <form className="formulario cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar}>
+    <form className="formulario cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar} onKeyDown={alEscape(alCancelar, ocupadoAlgo)}>
       {!cuenta && <h3 className="cuenta-formulario__titulo">Nueva cuenta</h3>}
       {aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={aviso.titulo} />}
       <div className="regla__fila">
@@ -126,7 +137,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
       </div>
       <div className="regla__fila">
         {!propia && (
-          <CampoSeleccion id={`${id}-rol`} ref={refs("rol")} etiqueta="Rol" value={v.rol} onChange={(e) => poner({ rol: e.target.value as Rol }, "rol")} {...deCampo("rol")}>
+          <CampoSeleccion id={`${id}-rol`} ref={refs("rol")} etiqueta="Papel" value={v.rol} onChange={(e) => poner({ rol: e.target.value as Rol }, "rol")} {...deCampo("rol")}>
             {ROLES.map((rol) => (
               <option key={rol} value={rol}>
                 {NOMBRE_ROL[rol]}
@@ -170,6 +181,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
       {cuenta && !propia && alRestablecer && (
         <fieldset className="formulario__grupo cuenta-formulario__acceso">
           <legend className="formulario__titulo">Acceso</legend>
+          {errorAcceso && <Alerta id={`${id}-acceso`} ref={refError} titulo={errorAcceso} />}
           <div className="alta__acciones">
             <Boton variante="secundario" disabled={ocupadoAlgo || temporalPendiente} onClick={() => alRestablecer("contrasena")}>
               Restablecer contraseña

@@ -220,7 +220,7 @@ describe("navegación", () => {
     await screen.findByRole("heading", { level: 1, name: "Mi cuenta" });
     expect(screen.queryByRole("navigation", { name: "Principal" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Hoy" })).not.toBeInTheDocument();
-    await usuario.click(screen.getByRole("button", { name: "Activar" }));
+    await usuario.click(screen.getByRole("button", { name: "Activar verificación" }));
     await usuario.type(await screen.findByLabelText("Código de 6 dígitos"), "123456");
     await usuario.type(screen.getByLabelText("Tu contraseña actual"), "secreta");
     await usuario.click(screen.getByRole("button", { name: "Confirmar y activar" }));

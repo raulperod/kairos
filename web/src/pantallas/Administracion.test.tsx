@@ -41,7 +41,8 @@ const grupos = () => within(cuentas()).getAllByRole("region");
 const grupo = (nombre: string) => within(cuentas()).getByRole("region", { name: nombre });
 /** Los nombres de las cuentas de un grupo, en orden. */
 const nombresDe = (g: HTMLElement) => Array.from(g.querySelectorAll(".cuenta-fila__nombre")).map((n) => n.firstChild?.textContent);
-const region = () => screen.getByRole("status");
+/** La línea de aviso de una sección. */
+const aviso = (seccion: HTMLElement) => within(seccion).getAllByRole("status")[0];
 
 async function editar(usuario: Awaited<ReturnType<typeof enAdministracion>>["usuario"], c: Pick<Cuenta, "nombre">) {
   const seccion = await screen.findByRole("region", { name: "Cuentas" });
@@ -94,15 +95,15 @@ describe("Administración", () => {
       expect(within(propia).getByText("(tú)")).toBeInTheDocument();
     });
 
-    it("arriba están los saltos «Cuentas · Equipos · Categorías · Ausencias · Respaldo» y, aparte, el enlace a la Bitácora", async () => {
+    it("arriba están los saltos «Cuentas · Equipos · Ausencias · Categorías · Respaldo» y, aparte, el enlace a la Bitácora", async () => {
       await enAdministracion();
       await screen.findByRole("region", { name: "Cuentas" });
       const indice = screen.getByRole("navigation", { name: "En esta página" });
       expect(within(indice).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
         ["Cuentas", "#cuentas"],
         ["Equipos", "#equipos"],
-        ["Categorías", "#categorias"],
         ["Ausencias", "#ausencias"],
+        ["Categorías", "#categorias"],
         ["Respaldo", "#respaldo"],
       ]);
       // Cada salto lleva a su sección.
@@ -115,22 +116,22 @@ describe("Administración", () => {
       const bitacora = screen.getByRole("link", { name: "Bitácora" });
       expect(bitacora).toHaveAttribute("href", "/administracion/bitacora");
       expect(indice).not.toContainElement(bitacora);
-      // Las cuentas van primero, luego los equipos, las categorías, las ausencias y el respaldo.
+      // Las cuentas van primero, luego los equipos, las ausencias, las categorías y el respaldo.
       const secciones = screen.getAllByRole("region").filter((r) => r.classList.contains("admin__seccion")).map((r) => r.id);
-      expect(secciones).toEqual(["cuentas", "equipos", "categorias", "ausencias", "respaldo"]);
+      expect(secciones).toEqual(["cuentas", "equipos", "ausencias", "categorias", "respaldo"]);
     });
 
     it("sin equipos lo dice", async () => {
       await enAdministracion({ "GET /api/equipos": { estado: 200, cuerpo: [] } });
-      expect(await within(await screen.findByRole("region", { name: "Equipos" })).findByText("Aún no hay equipos")).toBeInTheDocument();
+      expect(await within(await screen.findByRole("region", { name: "Equipos" })).findByText("Aún no hay equipos.")).toBeInTheDocument();
     });
 
     it("mientras carga lo anuncia; si falla, «Reintentar» repite las peticiones", async () => {
       const lenta = diferida<Simulada>();
       const { usuario, de } = await enAdministracion({ "GET /api/equipos": [() => lenta.promesa, { estado: 200, cuerpo: [VENTAS] }] });
-      expect(region()).toHaveTextContent("Cargando equipos y cuentas…");
+      expect(screen.getByRole("status")).toHaveTextContent("Cargando equipos y cuentas…");
       lenta.resolver("red");
-      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar la administración");
+      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar la administración.");
       await usuario.click(screen.getByRole("button", { name: "Reintentar" }));
       expect(await within(await screen.findByRole("region", { name: "Equipos" })).findByText("Ventas")).toBeInTheDocument();
       expect(de("GET /api/equipos")).toHaveLength(2);
@@ -142,14 +143,14 @@ describe("Administración", () => {
         "GET /api/equipos": [SIN_PERMISO, SIN_PERMISO],
       });
       const alerta = await screen.findByRole("alert");
-      expect(alerta).toHaveTextContent("No se pudo cargar la administración");
+      expect(alerta).toHaveTextContent("No se pudo cargar la administración.");
       expect(alerta).toHaveTextContent("No tienes permiso para hacer esto");
       expect(alerta).not.toHaveTextContent("Revisa tu conexión");
       await vi.waitFor(() => expect(de("GET /api/yo")).toHaveLength(2));
-      expect(region()).not.toHaveTextContent("Cargando");
+      expect(screen.queryByText("Cargando equipos y cuentas…")).not.toBeInTheDocument();
       await usuario.click(screen.getByRole("button", { name: "Reintentar" }));
       await vi.waitFor(() => expect(de("GET /api/yo")).toHaveLength(3));
-      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar la administración");
+      expect(await screen.findByRole("alert")).toHaveTextContent("No se pudo cargar la administración.");
     });
 
     it("un 403 (dejó de ser administrador) recarga la sesión y lo saca a Hoy", async () => {
@@ -173,7 +174,7 @@ describe("Administración", () => {
       expect(await within(await screen.findByRole("region", { name: "Equipos" })).findByText("Almacén")).toBeInTheDocument();
       expect(de("POST /api/equipos")[0].cuerpo).toStrictEqual({ nombre: "Almacén" });
       expect(within(equipos()).getByLabelText("Nombre del equipo nuevo")).toHaveValue("");
-      expect(region()).toHaveTextContent("Equipo «Almacén» creado");
+      expect(aviso(equipos())).toHaveTextContent("Equipo «Almacén» creado");
       expect(within(equipos()).getAllByRole("listitem").map((li) => li.querySelector(".lista__nombre")?.textContent)).toEqual(["Almacén", "Soporte", "Ventas"]);
     });
 
@@ -194,6 +195,20 @@ describe("Administración", () => {
       await usuario.click(within(equipos()).getByRole("button", { name: "Guardar nombre" }));
       await vi.waitFor(() => expect(de("PATCH /api/equipos/3")).toHaveLength(1));
       expect(de("PATCH /api/equipos/3")[0].cuerpo).toStrictEqual({ nombre: "Ventas norte" });
+    });
+
+    it("con un nombre cambiado, abrir otro equipo pregunta antes; Escape cierra el cambio", async () => {
+      const { usuario } = await enAdministracion();
+      await within(await screen.findByRole("region", { name: "Equipos" })).findByText("Ventas");
+      await usuario.click(within(equipos()).getByRole("button", { name: "Cambiar nombre de Ventas" }));
+      await usuario.type(within(equipos()).getByLabelText("Nuevo nombre para Ventas"), " norte");
+      await usuario.click(within(equipos()).getByRole("button", { name: "Cambiar nombre de Soporte" }));
+      const cuadro = await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" });
+      await usuario.click(within(cuadro).getByRole("button", { name: "Seguir aquí" }));
+      expect(within(equipos()).getByLabelText("Nuevo nombre para Ventas")).toHaveValue("Ventas norte");
+      within(equipos()).getByLabelText("Nuevo nombre para Ventas").focus();
+      await usuario.keyboard("{Escape}");
+      expect(within(equipos()).queryByLabelText("Nuevo nombre para Ventas")).not.toBeInTheDocument();
     });
 
     it("un 422 del alta va junto al campo", async () => {
@@ -239,7 +254,7 @@ describe("Administración", () => {
       const llenar = async (nombre: string, correo: string, rol: string, equipo?: string) => {
         await montada.usuario.type(within(formulario).getByLabelText("Nombre"), nombre);
         await montada.usuario.type(within(formulario).getByLabelText("Correo"), correo);
-        await montada.usuario.selectOptions(within(formulario).getByLabelText("Rol"), rol);
+        await montada.usuario.selectOptions(within(formulario).getByLabelText("Papel"), rol);
         if (equipo) await montada.usuario.selectOptions(within(formulario).getByLabelText("Equipo"), equipo);
         await montada.usuario.click(within(formulario).getByRole("button", { name: "Crear cuenta" }));
       };
@@ -255,7 +270,7 @@ describe("Administración", () => {
       const { llenar, formulario, de } = await abrirAlta({});
       await llenar("Eva Soto", "eva.soto@ejemplo.mx", rol);
       const equipo = within(formulario).getByLabelText("Equipo");
-      expect(equipo).toHaveAccessibleDescription(expect.stringContaining("El equipo es obligatorio para este rol"));
+      expect(equipo).toHaveAccessibleDescription(expect.stringContaining("El equipo es obligatorio para este papel"));
       expect(equipo).toHaveFocus();
       expect(de("POST /api/usuarios")).toHaveLength(0);
     });
@@ -296,7 +311,7 @@ describe("Administración", () => {
       expect(guardar.mock.calls.flat().join(" ")).not.toContain(TEMPORAL);
       expect(within(filaCuenta("Eva Soto")).getByText("Debe cambiar contraseña")).toBeInTheDocument();
       // La región de la pantalla queda bajo el fondo inerte mientras el cuadro está abierto.
-      expect(region()).toHaveTextContent("Cuenta de Eva Soto creada");
+      expect(aviso(cuentas())).toHaveTextContent("Cuenta de Eva Soto creada");
     });
 
     it("la temporal desaparece del documento al cerrar sesión", async () => {
@@ -336,7 +351,7 @@ describe("Administración", () => {
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
       expect(await within(await screen.findByRole("region", { name: "Cuentas" })).findByRole("listitem", { name: /^Ana María López/ })).toBeInTheDocument();
       expect(de("PATCH /api/usuarios/7")[0].cuerpo).toStrictEqual({ nombre: "Ana María López" });
-      expect(region()).toHaveTextContent("Cuenta de Ana María López actualizada");
+      expect(aviso(cuentas())).toHaveTextContent("Cuenta de Ana María López actualizada");
     });
 
     it("quitar el equipo a un administrador envía {equipo_id: null}", async () => {
@@ -359,7 +374,7 @@ describe("Administración", () => {
     ])("de Miembro a Administrador %s envía %j", async (_caso, equipo, cuerpo) => {
       const { usuario, de } = await enAdministracion({ "PATCH /api/usuarios/7": { estado: 200, cuerpo: { ...ANA, ...cuerpo } } });
       const formulario = await editar(usuario, ANA);
-      await usuario.selectOptions(within(formulario).getByLabelText("Rol"), "Administrador");
+      await usuario.selectOptions(within(formulario).getByLabelText("Papel"), "Administrador");
       if (equipo) await usuario.selectOptions(within(formulario).getByLabelText("Equipo"), equipo);
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
       await vi.waitFor(() => expect(de("PATCH /api/usuarios/7")).toHaveLength(1));
@@ -384,7 +399,7 @@ describe("Administración", () => {
     it("cambiar rol y equipo envía solo esos dos", async () => {
       const { usuario, de } = await enAdministracion({ "PATCH /api/usuarios/7": { estado: 200, cuerpo: { ...ANA, rol: "jefe", equipo_id: 4 } } });
       const formulario = await editar(usuario, ANA);
-      await usuario.selectOptions(within(formulario).getByLabelText("Rol"), "Jefe de equipo");
+      await usuario.selectOptions(within(formulario).getByLabelText("Papel"), "Jefe de equipo");
       await usuario.selectOptions(within(formulario).getByLabelText("Equipo"), "Soporte");
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
       await vi.waitFor(() => expect(de("PATCH /api/usuarios/7")).toHaveLength(1));
@@ -439,7 +454,7 @@ describe("Administración", () => {
       const formulario = await editar(usuario, CUENTA_ADMIN);
       expect(within(formulario).getByLabelText("Nombre")).toBeInTheDocument();
       expect(within(formulario).getByLabelText("Equipo")).toBeInTheDocument();
-      expect(within(formulario).queryByLabelText("Rol")).not.toBeInTheDocument();
+      expect(within(formulario).queryByLabelText("Papel")).not.toBeInTheDocument();
       expect(within(formulario).queryByLabelText("Cuenta activa")).not.toBeInTheDocument();
       expect(within(formulario).queryByRole("button", { name: "Restablecer contraseña" })).not.toBeInTheDocument();
       expect(within(formulario).queryByRole("button", { name: "Desactivar verificación en dos pasos" })).not.toBeInTheDocument();
@@ -487,7 +502,7 @@ describe("Administración", () => {
       await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Desactivar verificación" }));
       await vi.waitFor(() => expect(within(filaCuenta("Luis Ruiz")).getByText("Sin verificación en dos pasos")).toBeInTheDocument());
       expect(de("POST /api/usuarios/8/restablecer")[0].cuerpo).toStrictEqual({ que: "totp" });
-      expect(region()).toHaveTextContent("Se desactivó la verificación en dos pasos de Luis Ruiz");
+      expect(aviso(cuentas())).toHaveTextContent("Se desactivó la verificación en dos pasos de Luis Ruiz");
     });
 
     it("el diálogo atrapa el foco, Escape cancela y el foco vuelve al botón que lo abrió", async () => {

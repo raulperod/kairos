@@ -3,7 +3,7 @@
 import type { Alcance } from "../../api/actividades";
 import type { Persona } from "../../api/personas";
 import type { EstadoFiltro } from "../../api/seguimiento";
-import { fechaLarga } from "../../fechas";
+import { fechaLarga, fechaLargaConAnio } from "../../fechas";
 
 /** Los estados del filtro, en el orden de la lista, con su nombre. */
 export const ESTADOS: readonly [EstadoFiltro, string][] = [
@@ -37,6 +37,23 @@ export function periodoEnPalabras(desde: string, hasta: string, hoy: string): st
   // Mismo mes: "lunes 2" (lo que va antes de " de febrero").
   const inicio = desde.slice(0, 7) === hasta.slice(0, 7) ? largaDesde.split(" de ")[0] : largaDesde;
   return `del ${inicio} al ${largaHasta}${deAnio}`;
+}
+
+/** La cabeza de un día en una lista: "Martes 17 de noviembre", con el año si no es el de hoy. */
+export function fechaDeDia(fecha: string, hoy: string): string {
+  return anio(fecha) === anio(hoy) ? fechaLarga(fecha) : fechaLargaConAnio(fecha);
+}
+
+/** Agrupa por fecha lo que ya viene ordenado, sin cambiar el orden. */
+export function agruparPorDia<T>(lista: T[], fechaDe: (elemento: T) => string): [string, T[]][] {
+  const dias: [string, T[]][] = [];
+  for (const elemento of lista) {
+    const fecha = fechaDe(elemento);
+    const ultimo = dias[dias.length - 1];
+    if (ultimo && ultimo[0] === fecha) ultimo[1].push(elemento);
+    else dias.push([fecha, [elemento]]);
+  }
+  return dias;
 }
 
 /** Con mayúscula inicial (para empezar una oración). */

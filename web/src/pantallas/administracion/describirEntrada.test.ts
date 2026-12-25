@@ -101,15 +101,15 @@ describe("describirEntrada · sesiones", () => {
     const e = entrada({ accion: "sesion.fallo", usuario_id: null, usuario_nombre: null, entidad_id: null, detalle: { motivo: "cuenta_inexistente", correo_access: "visitante@ejemplo.com" } });
     const d = describirEntrada(e);
     expect(d.frase).toBe("Entrada rechazada para un correo sin cuenta.");
-    expect(d.nota).toEqual({ texto: "Correo de Access:", dato: "visitante@ejemplo.com" });
+    expect(d.nota).toEqual({ texto: "Correo con el que pasó el acceso de la red:", dato: "visitante@ejemplo.com" });
     expect(d.atencion).toBe(true);
     expect(negritas(e)).toEqual(["Entrada rechazada"]);
   });
 
   it("fallo anónimo con un correo distinto del de Access", () => {
     const d = describirEntrada(entrada({ accion: "sesion.fallo", usuario_id: null, usuario_nombre: null, detalle: { motivo: "correo_distinto_de_access", correo_access: "ana@ejemplo.com" } }));
-    expect(d.frase).toBe("Entrada rechazada: el correo escrito no es el de Access.");
-    expect(d.nota).toEqual({ texto: "Correo de Access:", dato: "ana@ejemplo.com" });
+    expect(d.frase).toBe("Entrada rechazada: el correo escrito no es el que pasó el acceso de la red.");
+    expect(d.nota).toEqual({ texto: "Correo con el que pasó el acceso de la red:", dato: "ana@ejemplo.com" });
   });
 
   it("sesion.bloqueo: cuánto dura, sacado del instante de la entrada y de `hasta`", () => {
@@ -181,7 +181,7 @@ describe("describirEntrada · cuentas", () => {
 
   it("equipo.editar", () => {
     expect(describirEntrada(entrada({ ...RAUL, accion: "equipo.editar", entidad: "equipo", entidad_id: 3, detalle: { nombre: "Ventas Norte" } })).frase).toBe(
-      "Raúl Pérez renombró el equipo n.º 3 a «Ventas Norte».",
+      "Raúl Pérez renombró un equipo a «Ventas Norte».",
     );
   });
 
@@ -258,7 +258,7 @@ describe("describirEntrada · actividades (series)", () => {
   it("serie.cortar en sitio y partida", () => {
     expect(describirEntrada(serie("serie.cortar", { desde: "2026-11-20", serie_nueva_id: 12 })).frase).toBe("Ana López cambió la actividad n.º 12 desde el 20 nov.");
     const partida = describirEntrada(serie("serie.cortar", { desde: "2026-11-20", serie_nueva_id: 40 }));
-    expect(partida.nota?.texto).toBe("Desde esa fecha sigue como la actividad n.º 40.");
+    expect(partida.nota?.texto).toBe("Desde esa fecha sigue como una actividad nueva.");
   });
 
   it("serie.eliminar borrada: sin enlace", () => {
@@ -387,9 +387,9 @@ describe("describirEntrada · categorías", () => {
 });
 
 describe("describirEntrada · acción desconocida", () => {
-  it("accion_desconocida: su nombre técnico, sin enlace", () => {
+  it("accion_desconocida: «hizo un cambio» con su nombre técnico, sin enlace", () => {
     const d = describirEntrada(entrada({ accion: "serie.archivar", entidad: "serie", entidad_id: 12 }));
-    expect(d.frase).toBe("serie.archivar");
+    expect(d.frase).toMatch(/ hizo un cambio \(serie\.archivar\)\.$/);
     expect(d.enlace).toBeUndefined();
     expect(d.atencion).toBe(false);
     expect(d.icono).toBe("info");
@@ -477,7 +477,7 @@ describe("describirEntrada · con los nombres de hoy", () => {
   it("serie.cortar: dice quién la lleva desde esa fecha si cambió; la entrada vieja, como antes", () => {
     const base = { accion: "serie.cortar", entidad: "serie", entidad_id: 12 };
     const sumado = entrada({ ...base, detalle: { desde: "2026-12-03", serie_nueva_id: 40, responsables: [3, 8, 9], responsables_anteriores: [3, 9] }, nombres: conNombres({ responsables: ["Ana Ruiz", "Iván Soto", "Luis Mora"] }) });
-    expect(describirEntrada(sumado).nota?.texto).toBe("Desde esa fecha sigue como la actividad n.º 40. A cargo de: Ana Ruiz, Iván Soto y Luis Mora.");
+    expect(describirEntrada(sumado).nota?.texto).toBe("Desde esa fecha sigue como una actividad nueva. A cargo de: Ana Ruiz, Iván Soto y Luis Mora.");
     const igual = entrada({ ...base, detalle: { desde: "2026-12-03", serie_nueva_id: 12, responsables: [9, 3], responsables_anteriores: [3, 9] }, nombres: conNombres({ responsables: ["Ana Ruiz", "Iván Soto"] }) });
     expect(describirEntrada(igual).nota).toBeUndefined();
     const alEquipo = entrada({ ...base, detalle: { desde: "2026-12-03", serie_nueva_id: 12, para_equipo: true, equipo_id: 4, responsables_anteriores: [3, 9] }, nombres: conNombres({ equipo: "Soporte" }) });
@@ -485,7 +485,7 @@ describe("describirEntrada · con los nombres de hoy", () => {
     const deEquipo = entrada({ ...base, detalle: { desde: "2026-12-03", serie_nueva_id: 12, responsables: [3], para_equipo_anterior: true, equipo_anterior_id: 4 }, nombres: conNombres({ responsables: ["Ana Ruiz"] }) });
     expect(describirEntrada(deEquipo).nota?.texto).toBe("A cargo de: Ana Ruiz.");
     const vieja = entrada({ ...base, detalle: { desde: "2026-11-20", serie_nueva_id: 40, responsable_id: 9, responsable_anterior_id: 3 }, nombres: conNombres({ cuenta: "Iván Soto" }) });
-    expect(describirEntrada(vieja).nota?.texto).toBe("Desde esa fecha sigue como la actividad n.º 40.");
+    expect(describirEntrada(vieja).nota?.texto).toBe("Desde esa fecha sigue como una actividad nueva.");
   });
 
   it("cuentas: la cuenta afectada y su equipo por nombre", () => {

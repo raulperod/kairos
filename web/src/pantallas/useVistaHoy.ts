@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Alcance, type Atraso, hoy, type Item, type VistaHoy } from "../api/actividades";
 import { aErrorApi, type ErrorApi } from "../api/cliente";
+import { hoyLocal } from "../fechas";
 import { claveDe, type Origen, RelojDeFilas } from "./relojDeFilas";
 
 export { claveDe, type Origen } from "./relojDeFilas";
 
 /** Tras cuánto tiempo sin cargar se vuelve a pedir la lista al regresar a la pestaña. */
 export const RECARGA_AL_VOLVER_MS = 5 * 60_000;
+/** Cada cuánto se mira si ya cambió el día (con la pestaña a la vista). */
+const REVISAR_DIA_MS = 60_000;
 
 export type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; vista: VistaHoy };
 
@@ -39,6 +42,11 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
   const enPantalla = useRef<VistaHoy | null>(null);
   const ultimaPedida = useRef(0);
   const ultimaCarga = useRef(0);
+  // El día local en que se hizo la última carga: si cambia, la lista es de ayer.
+  const diaDeCarga = useRef("");
+  // Para la línea "Lista de las 08:10": cuándo se cargó y si la última recarga falló.
+  const [cargadaA, setCargadaA] = useState<number | null>(null);
+  const [falloAlActualizar, setFalloAlActualizar] = useState(false);
   const reloj = useRef(new RelojDeFilas());
   const generacionActual = useRef(0);
   // El atraso de cada fila según la última carga (no según respuestas de PUT ni lo optimista).
@@ -68,6 +76,9 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
         const vista = await hoy(alcancePedido);
         if (pedida !== ultimaPedida.current) return;
         ultimaCarga.current = Date.now();
+        diaDeCarga.current = hoyLocal();
+        setCargadaA(ultimaCarga.current);
+        setFalloAlActualizar(false);
         atrasos.current = new Map([...vista.atrasadas, ...vista.del_dia].map((i) => [claveDe(i), i.atraso]));
         const anterior = enPantalla.current;
         const local = new Map([...(anterior?.atrasadas ?? []), ...(anterior?.del_dia ?? [])].map((i) => [claveDe(i), i]));
@@ -83,7 +94,9 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
         if (pedida !== ultimaPedida.current) return;
         // Un 401 ya devolvió a Entrar; en silencio, un fallo deja la lista como estaba.
         const error = aErrorApi(causa);
-        if (error.estado !== 401 && !silencioso) fijar({ estado: "error", error });
+        if (error.estado === 401) return;
+        if (!silencioso) fijar({ estado: "error", error });
+        else setFalloAlActualizar(true);
       }
     },
     // `intentarConverger` (abajo) solo usa refs y `cargar`, que no cambia entre renders.
@@ -117,10 +130,17 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
   useEffect(() => {
     const alCambiarVisibilidad = () => {
       if (document.visibilityState !== "visible") return;
-      if (ultimaCarga.current > 0 && Date.now() - ultimaCarga.current > RECARGA_AL_VOLVER_MS) void cargar(true);
+      if (ultimaCarga.current > 0 && (Date.now() - ultimaCarga.current > RECARGA_AL_VOLVER_MS || hoyLocal() !== diaDeCarga.current)) void cargar(true);
     };
     document.addEventListener("visibilitychange", alCambiarVisibilidad);
-    return () => document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+    // Con la pestaña siempre a la vista no hay "volver": se mira si ya es otro día.
+    const reloj = setInterval(() => {
+      if (document.visibilityState === "visible" && ultimaCarga.current > 0 && hoyLocal() !== diaDeCarga.current) void cargar(true);
+    }, REVISAR_DIA_MS);
+    return () => {
+      clearInterval(reloj);
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
+    };
   }, [cargar]);
 
   /** Cambia la fila de esa clave en su lugar (no la mueve de sección) y lo anota. */
@@ -160,6 +180,8 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
       if (actual && nuevo.fecha_efectiva > actual.fecha) return quitar(clave);
       modificar(clave, nuevo, "servidor");
       if (!actual) return;
+      // Vuelve a Hoy una fila que ya no estaba (deshacer un posponer desde el aviso): se recarga.
+      if (![...actual.atrasadas, ...actual.del_dia].some((i) => claveDe(i) === clave)) return void cargar(true);
       const estabaAtrasada = actual.atrasadas.some((i) => claveDe(i) === clave);
       // Atrasada es la que ya venció; dentro de su plazo sigue entre las de hoy.
       const vaAtrasada = nuevo.vence < actual.fecha;
@@ -189,5 +211,5 @@ export function useVistaHoy(alcance: Alcance | null = { tipo: "yo" }) {
     intentarConverger();
   }, []);
 
-  return { carga, cargar, modificar, quitar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar };
+  return { carga, cargadaA, falloAlActualizar, cargar, modificar, quitar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar };
 }

@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, type Ref, useEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useEstadoHaciaDetalle } from "../../componentes/volver";
 import type { Item } from "../../api/actividades";
@@ -6,10 +6,11 @@ import { rutaDetalle } from "../../componentes/AccionesFila";
 import { Icono } from "../../componentes/Icono";
 import { useCelular } from "../../componentes/useCelular";
 import { claseCategoria } from "../../componentes/Jinete";
-import { duracionTexto, fechaLarga, hastaEnPalabras, textoHasta } from "../../fechas";
+import { duracionTexto, hastaEnPalabras, textoHasta, ZONA_OFICINA } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
 import { conQuien, cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "../../componentes/aCargo";
-import { FichaSoloLectura, hechaPor, iconoACargo } from "../../componentes/QuienLaLleva";
+import { FichaSoloLectura, hechaPor, iconoACargo, InicialesACargo, tituloFicha } from "../../componentes/QuienLaLleva";
+import { NadaEnElDia } from "./NadaEnElDia";
 
 /**
  * Lo que recibe el contenido de cada vista del calendario (Día, Semana, Mes): las actividades
@@ -32,6 +33,8 @@ export interface PropsVista {
   yoId?: number;
   /** Los días en que la persona del calendario está ausente (llevan la marca "Ausente"). */
   ausente?: ReadonlySet<string>;
+  /** Viendo a una persona: a quién se le crea la "Nueva actividad" de un día vacío. */
+  para?: number;
 }
 
 export interface CasillaCompacta {
@@ -101,66 +104,66 @@ export function repartir(items: Item[]): { horaInicio: number; horaFin: number; 
   return { horaInicio: primera, horaFin, cola, colocados };
 }
 
+/** Más actividades a la vez que estas y los carriles de la agenda ya no dejan leer los títulos. */
+const CARRILES_LEGIBLES = 3;
+
+/** El Día pinta en tiras también lo que tiene hora: en celular, o con demasiados traslapes. */
+export function enTiras(items: Item[], celular: boolean): boolean {
+  return celular || repartir(items).colocados.some((c) => c.carriles > CARRILES_LEGIBLES);
+}
+
 /**
  * Día: la agenda por horas para lo que tiene hora y, aparte, "Sin hora" con las tiras de Hoy. En
- * celular lo que tiene hora va también en tiras, en orden: en la agenda, dos actividades a la
- * misma hora se partían en columnas de 130 px que cortaban sus títulos.
+ * celular, o cuando más de tres se traslapan, lo que tiene hora va también en tiras, en orden: en
+ * la agenda se partían en columnas que cortaban sus títulos. Con agenda, "Sin hora" va primero
+ * (arriba en pantallas angostas; en anchas, el CSS la pone a la derecha).
  */
-export function VistaDia({ items, fecha, hoy, fila, casilla, conResponsable, yoId }: PropsVista) {
+export function VistaDia({ items, fecha, hoy, fila, casilla, conResponsable, yoId, para }: PropsVista) {
   const celular = useCelular();
-  if (items.length === 0) return <NadaEnElDia fecha={fecha} />;
+  if (items.length === 0)
+    return (
+      <div className="cal-charola">
+        <NadaEnElDia fecha={fecha} para={para} />
+      </div>
+    );
   const conHora = items.filter((i) => i.hora);
   const sinHora = items.filter((i) => !i.hora);
+  const tiras = enTiras(items, celular);
+  const seccionSinHora = sinHora.length > 0 && (
+    <section className="dia-cal__sin-hora" aria-labelledby="dia-sin-hora">
+      <h2 className="subgrupo" id="dia-sin-hora">
+        Sin hora · {sinHora.length}
+      </h2>
+      <ul>{sinHora.map(fila)}</ul>
+    </section>
+  );
   return (
-    <div className={`cal-charola dia-cal${conHora.length === 0 || celular ? " dia-cal--sin-agenda" : ""}`}>
-      {conHora.length > 0 &&
-        (celular ? (
+    <div className={`cal-charola dia-cal${conHora.length === 0 || tiras ? " dia-cal--sin-agenda" : ""}`}>
+      {conHora.length > 0 && tiras ? (
+        <>
           <section className="dia-cal__sin-hora" aria-labelledby="dia-por-hora">
             <h2 className="subgrupo" id="dia-por-hora">
               Por hora · {conHora.length}
             </h2>
             <ul>{[...conHora].sort((a, b) => (a.hora ?? "").localeCompare(b.hora ?? "")).map(fila)}</ul>
           </section>
-        ) : (
-          <Agenda items={conHora} esHoy={fecha === hoy} casilla={casilla} quien={{ conResponsable, yoId }} />
-        ))}
-      {sinHora.length > 0 && (
-        <section className="dia-cal__sin-hora" aria-labelledby="dia-sin-hora">
-          <h2 className="subgrupo" id="dia-sin-hora">
-            Sin hora · {sinHora.length}
-          </h2>
-          <ul>{sinHora.map(fila)}</ul>
-        </section>
+          {seccionSinHora}
+        </>
+      ) : (
+        <>
+          {seccionSinHora}
+          {conHora.length > 0 && <Agenda items={conHora} esHoy={fecha === hoy} casilla={casilla} quien={{ conResponsable, yoId }} />}
+        </>
       )}
     </div>
   );
 }
 
-function NadaEnElDia({ fecha }: { fecha: string }) {
-  const dia = fechaLarga(fecha);
-  return (
-    <div className="cal-charola">
-      <div className="vacio vacio--plano">
-        <p className="vacio__titulo">Nada para este día</p>
-        <p className="vacio__texto">
-          No hay actividades el {dia[0].toLowerCase()}
-          {dia.slice(1)}.
-        </p>
-        <Link className="boton boton--secundario" to="/nueva">
-          <Icono nombre="mas" />
-          Nueva actividad
-        </Link>
-      </div>
-    </div>
-  );
-}
+const RELOJ_OFICINA = new Intl.DateTimeFormat("en-GB", { timeZone: ZONA_OFICINA, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-/** Minutos desde las 00:00 en el reloj del navegador; se actualiza cada minuto mientras `activo`. */
+/** Minutos desde las 00:00 en la hora de la oficina; se actualiza cada minuto mientras `activo`. */
 function useAhora(activo: boolean): number {
-  const leer = () => {
-    const ahora = new Date();
-    return ahora.getHours() * 60 + ahora.getMinutes();
-  };
+  const leer = () => minutosDe(RELOJ_OFICINA.format(new Date()));
   const [minutos, setMinutos] = useState(leer);
   useEffect(() => {
     if (!activo) return;
@@ -184,6 +187,18 @@ function Agenda({ items, esHoy, casilla, quien }: { items: Item[]; esHoy: boolea
   const desdeInicio = ahora - horaInicio * 60;
   const conAhora = esHoy && desdeInicio >= 0 && desdeInicio <= (horaFin - horaInicio) * 60;
   const horas = Array.from({ length: horaFin - horaInicio + 1 }, (_, i) => horaInicio + i);
+  const linea = useRef<HTMLLIElement>(null);
+  // Al abrir el día de hoy, si la línea de ahora quedó fuera de la vista, se desplaza hasta una
+  // hora antes (solo al montar: después, la página es de quien la mira).
+  useEffect(() => {
+    const elemento = linea.current;
+    const lienzo = elemento?.parentElement;
+    if (!elemento || !lienzo) return;
+    const { top } = elemento.getBoundingClientRect();
+    if (top >= 0 && top <= window.innerHeight) return;
+    const altoDeHora = (lienzo.offsetHeight * 60) / ((horaFin - horaInicio) * 60 + cola);
+    window.scrollBy({ top: top - altoDeHora });
+  }, []);
   return (
     <div className="agenda" style={posicion({ "--horas": horaFin - horaInicio, "--cola": cola })}>
       <ol className="agenda__horas" aria-hidden="true">
@@ -200,7 +215,7 @@ function Agenda({ items, esHoy, casilla, quien }: { items: Item[]; esHoy: boolea
         {colocados.map((c) => (
           <Bloque key={claveDe(c.item)} colocado={c} horaInicio={horaInicio} casilla={casilla} quien={quien} />
         ))}
-        {conAhora && <li className="agenda__ahora" style={posicion({ "--inicio": desdeInicio })} aria-hidden="true" />}
+        {conAhora && <li ref={linea} className="agenda__ahora" style={posicion({ "--inicio": desdeInicio })} aria-hidden="true" />}
       </ol>
     </div>
   );
@@ -259,14 +274,20 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
   const lectura = !item.puede_resolver;
   const guardando = casilla.guardando(item);
   const duracion = item.duracion_min ?? 0;
+  const corto = duracion < 45;
   const idTitulo = `bloque-${claveDe(item)}`;
   const por = hecha ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const quienVisible = diceQuien(item, quien) ? (quien.conResponsable ? textoACargo(item.a_cargo, quien.yoId ?? 0) : conQuien(item.a_cargo, quien.yoId ?? 0)) : null;
   const cubreVisible = item.cubre_a ? textoCubre(item.cubre_a, item.cubierta_por_nombre, quien.conResponsable) : null;
+  // El bloque corto no tiene línea de hora: el estado y las iniciales van al final del título.
+  const conIniciales = corto && !lectura && (quienVisible !== null || cubreVisible !== null);
+  const conMargen = conIniciales || (corto && (omitida || item.pospuesta));
   const clases = [
     "bloque",
     item.categoria ? claseCategoria(item.categoria) : "bloque--sin-categoria",
-    duracion < 45 ? "bloque--corto" : duracion < 60 && "bloque--medio",
+    corto ? "bloque--corto" : duracion < 60 && "bloque--medio",
+    conMargen && "bloque--con-margen",
+    atrasada && "bloque--atrasada",
     hecha && "bloque--hecha",
     omitida && "bloque--omitida",
     guardando && "tira--guardando",
@@ -329,7 +350,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           {item.titulo}
           <span className="solo-lector">, {horarioEnPalabras(item)}</span>
         </Link>
-        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible) && (
+        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible || omitida || item.pospuesta) && (
           <p className="bloque__hora" aria-hidden="true">
             {item.duracion_min !== null && (
               <span>
@@ -337,6 +358,8 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
               </span>
             )}
             {item.plazo_dias > 1 && <span>{textoHasta(item.vence)}</span>}
+            {omitida && <span className="sello sello--omitida">Omitida</span>}
+            {item.pospuesta && <span className="bloque__quien">Pospuesta</span>}
             {/* Hecha por otra persona: solo el sello, como la maqueta del Día; "por Iván Soto" lo oye
                 el lector en el nombre del bloque (la aprobación lo pone a la vista solo en Hoy y en
                 Seguimiento, y así el nombre no se repite junto a "con Iván, Luis +1"). */}
@@ -351,6 +374,17 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           </p>
         )}
       </div>
+      {conMargen && (
+        <span className="bloque__margen" aria-hidden="true">
+          {omitida && <span className="sello sello--omitida">Omitida</span>}
+          {item.pospuesta && !omitida && <span className="bloque__quien">Pospuesta</span>}
+          {conIniciales && (
+            <span className="mini__ficha-grupo" title={tituloFicha(item.a_cargo)}>
+              <InicialesACargo aCargo={item.a_cargo} mini />
+            </span>
+          )}
+        </span>
+      )}
     </li>
   );
 }

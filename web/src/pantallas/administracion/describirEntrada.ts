@@ -142,8 +142,8 @@ function minutosEntre(desde: string, hasta: string): number | undefined {
 }
 
 /**
- * Frase de una entrada: "Ana López completó «Revisar alertas» del 10 nov". Acción desconocida → su
- * nombre técnico. Lo que se escribió desde una IA conectada (`"via": "mcp"` en el detalle) lo dice
+ * Frase de una entrada: "Ana López completó «Revisar alertas» del 10 nov". Acción desconocida →
+ * "hizo un cambio (nombre técnico)". Lo que se escribió desde una IA conectada (`"via": "mcp"` en el detalle) lo dice
  * al final de la nota.
  */
 export function describirEntrada(e: EntradaBitacora): Descripcion {
@@ -213,11 +213,11 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     case "sesion.fallo": {
       const motivo = texto(d, "motivo") ?? "";
       const correo = texto(d, "correo_access");
-      const nota = correo ? { texto: "Correo de Access:", dato: correo } : undefined;
+      const nota = correo ? { texto: "Correo con el que pasó el acceso de la red:", dato: correo } : undefined;
       const conocido = MOTIVOS[motivo];
       const que: Marca = { texto: conocido?.que ?? "Entrada rechazada", forma: "quien" };
       let trozos: Trozo[];
-      if (motivo === "correo_distinto_de_access") trozos = [que, ": el correo escrito no es el de Access."];
+      if (motivo === "correo_distinto_de_access") trozos = [que, ": el correo escrito no es el que pasó el acceso de la red."];
       else if (nombre === null) trozos = [que, " para un correo sin cuenta."];
       else trozos = [que, " para ", { texto: nombre, forma: "quien" }, conocido?.porque ? `: ${conocido.porque}.` : "."];
       return armar(trozos, { icono: "alerta", atencion: true, ...(nota ? { nota } : {}) });
@@ -256,7 +256,7 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     case "auditoria.ver": {
       const grupo = GRUPOS.find(([clave]) => clave === texto(d, "grupo"))?.[1];
       const cuenta = numero(d, "usuario_id");
-      const partes = [grupo ? `Tipo: ${grupo}.` : undefined, cuenta !== undefined ? `Cuenta n.º ${cuenta}.` : undefined].filter(Boolean);
+      const partes = [grupo ? `Tipo: ${grupo}.` : undefined, cuenta !== undefined ? (nombres.cuenta !== null ? `Persona: ${nombres.cuenta}.` : `Cuenta n.º ${cuenta}.`) : undefined].filter(Boolean);
       return armar([sujeto, " consultó la bitácora", ...periodoDe(d), "."], { icono: "buscar", ...(partes.length ? { nota: { texto: partes.join(" ") } } : {}) });
     }
 
@@ -287,7 +287,7 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     }
     case "equipo.editar": {
       const n = texto(d, "nombre");
-      return armar([sujeto, ` renombró el equipo n.º ${id}${n ? ` a «${n}»` : ""}.`], { icono: "cuenta" });
+      return armar([sujeto, ` renombró un equipo${n ? ` a «${n}»` : ""}.`], { icono: "cuenta" });
     }
     case "usuario.crear": {
       const n = texto(d, "nombre");
@@ -399,7 +399,7 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
       case "serie.cortar": {
         const nueva = numero(d, "serie_nueva_id");
         const partes: string[] = [];
-        if (nueva !== undefined && nueva !== serie) partes.push(`Desde esa fecha sigue como la actividad n.º ${nueva}.`);
+        if (nueva !== undefined && nueva !== serie) partes.push("Desde esa fecha sigue como una actividad nueva.");
         // Quién la lleva, solo si cambió (las entradas viejas no lo dicen, como antes).
         const ahora = responsables(d);
         const antes = responsables(d, "responsables_anteriores");
@@ -470,6 +470,6 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     return armar([sujeto, ...que, ...cuando, "."], { icono, ...(enlace ? { enlace } : {}) });
   }
 
-  // Acción que esta versión no conoce: su nombre técnico.
-  return armar([e.accion], { icono: "info" });
+  // Acción que esta versión no conoce: se dice quién, con su nombre técnico entre paréntesis.
+  return armar([sujeto, ` hizo un cambio (${e.accion}).`], { icono: "info" });
 }

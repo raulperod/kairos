@@ -35,7 +35,7 @@ async function comoAdmin(rutas: Record<string, Manejador | Manejador[]> = {}, yo
 
 const contrasena = (s: HTMLElement) => within(s).getByLabelText("Tu contraseña");
 const codigo = (s: HTMLElement) => within(s).getByLabelText("Código de verificación");
-const boton = (s: HTMLElement) => within(s).getByRole("button", { name: "Bajar respaldo" });
+const boton = (s: HTMLElement) => within(s).getByRole("button", { name: "Descargar respaldo" });
 
 describe("Administración > Respaldo", () => {
   beforeEach(() => navegador.guardarArchivo.mockReset());
@@ -69,7 +69,7 @@ describe("Administración > Respaldo", () => {
     expect(posts().map((l) => l.cuerpo)).toEqual([{ contrasena: "correcta", codigo_totp: "123456" }]);
 
     expect(await within(seccion).findByText("Listo: 1.2 MB, 4 318 filas")).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Listo: 1.2 MB, 4 318 filas");
+    expect(within(seccion).getByRole("status")).toHaveTextContent("Listo: 1.2 MB, 4 318 filas");
     // Ni la contraseña ni el código se quedan en el formulario.
     expect(contrasena(seccion)).toHaveValue("");
     expect(codigo(seccion)).toHaveValue("");
@@ -166,7 +166,7 @@ describe("Administración > Respaldo", () => {
     unmount();
 
     const nunca = await comoAdmin();
-    expect(await within(nunca.seccion).findByText("Todavía no se ha bajado ningún respaldo")).toBeInTheDocument();
+    expect(await within(nunca.seccion).findByText("Todavía no se ha bajado ningún respaldo.")).toBeInTheDocument();
   });
 
   it("con #respaldo (el enlace de Hoy) el foco va al título de la sección", async () => {

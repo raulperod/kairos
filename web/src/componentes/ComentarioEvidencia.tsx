@@ -21,13 +21,17 @@ interface Props {
   guardando: boolean;
   alGuardar(texto: string): void;
   alOmitir(): void;
+  /** Avisa si lo escrito difiere de lo guardado (para no cerrar el cuadro y perderlo). */
+  alCambiarSucio?(sucio: boolean): void;
+  /** La evidencia se abrió a mano: el foco va al campo. */
+  enfocar?: boolean;
 }
 
 /**
  * Comentario de evidencia opcional que se ofrece en la fila recién marcada como hecha; la misma
  * caja sirve para comentar desde el menú de la fila.
  */
-export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guardando, alGuardar, alOmitir }: Props) {
+export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guardando, alGuardar, alOmitir, alCambiarSucio, enfocar = false }: Props) {
   const [texto, setTexto] = useState(inicial);
   const evidencia = modo === "evidencia";
   const nombre = evidencia ? "Comentario de evidencia" : "Comentario";
@@ -44,12 +48,15 @@ export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guar
         id={`${id}-comentario`}
         etiqueta={evidencia ? "Comentario de evidencia (opcional)" : "Comentario"}
         // Desde el menú se abre para escribir: el foco va al campo.
-        autoFocus={!evidencia}
+        autoFocus={!evidencia || enfocar}
         rows={2}
         maxLength={COMENTARIO_MAXIMO}
         placeholder="Por ejemplo: respaldo verificado"
         value={texto}
-        onChange={(e) => setTexto(e.target.value)}
+        onChange={(e) => {
+          setTexto(e.target.value);
+          alCambiarSucio?.(e.target.value !== inicial);
+        }}
         ayuda={
           <>
             {AYUDA_SENSIBLE}
@@ -62,7 +69,8 @@ export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guar
           {guardando ? "Guardando…" : "Guardar comentario"}
         </Boton>
         <Boton variante="texto" disabled={guardando} onClick={alOmitir}>
-          {evidencia ? "Sin comentario" : "Cancelar"}
+          {/* Con un comentario ya guardado, cerrar lo conserva: no se promete "Sin comentario". */}
+          {!evidencia ? "Cancelar" : inicial ? "Cerrar" : "Sin comentario"}
         </Boton>
       </div>
     </form>

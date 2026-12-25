@@ -5,14 +5,14 @@ import type { CategoriaItem, QuienCompleto, Situacion } from "../../api/activida
 import type { Busqueda, FilaSeguimiento, FiltrosSeguimiento } from "../../api/seguimiento";
 import { rutaDetalle } from "../../componentes/AccionesFila";
 import { Boton } from "../../componentes/Boton";
-import { motivoDelFallo } from "../../componentes/EstadoVista";
+import { Fallo, Vacio } from "../../componentes/EstadoVista";
 import { type EstadoGlifo, Glifo } from "../../componentes/Glifo";
 import { Icono } from "../../componentes/Icono";
 import { claseColor } from "../../componentes/Jinete";
 import { Nota } from "../../componentes/Nota";
-import { diaSemanaCorto, fechaLarga, fechaSinAnio, textoVence } from "../../fechas";
+import { diaSemanaCorto, fechaSinAnio, textoVence } from "../../fechas";
 import { cifra } from "../../cifras";
-import { capital, nombreEstado } from "./textos";
+import { agruparPorDia, capital, fechaDeDia, nombreEstado } from "./textos";
 import type { ResultadoSeguimiento } from "./useSeguimiento";
 import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "../../componentes/aCargo";
 import { DatoACargo, PorQuien } from "../../componentes/QuienLaLleva";
@@ -44,27 +44,12 @@ export function Historial({ resultado, filtros, categorias, esPropio, yoId, peri
   if (estado === "inactiva" || (estado === "error" && error?.estado === 422)) {
     return (
       <Charola>
-        <div className="vacio seg-vacio">
-          <p className="vacio__titulo">Revisa el periodo o los filtros</p>
-          <p className="vacio__texto">El historial aparece en cuanto el campo marcado sea válido.</p>
-        </div>
+        <Vacio plano titulo="Revisa el periodo o los filtros" texto="El historial aparece en cuanto el campo marcado sea válido." />
       </Charola>
     );
   }
   if (estado === "error" && error) {
-    return (
-      <div className="fallo cal-fallo" role="alert">
-        <p className="fallo__titulo">
-          <Icono nombre="alerta" />
-          No se pudo cargar el historial
-        </p>
-        <p className="fallo__texto">{motivoDelFallo(error)}</p>
-        <Boton onClick={recargar}>
-          <Icono nombre="reintentar" />
-          Reintentar
-        </Boton>
-      </div>
-    );
+    return <Fallo titulo="No se pudo cargar el historial." error={error} alReintentar={recargar} />;
   }
   if (estado !== "lista" || !datos) return <HistorialCargando />;
   if (datos.filas.length === 0) {
@@ -72,7 +57,7 @@ export function Historial({ resultado, filtros, categorias, esPropio, yoId, peri
     return <Charola>{hayFiltros ? <VacioConFiltros filtros={filtros} categorias={categorias} alQuitar={alQuitarFiltros} /> : <VacioSinFiltros periodo={periodo} nada={nada} alVerUltimos30={alVerUltimos30} />}</Charola>;
   }
 
-  const dias = agrupar(datos.filas);
+  const dias = agruparPorDia(datos.filas, (fila) => fila.fecha_efectiva);
   const ultima = datos.filas[datos.filas.length - 1];
   return (
     <Charola>
@@ -87,17 +72,15 @@ export function Historial({ resultado, filtros, categorias, esPropio, yoId, peri
       {dias.map(([fecha, filas]) => (
         <section key={fecha} className="hist-dia" aria-labelledby={`hist-${fecha}`}>
           <h2 className="hist-dia__cabeza" id={`hist-${fecha}`}>
-            <span>{fechaLarga(fecha)}</span>
+            <span>{fechaDeDia(fecha, datos.hoy)}</span>
             {fecha === datos.hoy && (
               <>
                 {" "}
                 <span className="hist-dia__hoy">· Hoy</span>
               </>
             )}
-            <span className="hist-dia__cuenta">
-              <span aria-hidden="true">{filas.length}</span>
-              <span className="solo-lector">, {filas.length === 1 ? "1 fecha" : `${filas.length} fechas`}</span>
-            </span>
+            <span className="solo-lector">,</span>{" "}
+            <span className="hist-dia__cuenta">{filas.length === 1 ? "1 fecha" : `${filas.length} fechas`}</span>
           </h2>
           <ul className="hist-lista">
             {filas.map((f) => (
@@ -108,7 +91,7 @@ export function Historial({ resultado, filtros, categorias, esPropio, yoId, peri
       ))}
       {datos.truncada && (
         <p className="hist-fin">
-          Hasta aquí las {cifra(datos.filas.length)} más recientes (desde el {fechaLarga(ultima.fecha_efectiva).toLowerCase()}). Acota el periodo para ver las anteriores.
+          Hasta aquí las {cifra(datos.filas.length)} más recientes (desde el {fechaDeDia(ultima.fecha_efectiva, datos.hoy).toLowerCase()}). Acota el periodo para ver las anteriores.
         </p>
       )}
     </Charola>
@@ -122,17 +105,6 @@ function Charola({ children }: { children: ReactNode }) {
       {children}
     </div>
   );
-}
-
-/** Las filas por fecha efectiva, en el orden en que llegan (de lo más reciente a lo más antiguo). */
-function agrupar(filas: FilaSeguimiento[]): [string, FilaSeguimiento[]][] {
-  const dias: [string, FilaSeguimiento[]][] = [];
-  for (const fila of filas) {
-    const ultimo = dias[dias.length - 1];
-    if (ultimo && ultimo[0] === fila.fecha_efectiva) ultimo[1].push(fila);
-    else dias.push([fila.fecha_efectiva, [fila]]);
-  }
-  return dias;
 }
 
 const GLIFOS: Record<Situacion, EstadoGlifo> = { completada: "hecha", pendiente: "pendiente", atrasada: "atrasada", sin_resolver: "sin-resolver", omitida: "omitida" };
@@ -326,17 +298,18 @@ export function resaltar(texto: string, busca?: string): ReactNode {
 /** Sin nada en el periodo, sin filtros: lo dice y, si el periodo es otro, ofrece los últimos 30 días. */
 function VacioSinFiltros({ periodo, nada, alVerUltimos30 }: { periodo: string; nada: string; alVerUltimos30?: () => void }) {
   return (
-    <div className="vacio seg-vacio">
-      <p className="vacio__titulo">No hay actividades en este periodo</p>
-      <p className="vacio__texto">
-        {capital(periodo)} {nada}.
-      </p>
-      {alVerUltimos30 && (
-        <Boton variante="secundario" onClick={alVerUltimos30}>
-          Ver los últimos 30 días
-        </Boton>
-      )}
-    </div>
+    <Vacio
+      plano
+      titulo="No hay actividades en este periodo"
+      texto={`${capital(periodo)} ${nada}.`}
+      accion={
+        alVerUltimos30 && (
+          <Boton variante="secundario" onClick={alVerUltimos30}>
+            Ver los últimos 30 días
+          </Boton>
+        )
+      }
+    />
   );
 }
 
@@ -347,14 +320,17 @@ function VacioConFiltros({ filtros, categorias, alQuitar }: { filtros: FiltrosSe
   else if (filtros.categoria !== undefined) titulo += ` en ${categorias.find((c) => c.id === filtros.categoria)?.nombre ?? `la categoría n.º ${filtros.categoria}`}`;
   if (filtros.estado) titulo += ` con estado «${nombreEstado(filtros.estado)}»`;
   return (
-    <div className="vacio seg-vacio">
-      <p className="vacio__titulo">{titulo}</p>
-      <p className="vacio__texto">Prueba con otra palabra, otra categoría o un periodo más largo.</p>
-      <Boton variante="secundario" onClick={alQuitar}>
-        <Icono nombre="quitar" />
-        Quitar filtros
-      </Boton>
-    </div>
+    <Vacio
+      plano
+      titulo={titulo}
+      texto="Prueba con otra palabra, otra categoría o un periodo más largo."
+      accion={
+        <Boton variante="secundario" onClick={alQuitar}>
+          <Icono nombre="quitar" />
+          Quitar filtros
+        </Boton>
+      }
+    />
   );
 }
 

@@ -112,7 +112,7 @@ describe("Gestión de categorías", () => {
     it("un error de carga ofrece «Reintentar»; un equipo sin categorías lo dice", async () => {
       const { usuario, de } = await comoJefe({ "GET /api/categorias?equipo=1": [FALLO, { estado: 200, cuerpo: [] }] });
       const seccion = await seccionJefe();
-      expect(await within(seccion).findByText("No se pudieron cargar las categorías")).toBeInTheDocument();
+      expect(await within(seccion).findByText("No se pudieron cargar las categorías.")).toBeInTheDocument();
       await usuario.click(within(seccion).getByRole("button", { name: "Reintentar" }));
       expect(await within(seccion).findByText("Este equipo aún no tiene categorías.")).toBeInTheDocument();
       expect(de("GET /api/categorias?equipo=1")).toHaveLength(2);
@@ -135,7 +135,7 @@ describe("Gestión de categorías", () => {
       expect(de("POST /api/categorias")[0].cuerpo).toStrictEqual({ nombre: "Almacén", color: "petroleo" });
       expect(within(seccion).queryByRole("form", { name: "Nueva categoría" })).not.toBeInTheDocument();
       expect(within(seccion).getByText(/3 de 30 categorías/)).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent("Categoría «Almacén» creada.");
+      expect(within(screen.getByRole("region", { name: /^Categorías/ })).getAllByRole("status")[0]).toHaveTextContent("Categoría «Almacén» creada.");
     });
 
     it("un nombre repetido muestra el 422 en el campo y deja el foco ahí", async () => {
@@ -240,7 +240,7 @@ describe("Gestión de categorías", () => {
       await usuario.click(within(formulario).getByRole("radio", { name: "Verde" }));
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar" }));
       await waitFor(() => expect(within(seccion).queryByText("Compras")).not.toBeInTheDocument());
-      expect(screen.getByRole("status")).toHaveTextContent("Otra persona ya había borrado la categoría «Compras». Se actualizó la lista.");
+      expect(within(screen.getByRole("region", { name: /^Categorías/ })).getAllByRole("status")[0]).toHaveTextContent("Otra persona ya había borrado la categoría «Compras». Se actualizó la lista.");
       expect(de("GET /api/categorias?equipo=1")).toHaveLength(2);
     });
 
@@ -282,7 +282,7 @@ describe("Gestión de categorías", () => {
       await waitFor(() => expect(within(seccion).queryByText("Compras")).not.toBeInTheDocument());
       expect(de("DELETE /api/categorias/11")).toHaveLength(1);
       expect(within(seccion).getByText(/1 de 30 categorías/)).toBeInTheDocument();
-      expect(screen.getByRole("status")).toHaveTextContent("Categoría «Compras» eliminada.");
+      expect(within(screen.getByRole("region", { name: /^Categorías/ })).getAllByRole("status")[0]).toHaveTextContent("Categoría «Compras» eliminada.");
     });
 
     it("si falla (500), lo avisa y la deja; el aviso se limpia tras un alta exitosa", async () => {
@@ -352,7 +352,7 @@ describe("Gestión de categorías", () => {
       await usuario.click(within(seccion).getByRole("button", { name: "Eliminar la categoría Compras" }));
       await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Eliminar categoría" }));
       await waitFor(() => expect(within(seccion).queryByText("Compras")).not.toBeInTheDocument());
-      expect(screen.getByRole("status")).toHaveTextContent("Otra persona ya había borrado la categoría «Compras». Se actualizó la lista.");
+      expect(within(screen.getByRole("region", { name: /^Categorías/ })).getAllByRole("status")[0]).toHaveTextContent("Otra persona ya había borrado la categoría «Compras». Se actualizó la lista.");
       expect(de("GET /api/categorias?equipo=1")).toHaveLength(2);
     });
   });
@@ -395,7 +395,7 @@ describe("Gestión de categorías", () => {
     it("si falla la búsqueda del primer equipo con categorías, arranca en el primero y ofrece «Reintentar»", async () => {
       const { usuario } = await comoAdmin({ [`GET /api/categorias?equipo=${SOPORTE.id}`]: [FALLO, FALLO, { estado: 200, cuerpo: [] }] });
       const seccion = await screen.findByRole("region", { name: "Categorías" });
-      expect(await within(seccion).findByText("No se pudieron cargar las categorías")).toBeInTheDocument();
+      expect(await within(seccion).findByText("No se pudieron cargar las categorías.")).toBeInTheDocument();
       expect(within(seccion).getByLabelText("Equipo")).toHaveValue(String(SOPORTE.id));
       await usuario.click(within(seccion).getByRole("button", { name: "Reintentar" }));
       expect(await within(seccion).findByText("Este equipo aún no tiene categorías.")).toBeInTheDocument();

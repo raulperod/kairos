@@ -4,6 +4,7 @@ import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { Campo } from "../../componentes/Campo";
+import { useConfirmacion } from "../../componentes/Dialogo";
 import { Icono } from "../../componentes/Icono";
 import { Modal } from "../../componentes/Modal";
 import { Nota } from "../../componentes/Nota";
@@ -43,8 +44,8 @@ export function SeccionPausas({ serieId, pausas, fechaHoy, editable, anunciar, a
   const [ocupada, setOcupada] = useState<number | null>(null);
   // "info": las pausas cambiaron por otro lado y ya se actualizaron (no es un error).
   const [mensaje, setMensaje] = useState<{ texto: string; tipo: "info" | "error" } | null>(null);
-  // La pausa programada que se quiere quitar: se confirma antes.
-  const [porQuitar, setPorQuitar] = useState<Pausa | null>(null);
+  // Quitar una pausa programada se confirma antes.
+  const { confirmar, dialogo } = useConfirmacion();
   // El botón usado desaparece al recargar: el foco pasa al encabezado de la sección.
   const encabezado = useRef<HTMLHeadingElement>(null);
   const vigente = pausas.some((p) => estadoDePausa(p, fechaHoy) === "vigente");
@@ -78,11 +79,18 @@ export function SeccionPausas({ serieId, pausas, fechaHoy, editable, anunciar, a
       return cerrada.quitada ? "Pausa quitada: nunca llegó a aplicar. Actividad reanudada." : "Actividad reanudada.";
     });
 
-  const quitar = (pausa: Pausa) =>
-    sobrePausa(pausa, async () => {
+  async function quitar(pausa: Pausa) {
+    const desde = fechaLegible(pausa.desde, fechaHoy);
+    const titulo = pausa.hasta === null ? `¿Quitar la pausa que empieza el ${desde}?` : `¿Quitar la pausa del ${desde} al ${fechaLegible(pausa.hasta, fechaHoy)}?`;
+    if (!(await confirmar({ titulo, texto: "Los días pausados volverán a contar.", confirmar: "Quitar pausa" }))) return;
+    await sobrePausa(pausa, async () => {
       await quitarPausa(serieId, pausa.id);
       return "Pausa quitada.";
     });
+  }
+
+  // Sin pausas y sin poder pausar, la sección no dice nada.
+  if (pausas.length === 0 && !editable) return null;
 
   return (
     <section className="detalle__seccion" aria-labelledby="detalle-pausas">
@@ -121,7 +129,7 @@ export function SeccionPausas({ serieId, pausas, fechaHoy, editable, anunciar, a
                 {estado === "vigente" && <span className="etiqueta etiqueta--impresa">Vigente</span>}
                 {estado === "terminada" && <span className="etiqueta etiqueta--apagada">Terminada</span>}
                 {editable && estado === "programada" && (
-                  <Boton variante="texto" ocupado={ocupada === pausa.id} aria-describedby={idFechas} onClick={() => setPorQuitar(pausa)}>
+                  <Boton variante="texto" ocupado={ocupada === pausa.id} aria-describedby={idFechas} onClick={() => void quitar(pausa)}>
                     Quitar
                   </Boton>
                 )}
@@ -139,63 +147,27 @@ export function SeccionPausas({ serieId, pausas, fechaHoy, editable, anunciar, a
       {editable && vigente && <p className="campo__ayuda">Reanudar cierra la pausa con fecha de ayer: lo de hoy vuelve a aparecer y lo pausado no cuenta como atrasado.</p>}
       {mensaje?.tipo === "info" && <Nota>{mensaje.texto}</Nota>}
       {mensaje?.tipo === "error" && (
-        <p className="detalle__aviso">
+        <p className="error-en-linea">
           <Icono nombre="alerta" chico />
           {mensaje.texto}
         </p>
       )}
-      {porQuitar && (
-        <DialogoQuitarPausa
-          pausa={porQuitar}
-          fechaHoy={fechaHoy}
-          alCerrar={() => setPorQuitar(null)}
-          alConfirmar={() => {
-            const pausa = porQuitar;
-            setPorQuitar(null);
-            void quitar(pausa);
-          }}
-        />
-      )}
+      {dialogo}
       {abierto && (
         <DialogoPausar
           serieId={serieId}
           fechaHoy={fechaHoy}
           alCerrar={() => setAbierto(false)}
-          alPausar={(texto, recargar) => {
+          alPausar={(texto, cambiaron) => {
             setAbierto(false);
+            // Que alguien más la cambió se ve, además de oírse: quien mira no creerá que pausó.
+            setMensaje(cambiaron ? { texto, tipo: "info" } : null);
             anunciar(texto);
-            if (recargar) alCambiar();
+            alCambiar();
           }}
         />
       )}
     </section>
-  );
-}
-
-/**
- * Confirmación de quitar una pausa programada (un `alertdialog`, como el de eliminar): dice qué
- * pausa y qué pasa. El foco empieza en "Cancelar"; al cerrar vuelve al botón "Quitar".
- */
-function DialogoQuitarPausa({ pausa, fechaHoy, alCerrar, alConfirmar }: { pausa: Pausa; fechaHoy: string; alCerrar(): void; alConfirmar(): void }) {
-  const id = useId();
-  const cancelar = useRef<HTMLButtonElement>(null);
-  const desde = fechaLegible(pausa.desde, fechaHoy);
-  const pregunta = pausa.hasta === null ? `¿Quitar la pausa que empieza el ${desde}?` : `¿Quitar la pausa del ${desde} al ${fechaLegible(pausa.hasta, fechaHoy)}?`;
-  return (
-    <Modal rol="alertdialog" idTitulo={`${id}-titulo`} idDescripcion={`${id}-texto`} focoInicial={cancelar} alCancelar={alCerrar}>
-      <h2 className="dialogo__titulo" id={`${id}-titulo`}>
-        {pregunta}
-      </h2>
-      <p className="dialogo__texto" id={`${id}-texto`}>
-        Los días pausados volverán a contar.
-      </p>
-      <div className="dialogo__acciones">
-        <Boton variante="secundario" ref={cancelar} onClick={alCerrar}>
-          Cancelar
-        </Boton>
-        <Boton onClick={alConfirmar}>Quitar pausa</Boton>
-      </div>
-    </Modal>
   );
 }
 
@@ -205,8 +177,8 @@ interface PropsDialogo {
   serieId: number;
   fechaHoy: string;
   alCerrar(): void;
-  /** Terminó (o ya no tiene caso seguir: 409, 404): `texto` se anuncia y se recarga. */
-  alPausar(texto: string, recargar: boolean): void;
+  /** Terminó (o ya no tiene caso seguir: 409, 404, `cambiaron`): `texto` se anuncia y se recarga. */
+  alPausar(texto: string, cambiaron: boolean): void;
 }
 
 /** Cuadro para pausar: desde (hoy por defecto) y hasta opcional. Un 422 va a su campo. */
@@ -236,7 +208,7 @@ function DialogoPausar({ serieId, fechaHoy, alCerrar, alPausar }: PropsDialogo) 
     }
     enVuelo.current = false;
     setEnviando(false);
-    if (!error) return alPausar("Pausa guardada.", true);
+    if (!error) return alPausar("Pausa guardada.", false);
     if (error.estado === 401) return alCerrar();
     if (error.estado === 409 || error.estado === 404) return alPausar("Alguien más cambió esta actividad. Se actualizó.", true);
     const campo = (["desde", "hasta"] as const).find((c) => c === error.campo);
@@ -247,7 +219,7 @@ function DialogoPausar({ serieId, fechaHoy, alCerrar, alPausar }: PropsDialogo) 
   }
 
   return (
-    <Modal rol="dialog" idTitulo={`${id}-titulo`} idDescripcion={`${id}-texto`} alCancelar={() => !enviando && alCerrar()}>
+    <Modal rol="dialog" idTitulo={`${id}-titulo`} idDescripcion={`${id}-texto`} protegido={hasta !== "" || desde !== fechaHoy} alCancelar={() => !enviando && alCerrar()}>
       <h2 className="dialogo__titulo" id={`${id}-titulo`}>
         Pausar la actividad
       </h2>

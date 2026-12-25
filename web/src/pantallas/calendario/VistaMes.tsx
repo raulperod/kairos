@@ -4,6 +4,7 @@ import { Glifo } from "../../componentes/Glifo";
 import { diaYMes, fechaLarga, sumarDias } from "../../fechas";
 import { diaEnCero, PALABRAS, type ResumenDia, resumenEnPalabras, resumir } from "./resumen";
 import { semanasDelMes, tituloPeriodo } from "./rango";
+import { NadaEnElDia } from "./NadaEnElDia";
 import type { PropsVista } from "./VistaDia";
 
 const DIAS = [
@@ -37,7 +38,7 @@ function nombreCelda(dia: ResumenDia, esHoy: boolean, ausente: boolean): string 
  * tiras de siempre. La cuadrícula es un solo punto de tabulación: las flechas, Inicio y Fin mueven
  * el foco entre días; Enter, Espacio o un toque eligen el día, que se guarda en la URL.
  */
-export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente }: PropsVista) {
+export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para }: PropsVista) {
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const semanas = semanasDelMes(fecha);
@@ -105,7 +106,7 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente }: Pro
                   const resumen = resumenes.get(dia) ?? diaEnCero(dia);
                   const esHoy = dia === hoy;
                   const deAusencia = ausente?.has(dia) ?? false;
-                  const clases = ["mes__dia", dia.slice(0, 7) !== mes && "mes__dia--fuera", esHoy && "mes__dia--hoy"].filter(Boolean).join(" ");
+                  const clases = ["mes__dia", dia.slice(0, 7) !== mes && "mes__dia--fuera", esHoy && "mes__dia--hoy", deAusencia && "mes__dia--ausente"].filter(Boolean).join(" ");
                   return (
                     <td key={dia}>
                       <button
@@ -133,7 +134,7 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente }: Pro
             ))}
           </tbody>
         </table>
-        <Leyenda />
+        <Leyenda conAusencia={semanas.some((semana) => semana.some((dia) => ausente?.has(dia)))} />
       </div>
 
       <section className="separador mes-lista" aria-labelledby="mes-lista">
@@ -141,6 +142,12 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente }: Pro
           <h2 className="separador__pestana" id="mes-lista" ref={refTitulo} tabIndex={-1}>
             {fechaLarga(fecha)}
             {fecha === hoy && ", hoy"}
+            {ausente?.has(fecha) && (
+              <>
+                <span className="solo-lector">, </span>
+                <span className="marca-ausente">Ausente</span>
+              </>
+            )}
             {/* La pestaña separa con su hueco (es flex): el lector oye "…, 4 actividades". */}
             {delDia.length > 0 && (
               <span className="separador__cuenta">
@@ -153,20 +160,25 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente }: Pro
         </div>
         {delDia.length === 0 ? (
           <div className="charola">
-            <div className="vacio vacio--plano">
-              <p className="vacio__titulo">Nada para este día</p>
-            </div>
+            <NadaEnElDia fecha={fecha} para={para} />
           </div>
         ) : (
-          <ul className="charola">
-            {conHora.map(fila)}
-            {conHora.length > 0 && sinHora.length > 0 && (
-              <li className="subgrupo" aria-hidden="true">
-                Sin hora
-              </li>
+          <div className="charola">
+            {[
+              { id: "mes-por-hora", titulo: "Por hora", filas: conHora },
+              { id: "mes-sin-hora", titulo: "Sin hora", filas: sinHora },
+            ].map(
+              ({ id, titulo, filas }) =>
+                filas.length > 0 && (
+                  <section key={id} aria-labelledby={id}>
+                    <h3 className="subgrupo" id={id}>
+                      {titulo} · {filas.length}
+                    </h3>
+                    <ul>{filas.map(fila)}</ul>
+                  </section>
+                ),
             )}
-            {sinHora.map(fila)}
-          </ul>
+          </div>
         )}
       </section>
     </>
@@ -191,7 +203,7 @@ function Cuentas({ resumen }: { resumen: ResumenDia }) {
 }
 
 /** Qué quiere decir cada glifo (las celdas del celular solo llevan glifo y cifra). */
-function Leyenda() {
+function Leyenda({ conAusencia }: { conAusencia: boolean }) {
   return (
     <ul className="leyenda" aria-label="Glifos">
       {PALABRAS.map(({ clave, leyenda, glifo }) => (
@@ -200,6 +212,13 @@ function Leyenda() {
           <span className="leyenda__palabra">{leyenda}</span>
         </li>
       ))}
+      {/* Solo en celular, donde la celda va rayada en lugar de decir "Ausente". */}
+      {conAusencia && (
+        <li className="leyenda__ausente">
+          <span className="leyenda__rayado" aria-hidden="true" />
+          <span className="leyenda__palabra">Ausente</span>
+        </li>
+      )}
     </ul>
   );
 }

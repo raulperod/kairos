@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useEstadoHaciaDetalle } from "./volver";
 import { estaAbierta, type Item } from "../api/actividades";
@@ -29,7 +29,7 @@ interface Props extends ManejadoresAcciones {
 
 /**
  * Las acciones de una fila. Con `puede_resolver: false`, solo una flecha a "Ver detalle". Si no,
- * un botón "⋯" que abre un menú (patrón de botón de menú): Enter, Espacio o flecha abajo lo
+ * un botón "⋯" que abre un menú (sin "Ver detalle": para eso está el título; patrón de botón de menú): Enter, Espacio o flecha abajo lo
  * abren con el foco en la primera opción; las flechas, Inicio y Fin lo recorren (y dan la
  * vuelta); Escape lo cierra y devuelve el foco al botón; Tab o un clic fuera lo cierran.
  */
@@ -50,10 +50,22 @@ export function AccionesFila({ item, id, refBoton, guardando, ...manejadores }: 
 function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPosponer, alOmitir, alDeshacerPosponer }: Props) {
   const haciaDetalle = useEstadoHaciaDetalle();
   const [abierto, setAbierto] = useState(false);
+  // En las últimas filas no cabe hacia abajo: se abre hacia arriba.
+  const [arriba, setArriba] = useState(false);
   const idMenu = `${id}-menu`;
   const boton = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const abierta = estaAbierta(item.situacion);
+
+  useLayoutEffect(() => {
+    if (!abierto || !menu.current || !boton.current) return setArriba(false);
+    const alto = menu.current.offsetHeight;
+    const origen = boton.current.getBoundingClientRect();
+    // En celular la barra de navegación tapa el borde inferior.
+    const barra = document.querySelector(".nav")?.getBoundingClientRect();
+    const fondo = barra && barra.top > window.innerHeight / 2 ? barra.top : window.innerHeight;
+    setArriba(origen.bottom + alto > fondo && origen.top - alto >= 0);
+  }, [abierto]);
 
   // Al abrirse, el foco va a la primera opción.
   useEffect(() => {
@@ -131,10 +143,7 @@ function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPos
         <Icono nombre="masAcciones" />
       </button>
       {abierto && (
-        <div className="menu" id={idMenu} role="menu" aria-label="Acciones" ref={menu} onKeyDown={alTeclearMenu}>
-          <Opcion icono="detalle" a={rutaDetalle(item)} estado={haciaDetalle}>
-            Ver detalle
-          </Opcion>
+        <div className={arriba ? "menu menu--arriba" : "menu"} id={idMenu} role="menu" aria-label="Acciones" ref={menu} onKeyDown={alTeclearMenu}>
           <Opcion icono="comentario" alElegir={elegir(alComentar)}>
             Comentar
           </Opcion>

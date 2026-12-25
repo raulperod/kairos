@@ -9,8 +9,8 @@ import { PERSONAS_ADMIN, PERSONAS_JEFE, YO_ADMIN, YO_JEFE } from "../pruebas/cue
 
 const PREVIA: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-20"] } };
 const COMPRAS = { id: 21, equipo_id: 1, nombre: "Compras", color: "verde" };
-const CONFLICTO_TEXTO = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. Se cargó lo más reciente: revisa y vuelve a escribirlos.";
-const CONFLICTO_SIN_RECARGA = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. No se pudo cargar lo más reciente: vuelve al detalle e inténtalo de nuevo.";
+const CONFLICTO_TEXTO = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. Se cargó lo más reciente y lo que escribiste sigue aquí: revisa y vuelve a guardar.";
+const CONFLICTO_SIN_RECARGA = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. No se pudo cargar lo más reciente; lo que escribiste sigue aquí.";
 
 const DETALLE = detalleSerie({
   serie: serieDetalle({ titulo: "Conciliar pagos", descripcion: "Con el banco", hora: "09:00", categoria: { id: 21, nombre: "Compras", color: "verde" } }),
@@ -89,7 +89,9 @@ describe("EditarActividad", () => {
     await elegir(usuario, "Toda la actividad");
     await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
     expect(await screen.findByText("No hay cambios que guardar.", { selector: ".nota span" })).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("No hay cambios que guardar.");
+    expect(screen.getByText("No hay cambios que guardar.", { selector: "[role=status]" })).toBeInTheDocument();
+    // Junto a los botones, donde se ve al pulsar «Guardar».
+    expect(screen.getByText("No hay cambios que guardar.", { selector: ".nota span" }).closest(".formulario__acciones")).not.toBeNull();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(enviados(llamadas, "PATCH")).toHaveLength(0);
   });
@@ -134,7 +136,7 @@ describe("EditarActividad", () => {
     const semanal = detalleSerie({ serie: serieDetalle({ ...DETALLE.serie, regla_tipo: "semanal", regla_dias_semana: 1, plazo_dias: 3 }) });
     const { usuario, llamadas } = abrir("/actividad/1/editar?desde=2026-11-20", { "POST /api/series/1/cortar": { estado: 201, cuerpo: { ...semanal.serie, id: 8, subtareas: [] } } }, semanal);
     await elegir(usuario, "Desde una fecha en adelante");
-    const dias = await screen.findByLabelText("Días para terminarla");
+    const dias = await screen.findByLabelText("Días para terminarla (opcional)");
     expect(dias).toHaveValue(3);
     await usuario.clear(dias);
     await usuario.type(dias, "5");
@@ -274,14 +276,17 @@ describe("EditarActividad", () => {
     await elegir(usuario, "Toda la actividad");
     await usuario.type(screen.getByLabelText("Descripción (opcional)"), " y la caja");
     await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    const aviso = await screen.findByText(CONFLICTO_TEXTO, { selector: ".nota span" });
-    expect(screen.getByRole("status")).toHaveTextContent(CONFLICTO_TEXTO);
+    const aviso = await screen.findByText(CONFLICTO_TEXTO, { selector: ".alerta__titulo" });
+    expect(screen.getByText(CONFLICTO_TEXTO, { selector: "[role=status]" })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Título")).toHaveValue("Conciliar pagos y cobros");
+    // Lo escrito no se pierde, y se dice qué cambió la otra persona.
+    expect(screen.getByLabelText("Descripción (opcional)")).toHaveValue("Con el banco y la caja");
+    expect(screen.getByText("Mientras tanto cambiaron el título.")).toBeInTheDocument();
     // El foco va al aviso (no se queda en body).
-    await vi.waitFor(() => expect(aviso.closest(".nota")).toHaveFocus());
+    await vi.waitFor(() => expect(aviso.closest(".editar__conflicto")).toHaveFocus());
     await usuario.click(screen.getByRole("button", { name: "Cerrar aviso" }));
-    expect(screen.queryByText(CONFLICTO_TEXTO, { selector: ".nota span" })).not.toBeInTheDocument();
+    expect(screen.queryByText(CONFLICTO_TEXTO, { selector: ".alerta__titulo" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Título")).toBeInTheDocument();
   });
 
@@ -290,7 +295,7 @@ describe("EditarActividad", () => {
     await elegir(usuario, "Desde una fecha en adelante");
     fireEvent.change(await screen.findByLabelText("Hora (opcional)"), { target: { value: "10:30" } });
     await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    expect(await screen.findByText(CONFLICTO_TEXTO, { selector: ".nota span" })).toBeInTheDocument();
+    expect(await screen.findByText(CONFLICTO_TEXTO, { selector: ".alerta__titulo" })).toBeInTheDocument();
     await vi.waitFor(() => expect(llamadas.filter((l) => l.ruta === "/api/series/1")).toHaveLength(2));
     expect(screen.getByLabelText("Desde")).toHaveValue("2026-11-20");
     expect(screen.getByLabelText("Se repite")).toBeInTheDocument();
@@ -304,10 +309,12 @@ describe("EditarActividad", () => {
     await elegir(usuario, "Toda la actividad");
     await usuario.type(screen.getByLabelText("Descripción (opcional)"), " y la caja");
     await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
-    const aviso = await screen.findByText(CONFLICTO_SIN_RECARGA, { selector: ".nota span" });
+    const aviso = await screen.findByText(CONFLICTO_SIN_RECARGA, { selector: ".alerta__titulo" });
     expect(screen.queryByText(CONFLICTO_TEXTO)).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent(CONFLICTO_SIN_RECARGA);
-    await vi.waitFor(() => expect(aviso.closest(".nota")).toHaveFocus());
+    expect(screen.getByLabelText("Descripción (opcional)")).toHaveValue("Con el banco y la caja");
+    expect(screen.getByRole("button", { name: "Volver a cargar" })).toBeInTheDocument();
+    expect(screen.getByText(CONFLICTO_SIN_RECARGA, { selector: "[role=status]" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(aviso.closest(".editar__conflicto")).toHaveFocus());
   });
 
   it("con una categoría que ya no es del equipo del responsable, la muestra «(de otro equipo)» y guardar otro cambio no la envía", async () => {
@@ -353,8 +360,8 @@ describe("EditarActividad", () => {
       const cambiar = screen.getByRole("button", { name: "Cambiar" });
       await usuario.click(cambiar);
       const cuadro = screen.getByRole("alertdialog", { name: "¿Descartar los cambios?" });
-      expect(within(cuadro).getByRole("button", { name: "Cancelar" })).toHaveFocus();
-      await usuario.click(within(cuadro).getByRole("button", { name: "Cancelar" }));
+      expect(within(cuadro).getByRole("button", { name: "Seguir aquí" })).toHaveFocus();
+      await usuario.click(within(cuadro).getByRole("button", { name: "Seguir aquí" }));
       expect(screen.getByLabelText("Hora (opcional)")).toHaveValue("10:30");
       expect(cambiar).toHaveFocus();
     });

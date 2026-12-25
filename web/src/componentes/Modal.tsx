@@ -11,7 +11,10 @@ interface Props {
    * nada: el cuadro solo se cierra con su propio botón.
    */
   alCancelar?(): void;
-  /** Hay algo escrito que se perdería: el clic en el velo no cancela (Escape sí). */
+  /**
+   * Hay algo escrito que se perdería: ni el clic en el velo ni Escape cancelan (solo el botón
+   * del cuadro; el Atrás de Android, que es un gesto aparte, sí).
+   */
   protegido?: boolean;
   /** Dónde empieza el foco (si no, en el primer botón). */
   focoInicial?: RefObject<HTMLElement | null>;
@@ -39,6 +42,8 @@ export function Modal({ rol, idTitulo, idDescripcion, alCancelar, protegido = fa
   const dialogo = useRef<HTMLDialogElement>(null);
   const cancelar = useRef(alCancelar);
   cancelar.current = alCancelar;
+  const estaProtegido = useRef(protegido);
+  estaProtegido.current = protegido;
   // El gesto del velo empezó en el velo (se mira en `click`).
   const pulsadoEnVelo = useRef(false);
 
@@ -64,7 +69,7 @@ export function Modal({ rol, idTitulo, idDescripcion, alCancelar, protegido = fa
         // También evita el `cancel` nativo del <dialog>: el cuadro decide si se cierra.
         evento.preventDefault();
         evento.stopPropagation();
-        cancelar.current?.();
+        if (!estaProtegido.current) cancelar.current?.();
         return;
       }
       if (evento.key !== "Tab") return;

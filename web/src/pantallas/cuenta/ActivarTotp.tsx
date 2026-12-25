@@ -44,8 +44,8 @@ export function ActivarTotp({ uri, alActivar, alConflicto, alCancelar, anunciar 
     evento.preventDefault();
     if (enVuelo.current) return;
     const faltan: Partial<Record<NombreCampo, string>> = {};
-    if (!valores.codigo.trim()) faltan.codigo = "Escribe el código";
-    if (!valores.contrasena) faltan.contrasena = "Escribe tu contraseña actual";
+    if (!valores.codigo.trim()) faltan.codigo = "Escribe el código.";
+    if (!valores.contrasena) faltan.contrasena = "Escribe tu contraseña actual.";
     mostrarErrores(faltan);
     const primero = ORDEN.find((c) => faltan[c]);
     if (primero) return enfocar(primero);
@@ -90,6 +90,10 @@ export function ActivarTotp({ uri, alActivar, alConflicto, alCancelar, anunciar 
         <p className="activar__instruccion" ref={instrucciones} tabIndex={-1}>
           <strong>Primero,</strong> escanea este código con tu aplicación de autenticación (Google Authenticator u otra parecida).
         </p>
+        {/* En el celular no se puede escanear la propia pantalla: se abre la app con la clave. */}
+        <a className="boton boton--secundario activar__abrir" href={uri}>
+          Abrir en mi app de autenticación
+        </a>
         <div className="activar__qr">
           <CodigoQr texto={uri} etiqueta="Código QR para tu aplicación de autenticación" />
           <div className="activar__clave">
@@ -105,7 +109,7 @@ export function ActivarTotp({ uri, alActivar, alConflicto, alCancelar, anunciar 
         </p>
         {aviso && <Alerta id={ID_AVISO} ref={refs("aviso")} titulo={aviso.titulo} texto={aviso.texto} icono={aviso.icono} />}
         <Campo {...campo("codigo")} etiqueta="Código de 6 dígitos" inputMode="numeric" autoComplete="one-time-code" codigo className="campo__control--corto-codigo" />
-        <Campo {...campo("contrasena")} etiqueta="Tu contraseña actual" type="password" autoComplete="current-password" />
+        <Campo {...campo("contrasena")} etiqueta="Tu contraseña actual" type="password" autoComplete="current-password" mostrable />
         <div className="cuenta__acciones">
           <Boton type="submit" ocupado={enviando}>
             {enviando ? "Activando…" : "Confirmar y activar"}

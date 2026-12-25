@@ -20,6 +20,8 @@ const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja
  */
 export function registroTexto(item: Item, atrasada: boolean, fechaHoy: string): string {
   if (atrasada) {
+    // Resuelta, ya no va "desde": es la fecha que se hizo (u omitió).
+    if (resuelta(item)) return `del ${fechaSinAnio(item.fecha_efectiva)}`;
     const desde = desdeAtraso(item);
     return `desde ${fechaSinAnio(desde)} · ${textoAtraso(diasEntre(desde, fechaHoy))}`;
   }
@@ -44,6 +46,19 @@ function venceLector(item: Item, atrasada: boolean, fechaHoy: string, enCalendar
   if (atrasada || item.plazo_dias <= 1) return "";
   if (enCalendario) return `, ${hastaEnPalabras(item.vence)}`;
   return `, ${item.vence === fechaHoy ? "vence hoy" : venceEnPalabras(item.vence)}`;
+}
+
+const resuelta = (item: Item) => item.situacion === "completada" || item.situacion === "omitida";
+
+/**
+ * En la fila de una serie con racha, marcar solo salda esta fecha: las demás quedan sin resolver.
+ * `null` si no hay nada que avisar.
+ */
+function soloSaldaEsta(item: Item, atrasada: boolean, fechaHoy: string): string | null {
+  const restantes = item.atraso ? item.atraso.fechas - (atrasada ? 1 : 0) : 0;
+  if (restantes < 1 || resuelta(item) || !item.puede_resolver) return null;
+  const cual = item.fecha_efectiva === fechaHoy ? "de hoy" : `del ${diaSemanaCorto(item.fecha_efectiva)} ${fechaSinAnio(item.fecha_efectiva)}`;
+  return `Marcar salda solo la ${cual}`;
 }
 
 /** Desde cuándo va atrasada la fila: el de la racha de su serie o, sin racha, su fecha. */
@@ -111,6 +126,8 @@ interface Props extends ManejadoresAcciones {
   alMarcarSubtarea(subtareaId: number, hecha: boolean): void;
   /** El comentario (de evidencia o desde el menú), cuando está abierto en esta fila. */
   children?: ReactNode;
+  /** El cuadro abierto ocupa el lugar del comentario guardado. Por omisión, si hay `children`. */
+  ocultarComentario?: boolean;
 }
 
 /**
@@ -119,7 +136,7 @@ interface Props extends ManejadoresAcciones {
  * con título, anotaciones, datos, acciones y subtareas.
  */
 export function FilaActividad(props: Props) {
-  const { item, id, atrasada, fechaHoy, guardando, mensaje, refFoco, conResponsable, yoId, marcaAtraso = false, casillaAtraso = false, alAlternar, alReabrir, alMarcarSubtarea, children, ...acciones } = props;
+  const { item, id, atrasada, fechaHoy, guardando, mensaje, refFoco, conResponsable, yoId, marcaAtraso = false, casillaAtraso = false, alAlternar, alReabrir, alMarcarSubtarea, children, ocultarComentario = Boolean(props.children), ...acciones } = props;
   const [subtareasAbiertas, setSubtareasAbiertas] = useState(false);
   // "Guardando…" solo si el servidor tarda: si responde antes, la fila no cambia de alto.
   const guardandoLento = useRetrasado(guardando);
@@ -131,6 +148,8 @@ export function FilaActividad(props: Props) {
   const idRegistro = `${id}-registro`;
   const idMensaje = `${id}-mensaje`;
   const idSubtareas = `${id}-subtareas`;
+  const idSalda = `${id}-salda`;
+  const salda = soloSaldaEsta(item, atrasada, fechaHoy);
   // "por Iván" junto al sello, si la marcó otra persona (por id).
   const por = hecha ? marcadaPorOtra(item.completada_por, item.a_cargo, yoId) : null;
   const clases = [
@@ -207,7 +226,7 @@ export function FilaActividad(props: Props) {
             type="checkbox"
             checked={hecha}
             aria-labelledby={`${idTitulo} ${idRegistro}`}
-            aria-describedby={mensaje ? idMensaje : undefined}
+            aria-describedby={[salda && idSalda, mensaje && idMensaje].filter(Boolean).join(" ") || undefined}
             aria-disabled={guardando || undefined}
             // Mientras guarda no se deshabilita (el foco se perdería): se ignora el cambio.
             onChange={(e) => !guardando && alAlternar(e.target.checked)}
@@ -232,6 +251,11 @@ export function FilaActividad(props: Props) {
           </Link>
         </p>
         {item.atraso && <AnotacionAtraso desde={item.atraso.desde} fechas={item.atraso.fechas} enAtrasadas={atrasada} />}
+        {salda && (
+          <p className="tira__salda" id={idSalda}>
+            {salda}
+          </p>
+        )}
         {item.pospuesta && <Anotacion item={item} conMotivo={!omitida} />}
         <div className="tira__pie">
           {hecha || omitida ? (
@@ -263,7 +287,7 @@ export function FilaActividad(props: Props) {
           )}
           <AccionesFila item={item} id={id} guardando={guardando} refBoton={omitida ? (refFoco as Ref<HTMLButtonElement>) : undefined} {...acciones} />
         </div>
-        {item.comentario && !children && (
+        {item.comentario && !ocultarComentario && (
           <p className="tira__comentario">
             <Icono nombre="comentario" chico />
             <span>
@@ -398,22 +422,33 @@ function RegistroHora({ item, fechaHoy, enCalendario }: { item: Item; fechaHoy: 
 function RegistroCorto({ item, atrasada, fechaHoy, enCalendario }: { item: Item; atrasada: boolean; fechaHoy: string; enCalendario: boolean }) {
   if (venceEnRegistro(item, atrasada, fechaHoy, enCalendario)) return <li className="tira__registro-corto" data-registro={textoVence(item.vence, fechaHoy)} aria-hidden="true" />;
   if (!atrasada && !item.hora) return null;
-  // Sin "desde": bajo "Atrasadas" ya se entiende, y así cabe en la línea junto a los datos.
-  const texto = atrasada ? `${fechaSinAnio(desdeAtraso(item))} · ${textoAtraso(diasEntre(desdeAtraso(item), fechaHoy))}` : registroTexto(item, false, fechaHoy);
-  return <li className={atrasada ? "tira__registro-corto tira__registro-corto--atraso" : "tira__registro-corto"} data-registro={texto} aria-hidden="true" />;
+  // Sin "desde": bajo "Atrasadas" ya se entiende, y así cabe en la línea junto a los datos. Con la
+  // anotación de la racha, sin los días (se leían como el mismo dato); resuelta, solo su fecha.
+  const atrasoAbierto = atrasada && !resuelta(item);
+  let texto = registroTexto(item, false, fechaHoy);
+  if (atrasada) {
+    const desde = resuelta(item) ? item.fecha_efectiva : desdeAtraso(item);
+    texto = fechaSinAnio(desde);
+    if (atrasoAbierto && !item.atraso) texto += ` · ${textoAtraso(diasEntre(desde, fechaHoy))}`;
+  }
+  return <li className={atrasoAbierto ? "tira__registro-corto tira__registro-corto--atraso" : "tira__registro-corto"} data-registro={texto} aria-hidden="true" />;
 }
 
-/** "desde 17 nov · 14 días": con racha, desde su fecha más vieja (`atraso.desde`). */
+/**
+ * "desde 17 nov · 14 días"; con racha, desde su fecha más vieja (`atraso.desde`) y sin los días (la
+ * anotación ya cuenta las fechas). Hecha u omitida, solo la fecha de la fila.
+ */
 function RegistroAtraso({ item, fechaHoy }: { item: Item; fechaHoy: string }) {
-  const fecha = desdeAtraso(item);
+  const hecha = resuelta(item);
+  const fecha = hecha ? item.fecha_efectiva : desdeAtraso(item);
   return (
     <p className="tira__registro tira__desde" aria-hidden="true">
-      <span>desde</span>
+      {!hecha && <span>desde</span>}
       <time className="tira__desde-fecha" dateTime={fecha}>
         <span className="tira__dia-semana">{diaSemanaCorto(fecha)} </span>
         <span>{fechaSinAnio(fecha)}</span>
       </time>
-      <span>{textoAtraso(diasEntre(fecha, fechaHoy))}</span>
+      {!hecha && !item.atraso && <span>{textoAtraso(diasEntre(fecha, fechaHoy))}</span>}
       <Antes item={item} />
     </p>
   );

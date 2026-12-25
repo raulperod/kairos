@@ -17,10 +17,10 @@ export const TEXTO_BLOQUEO = "Hubo demasiados intentos fallidos. El bloqueo dura
 /** Lo que se puede comprobar sin preguntar a la API. */
 function validar({ actual, nueva, confirmar }: Record<CampoContrasena, string>): Errores {
   const errores: Errores = {};
-  if (!actual) errores.actual = "Escribe tu contraseña actual";
-  if ([...nueva].length < MINIMO_CONTRASENA) errores.nueva = `La contraseña debe tener al menos ${MINIMO_CONTRASENA} caracteres`;
-  else if (nueva === actual) errores.nueva = "La nueva contraseña debe ser distinta de la actual";
-  if (!errores.nueva && nueva !== confirmar) errores.confirmar = "Las contraseñas no coinciden";
+  if (!actual) errores.actual = "Escribe tu contraseña actual.";
+  if ([...nueva].length < MINIMO_CONTRASENA) errores.nueva = `La contraseña debe tener al menos ${MINIMO_CONTRASENA} caracteres.`;
+  else if (nueva === actual) errores.nueva = "La nueva contraseña debe ser distinta de la actual.";
+  if (!errores.nueva && nueva !== confirmar) errores.confirmar = "Las contraseñas no coinciden.";
   return errores;
 }
 
@@ -77,6 +77,7 @@ export function useCambioContrasena(prefijo: string, alGuardar: (yo: Yo) => void
     id: `${prefijo}-${nombre}`,
     ref: refs(nombre),
     type: "password",
+    mostrable: true,
     value: valores[nombre],
     onChange: (e: { target: { value: string } }) => {
       setValores((v) => ({ ...v, [nombre]: e.target.value }));

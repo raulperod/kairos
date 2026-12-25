@@ -74,6 +74,15 @@
   overflow-wrap: anywhere;
 }
 
+.conectar__cuenta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  margin-top: calc(var(--e-2) * -1);
+}
+
 .acceso__pie {
   display: flex;
   flex-wrap: wrap;

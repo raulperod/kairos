@@ -66,7 +66,7 @@ describe("CambiarContrasena", () => {
   it("con todo vacío avisa en el primer campo y lo enfoca", async () => {
     const { llenar, posts } = await enCambiar({ estado: 200, cuerpo: YO });
     await llenar("", "", "");
-    expect(screen.getByLabelText("Contraseña actual")).toHaveAccessibleDescription("Escribe tu contraseña actual");
+    expect(screen.getByLabelText("Contraseña actual")).toHaveAccessibleDescription("Escribe tu contraseña actual.");
     expect(screen.getByLabelText("Contraseña actual")).toHaveFocus();
     expect(posts()).toHaveLength(0);
   });

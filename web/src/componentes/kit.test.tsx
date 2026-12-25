@@ -40,7 +40,7 @@ describe("Boton ocupado", () => {
 });
 
 describe("Modal protegido", () => {
-  it("ignora el velo y sigue cancelando con Escape", async () => {
+  it("ignora el velo y Escape: lo escrito no se pierde sin querer", async () => {
     const usuario = userEvent.setup();
     const alCancelar = vi.fn();
     render(
@@ -52,7 +52,7 @@ describe("Modal protegido", () => {
     await usuario.click(screen.getByRole("dialog"));
     expect(alCancelar).not.toHaveBeenCalled();
     await usuario.keyboard("{Escape}");
-    expect(alCancelar).toHaveBeenCalledTimes(1);
+    expect(alCancelar).not.toHaveBeenCalled();
   });
 });
 

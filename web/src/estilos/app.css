@@ -43,7 +43,7 @@
   grid-area: nav;
   position: sticky;
   bottom: 0;
-  z-index: 2;
+  z-index: var(--z-barra);
   background: var(--tarjeta);
   box-shadow: var(--sombra-barra);
 }
@@ -373,6 +373,25 @@
   color: var(--tinta-3);
 }
 
+/* De cuándo es la lista, con "Actualizar". */
+.dia__lista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--e-2);
+  font-size: var(--t-dato);
+  color: var(--tinta-3);
+}
+
+.dia__lista .boton {
+  font-size: var(--t-dato);
+}
+
+.dia__lista-fallo {
+  color: var(--peligro);
+  font-weight: var(--peso-medio);
+}
+
 @container app (min-width: 48rem) {
   .dia__resumen {
     font-size: var(--t-resumen-amplio);
@@ -387,6 +406,56 @@
 
 .alerta--suelta {
   align-items: center;
+}
+
+/* El aviso de lo que acaba de pasar flota al pie (sobre la barra en celular): no empuja la lista
+   y se ve aunque se haya desplazado. Sin texto, no ocupa nada. */
+.aviso-flotante {
+  position: sticky;
+  bottom: calc(var(--barra-inferior) + var(--e-2));
+  z-index: var(--z-barra);
+}
+
+.aviso-flotante .aviso-accion {
+  margin: var(--e-4) 0 0;
+  background: var(--tarjeta-alzada);
+  box-shadow: var(--sombra-alzada);
+}
+
+@container app (min-width: 48rem) {
+  .aviso-flotante {
+    bottom: var(--e-4);
+  }
+}
+
+/* Recordatorios de administración: una sola nota, bajo las listas. */
+.app__columna > .recordatorios {
+  margin: var(--e-5) 0 0;
+}
+
+.recordatorios__lista {
+  display: grid;
+}
+
+/* "Saltar al contenido": solo aparece con el foco del teclado. */
+.saltar {
+  position: absolute;
+  top: var(--e-2);
+  left: var(--e-2);
+  z-index: var(--z-menu);
+  padding: var(--e-3) var(--e-4);
+  border-radius: var(--radio-m);
+  background: var(--tarjeta-alzada);
+  font-weight: var(--peso-medio);
+}
+
+.saltar:not(:focus) {
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+}
+
+.app__contenido:focus {
+  outline: none;
 }
 
 /* ---------- Separadores con pestaña ---------- */
@@ -717,6 +786,25 @@
   outline-offset: var(--separacion-foco);
 }
 
+/* Deshabilitada (solo lectura): se ve que no se marca. */
+.casilla:has(.casilla__control:disabled) {
+  cursor: default;
+}
+
+.casilla:has(.casilla__control:disabled) .casilla__caja {
+  border-color: var(--regla);
+  background: var(--campo);
+  transform: none;
+}
+
+.casilla__control:disabled + .casilla__caja .icono {
+  color: var(--tinta-apagada);
+}
+
+.subtareas__fila:has(:disabled) .subtareas__texto {
+  cursor: default;
+}
+
 .casilla__control:checked + .casilla__caja {
   background: var(--exito);
   border-color: var(--exito);
@@ -794,6 +882,12 @@
   color: var(--tinta-3);
 }
 
+/* El ámbar solo dice "atrasada": en lo hecho u omitido, el margen se apaga. */
+.tira--hecha .tira__desde,
+.tira--omitida .tira__desde {
+  color: var(--tinta-3);
+}
+
 .sello {
   display: inline-flex;
   align-items: center;
@@ -847,6 +941,27 @@
 
 .tira__aviso .icono {
   margin-top: var(--borde);
+}
+
+/* Antes de marcar una fila con racha: qué fecha salda. */
+.tira__salda {
+  font-size: var(--t-dato);
+  color: var(--tinta-2);
+}
+
+/* La oferta de comentario, plegada: una línea dentro de la fila hecha. */
+.tira__oferta {
+  grid-column: 2 / -1;
+}
+
+.tira__oferta .boton {
+  font-size: var(--t-dato);
+}
+
+@container app (min-width: 48rem) {
+  .tira__oferta {
+    grid-column: 3;
+  }
 }
 
 /* Comentario de evidencia que se ofrece al completar. */
@@ -966,7 +1081,6 @@
   }
 
   .casilla:active .casilla__caja,
-  .boton-icono:active,
   .nav__enlace:active .icono {
     transform: none;
   }
@@ -1025,7 +1139,7 @@
 
 /* En celular la tira no tiene margen de registro: con él, el título se partía en tres líneas y se
    recortaba. La hora o el atraso van tecleados al inicio de los datos (`.tira__registro-corto`),
-   y el título gana todo el ancho. El menú "⋯" sigue debajo de la casilla. El jinete y el área de
+   y el título gana todo el ancho. El menú "⋯" va arriba a la derecha. El jinete y el área de
    toque del título empiezan donde empieza el cuerpo. */
 .tira__registro-corto {
   display: none;
@@ -1065,7 +1179,8 @@
     color: var(--aviso);
   }
 
-  .tira--hecha .tira__registro-corto {
+  .tira--hecha .tira__registro-corto,
+  .tira--omitida .tira__registro-corto {
     color: var(--tinta-3);
   }
 
@@ -1120,7 +1235,7 @@
 }
 
 /* Acciones de la fila: un solo botón de 44 px en la esquina superior derecha de la
-   tarjeta. El título le deja su lugar; los datos usan todo el ancho por debajo. */
+   tarjeta, también en celular (lejos de la casilla). El título le deja su lugar. */
 .tira__acciones {
   position: absolute;
   top: 0;
@@ -1130,30 +1245,6 @@
 
 .tira:has(.tira__acciones) .tira__titulo {
   padding-right: calc(var(--tactil) - var(--e-3));
-}
-
-/* En celular el ancho es del título: el botón baja a la columna de la casilla, justo
-   debajo de ella (dos áreas de 44 px separadas, sin traslape), y el menú abre hacia la
-   derecha. */
-@container app (max-width: 47.99rem) {
-  .tira:has(.tira__acciones) {
-    min-height: calc(var(--tactil) * 2 + var(--e-4));
-  }
-
-  .tira__acciones {
-    top: calc(var(--e-3) + var(--tactil));
-    right: auto;
-    left: var(--e-1);
-  }
-
-  .tira:has(.tira__acciones) .tira__titulo {
-    padding-right: 0;
-  }
-
-  .tira__acciones .menu {
-    right: auto;
-    left: 0;
-  }
 }
 
 .tira__reabrir {
@@ -1184,6 +1275,12 @@
   transform: scale(0.95);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .boton-icono:active {
+    transform: none;
+  }
+}
+
 .boton-icono[aria-expanded="true"] {
   background: var(--impresa-tinte);
   color: var(--impresa);
@@ -1201,13 +1298,19 @@
   position: absolute;
   top: calc(100% - var(--e-1));
   right: 0;
-  z-index: 5;
-  min-width: 13.5rem;
+  z-index: var(--z-menu);
+  min-width: var(--ancho-menu);
   padding: var(--e-1) 0;
   border: var(--borde) solid var(--regla-fuerte);
   border-radius: var(--radio-m);
   background: var(--tarjeta-alzada);
   box-shadow: var(--sombra-alzada);
+}
+
+/* En las últimas filas, hacia arriba. */
+.menu--arriba {
+  top: auto;
+  bottom: calc(100% - var(--e-1));
 }
 
 .menu[hidden] {
@@ -1390,7 +1493,7 @@
    "+N" tecleado en el mismo renglón, sin pila de fichas. La ficha se ciñe a su texto para caber
    en los 44 px de la columna (un equipo tiene menos de 10 personas: "+8" a lo más). */
 .ficha--varias {
-  gap: 2px;
+  gap: var(--borde-foco);
 }
 
 .ficha--varias .ficha__iniciales {
@@ -1613,7 +1716,7 @@
 }
 
 /* Nuevo: el encabezado recibe el foco cuando la fila que lo tenía sale de Hoy. */
-.dia__fecha:focus {
+.dia__fecha:focus:not(:focus-visible) {
   outline: none;
 }
 

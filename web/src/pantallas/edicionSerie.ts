@@ -165,3 +165,72 @@ function textoAviso(nombres: string[]): string {
   if (nombres.length > 3) return `A ${nombres.length} personas les llega un aviso.`;
   return `A ${unirNombres(nombres)} ${nombres.length === 1 ? "le" : "les"} llega un aviso.`;
 }
+
+/** Lo que se ve del formulario de edición: sus valores y el `id` de la API de cada subtarea. */
+type Base = ReturnType<typeof valoresDeSerie>;
+
+/** Los campos que edita cada modo, con el nombre que se les da en el aviso de conflicto. */
+const CAMPOS_DE_MODO: Record<"toda" | "desde", { nombre: string; claves: (keyof Valores)[] }[]> = {
+  toda: [
+    { nombre: "el título", claves: ["titulo"] },
+    { nombre: "la descripción", claves: ["descripcion"] },
+    { nombre: "la categoría", claves: ["categoria"] },
+    { nombre: "la prioridad", claves: ["prioridad"] },
+    { nombre: "las subtareas", claves: ["subtareas"] },
+  ],
+  desde: [
+    { nombre: "a cargo de quién está", claves: ["responsables", "paraEquipo", "equipo"] },
+    { nombre: "la hora", claves: ["hora"] },
+    { nombre: "la duración", claves: ["duracion"] },
+    { nombre: "la repetición", claves: ["regla"] },
+    { nombre: "las fechas", claves: ["fechas"] },
+    { nombre: "el arrastre", claves: ["arrastrar"] },
+    { nombre: "el plazo", claves: ["plazoDias", "fechaLimite"] },
+  ],
+};
+
+const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Las subtareas como (id de la API, texto): los `id` de fila cambian con cada carga. */
+const filas = (b: Base, lista = b.valores.subtareas) => lista.map((s) => ({ sid: b.idsServidor.get(s.id), id: s.id, texto: s.texto }));
+const sinFila = (lista: ReturnType<typeof filas>) => lista.map(({ sid, texto }) => [sid ?? null, texto]);
+
+/**
+ * Las subtareas tras un conflicto: las de la persona (con lo que ella no tocó al día) más las que
+ * alguien agregó; lo que alguien borró solo vuelve si ella le había cambiado el texto.
+ */
+function fusionarSubtareas(antes: Base, escrito: Valores, ahora: Base): Valores["subtareas"] {
+  const deAntes = filas(antes);
+  const mias = filas(antes, escrito.subtareas);
+  if (igual(sinFila(mias), sinFila(deAntes))) return ahora.valores.subtareas;
+  const nuevas = filas(ahora);
+  const resultado = mias.flatMap(({ sid, id, texto }) => {
+    if (sid === undefined) return [{ id, texto }];
+    const previa = deAntes.find((f) => f.sid === sid);
+    const actual = nuevas.find((f) => f.sid === sid);
+    const toque = texto !== previa?.texto;
+    if (actual) return [{ id: actual.id, texto: toque ? texto : actual.texto }];
+    return toque ? [{ id, texto }] : [];
+  });
+  const agregadas = nuevas.filter((f) => !deAntes.some((a) => a.sid === f.sid)).map(({ id, texto }) => ({ id, texto }));
+  return [...resultado, ...agregadas];
+}
+
+/**
+ * Tras un 409: lo más reciente (`ahora`) con lo que la persona había cambiado encima, para que
+ * no lo pierda. `cambiados`: lo que alguien más cambió entretanto, por su nombre.
+ */
+export function fusionarEscrito(antes: Base, escrito: Valores, ahora: Base, modo: "toda" | "desde"): { valores: Valores; cambiados: string[] } {
+  const valores: Valores = { ...ahora.valores };
+  const cambiados: string[] = [];
+  for (const { nombre, claves } of CAMPOS_DE_MODO[modo]) {
+    if (claves[0] === "subtareas") {
+      valores.subtareas = fusionarSubtareas(antes, escrito, ahora);
+      if (!igual(sinFila(filas(antes)), sinFila(filas(ahora)))) cambiados.push(nombre);
+      continue;
+    }
+    if (claves.some((c) => !igual(escrito[c], antes.valores[c]))) Object.assign(valores, Object.fromEntries(claves.map((c) => [c, escrito[c]])));
+    if (claves.some((c) => !igual(ahora.valores[c], antes.valores[c]))) cambiados.push(nombre);
+  }
+  return { valores, cambiados };
+}

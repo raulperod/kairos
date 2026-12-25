@@ -2,13 +2,15 @@ import { type FormEvent, useCallback, useEffect, useId, useRef, useState } from 
 import { useLocation } from "react-router-dom";
 import { fechaDeHoy } from "../../api/actividades";
 import { type Ausencia, cancelarAusencia, crearAusencia, DIAS_MAXIMOS, listarAusencias, periodoAusencia, TEXTO_MAXIMO } from "../../api/ausencias";
-import { aErrorApi } from "../../api/cliente";
+import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { Campo, CampoArea } from "../../componentes/Campo";
 import { useConfirmacion } from "../../componentes/Dialogo";
-import { motivoDelFallo } from "../../componentes/EstadoVista";
+import { Cargando, Fallo, motivoDelFallo } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
+import { Nota } from "../../componentes/Nota";
+import { AYUDA_SENSIBLE } from "../../componentes/textos";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
 import { diasEntre, fechaValida } from "../../fechas";
@@ -16,8 +18,6 @@ import { AvisoConflicto } from "../administracion/Suplencias";
 
 /** El ancla de la sección (`/cuenta#ausencias`, el enlace de los avisos de ausencias). */
 export const ANCLA_MIS_AUSENCIAS = "ausencias";
-
-const AYUDA_SENSIBLE = "Lo verá tu jefe de equipo y puede ir en los correos de aviso: no captures datos sensibles.";
 
 /** El estado en palabra (nunca solo color). */
 function etiquetaDe(a: Ausencia, hoy: string): { texto: string; clase: string } {
@@ -28,7 +28,7 @@ function etiquetaDe(a: Ausencia, hoy: string): { texto: string; clase: string } 
   return { texto: "Solicitada", clase: "" };
 }
 
-type Carga = { estado: "cargando" } | { estado: "error"; mensaje: string } | { estado: "lista"; ausencias: Ausencia[] };
+type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; ausencias: Ausencia[] };
 
 /**
  * "Mis ausencias" de Mi cuenta: las propias con su estado y, si se rechazó, el motivo; *Pedir
@@ -36,12 +36,13 @@ type Carga = { estado: "cargando" } | { estado: "error"; mensaje: string } | { e
  * las solicitadas. Al llegar con `#ausencias` (el enlace de los avisos), la página baja hasta
  * aquí y el foco va al título.
  */
-export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(mensaje: string): void }) {
+export function SeccionAusencias({ yoId, anunciar, arribaLista = false }: { yoId: number; anunciar(mensaje: string): void; /** Lo de arriba ya cargó. */ arribaLista?: boolean }) {
   const { hash } = useLocation();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
   const [pidiendo, setPidiendo] = useState(false);
   const [conflicto, setConflicto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hecho, setHecho] = useState<string | null>(null);
   const enVuelo = useRef(false);
   const ultima = useRef(0);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -58,7 +59,7 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
     } catch (causa) {
       const fallo = aErrorApi(causa);
       if (pedida !== ultima.current || fallo.estado === 401) return;
-      setCarga({ estado: "error", mensaje: motivoDelFallo(fallo) });
+      setCarga({ estado: "error", error: fallo });
     }
   }, []);
 
@@ -74,6 +75,11 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
     titulo.current?.scrollIntoView?.({ block: "start" });
     titulo.current?.focus({ preventScroll: true });
   }, [hash]);
+
+  // Si lo de arriba creció al cargar, se vuelve al título (salvo que la persona ya se haya movido).
+  useEffect(() => {
+    if (arribaLista && hash === `#${ANCLA_MIS_AUSENCIAS}` && document.activeElement === titulo.current) titulo.current?.scrollIntoView?.({ block: "start" });
+  }, [arribaLista, hash]);
 
   const poner = (ausencia: Ausencia) =>
     setCarga((actual) => (actual.estado === "lista" ? { estado: "lista", ausencias: [ausencia, ...actual.ausencias.filter((a) => a.id !== ausencia.id)] } : actual));
@@ -95,10 +101,12 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
     enVuelo.current = true;
     setConflicto(null);
     setError(null);
+    setHecho(null);
     try {
       const nueva = await cancelarAusencia(a.id, a.version);
       poner(nueva);
       anunciar(`Retiraste tu solicitud del ${periodo}.`);
+      setHecho(`Retiraste tu solicitud del ${periodo}.`);
       enfocar("pedir");
     } catch (causa) {
       const fallo = aErrorApi(causa);
@@ -118,29 +126,14 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
       </h2>
       <p className="cuenta__explicacion">Pide los días que no estarás. Tu jefe de equipo la revisa y decide quién cubre tus actividades.</p>
 
-      {carga.estado === "cargando" && (
-        <p className="avisos__cargando">
-          <span className="giro" aria-hidden="true" />
-          Cargando tus ausencias…
-        </p>
-      )}
+      {carga.estado === "cargando" && <Cargando texto="Cargando tus ausencias…" />}
 
-      {carga.estado === "error" && (
-        <>
-          <Alerta id="cuenta-ausencias-carga" titulo="No se pudieron cargar tus ausencias." texto={carga.mensaje} />
-          <div>
-            <Boton variante="secundario" onClick={recargar}>
-              <Icono nombre="reintentar" />
-              Reintentar
-            </Boton>
-          </div>
-        </>
-      )}
+      {carga.estado === "error" && <Fallo titulo="No se pudieron cargar tus ausencias." error={carga.error} alReintentar={recargar} plano />}
 
       {carga.estado === "lista" && (
         <>
           <div className="cuenta__acciones">
-            <Boton variante="secundario" ref={refs("pedir")} disabled={pidiendo} onClick={() => setPidiendo(true)}>
+            <Boton variante="secundario" ref={refs("pedir")} disabled={pidiendo} onClick={() => { setHecho(null); setPidiendo(true); }}>
               <Icono nombre="mas" />
               Pedir ausencia
             </Boton>
@@ -152,7 +145,9 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
               alPedir={(nueva) => {
                 poner(nueva);
                 setPidiendo(false);
-                anunciar(`Pediste una ausencia del ${periodoAusencia(nueva.desde, nueva.hasta)}. Te avisaremos cuando la revisen.`);
+                const texto = `Pediste una ausencia del ${periodoAusencia(nueva.desde, nueva.hasta)}. Te avisaremos cuando la revisen.`;
+                anunciar(texto);
+                setHecho(texto);
                 enfocar("pedir");
               }}
               alCancelar={() => {
@@ -161,6 +156,7 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
               }}
             />
           )}
+          {hecho && <Nota icono="check">{hecho}</Nota>}
           {(conflicto || error) && (
             <div ref={refs("aviso")} tabIndex={-1}>
               {conflicto && <AvisoConflicto mensaje={conflicto} alRecargar={recargar} />}
@@ -168,7 +164,7 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
             </div>
           )}
           {carga.ausencias.length === 0 ? (
-            <p className="admin__vacio">No has pedido ausencias.</p>
+            <p className="vacio-seccion">No has pedido ausencias.</p>
           ) : (
             <ul className="lista" aria-label="Tus ausencias">
               {carga.ausencias.map((a) => {
@@ -178,14 +174,15 @@ export function SeccionAusencias({ yoId, anunciar }: { yoId: number; anunciar(me
                   <li key={a.id} className="lista__fila ausencia-fila">
                     <span className="ausencia-fila__datos">
                       <span className="ausencia-fila__linea">
-                        <span className="lista__nombre">{periodo}</span>
+                        <span className="lista__nombre registro">{periodo}</span>
                         <span className={`etiqueta ${etiqueta.clase}`.trim()}>{etiqueta.texto}</span>
                       </span>
                       {a.nota && <span className="ausencia-fila__nota">Nota: {a.nota}</span>}
                       {a.motivo_rechazo && <span className="ausencia-fila__nota">Motivo: {a.motivo_rechazo}</span>}
+                      {a.estado === "aprobada" && a.hasta >= hoy && <span className="ausencia-fila__nota">Para cambiarla, pídelo a tu jefe de equipo.</span>}
                     </span>
                     {a.estado === "solicitada" && (
-                      <span className="cat-fila__acciones">
+                      <span className="fila-acciones">
                         <Boton variante="texto" aria-label={`Retirar la solicitud del ${periodo}`} onClick={() => void retirar(a)}>
                           Retirar
                         </Boton>
@@ -259,6 +256,9 @@ function FormularioPedir({ yoId, hoy, alPedir, alCancelar }: { yoId: number; hoy
 
   return (
     <form className="cuenta-formulario" noValidate aria-label="Pedir ausencia" onSubmit={enviar}>
+      <div id={`${id}-sensible`}>
+        <Nota>{AYUDA_SENSIBLE}</Nota>
+      </div>
       {errores.aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
       <div className="ausencias__fechas">
         <Campo
@@ -299,12 +299,12 @@ function FormularioPedir({ yoId, hoy, alPedir, alCancelar }: { yoId: number; hoy
         rows={2}
         maxLength={TEXTO_MAXIMO}
         value={nota}
-        ayuda={AYUDA_SENSIBLE}
         onChange={(e) => {
           setNota(e.target.value);
           errores.alCambiar("nota");
         }}
         {...errores.deCampo("nota")}
+        {...{ descritoPor: [`${id}-sensible`, errores.deCampo("nota").descritoPor].filter(Boolean).join(" ") }}
       />
       <div className="formulario__acciones">
         <Boton type="submit" ocupado={enviando}>

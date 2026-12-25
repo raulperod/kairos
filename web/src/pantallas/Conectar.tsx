@@ -1,10 +1,11 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { aErrorApi } from "../api/cliente";
+import { aErrorApi, type ErrorApi } from "../api/cliente";
 import { decidirSolicitud, type DecisionConexion, ESCRIBIR, LEER, type SolicitudConexion, verSolicitud } from "../api/conexiones";
 import { Alerta } from "../componentes/Alerta";
 import { Boton } from "../componentes/Boton";
 import { Campo } from "../componentes/Campo";
+import { Cargando, Fallo } from "../componentes/EstadoVista";
 import { Icono } from "../componentes/Icono";
 import { MarcoAcceso } from "../componentes/MarcoAcceso";
 import { Nota } from "../componentes/Nota";
@@ -22,8 +23,8 @@ const ID_AVISO = "conectar-aviso";
  * cumplimiento del equipo (`cumplimiento_del_equipo`, solo para jefes y la administración).
  */
 const PERMISOS: [string, string][] = [
-  [LEER, "Ver tus pendientes y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)"],
-  [ESCRIBIR, "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes"],
+  [LEER, "Ver tus actividades y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)"],
+  [ESCRIBIR, "Crear, editar, completar, reabrir, posponer, omitir y comentar tus actividades"],
 ];
 
 /** `true` si `texto` es una URL absoluta `http:` o `https:`. */
@@ -35,7 +36,7 @@ function esDireccionWeb(texto: string): boolean {
   }
 }
 
-type Carga = { estado: "cargando" } | { estado: "vencida" } | { estado: "error"; mensaje: string } | { estado: "lista"; solicitud: SolicitudConexion };
+type Carga = { estado: "cargando" } | { estado: "vencida" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; solicitud: SolicitudConexion };
 
 /**
  * Consentimiento de una app de IA (`/conectar?solicitud=<id>`; llega por la redirección de
@@ -46,7 +47,8 @@ type Carga = { estado: "cargando" } | { estado: "vencida" } | { estado: "error";
  * terminan con una navegación completa a `redirigir_a`, fuera de Kairos.
  */
 export function Conectar() {
-  const { yo } = useSesion();
+  const { yo, salir } = useSesion();
+  const [saliendo, setSaliendo] = useState(false);
   const [parametros] = useSearchParams();
   const id = parametros.get("solicitud") ?? "";
   const [carga, setCarga] = useState<Carga>(id ? { estado: "cargando" } : { estado: "vencida" });
@@ -66,7 +68,7 @@ export function Conectar() {
       (causa) => {
         if (!vigente) return;
         const fallo = aErrorApi(causa);
-        setCarga(fallo.estado === 404 ? { estado: "vencida" } : { estado: "error", mensaje: fallo.mensaje });
+        setCarga(fallo.estado === 404 ? { estado: "vencida" } : { estado: "error", error: fallo });
       },
     );
     return () => {
@@ -105,7 +107,11 @@ export function Conectar() {
 
   function aceptar(evento: FormEvent) {
     evento.preventDefault();
-    if (!codigo.trim() || !yo?.totp_activo) return;
+    if (!yo?.totp_activo) return;
+    if (!codigo.trim()) {
+      mostrarErrores({ codigo: "Escribe el código" });
+      return enfocar("codigo");
+    }
     const conEscritura = carga.estado === "lista" && carga.solicitud.scopes_pedidos.includes(ESCRIBIR);
     void decidir({ decision: "aceptar", solo_lectura: conEscritura && soloLectura, codigo: codigo.trim() });
   }
@@ -114,10 +120,7 @@ export function Conectar() {
     return (
       <MarcoAcceso titulo="Conectar una app">
         <div className="acceso__tarjeta">
-          <p className="cargando" role="status">
-            <span className="cargando__giro" aria-hidden="true" />
-            Cargando la solicitud…
-          </p>
+          <Cargando texto="Cargando la solicitud…" />
         </div>
       </MarcoAcceso>
     );
@@ -145,17 +148,15 @@ export function Conectar() {
     return (
       <MarcoAcceso titulo="Conectar una app">
         <div className="acceso__tarjeta">
-          <Alerta id={ID_AVISO} titulo={carga.mensaje} />
-          <Boton
-            variante="secundario"
-            onClick={() => {
+          <Fallo
+            plano
+            titulo="No se pudo cargar la solicitud."
+            error={carga.error}
+            alReintentar={() => {
               setCarga({ estado: "cargando" });
               setIntento((n) => n + 1);
             }}
-          >
-            <Icono nombre="reintentar" />
-            Reintentar
-          </Boton>
+          />
         </div>
       </MarcoAcceso>
     );
@@ -173,6 +174,21 @@ export function Conectar() {
         <p className="conectar__quien" id="conectar-quien">
           <strong className="conectar__app">{solicitud.cliente_nombre}</strong> quiere conectarse a tu cuenta de Kairos.
         </p>
+        {/* En un equipo compartido: de quién es la cuenta que se va a autorizar. */}
+        <div className="conectar__cuenta">
+          <p className="acceso__cuenta">{yo.correo}</p>
+          <Boton
+            variante="texto"
+            ocupado={saliendo}
+            disabled={ocupado}
+            onClick={() => {
+              setSaliendo(true);
+              void salir();
+            }}
+          >
+            No soy yo: cerrar sesión
+          </Boton>
+        </div>
 
         <dl className="conectar__dato">
           <dt className="conectar__etiqueta">Al terminar te regresa a</dt>
@@ -221,7 +237,7 @@ export function Conectar() {
             <div className="opcion__texto">
               <label htmlFor="conectar-solo-lectura">Solo lectura</label>
               <p className="campo__ayuda" id="conectar-solo-lectura-ayuda">
-                Podrá ver tus pendientes, pero no cambiarlos.
+                Podrá ver tus actividades, pero no cambiarlas.
               </p>
             </div>
           </div>
@@ -259,7 +275,7 @@ export function Conectar() {
           <Boton variante="secundario" ocupado={enviando === "rechazar"} disabled={ocupado} onClick={() => void decidir({ decision: "rechazar" })}>
             Rechazar
           </Boton>
-          <Boton type="submit" ocupado={enviando === "aceptar"} disabled={ocupado || !yo.totp_activo || !codigo.trim()}>
+          <Boton type="submit" ocupado={enviando === "aceptar"} disabled={ocupado || !yo.totp_activo}>
             Aceptar
           </Boton>
         </div>

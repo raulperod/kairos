@@ -105,7 +105,7 @@ describe("Seguimiento › Estadísticas", () => {
       // La tabla está siempre en el documento (para lector de pantalla), con su título.
       expect(within(f).getByRole("table")).toBeInTheDocument();
       // "Ver cifras" la muestra; empieza oculta.
-      const boton = within(f).getByRole("button", { name: "Ver cifras" });
+      const boton = within(f).getByRole("button", { name: /^Ver cifras/ });
       expect(boton).toHaveAttribute("aria-expanded", "false");
     }
     // Cada gráfica se dibujó con ECharts (cinta, semana, mes y categoría).
@@ -119,8 +119,8 @@ describe("Seguimiento › Estadísticas", () => {
     expect(within(enCurso).getAllByRole("cell").map((c) => c.textContent)).toStrictEqual(["14", "0", "9", "0", "5", "64 %"]);
     expect(within(tabla).getByRole("rowheader", { name: "Total" })).toBeInTheDocument();
 
-    await usuario.click(within(semana).getByRole("button", { name: "Ver cifras" }));
-    const ocultar = within(semana).getByRole("button", { name: "Ocultar cifras" });
+    await usuario.click(within(semana).getByRole("button", { name: /^Ver cifras/ }));
+    const ocultar = within(semana).getByRole("button", { name: /^Ocultar cifras/ });
     expect(ocultar).toHaveAttribute("aria-expanded", "true");
     expect(document.getElementById(ocultar.getAttribute("aria-controls") ?? "")).toContainElement(tabla);
 
@@ -134,12 +134,24 @@ describe("Seguimiento › Estadísticas", () => {
     const semana = await screen.findByRole("figure", { name: "Por semana" });
     // Ocultas, las tablas no suman puntos de referencia al lector de pantalla.
     expect(screen.queryAllByRole("region", { name: /^Cifras/ })).toStrictEqual([]);
-    await usuario.click(within(semana).getByRole("button", { name: "Ver cifras" }));
+    await usuario.click(within(semana).getByRole("button", { name: /^Ver cifras/ }));
     const region = within(semana).getByRole("region", { name: "Cifras por semana" });
     expect(region).toContainElement(within(semana).getByRole("table"));
     expect(screen.getAllByRole("region", { name: /^Cifras/ })).toStrictEqual([region]);
-    await usuario.click(within(semana).getByRole("button", { name: "Ocultar cifras" }));
+    await usuario.click(within(semana).getByRole("button", { name: /^Ocultar cifras/ }));
     expect(screen.queryAllByRole("region", { name: /^Cifras/ })).toStrictEqual([]);
+  });
+
+  it("lo sin resolver lleva al historial filtrado; en la tabla oculta no entra al teclado", async () => {
+    const { usuario } = await abrir("/seguimiento/estadisticas", { [EST_30]: estadisticas() });
+    const enlace = await screen.findByRole("link", { name: "Ver las «Sin resolver» en el historial" });
+    expect(enlace).toHaveAttribute("href", expect.stringMatching(/^\/seguimiento\?desde=.+&hasta=.+&estado=sin_resolver$/));
+    const figuraCategoria = screen.getByRole("figure", { name: "Por categoría" });
+    const [cifraEnlace] = within(figuraCategoria).getAllByRole("link", { name: /ver en el historial/ });
+    expect(cifraEnlace).toHaveAttribute("href", expect.stringMatching(/categoria=.+&estado=sin_resolver$/));
+    expect(cifraEnlace).toHaveAttribute("tabindex", "-1");
+    await usuario.click(within(figuraCategoria).getByRole("button", { name: /^Ver cifras/ }));
+    expect(cifraEnlace).not.toHaveAttribute("tabindex");
   });
 
   it("por_persona_solo_con_alcance_de_equipo", async () => {

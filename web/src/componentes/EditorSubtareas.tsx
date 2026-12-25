@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SubtareaEditable } from "../pantallas/nuevaSerie";
+import { AvisoAccion } from "./AvisoAccion";
 import { Boton } from "./Boton";
 import { Icono } from "./Icono";
 
@@ -31,6 +32,8 @@ export function EditorSubtareas({ subtareas, alCambiar }: Props) {
   // Objeto nuevo en cada petición: pedir dos veces el mismo foco también funciona.
   const [enfoque, setEnfoque] = useState<{ a: Enfoque } | null>(null);
   const lleno = subtareas.length >= MAX_SUBTAREAS;
+  // La última quitada que tenía texto, para poder devolverla a su lugar.
+  const [quitada, setQuitada] = useState<{ fila: SubtareaEditable; indice: number } | null>(null);
 
   useEffect(() => {
     if (!enfoque) return;
@@ -62,7 +65,15 @@ export function EditorSubtareas({ subtareas, alCambiar }: Props) {
     setEnfoque({ a: { id: subtareas[indice].id, parte: hacia === -1 ? "subir" : "bajar" } });
   };
 
+  const deshacer = () => {
+    if (!quitada || lleno) return;
+    alCambiar([...subtareas.slice(0, quitada.indice), quitada.fila, ...subtareas.slice(quitada.indice)]);
+    setEnfoque({ a: { id: quitada.fila.id, parte: "campo" } });
+    setQuitada(null);
+  };
+
   const quitar = (indice: number) => {
+    if (subtareas[indice].texto.trim()) setQuitada({ fila: subtareas[indice], indice });
     alCambiar(subtareas.filter((_, i) => i !== indice));
     const vecina = subtareas[indice - 1] ?? subtareas[indice + 1];
     setEnfoque({ a: vecina ? { id: vecina.id, parte: "campo" } : "agregar" });
@@ -102,7 +113,7 @@ export function EditorSubtareas({ subtareas, alCambiar }: Props) {
                   <button ref={ref(`${subtarea.id}:bajar`)} className="boton-icono" type="button" aria-label={`Bajar ${nombre}`} disabled={i === subtareas.length - 1} onClick={() => mover(i, 1)}>
                     <Icono nombre="bajar" />
                   </button>
-                  <button ref={ref(`${subtarea.id}:quitar`)} className="boton-icono" type="button" aria-label={`Quitar ${nombre}`} onClick={() => quitar(i)}>
+                  <button ref={ref(`${subtarea.id}:quitar`)} className="boton-icono editor-sub__quitar" type="button" aria-label={`Quitar ${nombre}`} onClick={() => quitar(i)}>
                     <Icono nombre="quitar" />
                   </button>
                 </span>
@@ -111,6 +122,14 @@ export function EditorSubtareas({ subtareas, alCambiar }: Props) {
           })}
         </ol>
       )}
+      <AvisoAccion
+        texto={quitada ? `Quitaste «${quitada.fila.texto.trim()}».` : undefined}
+        acciones={quitada && !lleno ? [{ texto: "Deshacer", alActivar: deshacer }] : []}
+        alCerrar={() => {
+          setQuitada(null);
+          setEnfoque({ a: "agregar" });
+        }}
+      />
       <div className="editor-sub__pie">
         <Boton ref={ref("agregar")} variante="secundario" disabled={lleno} aria-describedby="subtareas-cuenta" onClick={() => agregarDespuesDe(subtareas.length - 1)}>
           <Icono nombre="mas" />

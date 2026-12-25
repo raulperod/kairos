@@ -32,14 +32,15 @@ export function DialogoEliminar({ serieId, titulo, conHistorial, puedeBorrarHist
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const conCasilla = !soloDefinitivo && conHistorial && puedeBorrarHistorial;
-  const boton = soloDefinitivo ? "Borrar definitivamente" : "Eliminar";
+  const conTodo = conCasilla && borrarHistorial;
+  const boton = soloDefinitivo ? "Borrar definitivamente" : conTodo ? "Eliminar y borrar historial" : "Eliminar";
 
   async function confirmar() {
     if (enviando) return;
     setEnviando(true);
     setError(null);
     try {
-      await eliminarSerie(serieId, soloDefinitivo || (conCasilla && borrarHistorial));
+      await eliminarSerie(serieId, soloDefinitivo || conTodo);
       alEliminar();
     } catch (causa) {
       const fallo = aErrorApi(causa);
@@ -102,7 +103,7 @@ export function DialogoEliminar({ serieId, titulo, conHistorial, puedeBorrarHist
         </Boton>
         <Boton ocupado={enviando} onClick={() => void confirmar()}>
           <Icono nombre="eliminar" />
-          {enviando ? "Eliminando…" : boton}
+          {enviando ? (conTodo ? "Borrando…" : "Eliminando…") : boton}
         </Boton>
       </div>
     </Modal>

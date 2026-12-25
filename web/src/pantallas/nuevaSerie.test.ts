@@ -46,7 +46,7 @@ describe("plazo en el formulario", () => {
 
   it("fuera de 1 a 31 o no entero", () => {
     for (const plazoDias of ["0", "x", "1.5", "32", "-2"]) {
-      expect(validar(valores({ regla: semanal, plazoDias }))).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días" });
+      expect(validar(valores({ regla: semanal, plazoDias }))).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días." });
     }
   });
 
@@ -57,13 +57,13 @@ describe("plazo en el formulario", () => {
 
   it("de una sola vez: la fecha límite no puede ser anterior al inicio ni pasar de 31 días", () => {
     expect(validar(valores({ fechaLimite: "2026-12-13" }))).toStrictEqual({ plazo_dias: "La fecha límite no puede ser anterior a la de inicio." });
-    expect(validar(valores({ fechaLimite: "2027-01-14" }))).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días" });
+    expect(validar(valores({ fechaLimite: "2027-01-14" }))).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días." });
     expect(validar(valores({ fechaLimite: "2027-01-13" }))).toStrictEqual({});
     expect(validar(valores({ fechaLimite: INICIO }))).toStrictEqual({});
   });
 
   it("días que el navegador no pudo leer (llegan vacíos): error, no 1", () => {
-    expect(validarLocal({ ...valores({ regla: semanal, plazoDias: "" }), duracionIlegible: false, plazoIlegible: true, plazoMaximo: 7 })).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días" });
+    expect(validarLocal({ ...valores({ regla: semanal, plazoDias: "" }), duracionIlegible: false, plazoIlegible: true, plazoMaximo: 7 })).toStrictEqual({ plazo_dias: "El plazo es de 1 a 31 días." });
   });
 
   it("de una sola vez no mira el campo de días (oculto)", () => {

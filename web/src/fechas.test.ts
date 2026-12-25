@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { diasDelMes, diasEntre, diaSemanaCorto, duracionTexto, fechaCorta, fechaLarga, fechaLargaConAnio, fechaSinAnio, fechaValida, hastaEnPalabras, sumarDias, textoAtraso, textoHasta, textoPlazo, textoVence, venceEnPalabras } from "./fechas";
+import { diasDelMes, diasEntre, diaSemanaCorto, duracionTexto, fechaCorta, fechaLarga, fechaLargaConAnio, fechaSinAnio, fechaValida, hastaEnPalabras, sumarDias, textoAtraso, textoHasta, textoPlazo, textoVence, venceEnPalabras, fechaCompleta } from "./fechas";
 
 // Sin @types/node: lo único que se usa de `process` es `env`.
 const entorno = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
@@ -105,5 +105,13 @@ describe("fechas", () => {
     expect(sumarDias("2028-03-01", -1)).toBe("2028-02-29");
     expect(sumarDias("2026-03-01", -1)).toBe("2026-02-28");
     expect(sumarDias("1970-01-01", 0)).toBe("1970-01-01");
+  });
+});
+
+describe("fechaCompleta", () => {
+  it("no acepta un año a medio teclear", () => {
+    for (const anio of ["0002", "0020", "0202"]) expect(fechaCompleta(`${anio}-11-01`)).toBe(false);
+    expect(fechaCompleta("2026-11-01")).toBe(true);
+    expect(fechaCompleta("")).toBe(false);
   });
 });

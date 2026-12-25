@@ -35,7 +35,7 @@ export function SecretoUnaVez({ titulo, valores, explicacion, advertencia, etiqu
   return (
     <Modal rol="dialog" idTitulo={`${id}-titulo`} idDescripcion={`${id}-explicacion`} focoInicial={encabezado}>
       <div className="secreto">
-        <h2 className="secreto__titulo" id={`${id}-titulo`} ref={encabezado} tabIndex={-1}>
+        <h2 className="secreto__titulo dialogo__titulo" id={`${id}-titulo`} ref={encabezado} tabIndex={-1}>
           {titulo}
         </h2>
         <div id={`${id}-explicacion`}>
@@ -52,7 +52,7 @@ export function SecretoUnaVez({ titulo, valores, explicacion, advertencia, etiqu
         ) : (
           <p className="secreto__valor">{valores[0]}</p>
         )}
-        <div className="secreto__acciones">
+        <div className="secreto__acciones dialogo__acciones">
           <BotonCopiar texto={valores.join("\n")} etiqueta={etiquetaCopiar} />
           <Boton onClick={alConfirmar}>{etiquetaConfirmar}</Boton>
         </div>

@@ -12,6 +12,16 @@
   --columna: var(--ancho-calendario);
 }
 
+/* Las medidas propias de estas vistas. */
+:root {
+  --cal-titulo-base: 16rem;
+  --agenda-riel: 3.75rem;
+  --mini-margen: 4.25rem;
+  --semana-cabeza-alto: 4.25rem;
+  --mes-celda-alto: 4.75rem;
+  --mes-celda-alto-amplio: 7rem;
+}
+
 /* ---------- Periodo y Anterior / Hoy / Siguiente ---------- */
 
 .cal-cabeza {
@@ -24,7 +34,7 @@
 }
 
 .cal-cabeza__titulo {
-  flex: 1 1 16rem;
+  flex: 1 1 var(--cal-titulo-base);
   font-size: var(--t-encabezado);
   font-weight: var(--peso-fuerte);
   letter-spacing: var(--espaciado-encabezado);
@@ -53,6 +63,35 @@
   font-weight: var(--peso-normal);
   letter-spacing: 0;
   color: var(--tinta-2);
+}
+
+/* El título es el disparador del selector de fecha. */
+.cal-cabeza__fecha {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--tactil);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* El campo solo presta su selector; se ve si toma el foco (navegador sin `showPicker`). */
+.cal-cabeza__entrada:not(:focus) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cal-mover [aria-current="date"] {
+  background: var(--impresa-tinte);
 }
 
 .cal-mover {
@@ -131,16 +170,54 @@
   background: transparent;
 }
 
-/* Nuevo: esqueleto de la charola mientras carga el periodo. */
+/* Esqueleto del periodo, con la forma de su vista para que la página no salte. */
 .cal-cargando {
   display: grid;
-  gap: var(--e-3);
-  padding: var(--e-5) var(--e-4);
 }
 
-/* Nuevo: el fallo de carga va justo bajo las pestañas. */
-.cal-fallo {
-  margin-top: 0;
+.cal-cargando__pieza {
+  display: flex;
+  align-items: center;
+  min-height: var(--mes-celda-alto);
+  padding: var(--e-2) var(--e-4);
+  border-bottom: var(--borde) solid var(--regla-suave);
+}
+
+.cal-cargando__pieza > .esqueleto__barra {
+  width: 100%;
+}
+
+.cal-cargando--mes {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.cal-cargando--mes .cal-cargando__pieza {
+  padding: var(--e-1);
+}
+
+@container app (min-width: 48rem) {
+  .cal-cargando--mes .cal-cargando__pieza {
+    min-height: var(--mes-celda-alto-amplio);
+  }
+}
+
+@container app (min-width: 64rem) {
+  .cal-cargando--semana {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  .cal-cargando--semana .cal-cargando__pieza {
+    min-height: var(--mes-celda-alto-amplio);
+    padding-inline: var(--e-2);
+  }
+}
+
+/* El aviso de un fallo se queda a la vista al desplazar. */
+.cal-alerta {
+  position: sticky;
+  top: var(--e-2);
+  z-index: var(--z-barra);
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
 /* ---------- Día: agenda por horas más "Sin hora" ---------- */
@@ -149,7 +226,9 @@
   display: grid;
 }
 
-.dia-cal__sin-hora {
+/* La regla va entre dos partes, no sobre la primera. */
+.dia-cal__sin-hora + .dia-cal__sin-hora,
+.dia-cal__sin-hora + .agenda {
   border-top: var(--borde) solid var(--regla);
 }
 
@@ -157,11 +236,7 @@
   border-top: 0;
 }
 
-/* Nuevo: sin nada con hora no hay agenda; "Sin hora" ocupa la charola. */
-.dia-cal--sin-agenda .dia-cal__sin-hora {
-  border-top: 0;
-}
-
+/* Ancho: la agenda a la izquierda y "Sin hora" (primera en el documento) a la derecha. */
 @container app (min-width: 64rem) {
   .dia-cal {
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
@@ -171,19 +246,20 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .dia-cal__sin-hora {
+  .dia-cal:not(.dia-cal--sin-agenda) > .agenda {
+    grid-area: 1 / 1;
     border-top: 0;
-    border-left: var(--borde) solid var(--regla);
   }
 
-  .dia-cal--sin-agenda .dia-cal__sin-hora {
-    border-left: 0;
+  .dia-cal:not(.dia-cal--sin-agenda) > .dia-cal__sin-hora {
+    grid-area: 1 / 2;
+    border-left: var(--borde) solid var(--regla);
   }
 }
 
 .agenda {
   display: grid;
-  grid-template-columns: 3.75rem minmax(0, 1fr);
+  grid-template-columns: var(--agenda-riel) minmax(0, 1fr);
   padding: var(--e-5) var(--e-3) var(--e-5) 0;
 }
 
@@ -271,6 +347,30 @@
   height: var(--jinete-alto);
   border-radius: 0 0 var(--radio-s) var(--radio-s);
   background: var(--cat);
+}
+
+/* Atrasada: la casilla con borde ámbar, como en las tiras. */
+.bloque--atrasada .casilla__caja {
+  border-color: var(--aviso-senal);
+}
+
+/* El bloque corto no tiene línea de hora: su estado y quién lo lleva van al final del título. */
+.bloque--con-margen {
+  grid-template-columns: var(--tactil) minmax(0, 1fr) auto;
+}
+
+.bloque__margen {
+  display: flex;
+  align-items: center;
+  gap: var(--e-1);
+  padding: var(--e-2) var(--e-2) 0 0;
+  font-size: var(--t-registro);
+  color: var(--tinta-2);
+  pointer-events: none;
+}
+
+.bloque__margen .sello {
+  padding: 0 var(--e-1);
 }
 
 .bloque--sin-categoria::before {
@@ -465,7 +565,7 @@
 .mini {
   position: relative;
   display: grid;
-  grid-template-columns: 4.25rem minmax(0, 1fr);
+  grid-template-columns: var(--mini-margen) minmax(0, 1fr);
   column-gap: var(--e-2);
   align-items: start;
   min-height: var(--tactil);
@@ -488,7 +588,7 @@
   content: "";
   position: absolute;
   top: calc(var(--borde) * -1);
-  left: calc(4.25rem + var(--e-3) + var(--e-2));
+  left: calc(var(--mini-margen) + var(--e-3) + var(--e-2));
   width: var(--jinete-ancho);
   height: var(--jinete-alto);
   border-radius: 0 0 var(--radio-s) var(--radio-s);
@@ -550,7 +650,8 @@
   font-size: var(--t-dato);
   font-weight: var(--peso-medio);
   line-height: var(--interlinea-fila);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .mini__estado {
@@ -605,7 +706,13 @@
   border-color: var(--aviso-senal);
 }
 
-@container app (min-width: 48rem) {
+/* Al desplazar a hoy (celular) queda un respiro arriba. */
+.semana__dia {
+  scroll-margin-top: var(--e-3);
+}
+
+/* Siete columnas solo donde cada una se lee. */
+@container app (min-width: 64rem) {
   .semana {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
@@ -619,7 +726,7 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 0;
-    min-height: 4.25rem;
+    min-height: var(--semana-cabeza-alto);
     padding: var(--e-3);
     border-bottom: var(--borde) solid var(--regla);
   }
@@ -734,7 +841,7 @@
   align-items: stretch;
   gap: var(--e-1);
   width: 100%;
-  min-height: 4.75rem;
+  min-height: var(--mes-celda-alto);
   padding: var(--e-1);
   border: 0;
   background: transparent;
@@ -769,7 +876,7 @@
   font-size: var(--t-registro);
   font-weight: var(--peso-fuerte);
   letter-spacing: var(--espaciado-registro);
-  line-height: 1.6;
+  line-height: var(--interlinea-texto);
   text-align: center;
 }
 
@@ -916,10 +1023,18 @@
 
 @container app (min-width: 48rem) {
   .mes__dia {
-    min-height: 7rem;
+    min-height: var(--mes-celda-alto-amplio);
     padding: var(--e-2);
   }
 
+  .glifo {
+    width: var(--icono-chico);
+    height: var(--icono-chico);
+  }
+}
+
+/* Las palabras de los contadores, donde caben junto a la cifra sin encimarse. */
+@container app (min-width: 60rem) {
   .cuenta-dia__palabra {
     display: inline;
   }
@@ -927,11 +1042,65 @@
   .cuenta-dia {
     font-size: var(--t-dato);
   }
+}
 
-  .glifo {
-    width: var(--icono-chico);
-    height: var(--icono-chico);
+/* En celular la palabra "Ausente" no cabe en la celda: va rayada, con su entrada en la leyenda (el
+   nombre de la celda ya lo dice). */
+.leyenda__rayado {
+  width: var(--e-4);
+  height: var(--e-4);
+  border: var(--borde) dashed var(--regla-fuerte);
+}
+
+.leyenda__rayado,
+.mes__dia.mes__dia--ausente {
+  background-image: repeating-linear-gradient(135deg, var(--regla) 0 var(--borde), transparent var(--borde) var(--e-2));
+}
+
+@container app (min-width: 48rem) {
+  .mes__dia.mes__dia--ausente {
+    background-image: none;
   }
+
+  .leyenda > .leyenda__ausente {
+    display: none;
+  }
+}
+
+@container app (max-width: 47.99rem) {
+  .mes .marca-ausente {
+    display: none;
+  }
+}
+
+/* A 320 px las siete celdas solo miden 44 px si la charola del Mes llega a las orillas. */
+@container app (max-width: 22rem) {
+  .cal-charola:has(> .mes) {
+    margin-inline: calc(var(--e-4) * -1);
+    border-inline: 0;
+    border-radius: 0;
+  }
+}
+
+/* Al tocar, cada cosa que se pulsa lo dice igual que los botones. */
+.pestanas__pestana,
+.mini,
+.mes__dia,
+.bloque,
+.cal-cabeza__fecha {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pestanas__pestana:active,
+.mini:active,
+.mes__dia:active,
+.bloque:has(a:active),
+.cal-cabeza__fecha:active {
+  background: var(--impresa-tinte);
+}
+
+.mes-lista section:first-child > .subgrupo {
+  border-top: 0;
 }
 
 /* "Ausente": los días de la ausencia de la persona del calendario, en palabra (no solo color). */
@@ -943,5 +1112,5 @@
   color: var(--tinta-2);
   font-size: var(--t-registro);
   font-weight: var(--peso-normal);
-  line-height: 1.6;
+  line-height: var(--interlinea-texto);
 }

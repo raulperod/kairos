@@ -7,17 +7,19 @@ import { Campo } from "../componentes/Campo";
 import { DialogoDescartar } from "../componentes/DialogoDescartar";
 import { type Volver, volverDe } from "../componentes/volver";
 import { fechaTecleada } from "../componentes/DialogoPosponer";
-import { motivoDelFallo } from "../componentes/EstadoVista";
+import { Cargando, Fallo } from "../componentes/EstadoVista";
 import { FormularioActividad, type GrupoFormulario } from "../componentes/FormularioActividad";
 import { Icono } from "../componentes/Icono";
 import { Nota } from "../componentes/Nota";
 import { useFoco } from "../componentes/useFoco";
+import { unirNombres } from "../componentes/aCargo";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import { useSesion } from "../sesion/ProveedorSesion";
+import { AvisoConflicto } from "./administracion/Suplencias";
 import { NoEncontrada } from "./DetalleActividad";
 import { fechasEnTexto } from "./detalle/fechasEnTexto";
 import { useDetalle } from "./detalle/useDetalle";
-import { cambiosToda, corteSinCambios, notaCorteACargo, pedidoCorte, valoresDeSerie } from "./edicionSerie";
+import { cambiosToda, corteSinCambios, fusionarEscrito, notaCorteACargo, pedidoCorte, valoresDeSerie } from "./edicionSerie";
 import type { Valores } from "./nuevaSerie";
 
 type Modo = "toda" | "desde";
@@ -34,8 +36,8 @@ const MODOS: Record<Modo, { titulo: string; texto: string }> = {
 };
 
 const SIN_CAMBIOS = "No hay cambios que guardar.";
-const CONFLICTO = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. Se cargó lo más reciente: revisa y vuelve a escribirlos.";
-const CONFLICTO_SIN_RECARGA = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. No se pudo cargar lo más reciente: vuelve al detalle e inténtalo de nuevo.";
+const CONFLICTO = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. Se cargó lo más reciente y lo que escribiste sigue aquí: revisa y vuelve a guardar.";
+const CONFLICTO_SIN_RECARGA = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. No se pudo cargar lo más reciente; lo que escribiste sigue aquí.";
 const FALTA_DESDE = "Indica desde qué fecha cambia.";
 
 /** La ruta del detalle de `serieId`, con la fecha con que se llegó si la hay. */
@@ -73,14 +75,7 @@ export function EditarActividad() {
         <div className="hoja">
           <h1 className="separador__pestana">Editar actividad</h1>
           <div className="hoja__tarjeta">
-            <p className="detalle__nota" role="status">
-              Cargando la actividad…
-            </p>
-            <div className="esqueleto editar__esqueleto" aria-hidden="true">
-              <span className="esqueleto__barra esqueleto__barra--titulo" />
-              <span className="esqueleto__barra esqueleto__barra--resumen" />
-              <span className="esqueleto__barra esqueleto__barra--corta" />
-            </div>
+            <Cargando texto="Cargando la actividad…" />
           </div>
         </div>
       </>
@@ -91,17 +86,7 @@ export function EditarActividad() {
     return (
       <>
         {volver}
-        <div className="fallo" role="alert">
-          <p className="fallo__titulo">
-            <Icono nombre="alerta" />
-            No se pudo cargar la actividad.
-          </p>
-          <p className="fallo__texto">{motivoDelFallo(carga.error)}</p>
-          <Boton onClick={() => void cargar(false)}>
-            <Icono nombre="reintentar" />
-            Reintentar
-          </Boton>
-        </div>
+        <Fallo titulo="No se pudo cargar la actividad." error={carga.error} alReintentar={() => void cargar(false)} />
       </>
     );
   }
@@ -154,10 +139,13 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
   const [desde, setDesde] = useState(unica ? serie.fecha_inicio : (desdeUrl ?? fechaDetalle ?? fechaDeHoy()));
   const [errorModo, setErrorModo] = useState<string | null>(null);
   const [errorDesde, setErrorDesde] = useState<string | null>(null);
-  // Tras un 409 el formulario se monta de nuevo con lo más reciente (sin cambiar de modo ni fecha).
+  // Tras un 409 el formulario se monta de nuevo con lo más reciente y, encima, lo que la persona
+  // había cambiado (sin cambiar de modo ni fecha).
   const [vuelta, setVuelta] = useState(0);
   // El aviso de un 409: con lo más reciente ya cargado, o sin poder cargarlo.
-  const [conflicto, setConflicto] = useState<string | null>(null);
+  const [conflicto, setConflicto] = useState<"recargado" | "sin-recarga" | null>(null);
+  // Lo que había antes del 409 y lo escrito encima.
+  const [previo, setPrevio] = useState<{ base: ReturnType<typeof valoresDeSerie>; escrito: Valores } | null>(null);
   const [sinCambios, setSinCambios] = useState(false);
   const [descartando, setDescartando] = useState(false);
   // La única región viva de la pantalla.
@@ -167,7 +155,9 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
   const escrito = useRef<Valores | null>(null);
 
   // Cada formulario arranca de la serie tal como está (sin nada de otro modo).
-  const { valores, idsServidor } = useMemo(() => valoresDeSerie(detalle), [detalle]);
+  const base = useMemo(() => valoresDeSerie(detalle), [detalle]);
+  const { valores, idsServidor } = base;
+  const recuperado = useMemo(() => (previo && modo ? fusionarEscrito(previo.base, previo.escrito, base, modo) : null), [previo, base, modo]);
 
   const hayCambios = () => {
     const v = escrito.current;
@@ -196,6 +186,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
     setPaso("elegir");
     setConflicto(null);
     setSinCambios(false);
+    setPrevio(null);
     escrito.current = null;
     enfocar(modo ?? "toda");
   }
@@ -203,6 +194,20 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
   function avisarSinCambios() {
     setSinCambios(true);
     setAnuncio(SIN_CAMBIOS);
+  }
+
+  /** Trae lo más reciente sin perder `v`; si no llega, lo escrito se queda como está. */
+  async function ponerAlDia(v: Valores) {
+    const antes = base;
+    const recargada = await recargar();
+    if (recargada) {
+      setPrevio({ base: antes, escrito: v });
+      setVuelta((n) => n + 1);
+    }
+    setSinCambios(false);
+    setConflicto(recargada ? "recargado" : "sin-recarga");
+    setAnuncio(recargada ? CONFLICTO : CONFLICTO_SIN_RECARGA);
+    enfocar("conflicto");
   }
 
   async function guardar(v: Valores) {
@@ -229,17 +234,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
       const error = aErrorApi(causa);
       // La fecha está fuera del formulario: su error se pinta junto a ella, con fechas legibles.
       if (error.estado === 422 && error.campo === "desde") return errorEnDesde(fechasEnTexto(error.mensaje, fechaDeHoy()));
-      if (error.estado === 409) {
-        const recargada = await recargar();
-        // Con lo más reciente, el formulario arranca de nuevo con ello; si no llegó, se queda lo escrito.
-        if (recargada) setVuelta((n) => n + 1);
-        const aviso = recargada ? CONFLICTO : CONFLICTO_SIN_RECARGA;
-        setSinCambios(false);
-        setConflicto(aviso);
-        setAnuncio(aviso);
-        enfocar("conflicto");
-        return;
-      }
+      if (error.estado === 409) return ponerAlDia(v);
       throw causa;
     }
   }
@@ -348,21 +343,29 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
       </div>
       {modo === "desde" && campoDesde}
       {conflicto && (
-        <div className="nota nota--cerrable" ref={refs("conflicto")} tabIndex={-1}>
-          <Icono nombre="info" />
-          <span>{conflicto}</span>
-          <Boton
-            variante="texto"
-            onClick={() => {
-              setConflicto(null);
-              enfocar("cambiar");
-            }}
-          >
-            Cerrar aviso
-          </Boton>
+        <div className="editar__conflicto" ref={refs("conflicto")} tabIndex={-1}>
+          {conflicto === "sin-recarga" ? (
+            <AvisoConflicto mensaje={CONFLICTO_SIN_RECARGA} alRecargar={() => void ponerAlDia(escrito.current ?? valores)} />
+          ) : (
+            <div className="alerta">
+              <Icono nombre="alerta" />
+              <p className="alerta__titulo">{CONFLICTO}</p>
+              <div className="alerta__texto">
+                {recuperado && recuperado.cambiados.length > 0 && <p>{`Mientras tanto cambiaron ${unirNombres(recuperado.cambiados)}.`}</p>}
+                <Boton
+                  variante="texto"
+                  onClick={() => {
+                    setConflicto(null);
+                    enfocar("cambiar");
+                  }}
+                >
+                  Cerrar aviso
+                </Boton>
+              </div>
+            </div>
+          )}
         </div>
       )}
-      {sinCambios && <Nota>{SIN_CAMBIOS}</Nota>}
     </>
   );
 
@@ -378,6 +381,8 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
         alEnviar={guardar}
         alCancelar={() => navegar(rutaDetalle(serie.id, fechaDetalle), { state: { volver } })}
         cabecera={cabecera}
+        valoresRecuperados={recuperado?.valores}
+        notaAcciones={sinCambios && <Nota>{SIN_CAMBIOS}</Nota>}
         categoriaGuardada={serie.categoria}
         aCargoGuardado={serie.a_cargo.tipo === "personas" ? serie.a_cargo.personas : undefined}
         inicioFijo={modo === "desde" ? desde : undefined}
@@ -403,7 +408,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
         <DialogoDescartar
           titulo="¿Descartar los cambios?"
           texto="Lo que cambiaste aquí todavía no se guardó. Si eliges otra cosa que cambiar, se pierde."
-          quedarse="Cancelar"
+          quedarse="Seguir aquí"
           descartar="Descartar cambios"
           alQuedarse={() => setDescartando(false)}
           alDescartar={volverAElegir}

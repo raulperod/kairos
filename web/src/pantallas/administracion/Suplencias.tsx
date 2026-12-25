@@ -5,7 +5,8 @@ import type { Persona } from "../../api/personas";
 import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { CampoSeleccion } from "../../componentes/Campo";
-import { motivoDelFallo } from "../../componentes/EstadoVista";
+import { DialogoDescartar } from "../../componentes/DialogoDescartar";
+import { Cargando, Fallo, motivoDelFallo } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { Nota } from "../../componentes/Nota";
 import { candidatas, periodoAusencia } from "./useAusencias";
@@ -42,6 +43,8 @@ interface Props {
   /** Las ausencias del equipo: quien tiene una aprobada encimada no puede suplir. */
   ausencias: Ausencia[];
   alGuardar(ausencia: Ausencia): void;
+  /** Abre el cuadro de rechazo (solo una solicitada). */
+  alRechazar(ausencia: Ausencia): void;
   /** Sin guardar; con la ausencia como quedó al último cargarla. */
   alVolver(ausencia: Ausencia): void;
 }
@@ -79,9 +82,13 @@ export function suplenciasVigentes(actividades: ActividadesDeAusencia["actividad
  * ya no es del equipo) se señala en su fila y arranca en "Pausada". Un 409 dice el mensaje de la
  * API y ofrece volver a cargar.
  */
-export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }: Props) {
+export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alRechazar, alVolver }: Props) {
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
   const [elecciones, setElecciones] = useState<Record<number, string>>({});
+  /** Las suplencias como llegaron, para saber si se perdería algo al volver. */
+  const cargadas = useRef<Record<number, string>>({});
+  const [descartando, setDescartando] = useState(false);
+  const [puestas, setPuestas] = useState("");
   const [atajo, setAtajo] = useState<string | null>(null);
   const [conflicto, setConflicto] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -101,14 +108,13 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
     try {
       const datos = await actividadesDeAusencia(ausencia.id);
       if (pedida !== ultima.current) return;
-      setElecciones(
-        Object.fromEntries(
-          datos.actividades.map((a) => {
-            const suplente = suplenteVigente(a, delEquipo.current);
-            return [a.serie_id, suplente === null ? PAUSADA : String(suplente)];
-          }),
-        ),
+      cargadas.current = Object.fromEntries(
+        datos.actividades.map((a) => {
+          const suplente = suplenteVigente(a, delEquipo.current);
+          return [a.serie_id, suplente === null ? PAUSADA : String(suplente)];
+        }),
       );
+      setElecciones(cargadas.current);
       setCarga({ estado: "lista", datos });
     } catch (causa) {
       const error = aErrorApi(causa);
@@ -133,6 +139,14 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
   const valorAtajo = atajo ?? (opciones[0] ? String(opciones[0].id) : PAUSADA);
   const nombreDe = (id: number) => equipo.find((p) => p.id === id)?.nombre ?? "La suplente";
   const editable = actual.estado === "solicitada" || actual.estado === "aprobada";
+
+  const cambiado = Object.entries(elecciones).some(([serie, valor]) => valor !== (cargadas.current[Number(serie)] ?? PAUSADA));
+
+  function ponerEnTodas(actividades: ActividadesDeAusencia["actividades"]) {
+    setElecciones(Object.fromEntries(actividades.map((a) => [a.serie_id, valorAtajo])));
+    const cuantas = actividades.length === 1 ? "1 actividad queda" : `${actividades.length} actividades quedan`;
+    setPuestas(valorAtajo === PAUSADA ? `${cuantas} en «Pausada».` : `${cuantas} con ${nombreDe(Number(valorAtajo))}.`);
+  }
 
   async function guardar() {
     if (carga.estado !== "lista" || enVuelo.current) return;
@@ -164,23 +178,10 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
       </h3>
       {actual.nota && <p className="ausencia-fila__nota">Nota: {actual.nota}</p>}
       {carga.estado === "cargando" && (
-        <p className="cargando">
-          <span className="cargando__giro" aria-hidden="true" />
-          Cargando sus actividades…
-        </p>
+        <Cargando texto="Cargando sus actividades…" />
       )}
       {carga.estado === "error" && (
-        <div className="fallo" role="alert">
-          <p className="fallo__titulo">
-            <Icono nombre="alerta" />
-            No se pudieron cargar sus actividades
-          </p>
-          <p className="fallo__texto">{motivoDelFallo(carga.error)}</p>
-          <Boton onClick={() => void cargar()}>
-            <Icono nombre="reintentar" />
-            Reintentar
-          </Boton>
-        </div>
+        <Fallo plano titulo="No se pudieron cargar sus actividades." error={carga.error} alReintentar={() => void cargar()} />
       )}
       {carga.estado === "lista" && !editable && <Nota>Esta ausencia ya no está pendiente ni vigente: no hay suplencias que elegir.</Nota>}
       {carga.estado === "lista" && editable && (
@@ -198,10 +199,14 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
                   ))}
                   <option value={PAUSADA}>Pausada</option>
                 </CampoSeleccion>
-                <Boton variante="secundario" onClick={() => setElecciones(Object.fromEntries(carga.datos.actividades.map((a) => [a.serie_id, valorAtajo])))}>
+                <Boton variante="secundario" onClick={() => ponerEnTodas(carga.datos.actividades)}>
                   Poner en todas
                 </Boton>
               </div>
+              <p className="campo__ayuda" role="status">
+                {puestas}
+              </p>
+              <p className="campo__ayuda">Pausada: no corre ni cuenta como atraso.</p>
               <ul className="lista" aria-label="Actividades de la ausencia">
                 {carga.datos.actividades.map((a) => {
                   const id = `suplente-${actual.id}-${a.serie_id}`;
@@ -256,14 +261,29 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
       <div className="formulario__acciones">
         {carga.estado === "lista" && editable && (
           <Boton ocupado={enviando} onClick={() => void guardar()}>
-            {enviando ? "Guardando…" : actual.estado === "solicitada" ? "Aprobar" : "Guardar"}
+            {enviando ? "Guardando…" : actual.estado === "solicitada" ? "Aprobar ausencia" : "Guardar"}
           </Boton>
         )}
-        <Boton variante="texto" disabled={enviando} onClick={() => alVolver(actual)}>
+        {carga.estado === "lista" && actual.estado === "solicitada" && (
+          <Boton variante="secundario" disabled={enviando} onClick={() => alRechazar(actual)}>
+            Rechazar
+          </Boton>
+        )}
+        <Boton variante="texto" disabled={enviando} onClick={() => (cambiado ? setDescartando(true) : alVolver(actual))}>
           <Icono nombre="izquierda" />
           Volver a las ausencias
         </Boton>
       </div>
+      {descartando && (
+        <DialogoDescartar
+          titulo="¿Salir sin guardar?"
+          texto="Las suplentes que elegiste se perderán."
+          quedarse="Seguir aquí"
+          descartar="Salir sin guardar"
+          alQuedarse={() => setDescartando(false)}
+          alDescartar={() => alVolver(actual)}
+        />
+      )}
     </div>
   );
 }

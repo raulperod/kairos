@@ -1,18 +1,21 @@
+import { Link } from "react-router-dom";
 import type { EntradaHistorial } from "../../api/actividades";
 import { Icono } from "../../componentes/Icono";
-import { fechaTecleada } from "../../componentes/DialogoPosponer";
 import { nombreDePila } from "../../componentes/aCargo";
+import type { Volver } from "../../componentes/volver";
 import { fechaSinAnio } from "../../fechas";
+import { fechaLegible } from "./fechasEnTexto";
 
 /** Cuántos registros trae como máximo la API. */
 const MAXIMO = 50;
 
 /**
- * El historial como bitácora: la fecha tecleada al margen y, en el cuerpo, si se pospuso, el
- * sello o el estado, "A tiempo" o "Tarde" en palabra, quién la completó, el comentario y el
- * motivo. Lo más reciente primero (como lo da la API).
+ * El historial como bitácora: la fecha tecleada al margen (la efectiva; la original, tachada,
+ * si se pospuso) y, en el cuerpo, desde cuándo se pospuso, el sello o el estado, "A tiempo" o
+ * "Tarde" en palabra, quién la completó, el comentario y el motivo. Cada renglón abre su fecha.
+ * Lo más reciente primero (como lo da la API).
  */
-export function Historial({ historial }: { historial: EntradaHistorial[] }) {
+export function Historial({ historial, ...contexto }: { historial: EntradaHistorial[] } & Contexto) {
   return (
     <section className="detalle__seccion" aria-labelledby="detalle-historial">
       <div className="detalle__seccion-cabeza">
@@ -26,7 +29,7 @@ export function Historial({ historial }: { historial: EntradaHistorial[] }) {
       ) : (
         <ol className="bitacora" aria-labelledby="detalle-historial">
           {historial.map((entrada) => (
-            <Registro key={entrada.fecha_original} entrada={entrada} />
+            <Registro key={entrada.fecha_original} entrada={entrada} {...contexto} />
           ))}
         </ol>
       )}
@@ -34,19 +37,29 @@ export function Historial({ historial }: { historial: EntradaHistorial[] }) {
   );
 }
 
-function Registro({ entrada }: { entrada: EntradaHistorial }) {
+interface Contexto {
+  serieId: number;
+  fechaHoy: string;
+  /** A dónde vuelve el detalle: se conserva al abrir otra fecha. */
+  volver: Volver;
+}
+
+function Registro({ entrada, serieId, fechaHoy, volver }: { entrada: EntradaHistorial } & Contexto) {
   const omitida = entrada.situacion === "omitida";
   return (
     <li className="bitacora__fila">
-      <time className="bitacora__fecha" dateTime={entrada.fecha_original}>
-        {fechaTecleada(entrada.fecha_original)}
-      </time>
+      <div className="bitacora__fecha">
+        <Link className="bitacora__enlace" to={`/actividad/${serieId}?fecha=${entrada.fecha_original}`} state={{ volver }}>
+          <time dateTime={entrada.fecha_efectiva}>{fechaLegible(entrada.fecha_efectiva, fechaHoy)}</time>
+        </Link>
+        {entrada.pospuesta && <s className="bitacora__antes">{fechaLegible(entrada.fecha_original, fechaHoy)}</s>}
+      </div>
       <div className="bitacora__cuerpo">
         {entrada.pospuesta && (
           <p className="anotacion">
             <Icono nombre="pospuesta" />
             <span className="anotacion__titulo">
-              <strong>Pospuesta</strong> al <time dateTime={entrada.fecha_efectiva}>{fechaTecleada(entrada.fecha_efectiva)}</time>
+              <strong>Pospuesta</strong> desde <time dateTime={entrada.fecha_original}>{fechaLegible(entrada.fecha_original, fechaHoy)}</time>
             </span>
             {/* Si además se omitió, el motivo es el de omitir y va abajo. */}
             {!omitida && entrada.motivo && <span>{entrada.motivo}</span>}

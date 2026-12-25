@@ -15,6 +15,7 @@ import "./estilos/cuenta.css";
 import "./estilos/detalle.css";
 import "./estilos/calendario.css";
 import "./estilos/seguimiento.css";
+import "./estilos/administracion.css";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

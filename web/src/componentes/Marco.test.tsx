@@ -69,7 +69,7 @@ describe("Marco", () => {
     const cuenta = await screen.findByRole("region", { name: "Tus datos" });
     expect(within(cuenta).getByText(YO.correo)).toBeInTheDocument();
     expect(within(cuenta).getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
-    expect(within(cuenta).getByRole("button", { name: /Usar tema/ })).toBeInTheDocument();
+    expect(within(cuenta).getByRole("combobox", { name: "Tema" })).toBeInTheDocument();
   });
 
   it("«Seguimiento» lleva a /seguimiento, queda marcado también en Estadísticas, y ahí está el selector de alcance", async () => {
@@ -107,7 +107,7 @@ describe("Marco", () => {
     const sesion = await screen.findByRole("region", { name: "Tus datos" });
     expect(within(sesion).getByRole("link", { name: "Administración" })).toHaveAttribute("href", "/administracion");
     expect(within(sesion).getByText(YO.nombre)).toBeInTheDocument();
-    expect(within(sesion).getByRole("button", { name: /Usar tema/ })).toBeInTheDocument();
+    expect(within(sesion).getByRole("combobox", { name: "Tema" })).toBeInTheDocument();
     expect(within(sesion).getByRole("button", { name: "Cerrar sesión" })).toBeInTheDocument();
   });
 

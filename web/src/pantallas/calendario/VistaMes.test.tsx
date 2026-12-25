@@ -142,7 +142,7 @@ describe("Calendario: Mes", () => {
     const casilla = within(lista).getByRole("checkbox", { name: /Renovar la licencia/ });
     await usuario.click(casilla);
     await waitFor(() => expect(casilla).not.toBeChecked());
-    expect(screen.getByRole("status")).toHaveTextContent("Algo falló");
+    expect((document.querySelector('p[role="status"]') as HTMLElement)).toHaveTextContent("Algo falló");
     expect(within(lista).getByText(/Algo falló/)).toBeInTheDocument();
     expect(celda("miércoles 11 de noviembre: 3 hechas, 1 atrasada")).toBeInTheDocument();
   });

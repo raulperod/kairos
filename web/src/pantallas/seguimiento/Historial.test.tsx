@@ -281,6 +281,7 @@ describe("Seguimiento › Historial", () => {
     const dias = within(charola()).getAllByRole("region");
     expect(dias).toHaveLength(2);
     expect(dias[0]).toHaveAccessibleName("Martes 17 de noviembre · Hoy, 2 fechas");
+    expect(within(dias[0]).getByText("2 fechas")).toBeInTheDocument();
     expect(dias[1]).toHaveAccessibleName("Lunes 16 de noviembre, 4 fechas");
     expect(screen.getByRole("status")).toHaveTextContent("6 fechas de actividad");
 

@@ -113,6 +113,8 @@
   --barra-superior: 3.5rem;
   --ancho-lectura: 46rem;
   --ancho-acceso: 24rem;
+  --ancho-dialogo: 28rem;
+  --ancho-menu: 13.5rem;
   --ancho-calendario: 76rem;   /* Semana y Mes: siete columnas que se leen sin cortar */
   --hora-alto: 5.5rem;        /* Día: alto de una hora en la agenda (30 min = 44 px) */
   --ancho-boton-codigo: 12ch;

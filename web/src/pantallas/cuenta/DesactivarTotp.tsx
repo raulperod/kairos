@@ -25,7 +25,7 @@ export function DesactivarTotp({ alDesactivar, alCancelar }: { alDesactivar(yo: 
     evento.preventDefault();
     if (enVuelo.current) return;
     if (!contrasena) {
-      mostrarErrores({ contrasena: "Escribe tu contraseña actual" });
+      mostrarErrores({ contrasena: "Escribe tu contraseña actual." });
       return enfocar("contrasena");
     }
     enVuelo.current = true;
@@ -55,6 +55,7 @@ export function DesactivarTotp({ alDesactivar, alCancelar }: { alDesactivar(yo: 
         ref={refs("contrasena")}
         etiqueta="Tu contraseña actual"
         type="password"
+        mostrable
         autoComplete="current-password"
         ayuda="Al entrar ya no se te pedirá el código."
         value={contrasena}

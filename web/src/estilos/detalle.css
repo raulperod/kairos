@@ -5,6 +5,11 @@
  * Usa solo las variables de tokens.css.
  */
 
+:root {
+  --detalle-titulo-base: 14rem;
+  --pausa-fechas-base: 14rem;
+}
+
 /* ---------- Volver ---------- */
 
 .volver {
@@ -62,6 +67,20 @@
   background: var(--cat);
 }
 
+/* El título y, a su lado, "Editar". */
+.detalle__titulo-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2) var(--e-3);
+}
+
+.detalle__titulo-fila > .detalle__titulo {
+  flex: 1 1 var(--detalle-titulo-base);
+  min-width: 0;
+}
+
 .detalle__titulo {
   font-size: var(--t-resumen);
   font-weight: var(--peso-fuerte);
@@ -75,6 +94,18 @@
    en línea; aquí va por clase, sin estilos en línea por la CSP). */
 .editar__titulo {
   font-size: var(--t-encabezado);
+}
+
+/* La ficha bajo la tarjeta de la fecha. */
+.detalle__ficha {
+  margin-top: var(--e-6);
+}
+
+/* Las fechas que abren su detalle, con área de toque completa. */
+.detalle__fecha {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tactil);
 }
 
 .ficha-datos {
@@ -150,9 +181,9 @@
   overflow-wrap: anywhere;
 }
 
-/* Nuevo: el fallo de una acción del detalle (pausas, la ocurrencia), junto a ella, con icono y
-   palabra; mismo trazo que el aviso de una fila de Hoy. */
-.detalle__aviso {
+/* El fallo de una acción, junto a ella, con icono y palabra; mismo trazo que el aviso de una
+   fila de Hoy. */
+.error-en-linea {
   display: flex;
   align-items: flex-start;
   gap: var(--e-1);
@@ -162,7 +193,7 @@
   color: var(--peligro);
 }
 
-.detalle__aviso .icono {
+.error-en-linea .icono {
   margin-top: var(--borde);
 }
 
@@ -238,6 +269,7 @@
 }
 
 .bitacora__fila {
+  position: relative;
   display: grid;
   grid-template-columns: var(--registro-ancho) minmax(0, 1fr);
   column-gap: var(--e-3);
@@ -255,6 +287,41 @@
   letter-spacing: var(--espaciado-registro);
   line-height: var(--interlinea-texto);
   color: var(--tinta-2);
+}
+
+/* Todo el renglón abre su fecha. */
+.bitacora__enlace {
+  display: block;
+  color: inherit;
+}
+
+.bitacora__enlace::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.bitacora__enlace:focus-visible {
+  outline: none;
+}
+
+.bitacora__enlace:focus-visible::after {
+  outline: var(--borde-foco) solid var(--foco);
+  outline-offset: calc(var(--borde-foco) * -1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bitacora__fila:hover {
+    background: var(--impresa-tinte);
+  }
+}
+
+.bitacora__fila:active {
+  background: var(--impresa-tinte);
+}
+
+.bitacora__antes {
+  display: block;
 }
 
 .bitacora__cuerpo {
@@ -291,7 +358,7 @@
 }
 
 .pausa__fechas {
-  flex: 1 1 14rem;
+  flex: 1 1 var(--pausa-fechas-base);
   font-family: var(--fuente-registro);
   font-size: var(--t-registro);
   letter-spacing: var(--espaciado-registro);
