@@ -161,6 +161,43 @@ describe("MCP: cumplimiento del equipo", () => {
     expect((await errorDe(inexistente)).mensaje).toBe(NO_EXISTE);
   }, LENTA);
 
+  it("admin con un nombre repetido recibe la lista de esos; el id gana a un nombre numérico", async () => {
+    const [admin] = await personas([{ rol: "admin", nombre: "Admin Repetidos" }]);
+    const repetido = `Repetido ${SUFIJO}`;
+    const a = sembrarEquipo(repetido);
+    const b = sembrarEquipo(repetido.toUpperCase());
+    const r = await cumplimiento(admin, { equipo: repetido });
+    expect(r.status).toBe(200);
+    const cuerpo = await r.json();
+    expect(Object.keys(cuerpo)).toEqual(["equipos"]);
+    expect(cuerpo.equipos.map((e: { id: number }) => e.id).sort((x: number, y: number) => x - y)).toEqual(
+      [a, b].sort((x, y) => x - y),
+    );
+    // Un equipo que se llama como el id de otro: pedir ese número da el del id.
+    const numerico = sembrarEquipo(String(a));
+    const porId = await cumplimiento(admin, { equipo: String(a) });
+    expect(porId.status).toBe(200);
+    const c: Cumplimiento = await porId.json();
+    expect(c.equipo.id).toBe(a);
+    expect(c.equipo.id).not.toBe(numerico);
+  }, LENTA);
+
+  it("con equipo, un usuario distinto en la consulta → 404 de la guardia", async () => {
+    const e = await equipoConSeries("Usuario");
+    const consultas: Record<string, string>[] = [
+      { usuario: String(e.uno.id) },
+      { equipo: String(e.equipo), usuario: String(e.uno.id) },
+    ];
+    for (const consulta of consultas) {
+      const r = await cumplimiento(e.jefa, consulta);
+      expect(r.status, JSON.stringify(consulta)).toBe(404);
+      expect(await errorDe(r)).not.toEqual({ codigo: "no_encontrado", mensaje: NO_EXISTE });
+    }
+    // Su propio id no estorba.
+    const propio = await cumplimiento(e.jefa, { equipo: String(e.equipo), usuario: String(e.jefa.id) });
+    expect(propio.status).toBe(200);
+  });
+
   it("miembro_recibe_403, también uno que cubre como suplente en otro equipo", async () => {
     const e = await equipoConSeries("Miembro");
     // Otra jefa y su titular, que se ausenta y la cubre `e.uno`.

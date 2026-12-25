@@ -157,6 +157,70 @@ fn admin_elige_cualquier_equipo_o_recibe_la_lista() {
     }
 }
 
+/// Nombres repetidos (`equipos.nombre` no es único) y un nombre que es el id de otro equipo.
+fn equipos_ambiguos() -> Vec<EquipoBreve> {
+    vec![
+        equipo(5, "7"),
+        equipo(4, "Soporte"),
+        equipo(6, "soporte"),
+        equipo(7, "Ventas"),
+    ]
+}
+
+#[test]
+fn admin_con_nombre_repetido_recibe_solo_los_que_coinciden() {
+    match elegir_equipo(Rol::Admin, None, Some("SOPORTE"), &equipos_ambiguos()) {
+        Ok(Eleccion::Lista(lista)) => {
+            assert_eq!(lista, vec![equipo(4, "Soporte"), equipo(6, "soporte")]);
+        }
+        otro => panic!("se esperaba la lista de los que coinciden: {otro:?}"),
+    }
+    // Por id, el que es, aunque su nombre se repita.
+    let e = elegido(elegir_equipo(
+        Rol::Admin,
+        None,
+        Some("6"),
+        &equipos_ambiguos(),
+    ));
+    assert_eq!(e, equipo(6, "soporte"));
+}
+
+#[test]
+fn el_id_gana_a_un_nombre_numerico() {
+    // «7» es el id de Ventas y el nombre del equipo 5: gana el id.
+    let e = elegido(elegir_equipo(
+        Rol::Admin,
+        None,
+        Some("7"),
+        &equipos_ambiguos(),
+    ));
+    assert_eq!(e, equipo(7, "Ventas"));
+    // Un número que no es id de ninguno se busca como nombre.
+    let lista = vec![equipo(5, "42"), equipo(7, "Ventas")];
+    let e = elegido(elegir_equipo(Rol::Admin, None, Some("42"), &lista));
+    assert_eq!(e, equipo(5, "42"));
+    // El jefe del equipo 5 («7») que pide «7» pide el id 7, que no es suyo.
+    assert_eq!(
+        elegir_equipo(Rol::Jefe, Some(5), Some("7"), &equipos_ambiguos()).unwrap_err(),
+        ErrorCumplimiento::NoExiste
+    );
+    // Y por su id o por un nombre que coincide con el suyo, solo el suyo.
+    let e = elegido(elegir_equipo(
+        Rol::Jefe,
+        Some(5),
+        Some("5"),
+        &equipos_ambiguos(),
+    ));
+    assert_eq!(e.id, 5);
+    let e = elegido(elegir_equipo(
+        Rol::Jefe,
+        Some(4),
+        Some("soporte"),
+        &equipos_ambiguos(),
+    ));
+    assert_eq!(e, equipo(4, "Soporte"));
+}
+
 #[test]
 fn miembro_solo_jefes() {
     for pedido in [None, Some("Equipo Soporte"), Some("1")] {

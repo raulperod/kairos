@@ -5,12 +5,13 @@
 //! mismas [`Estadisticas`] que Seguimiento.
 
 use super::estadisticas::{Estadisticas, Resumen};
+use super::filtros::DIAS_MAXIMOS_SEGUIMIENTO;
 use crate::permisos::Rol;
 use chrono::{Datelike, Days, NaiveDate};
 use serde::Serialize;
 
-/// Días del periodo como máximo, contando ambos extremos (como Seguimiento).
-pub const DIAS_MAXIMOS_CUMPLIMIENTO: i64 = 366;
+/// Días del periodo como máximo, contando ambos extremos: los mismos que Seguimiento.
+pub const DIAS_MAXIMOS_CUMPLIMIENTO: i64 = DIAS_MAXIMOS_SEGUIMIENTO;
 /// 422 con `hasta` y sin `desde`.
 pub const MENSAJE_SIN_DESDE: &str = "Indica también desde.";
 /// 422 con `desde` posterior a `hasta`.
@@ -104,10 +105,13 @@ fn lunes_de(dia: NaiveDate) -> NaiveDate {
 }
 
 /// Elige el equipo según el rol. `pedido` es un id o un nombre (sin distinguir mayúsculas ni
-/// espacios a los lados; vacío es como no pedir). `equipos` viene ordenado por nombre.
+/// espacios a los lados; vacío es como no pedir). `equipos` viene ordenado por nombre. Primero
+/// el id: si `pedido` es un número y hay un equipo con ese id, es ese, aunque otro se llame
+/// así; si no, por nombre, que puede repetirse (`equipos.nombre` no es único).
 ///
 /// - Jefe: su equipo; pedir otro (o uno inexistente) es `NoExiste`, igual que no tener equipo.
-/// - Administración: el equipo pedido; sin pedido, la lista de todos.
+/// - Administración: el equipo pedido; si el nombre lo tienen varios, la lista solo de esos;
+///   sin pedido, la lista de todos.
 /// - Miembro: `SoloJefes`, pida lo que pida.
 pub fn elegir_equipo(
     rol: Rol,
@@ -122,27 +126,43 @@ pub fn elegir_equipo(
             let propio = equipo_propio
                 .and_then(|id| equipos.iter().find(|e| e.id == id))
                 .ok_or(ErrorCumplimiento::NoExiste)?;
-            match pedido {
-                Some(p) if !coincide(propio, p) => Err(ErrorCumplimiento::NoExiste),
-                _ => Ok(Eleccion::Equipo(propio.clone())),
+            match pedido.map(|p| coincidencias(equipos, p)) {
+                None => Ok(Eleccion::Equipo(propio.clone())),
+                Some(hallados) if hallados.iter().any(|e| e.id == propio.id) => {
+                    Ok(Eleccion::Equipo(propio.clone()))
+                }
+                Some(_) => Err(ErrorCumplimiento::NoExiste),
             }
         }
         Rol::Admin => match pedido {
             None => Ok(Eleccion::Lista(equipos.to_vec())),
-            Some(p) => equipos
-                .iter()
-                .find(|e| coincide(e, p))
-                .map(|e| Eleccion::Equipo(e.clone()))
-                .ok_or(ErrorCumplimiento::NoExiste),
+            Some(p) => {
+                let mut hallados = coincidencias(equipos, p);
+                match hallados.len() {
+                    0 => Err(ErrorCumplimiento::NoExiste),
+                    1 => Ok(Eleccion::Equipo(hallados.remove(0))),
+                    _ => Ok(Eleccion::Lista(hallados)),
+                }
+            }
         },
     }
 }
 
-/// `true` si `pedido` (ya sin espacios a los lados) es el id del equipo o su nombre sin
-/// distinguir mayúsculas.
-fn coincide(equipo: &EquipoBreve, pedido: &str) -> bool {
-    pedido.parse::<i64>().is_ok_and(|id| id == equipo.id)
-        || equipo.nombre.trim().to_lowercase() == pedido.to_lowercase()
+/// Los equipos que corresponden a `pedido` (ya sin espacios a los lados), en el orden de
+/// `equipos`: el del id si `pedido` es el id de alguno; si no, los que se llaman así sin
+/// distinguir mayúsculas (ninguno, uno o varios).
+fn coincidencias(equipos: &[EquipoBreve], pedido: &str) -> Vec<EquipoBreve> {
+    if let Ok(id) = pedido.parse::<i64>()
+        && let Some(equipo) = equipos.iter().find(|e| e.id == id)
+    {
+        return vec![equipo.clone()];
+    }
+    let pedido = pedido.to_lowercase();
+    equipos
+        .iter()
+        .filter(|e| e.nombre.trim().to_lowercase() == pedido)
+        .cloned()
+        .collect()
 }
 
 /// Respuesta solo con cifras a partir de las estadísticas del equipo: deja fuera rachas,

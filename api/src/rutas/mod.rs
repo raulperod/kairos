@@ -354,8 +354,8 @@ async fn guardias(req: &Request, env: &Env) -> (Resultado<DatosRuta>, Option<Reg
 
 /// Modo interno MCP, en orden: secreto (si no, 404) → ruta de la lista cerrada (si no, 404) →
 /// conexión vigente del usuario con el scope (si no, 401) → la consulta solo pide lo del dueño,
-/// sin `equipo` ni otro `usuario` (si no, 404; salvo [`RUTA_MCP_CUMPLIMIENTO`], que autoriza el
-/// equipo ella misma y solo devuelve cifras) → usuario activo y no restringido (si no, 401)
+/// sin `equipo` ni otro `usuario` (si no, 404; [`RUTA_MCP_CUMPLIMIENTO`] admite `equipo`, que
+/// autoriza ella misma y solo devuelve cifras, pero no otro `usuario`) → usuario activo y no restringido (si no, 401)
 /// → límites diarios (si no, 429). Sin Access, cookie ni comprobación de `Origin`.
 async fn guardias_mcp(
     req: &Request,
@@ -378,7 +378,7 @@ async fn guardias_mcp(
         Err(error) => return (Err(error), None),
     };
     let ahora_ms = guardia::ahora_ms(req, env);
-    let datos = if ruta == RUTA_MCP_CUMPLIMIENTO || consulta_propia(req, llamada.usuario_id) {
+    let datos = if consulta_propia(req, &ruta, llamada.usuario_id) {
         guardia::contexto_mcp(env, &bd, &llamada, permiso, ahora_ms)
             .await
             .map(DatosRuta::Sesion)
@@ -394,13 +394,16 @@ async fn guardias_mcp(
 }
 
 /// `true` si la consulta de la URL no pide `equipo` ni un `usuario` distinto de `usuario_id`.
-fn consulta_propia(req: &Request, usuario_id: i64) -> bool {
+/// En [`RUTA_MCP_CUMPLIMIENTO`] se admite `equipo` (lo autoriza la ruta), pero no lo demás.
+fn consulta_propia(req: &Request, ruta: &str, usuario_id: i64) -> bool {
     req.url().is_ok_and(|url| {
         let pares = url.query_pairs().collect::<Vec<_>>();
-        mcp::consulta_propia(
-            pares.iter().map(|(c, v)| (c.as_ref(), v.as_ref())),
-            usuario_id,
-        )
+        let pares = pares.iter().map(|(c, v)| (c.as_ref(), v.as_ref()));
+        if ruta == RUTA_MCP_CUMPLIMIENTO {
+            mcp::consulta_propia_salvo_equipo(pares, usuario_id)
+        } else {
+            mcp::consulta_propia(pares, usuario_id)
+        }
     })
 }
 

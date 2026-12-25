@@ -431,6 +431,38 @@ describe("MCP: posponer, omitir y comentar", () => {
     expect(await web.json()).not.toHaveProperty("comentario_anterior");
   });
 
+  it("completar con comentario devuelve comentario_anterior; con comentario en blanco no borra el que hay", async () => {
+    const [p] = await personas([{}]);
+    const s = await crearSerie(p, diaria(tituloUnico("Completar con nota")));
+    const c = sembrarConexion(p.id);
+    expect((await resolver(p, s.id, "2026-11-10", { accion: "comentar", comentario: "A", version: 0 })).status).toBe(200);
+    const completar = (fecha: string, extra: Record<string, unknown>) =>
+      mcp(p.id, c, "completar_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/${fecha}`, {
+        accion: "completar",
+        ...extra,
+      });
+    // En blanco es como no mandarlo: completa y conserva el comentario, sin comentario_anterior.
+    for (const blanco of ["", "   "]) {
+      const r = await completar("2026-11-10", { comentario: blanco });
+      expect(r.status, JSON.stringify(blanco)).toBe(200);
+      const item = (await r.json()) as Item;
+      expect(item).toMatchObject({ situacion: "completada", comentario: "A" });
+      expect(item).not.toHaveProperty("comentario_anterior");
+    }
+    expect(comentarioGuardado(s.id, "2026-11-10")).toBe("A");
+    // Con texto lo reemplaza y la respuesta trae el que había.
+    const r = await completar("2026-11-10", { comentario: "B" });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ comentario: "B", comentario_anterior: "A" });
+    expect(comentarioGuardado(s.id, "2026-11-10")).toBe("B");
+    // Sin fila previa, el anterior es null; sin comentario, la respuesta no lo trae.
+    const nueva = await completar("2026-11-09", { comentario: "Primera" });
+    expect(await nueva.json()).toMatchObject({ comentario: "Primera", comentario_anterior: null });
+    const sola = await completar("2026-11-08", {});
+    expect(sola.status).toBe(200);
+    expect(await sola.json()).not.toHaveProperty("comentario_anterior");
+  });
+
   it("omitir con la cabecera de completar_pendiente → 422 en accion", async () => {
     const [p] = await personas([{}]);
     const s = await crearSerie(p, diaria(tituloUnico("Cabecera cruzada")));

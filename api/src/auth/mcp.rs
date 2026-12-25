@@ -170,6 +170,37 @@ pub fn accion_admitida(herramienta: &str, cuerpo: &Value) -> Result<(), &'static
     Ok(())
 }
 
+/// El cuerpo sin `comentario` si es un texto en blanco: desde la IA un comentario vacío nunca
+/// borra (las IA suelen mandar `""` en un campo opcional), así que completar lo trata como
+/// ausente y conserva el que había. Va después de [`accion_admitida`], que ya rechazó comentar
+/// sin texto. Con texto, `null` u otro tipo se deja igual.
+pub fn sin_comentario_en_blanco(mut cuerpo: Value) -> Value {
+    if let Value::Object(campos) = &mut cuerpo
+        && campos
+            .get("comentario")
+            .and_then(Value::as_str)
+            .is_some_and(|texto| texto.trim().is_empty())
+    {
+        campos.remove("comentario");
+    }
+    cuerpo
+}
+
+/// `true` si la respuesta del MCP lleva `comentario_anterior` (el texto que había, o `null`):
+/// al comentar y al completar con un comentario con texto, porque los dos reemplazan el que
+/// había y la IA debe poder decirlo (o rehacerlo).
+pub fn trae_comentario_anterior(cuerpo: &Value) -> bool {
+    let con_texto = cuerpo
+        .get("comentario")
+        .and_then(Value::as_str)
+        .is_some_and(|texto| !texto.trim().is_empty());
+    match cuerpo.get("accion").and_then(Value::as_str) {
+        Some("comentar") => true,
+        Some("completar") => con_texto,
+        _ => false,
+    }
+}
+
 /// El campo `regla_*` del cuerpo al que se atribuye el error, si viene alguno (aunque sea
 /// `null`): `regla_tipo` si viene; si no, el primero.
 pub fn campo_de_regla(cuerpo: &Value) -> Option<String> {
@@ -233,6 +264,19 @@ pub fn consulta_propia<'a>(
         "usuario" => valor.parse::<i64>().is_ok_and(|id| id == usuario_id),
         _ => true,
     })
+}
+
+/// [`consulta_propia`] sin contar `equipo`: la de `GET /api/mcp/cumplimiento`, que autoriza el
+/// equipo ella misma. Un `usuario` distinto del dueño (o cualquier otra restricción de
+/// [`consulta_propia`]) sigue sin valer.
+pub fn consulta_propia_salvo_equipo<'a>(
+    pares: impl IntoIterator<Item = (&'a str, &'a str)>,
+    usuario_id: i64,
+) -> bool {
+    consulta_propia(
+        pares.into_iter().filter(|(clave, _)| *clave != "equipo"),
+        usuario_id,
+    )
 }
 
 /// Scope OAuth que concede `p`.
@@ -763,6 +807,74 @@ mod pruebas {
                 Err(MENSAJE_COMENTARIO),
                 "{cuerpo}"
             );
+        }
+    }
+
+    #[test]
+    fn un_comentario_en_blanco_no_borra() {
+        // Cualquier acción del MCP: el comentario en blanco se quita, como si no viniera.
+        for (antes, despues) in [
+            (
+                json!({ "accion": "completar", "comentario": "" }),
+                json!({ "accion": "completar" }),
+            ),
+            (
+                json!({ "accion": "completar", "comentario": " \n\t " }),
+                json!({ "accion": "completar" }),
+            ),
+            (
+                json!({ "accion": "omitir", "motivo": "x", "comentario": "  " }),
+                json!({ "accion": "omitir", "motivo": "x" }),
+            ),
+        ] {
+            assert_eq!(sin_comentario_en_blanco(antes.clone()), despues, "{antes}");
+        }
+        // Con texto, `null` u otro tipo, se deja: lo decide la validación de siempre.
+        for cuerpo in [
+            json!({ "accion": "completar", "comentario": "Listo" }),
+            json!({ "accion": "completar", "comentario": null }),
+            json!({ "accion": "completar", "comentario": 5 }),
+            json!({ "accion": "completar" }),
+            json!("completar"),
+        ] {
+            assert_eq!(sin_comentario_en_blanco(cuerpo.clone()), cuerpo);
+        }
+    }
+
+    #[test]
+    fn la_consulta_del_cumplimiento_admite_equipo_pero_no_otro_usuario() {
+        assert!(consulta_propia_salvo_equipo([("equipo", "3")], 7));
+        assert!(consulta_propia_salvo_equipo(
+            [
+                ("equipo", "Ventas"),
+                ("desde", "2026-11-10"),
+                ("usuario", "7")
+            ],
+            7
+        ));
+        assert!(!consulta_propia_salvo_equipo([("usuario", "8")], 7));
+        assert!(!consulta_propia_salvo_equipo(
+            [("equipo", "3"), ("usuario", "8")],
+            7
+        ));
+    }
+
+    #[test]
+    fn comentario_anterior_al_comentar_y_al_completar_con_comentario() {
+        for cuerpo in [
+            json!({ "accion": "comentar", "comentario": "Listo" }),
+            json!({ "accion": "completar", "comentario": "Listo" }),
+        ] {
+            assert!(trae_comentario_anterior(&cuerpo), "{cuerpo}");
+        }
+        for cuerpo in [
+            json!({ "accion": "completar" }),
+            json!({ "accion": "completar", "comentario": null }),
+            json!({ "accion": "completar", "comentario": "  " }),
+            json!({ "accion": "reabrir" }),
+            json!({ "accion": "omitir", "motivo": "x" }),
+        ] {
+            assert!(!trae_comentario_anterior(&cuerpo), "{cuerpo}");
         }
     }
 

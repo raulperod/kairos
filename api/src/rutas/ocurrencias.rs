@@ -27,7 +27,8 @@ use worker::{D1Database, Request, Response, RouteContext};
 /// nueva (422). La escritura vuelve a exigir la versión y que la serie siga como se cargó (409 si
 /// otra petición ganó entre medias, o cortó, terminó o borró la serie). En modo MCP, antes del
 /// cuerpo: solo la acción de la herramienta (422 en `accion`; comentar sin texto, 422 en
-/// `comentario`) y, sin `version`, la vigente. Al comentar por el MCP, la respuesta trae además
+/// `comentario`), un `comentario` en blanco se quita (nunca borra) y, sin `version`, la vigente.
+/// Al comentar, o al completar con comentario, por el MCP, la respuesta trae además
 /// `comentario_anterior` (texto o `null`).
 pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
@@ -44,9 +45,12 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
             };
             return Err(validacion(mensaje, campo));
         }
+        // Un comentario en blanco nunca borra el que hay: se trata como ausente.
+        cuerpo = mcp::sin_comentario_en_blanco(cuerpo);
         let vigente = cargada.ocurrencia.as_ref().map_or(0, |o| o.version);
         cuerpo = mcp::con_version_vigente(cuerpo, vigente);
     }
+    let anterior_en_respuesta = contexto.mcp.is_some() && mcp::trae_comentario_anterior(&cuerpo);
     let pedido = actividades::pedido_ocurrencia(&cuerpo)?;
     actividades::decidir(
         &pedido,
@@ -74,11 +78,9 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     .ok_or(ErrorApi::Conflicto)?;
     // Las marcas de hechas no cambian (una fila nueva no tiene ninguna).
     let mut item = item_json(&ctx, contexto, &cargada, &escrita, &cargada.hechas, fecha)?;
-    // Comentar reemplaza: la IA recibe lo que había para poder decirlo (o rehacerlo).
-    if contexto.mcp.is_some()
-        && matches!(pedido.accion, actividades::Accion::Comentar)
-        && let Value::Object(campos) = &mut item
-    {
+    // Comentar, y completar con comentario, reemplazan: la IA recibe lo que había para poder
+    // decirlo (o rehacerlo).
+    if anterior_en_respuesta && let Value::Object(campos) = &mut item {
         let anterior = cargada
             .ocurrencia
             .as_ref()
@@ -128,9 +130,12 @@ async fn marcar(
     let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
     let mut cuerpo = leer_cuerpo(&mut req).await?;
     if contexto.mcp.is_some() {
+        // Un comentario en blanco nunca borra el que hay: se trata como ausente.
+        cuerpo = mcp::sin_comentario_en_blanco(cuerpo);
         let vigente = cargada.ocurrencia.as_ref().map_or(0, |o| o.version);
         cuerpo = mcp::con_version_vigente(cuerpo, vigente);
     }
+    let anterior_en_respuesta = contexto.mcp.is_some() && mcp::trae_comentario_anterior(&cuerpo);
     let pedido = actividades::pedido_subtarea(&cuerpo)?;
     if !cargada.subtareas.iter().any(|s| s.id == subtarea_id) {
         return Err(ErrorApi::NoEncontrado);
