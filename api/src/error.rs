@@ -33,6 +33,8 @@ pub enum ErrorApi {
     /// 403 del modo interno MCP con el motivo para la IA (p. ej. solo lo personal).
     SinPermisoMcp(&'static str),
     NoEncontrado,
+    /// 404 del modo interno MCP con el motivo para la IA (p. ej. un equipo que no existe).
+    NoEncontradoMcp(&'static str),
     Conflicto,
     /// 409 del alta de una cuenta con un correo que ya existe.
     CorreoRepetido,
@@ -76,7 +78,7 @@ impl ErrorApi {
         match self {
             ErrorApi::NoAutenticado | ErrorApi::CredencialesIncorrectas => 401,
             ErrorApi::SinPermiso | ErrorApi::SinPermisoMcp(_) => 403,
-            ErrorApi::NoEncontrado => 404,
+            ErrorApi::NoEncontrado | ErrorApi::NoEncontradoMcp(_) => 404,
             ErrorApi::Conflicto
             | ErrorApi::CorreoRepetido
             | ErrorApi::PruebaEnCurso
@@ -94,7 +96,7 @@ impl ErrorApi {
         match self {
             ErrorApi::NoAutenticado | ErrorApi::CredencialesIncorrectas => "no_autenticado",
             ErrorApi::SinPermiso | ErrorApi::SinPermisoMcp(_) => "sin_permiso",
-            ErrorApi::NoEncontrado => "no_encontrado",
+            ErrorApi::NoEncontrado | ErrorApi::NoEncontradoMcp(_) => "no_encontrado",
             ErrorApi::Conflicto
             | ErrorApi::CorreoRepetido
             | ErrorApi::PruebaEnCurso
@@ -117,6 +119,7 @@ impl ErrorApi {
             ErrorApi::SinPermiso => "No tienes permiso para hacer esto".to_string(),
             ErrorApi::SinPermisoMcp(mensaje) => (*mensaje).to_string(),
             ErrorApi::NoEncontrado => "No se encontró lo que buscas".to_string(),
+            ErrorApi::NoEncontradoMcp(mensaje) => (*mensaje).to_string(),
             ErrorApi::Conflicto => {
                 "Alguien más modificó esto; recarga e inténtalo de nuevo".to_string()
             }
@@ -238,6 +241,7 @@ mod pruebas {
             (ErrorApi::SinPermiso, 403, "sin_permiso"),
             (ErrorApi::SinPermisoMcp("x"), 403, "sin_permiso"),
             (ErrorApi::NoEncontrado, 404, "no_encontrado"),
+            (ErrorApi::NoEncontradoMcp("x"), 404, "no_encontrado"),
             (validacion(), 422, "validacion"),
             (ErrorApi::Conflicto, 409, "conflicto"),
             (ErrorApi::CorreoRepetido, 409, "conflicto"),
@@ -261,6 +265,14 @@ mod pruebas {
             assert_eq!(error.estado(), estado, "{error:?}");
             assert_eq!(error.codigo(), codigo, "{error:?}");
         }
+    }
+
+    #[test]
+    fn no_encontrado_mcp_lleva_su_mensaje() {
+        assert_eq!(
+            ErrorApi::NoEncontradoMcp("Ese equipo no existe").cuerpo(),
+            json!({ "error": { "codigo": "no_encontrado", "mensaje": "Ese equipo no existe" }})
+        );
     }
 
     fn demasiadas() -> ErrorApi {

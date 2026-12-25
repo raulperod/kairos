@@ -8,6 +8,7 @@ pub mod a_cargo;
 pub mod alcance;
 pub mod avisos;
 pub mod calendario;
+pub mod cumplimiento;
 pub mod cuerpo;
 pub mod cuerpo_ocurrencia;
 pub mod decision;
@@ -89,6 +90,8 @@ mod pruebas_calendario;
 mod pruebas_cuerpo;
 #[cfg(test)]
 mod pruebas_cuerpo_ocurrencia;
+#[cfg(test)]
+mod pruebas_cumplimiento;
 #[cfg(test)]
 mod pruebas_decision;
 #[cfg(test)]

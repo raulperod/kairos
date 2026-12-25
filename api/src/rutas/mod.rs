@@ -11,6 +11,7 @@ pub mod conexiones;
 pub mod estadisticas;
 pub mod guardia;
 pub mod hoy;
+pub mod mcp_cumplimiento;
 pub mod ocurrencias;
 pub mod pausas;
 pub mod personas;
@@ -42,6 +43,8 @@ const METODO_NO_PERMITIDO: u16 = 405;
 const RUTA_PUBLICA: &str = "/api/salud";
 /// Pasada del revisor de avisos a pedido: solo existe en modo dev y no exige Access ni sesión.
 const RUTA_DEV_AVISOS: &str = "/api/dev/avisos/correr";
+/// Cumplimiento del equipo para el MCP: la única ruta interna que acepta `equipo` en la consulta.
+const RUTA_MCP_CUMPLIMIENTO: &str = "/api/mcp/cumplimiento";
 /// Inicio de sesión: exige Access pero no sesión.
 const RUTA_SESION: &str = "/api/sesion";
 /// Cabeceras de toda respuesta de la API: nada se guarda en cachés (hay respuestas con
@@ -259,6 +262,9 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
         .get_async("/api/estadisticas", |req, ctx| {
             manejar(estadisticas::ver(req, ctx))
         })
+        .get_async("/api/mcp/cumplimiento", |req, ctx| {
+            manejar(mcp_cumplimiento::ver(req, ctx))
+        })
         .get_async("/api/reporte", |req, ctx| manejar(reportes::ver(req, ctx)))
         .get_async("/api/reportes/xlsx", |req, ctx| {
             manejar(reportes::xlsx(req, ctx))
@@ -348,7 +354,8 @@ async fn guardias(req: &Request, env: &Env) -> (Resultado<DatosRuta>, Option<Reg
 
 /// Modo interno MCP, en orden: secreto (si no, 404) → ruta de la lista cerrada (si no, 404) →
 /// conexión vigente del usuario con el scope (si no, 401) → la consulta solo pide lo del dueño,
-/// sin `equipo` ni otro `usuario` (si no, 404) → usuario activo y no restringido (si no, 401)
+/// sin `equipo` ni otro `usuario` (si no, 404; salvo [`RUTA_MCP_CUMPLIMIENTO`], que autoriza el
+/// equipo ella misma y solo devuelve cifras) → usuario activo y no restringido (si no, 401)
 /// → límites diarios (si no, 429). Sin Access, cookie ni comprobación de `Origin`.
 async fn guardias_mcp(
     req: &Request,
@@ -371,7 +378,7 @@ async fn guardias_mcp(
         Err(error) => return (Err(error), None),
     };
     let ahora_ms = guardia::ahora_ms(req, env);
-    let datos = if consulta_propia(req, llamada.usuario_id) {
+    let datos = if ruta == RUTA_MCP_CUMPLIMIENTO || consulta_propia(req, llamada.usuario_id) {
         guardia::contexto_mcp(env, &bd, &llamada, permiso, ahora_ms)
             .await
             .map(DatosRuta::Sesion)
