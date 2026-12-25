@@ -51,8 +51,12 @@ export function elegirTema(tema: Tema): void {
   } catch {
     // Sin localStorage la elección dura solo mientras la página siga abierta.
   }
+  // Sin transiciones mientras cambia: todo pasa de un tema al otro a la vez.
+  const raiz = document.documentElement;
+  raiz.setAttribute("data-cambiando-tema", "");
   aplicarTema(tema);
   avisar();
+  requestAnimationFrame(() => requestAnimationFrame(() => raiz.removeAttribute("data-cambiando-tema")));
 }
 
 /** El tema en pantalla (para `useSyncExternalStore`): lo elegido aquí, lo guardado o el del sistema. */

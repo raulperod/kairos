@@ -244,6 +244,25 @@
     }
   }
 
+  /* En la barra superior es un botón lleno: responde como los demás. */
+  .nav__nueva .nav__enlace {
+    transition: transform var(--d-rapida) var(--curva-salida);
+  }
+
+  .nav__nueva .nav__enlace:active {
+    transform: scale(0.97);
+  }
+
+  .nav__nueva .nav__enlace:active .icono {
+    transform: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .nav__nueva .nav__enlace:active {
+      transform: none;
+    }
+  }
+
   /* Nuevo: en la barra superior la acción actual se marca con regla interior clara. */
   .nav__nueva .nav__enlace[aria-current="page"] {
     box-shadow: inset 0 calc(var(--borde-foco) * -1) 0 var(--sobre-impresa);
@@ -754,8 +773,8 @@
   border-radius: var(--radio-m);
   background: var(--tarjeta-alzada);
   color: var(--sobre-impresa);
-  transition: background-color var(--d-rapida) var(--curva-salida),
-    border-color var(--d-rapida) var(--curva-salida),
+  transition: background-color var(--d-color) var(--curva-salida),
+    border-color var(--d-color) var(--curva-salida),
     transform var(--d-rapida) var(--curva-salida);
 }
 
@@ -764,7 +783,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.casilla:active .casilla__caja {
+.casilla:active:not(:has(:disabled, [aria-disabled="true"])) .casilla__caja {
   transform: scale(0.92);
 }
 
@@ -773,6 +792,7 @@
   height: var(--icono-chico);
   stroke-width: 2.5;
   opacity: 0;
+  transform: scale(0.8);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -811,8 +831,17 @@
   color: var(--tarjeta);
 }
 
+/* La palomita entra al marcar; la transición va solo en `:checked`, así desmarcar es al instante
+   y lo que ya llega marcado no se anima. */
 .casilla__control:checked + .casilla__caja .icono {
   opacity: 1;
+  transform: none;
+  transition: opacity var(--d-color) var(--curva-salida), transform var(--d-rapida) var(--curva-salida);
+}
+
+/* Con teclado (la casilla con foco visible) no se anima nada. */
+.casilla__control:checked:focus-visible + .casilla__caja .icono {
+  transition: none;
 }
 
 .tira--atrasada .casilla__caja {
@@ -831,18 +860,18 @@
   border: var(--borde-foco) solid var(--regla-fuerte);
   border-top-color: var(--impresa);
   border-radius: var(--radio-pleno);
-  animation: girar var(--d-pulso) linear infinite;
+  animation: girar var(--d-giro) linear infinite;
 }
 
 .tira--guardando .casilla__caja {
   /* La caja sigue en el árbol (lleva el foco visible); tras la espera deja de verse. */
-  animation: ocultar-tarde 1ms var(--espera-lenta) forwards;
+  animation: ocultar-tarde var(--d-instante) var(--espera-lenta) forwards;
 }
 
 .tira--guardando .casilla__giro {
   display: block;
   opacity: 0;
-  animation: girar var(--d-pulso) linear infinite, mostrar-tarde 1ms var(--espera-lenta) forwards;
+  animation: girar var(--d-giro) linear infinite, mostrar-tarde var(--d-instante) var(--espera-lenta) forwards;
 }
 
 @keyframes ocultar-tarde {
@@ -1060,6 +1089,14 @@
   padding-top: var(--e-2);
 }
 
+/* El esqueleto solo se ve si la carga tarda más de `--espera-lenta`: si responde antes, no
+   parpadea. Sigue en la página; el aviso para el lector va aparte. */
+.esqueleto,
+.separador[aria-hidden="true"]:has(.esqueleto) {
+  opacity: 0;
+  animation: mostrar-tarde var(--d-instante) var(--espera-lenta) forwards;
+}
+
 @keyframes pulso {
   from {
     opacity: 1;
@@ -1077,10 +1114,10 @@
 
   /* Sin girar, pero igual aparece tras la espera: es la señal de que algo está pasando. */
   .tira--guardando .casilla__giro {
-    animation: mostrar-tarde 1ms var(--espera-lenta) forwards;
+    animation: mostrar-tarde var(--d-instante) var(--espera-lenta) forwards;
   }
 
-  .casilla:active .casilla__caja,
+  .casilla:active:not(:has(:disabled, [aria-disabled="true"])) .casilla__caja,
   .nav__enlace:active .icono {
     transform: none;
   }
@@ -1266,7 +1303,7 @@
   color: var(--tinta-2);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--d-rapida) var(--curva-salida),
+  transition: background-color var(--d-color) var(--curva-salida),
     transform var(--d-rapida) var(--curva-salida);
 }
 
@@ -1305,12 +1342,28 @@
   border-radius: var(--radio-m);
   background: var(--tarjeta-alzada);
   box-shadow: var(--sombra-alzada);
+  /* Nace de su botón. Se cierra de golpe. */
+  transform-origin: top right;
+  transition: opacity var(--d-fundido) var(--curva-salida), transform var(--d-rapida) var(--curva-salida);
+}
+
+@starting-style {
+  .menu {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* Abierto con el teclado, sin animación. */
+.menu[data-teclado] {
+  transition: none;
 }
 
 /* En las últimas filas, hacia arriba. */
 .menu--arriba {
   top: auto;
   bottom: calc(100% - var(--e-1));
+  transform-origin: bottom right;
 }
 
 .menu[hidden] {
@@ -1397,11 +1450,12 @@
 }
 
 .subtareas__boton .icono--chevron {
-  transition: transform var(--d-rapida) var(--curva-salida);
+  transition: transform var(--d-salida) var(--curva-mover);
 }
 
 .subtareas__boton[aria-expanded="true"] .icono--chevron {
   transform: rotate(180deg);
+  transition-duration: var(--d-rapida);
 }
 
 .subtareas {
@@ -1738,4 +1792,58 @@
 
 .menu__opcion[aria-disabled="true"] .icono {
   color: var(--tinta-apagada);
+}
+
+/* ---------- Entradas (la salida es siempre de golpe) ---------- */
+
+/* El momento propio: el sello "HECHA" cae sobre la tarjeta y asienta, sin rebote. La clase solo
+   la lleva una fila que se marcó a la vista (useRecienHecha), no la que ya llegó hecha. */
+.sello--puesto {
+  transition: opacity var(--d-fundido) var(--curva-salida) var(--retraso-sello),
+    transform var(--d-media) var(--curva-salida) var(--retraso-sello);
+}
+
+@starting-style {
+  .sello--puesto {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  @starting-style {
+    .sello--puesto {
+      transform: none;
+    }
+  }
+}
+
+/* La caja del comentario llega tras guardar: el fundido dice de dónde salió. */
+.evidencia {
+  transition: opacity var(--d-fundido) var(--curva-salida), transform var(--d-rapida) var(--curva-salida);
+}
+
+@starting-style {
+  .evidencia {
+    opacity: 0;
+    transform: translateY(calc(var(--e-1) * -1));
+  }
+}
+
+/* Marcado con el teclado: el sello y el comentario aparecen sin animación. */
+.tira:has(.casilla__control:focus-visible) :is(.sello--puesto, .evidencia),
+.ocurrencia:has(:focus-visible) .sello--puesto {
+  transition: none;
+}
+
+/* El aviso de lo que acaba de pasar sube un poco al llegar. */
+.aviso-accion {
+  transition: opacity var(--d-fundido) var(--curva-salida), transform var(--d-media) var(--curva-salida);
+}
+
+@starting-style {
+  .aviso-accion {
+    opacity: 0;
+    transform: translateY(var(--e-2));
+  }
 }

@@ -25,6 +25,14 @@
   text-decoration: none;
 }
 
+.volver {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.volver:active {
+  background: var(--impresa-tinte);
+}
+
 @media (hover: hover) and (pointer: fine) {
   .volver:hover {
     background: var(--impresa-tinte);

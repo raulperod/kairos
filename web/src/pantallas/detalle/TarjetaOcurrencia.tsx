@@ -7,6 +7,7 @@ import { Vacio } from "../../componentes/EstadoVista";
 import { ListaSubtareas } from "../../componentes/ListaSubtareas";
 import { fechaLarga, textoPlazo } from "../../fechas";
 import { fechaLegible } from "./fechasEnTexto";
+import { useRecienHecha } from "../../componentes/useRecienHecha";
 
 interface Props {
   item: Item;
@@ -54,7 +55,8 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
       </div>
       <div className="charola ocurrencia" aria-busy={guardando || undefined}>
         <div className="ocurrencia__estado">
-          <Estado item={item} />
+          {/* La clave por fecha: cambiar de `?fecha=` no es "marcar", no anima el sello. */}
+          <Estado key={item.fecha_original} item={item} />
           <span>
             {item.hora ? (
               <>
@@ -188,10 +190,11 @@ export function SinOcurrencia({ fecha, fechaHoy }: { fecha: string; fechaHoy: st
 
 /** Pendiente, Atrasada (ámbar) o Sin resolver (tinta) en palabra; Hecha u Omitida con su sello. */
 function Estado({ item }: { item: Item }) {
+  const recienHecha = useRecienHecha(item.situacion === "completada");
   switch (item.situacion) {
     case "completada":
       return (
-        <p className="sello">
+        <p className={recienHecha ? "sello sello--puesto" : "sello"}>
           <Icono nombre="check" chico />
           Hecha{item.completada_hora && <time> {item.completada_hora}</time>}
         </p>

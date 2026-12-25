@@ -7,6 +7,7 @@ import { Boton } from "./Boton";
 import { Icono } from "./Icono";
 import { claseCategoria, DatoCategoria, Jinete } from "./Jinete";
 import { AvanceSubtareas, ListaSubtareas } from "./ListaSubtareas";
+import { useRecienHecha } from "./useRecienHecha";
 import { useRetrasado } from "./useRetrasado";
 import { useEstadoHaciaDetalle } from "./volver";
 import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "./aCargo";
@@ -142,6 +143,7 @@ export function FilaActividad(props: Props) {
   const guardandoLento = useRetrasado(guardando);
   const hecha = item.situacion === "completada";
   const omitida = item.situacion === "omitida";
+  const recienHecha = useRecienHecha(hecha);
   const lectura = !item.puede_resolver;
   const idTitulo = `${id}-titulo`;
   const haciaDetalle = useEstadoHaciaDetalle();
@@ -262,7 +264,7 @@ export function FilaActividad(props: Props) {
             <div className="sello-grupo">
               {hecha ? (
                 <span className="sello-firma">
-                  <span className="sello">
+                  <span className={recienHecha ? "sello sello--puesto" : "sello"}>
                     <Icono nombre="check" chico />
                     Hecha{item.completada_hora && <time> {item.completada_hora}</time>}
                   </span>

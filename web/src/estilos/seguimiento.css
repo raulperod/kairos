@@ -174,11 +174,12 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
 
 .filtros__abrir .icono--chevron {
   margin-left: auto;
-  transition: transform var(--d-media) var(--curva-salida);
+  transition: transform var(--d-salida) var(--curva-mover);
 }
 
 .filtros__abrir[aria-expanded="true"] .icono--chevron {
   transform: rotate(180deg);
+  transition-duration: var(--d-media);
 }
 
 /* Cuántos filtros hay puestos, tecleado en una cajita. */
@@ -255,6 +256,18 @@ input[type="search"].campo__control::-webkit-search-cancel-button {
   font-size: var(--t-dato);
   font-weight: var(--peso-medio);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--d-rapida) var(--curva-salida);
+}
+
+.atajo:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atajo:active {
+    transform: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -615,6 +628,11 @@ a.hist__titulo:focus-visible::after {
   .hist:has(a.hist__titulo:hover) {
     background: var(--tarjeta-alzada);
   }
+}
+
+/* Todo el renglón es el blanco: al tocarlo, se tiñe. */
+.hist:has(a.hist__titulo:active) {
+  background: var(--impresa-tinte);
 }
 
 .hist--hecha .hist__titulo,

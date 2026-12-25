@@ -133,14 +133,25 @@
   --z-barra: 2;
   --z-menu: 5;
 
-  /* Movimiento. */
-  --d-rapida: 120ms;
-  --d-media: 200ms;
-  --d-pulso: 1400ms;
-  /* Espera antes de mostrar "guardando": si el servidor responde antes, no se ve nada. No es
-     movimiento, así que no se anula con el movimiento reducido. */
+  /* Movimiento: lo que se desplaza o cambia de tamaño. Con movimiento reducido vale 0. */
+  --d-rapida: 120ms;          /* respuesta al pulsar y piezas chicas */
+  --d-media: 200ms;           /* entradas: diálogo, sello, pestaña del interruptor */
+  --d-salida: 100ms;          /* lo que se cierra o se apaga: más rápido que la entrada */
+  --d-pulso: 1400ms;          /* pulso del esqueleto */
+  --retraso-sello: 60ms;      /* el sello cae cuando la casilla ya se está llenando */
+
+  /* Fundidos y color: ayudan a entender el cambio, así que se quedan con movimiento reducido. */
+  --d-color: 120ms;
+  --d-fundido: 150ms;
+  --d-giro: 800ms;            /* una vuelta del giro (quieto con movimiento reducido) */
+
+  /* Espera antes de mostrar "guardando" o un esqueleto: si el servidor responde antes, no se ve
+     nada. No es movimiento, así que no se anula con el movimiento reducido. */
   --espera-lenta: 400ms;
-  --curva-salida: cubic-bezier(0.16, 1, 0.3, 1);
+  --d-instante: 1ms;          /* aparecer de golpe tras la espera */
+
+  --curva-salida: cubic-bezier(0.16, 1, 0.3, 1);   /* lo que entra o responde */
+  --curva-mover: cubic-bezier(0.77, 0, 0.175, 1);  /* lo que ya está en pantalla y se mueve */
 }
 
 /* Tema oscuro elegido a mano. */
@@ -241,11 +252,12 @@
   }
 }
 
-/* Movimiento reducido: las transiciones se vuelven instantáneas. */
+/* Movimiento reducido: nada se desplaza; quedan los fundidos y el color. */
 @media (prefers-reduced-motion: reduce) {
   :root {
     --d-rapida: 0ms;
     --d-media: 0ms;
+    --d-salida: 0ms;
     --d-pulso: 0ms;
   }
 }

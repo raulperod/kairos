@@ -264,8 +264,9 @@ select.campo__control optgroup {
   color: var(--tinta-2);
   font-size: var(--t-dato);
   font-weight: var(--peso-medio);
-  transition: background-color var(--d-rapida) var(--curva-salida),
-    border-color var(--d-rapida) var(--curva-salida);
+  transition: background-color var(--d-color) var(--curva-salida),
+    border-color var(--d-color) var(--curva-salida),
+    transform var(--d-rapida) var(--curva-salida);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -276,6 +277,13 @@ select.campo__control optgroup {
 
 .dias__dia:active input + span {
   background: var(--impresa-tinte);
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dias__dia:active input + span {
+    transform: none;
+  }
 }
 
 .dias__dia input:checked + span {

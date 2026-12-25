@@ -102,3 +102,18 @@ a {
     transform: rotate(1turn);
   }
 }
+
+/* Fundido de entrada, para lo que no puede usar `@starting-style` (un `details` que se abre, una
+   línea de estado que cambia de clase). */
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Al cambiar de tema todo cambia de una vez, sin que unos controles fundan y otros salten
+   (tema.ts pone el atributo mientras aplica el tema). */
+:root[data-cambiando-tema] *,
+:root[data-cambiando-tema] *::before {
+  transition: none !important;
+}

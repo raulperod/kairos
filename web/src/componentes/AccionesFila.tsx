@@ -50,6 +50,8 @@ export function AccionesFila({ item, id, refBoton, guardando, ...manejadores }: 
 function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPosponer, alOmitir, alDeshacerPosponer }: Props) {
   const haciaDetalle = useEstadoHaciaDetalle();
   const [abierto, setAbierto] = useState(false);
+  // Abierto con el teclado, el menú aparece sin animación.
+  const [conTeclado, setConTeclado] = useState(false);
   // En las últimas filas no cabe hacia abajo: se abre hacia arriba.
   const [arriba, setArriba] = useState(false);
   const idMenu = `${id}-menu`;
@@ -116,6 +118,7 @@ function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPos
   function alTeclearBoton(evento: KeyboardEvent) {
     if (evento.key === "ArrowDown" || evento.key === "ArrowUp") {
       evento.preventDefault();
+      setConTeclado(true);
       setAbierto(true);
     }
   }
@@ -137,13 +140,18 @@ function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPos
         aria-controls={abierto ? idMenu : undefined}
         // Con el título: en la lista de botones del lector, cada uno dice de qué actividad es.
         aria-label={`Acciones de «${item.titulo}»`}
-        onClick={() => (abierto ? cerrar(true) : setAbierto(true))}
+        onClick={(e) => {
+          // Enter y Espacio dan un clic sin botón de puntero (`detail` 0).
+          setConTeclado(e.detail === 0);
+          if (abierto) cerrar(true);
+          else setAbierto(true);
+        }}
         onKeyDown={alTeclearBoton}
       >
         <Icono nombre="masAcciones" />
       </button>
       {abierto && (
-        <div className={arriba ? "menu menu--arriba" : "menu"} id={idMenu} role="menu" aria-label="Acciones" ref={menu} onKeyDown={alTeclearMenu}>
+        <div className={arriba ? "menu menu--arriba" : "menu"} id={idMenu} role="menu" aria-label="Acciones" ref={menu} onKeyDown={alTeclearMenu} data-teclado={conTeclado || undefined}>
           <Opcion icono="comentario" alElegir={elegir(alComentar)}>
             Comentar
           </Opcion>

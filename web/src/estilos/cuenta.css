@@ -147,17 +147,21 @@
   width: 1.25rem;
   height: 1.25rem;
   color: var(--tinta-2);
-  transition: transform var(--d-rapida) var(--curva-salida);
+  transition: transform var(--d-salida) var(--curva-mover);
 }
 
 .plegable[open] .plegable__flecha {
   transform: rotate(180deg);
+  transition-duration: var(--d-media);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .plegable__flecha {
-    transition: none;
-  }
+/* Lo plegado aparece con un fundido: liga el contenido con la flecha que giró. */
+.plegable[open] > :not(summary) {
+  animation: aparecer var(--d-fundido) var(--curva-salida);
+}
+
+.plegable__resumen:active {
+  background: var(--impresa-tinte);
 }
 
 /* Cada sección se separa con la regla impresa, como los grupos del formulario. */
@@ -1241,4 +1245,48 @@
 .suplencias__no-aplica .icono {
   flex: none;
   margin-top: 0.15em;
+}
+
+/* ---------- Movimiento ---------- */
+
+.cuenta__salto,
+.minuto,
+.color {
+  transition: transform var(--d-rapida) var(--curva-salida);
+}
+
+.cuenta__salto:active,
+.minuto:active,
+.color:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cuenta__salto:active,
+  .minuto:active,
+  .color:active {
+    transform: none;
+  }
+}
+
+/* "Guardado a las…" funde: confirma que el cambio entró. */
+.avisos__estado--guardado {
+  animation: aparecer var(--d-fundido) var(--curva-salida);
+}
+
+/* Los formularios que se abren desde un botón (no los que ya están en la página). */
+.cuenta-formulario,
+.activar,
+.lista .alta,
+.cuenta__formulario:not([aria-label="Descargar respaldo"]) {
+  transition: opacity var(--d-fundido) var(--curva-salida);
+}
+
+@starting-style {
+  .cuenta-formulario,
+  .activar,
+  .lista .alta,
+  .cuenta__formulario:not([aria-label="Descargar respaldo"]) {
+    opacity: 0;
+  }
 }

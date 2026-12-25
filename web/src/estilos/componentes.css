@@ -43,8 +43,8 @@
   text-decoration: none;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--d-rapida) var(--curva-salida),
-    border-color var(--d-rapida) var(--curva-salida),
+  transition: background-color var(--d-color) var(--curva-salida),
+    border-color var(--d-color) var(--curva-salida),
     transform var(--d-rapida) var(--curva-salida);
 }
 
@@ -138,7 +138,7 @@
   border: var(--borde-foco) solid var(--regla-fuerte);
   border-top-color: var(--impresa);
   border-radius: var(--radio-pleno);
-  animation: girar var(--d-pulso) linear infinite;
+  animation: girar var(--d-giro) linear infinite;
 }
 
 .giro--chico,
@@ -191,7 +191,7 @@
   border-radius: var(--radio-m);
   color: var(--tinta);
   caret-color: var(--impresa);
-  transition: border-color var(--d-rapida) var(--curva-salida);
+  transition: border-color var(--d-color) var(--curva-salida);
 }
 
 .campo__control::placeholder {
@@ -324,10 +324,19 @@
   background: transparent;
   color: var(--tinta-2);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform var(--d-rapida) var(--curva-salida);
 }
 
 .tema:active {
   background: var(--impresa-tinte);
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tema:active {
+    transform: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -398,7 +407,7 @@
 /* `Cargando`: si responde antes de la espera, no se ve nada (`mostrar-tarde`, de app.css). */
 .cargando--tarde {
   opacity: 0;
-  animation: mostrar-tarde 1ms var(--espera-lenta) forwards;
+  animation: mostrar-tarde var(--d-instante) var(--espera-lenta) forwards;
 }
 
 /* `Fallo` dentro de una `.hoja__tarjeta`: sin caja dentro de caja. */
@@ -502,6 +511,13 @@
   gap: var(--e-1);
   color: var(--tinta-2);
   font-size: var(--t-dato);
+  transition: opacity var(--d-fundido) var(--curva-salida);
+}
+
+@starting-style {
+  .copiar__resultado {
+    opacity: 0;
+  }
 }
 
 .copiar__resultado--fallo {
@@ -658,6 +674,26 @@
   flex: 1 1 auto;
 }
 
+/* Entrada del cuadro: el velo funde y la caja crece apenas desde el centro. Sin salida: al
+   responder se va de golpe. Con movimiento reducido (`--d-media` en 0) queda solo el fundido. */
+.dialogo__fondo[open] {
+  transition: opacity var(--d-fundido) var(--curva-salida);
+}
+
+.dialogo {
+  transition: transform var(--d-media) var(--curva-salida);
+}
+
+@starting-style {
+  .dialogo__fondo[open] {
+    opacity: 0;
+  }
+
+  .dialogo__fondo[open] .dialogo {
+    transform: scale(0.97);
+  }
+}
+
 /* ---------- Interruptor (fase 4, docs/maqueta/fase-4) ----------
    Una pestaña que se corre, con radios del sistema (no una píldora). Encendido: pista en tinta
    impresa y la pestaña clara con su palomita a la derecha. Apagado: pista hundida (campo) con
@@ -692,7 +728,7 @@
   border: var(--borde) solid var(--campo-borde);
   border-radius: var(--radio-m);
   background: var(--campo);
-  transition: background-color var(--d-media) var(--curva-salida), border-color var(--d-media) var(--curva-salida);
+  transition: background-color var(--d-color) var(--curva-salida), border-color var(--d-color) var(--curva-salida);
 }
 
 .interruptor__pista::before {
@@ -704,7 +740,9 @@
   height: 1.125rem;
   border-radius: var(--radio-s);
   background: var(--tinta-3);
-  transition: transform var(--d-media) var(--curva-salida), background-color var(--d-media) var(--curva-salida);
+  /* Apagar es la salida: más rápida que encender. */
+  transition: transform var(--d-salida) var(--curva-mover), background-color var(--d-color) var(--curva-salida),
+    scale var(--d-rapida) var(--curva-salida);
 }
 
 .interruptor__pista .icono {
@@ -717,6 +755,7 @@
   stroke: var(--impresa);
   stroke-width: 3;
   opacity: 0;
+  transition: opacity var(--d-color) var(--curva-salida);
 }
 
 .interruptor__control:checked + .interruptor__pista {
@@ -727,6 +766,12 @@
 .interruptor__control:checked + .interruptor__pista::before {
   transform: translateX(1.375rem);
   background: var(--sobre-impresa);
+  transition-duration: var(--d-media), var(--d-color), var(--d-rapida);
+}
+
+/* Al pulsar, la pestaña se encoge (`scale` aparte, para no pisar el `translateX`). */
+.interruptor__control:active:not(:disabled) + .interruptor__pista::before {
+  scale: 0.9;
 }
 
 .interruptor__control:checked + .interruptor__pista .icono {
@@ -762,9 +807,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .interruptor__pista,
-  .interruptor__pista::before {
-    transition: none;
+  .interruptor__control:active:not(:disabled) + .interruptor__pista::before {
+    scale: 1;
   }
 }
 

@@ -1114,3 +1114,19 @@
   font-weight: var(--peso-normal);
   line-height: var(--interlinea-texto);
 }
+
+/* La mini tarjeta es una pieza suelta: además del tinte, se hunde un poco. Las celdas y los
+   bloques solo se tiñen (escalarlos movería las reglas de la rejilla). */
+.mini {
+  transition: transform var(--d-rapida) var(--curva-salida);
+}
+
+.mini:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini:active {
+    transform: none;
+  }
+}
