@@ -92,7 +92,7 @@ export function SeccionApps({ urlMcp, anunciar }: { urlMcp?: string | null; anun
       <h2 className="formulario__titulo" id="cuenta-apps-titulo" ref={refs("titulo")} tabIndex={-1}>
         Apps conectadas
       </h2>
-      <p className="cuenta__explicacion">Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan y reabren. Nunca borran nada.</p>
+      <p className="cuenta__explicacion">Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran actividades. Si eres jefe o administrador, también ven las cifras de cumplimiento del equipo.</p>
 
       {error && <Alerta id="cuenta-apps-error" ref={refs("error")} titulo={error} />}
 

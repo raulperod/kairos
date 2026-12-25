@@ -35,6 +35,9 @@ describe("SeccionApps", () => {
   it("lista cada app con su nombre, permisos, fecha de autorización y último uso", async () => {
     montar({ estado: 200, cuerpo: [CLAUDE, CHATGPT] });
     await within(seccion()).findByText("Claude");
+    expect(seccion()).toHaveTextContent(
+      "Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran actividades. Si eres jefe o administrador, también ven las cifras de cumplimiento del equipo.",
+    );
     const [claude, chatgpt] = filas();
     expect(within(claude).getByText("Lectura y escritura")).toBeInTheDocument();
     expect(claude).toHaveTextContent("Autorizada el 1 dic 2026");

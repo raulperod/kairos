@@ -37,7 +37,8 @@ Dieciséis herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no 
 | `eliminar_subtarea` | escribir | Quita una subtarea (**personal**) y sus marcas |
 | `reordenar_subtareas` | escribir | Cambia el orden de las subtareas (**personal**) |
 
-Alcance, igual para todos los roles (también jefes y administradores):
+Alcance, igual para todos los roles (también jefes y administradores), salvo el cumplimiento del
+equipo (abajo):
 
 - **Leer:** lo que tú ves en Hoy y en tu búsqueda, incluido lo del equipo que tienes a cargo.
 - **Completar, reabrir, posponer, omitir y comentar**, y marcar subtareas en una fecha: lo que tienes a cargo.
@@ -83,8 +84,9 @@ movió), `motivo` (si está pospuesta u omitida) y `tiene_comentario`; el texto 
 
 ## Cumplimiento del equipo
 
-La regla del MCP es que **la IA no ve datos de otras personas**: solo lo que ves en Hoy y en tu
-búsqueda. `cumplimiento_del_equipo` es la **única excepción**, y da **solo cifras**.
+La regla del MCP es que **la IA solo ve lo que tú ves en Hoy y en tu búsqueda**, incluido lo del
+equipo que tienes a cargo. `cumplimiento_del_equipo` es la **única excepción**, y da **solo
+cifras**.
 
 - **Quién la usa:** un jefe de equipo ve el suyo; pedir otro responde «Ese equipo no existe». La
   administración lo elige por nombre o por id y, sin `equipo`, recibe la lista de equipos para
@@ -179,7 +181,9 @@ la bitácora con `"via": "mcp"` (sin el texto del motivo ni del comentario); aut
   personales (y sus marcas de hecha; no se deshace). No puede borrar actividades.
 - **Conexiones que ya autorizaste:** las que tienen permiso de escritura reciben posponer, omitir y
   comentar **sin volver a autorizar**. Si no lo quieres, revócalas y conecta de nuevo con **Solo
-  lectura**.
+  lectura**. Además, las de jefes y administradores, **también las de solo lectura**, reciben
+  `cumplimiento_del_equipo` sin volver a autorizar: **Solo lectura** no lo impide, porque es una
+  lectura.
 - **Actividades del equipo:** posponer u omitir aplica para todos sus integrantes, como en la app.
   Se deshace con `reabrir_pendiente` y queda en la bitácora como «vía MCP».
 - **Comentarios reemplazados:** si la IA comenta sobre un comentario existente, el anterior solo

@@ -187,7 +187,7 @@ test("lo que la IA pospone y comenta se ve en la app", async ({ browser }) => {
 
   await test.step("la comenta: el comentario está en el detalle", async () => {
     const respuesta = await comoMcp(quien, "comentar_pendiente", "PUT", ocurrencia, { accion: "comentar", comentario });
-    expect(respuesta.comentario_anterior ?? null).toBeNull();
+    expect(respuesta).toHaveProperty("comentario_anterior", null);
     await pagina.reload();
     await expect(tarjeta).toContainText(`Comentario: ${comentario}`);
   });
