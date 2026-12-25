@@ -8,7 +8,7 @@ use super::filtros::{Filtros, normalizar};
 use super::seguimiento::recorrer;
 use super::vista::{Cargado, Hoy, Parte, SituacionItem, nombre_de_la_titular};
 use crate::recurrencia::{Ocurrencia, Regla, Situacion};
-use chrono::NaiveDate;
+use chrono::{Days, NaiveDate};
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
@@ -125,7 +125,8 @@ pub struct LineaAtencion {
     pub motivo: MotivoAtencion,
 }
 
-/// Una ausencia aprobada que toca la semana del semanal: la persona y el periodo completo.
+/// Una ausencia aprobada que toca la semana que empieza el lunes del semanal: la persona y el
+/// periodo completo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AusenciaSemana {
     pub nombre: String,
@@ -146,7 +147,8 @@ pub struct SemanalEquipo {
     pub personas: Vec<LineaPersona>,
     /// Hasta `ATENCION_MAXIMA`.
     pub atencion: Vec<LineaAtencion>,
-    /// Ausencias de la semana, por fecha de inicio (las agrega quien conoce las ausencias).
+    /// Ausencias de la semana que empieza (no la revisada; ver [`semana_de_las_ausencias`]), por
+    /// fecha de inicio (las agrega quien conoce las ausencias).
     pub ausencias: Vec<AusenciaSemana>,
 }
 
@@ -194,6 +196,14 @@ pub fn semanal_equipo(
         atencion: atencion(semana, cargado, hoy, zona),
         ausencias: Vec::new(),
     }
+}
+
+/// La semana cuyas ausencias lista el semanal: la que empieza el lunes del aviso, es decir, la
+/// siguiente a la revisada (`revisada_hasta` es su domingo). Al jefe le sirve saber quién falta
+/// en los próximos días, no quién faltó.
+pub fn semana_de_las_ausencias(revisada_hasta: NaiveDate) -> (NaiveDate, NaiveDate) {
+    let lunes = revisada_hasta + Days::new(1);
+    (lunes, lunes + Days::new(6))
 }
 
 /// Las ausencias (persona, desde, hasta) que se cruzan con `[desde, hasta]`, por fecha de inicio

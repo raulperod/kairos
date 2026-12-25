@@ -15,7 +15,7 @@ use super::{DatosRuta, contexto, json_ok, leer_cuerpo, sin_contenido};
 use crate::actividades::{
     ACargoPedido, Alcance, AvisoActividad, Estadisticas, FilaSerie, Filtros, Hoy, SemanalEquipo,
     SituacionItem, armar_hoy, ausencias_de_la_semana, desde_ventana, estadisticas,
-    personas_del_alcance, repeticion, resumen_dia, semanal_equipo,
+    personas_del_alcance, repeticion, resumen_dia, semana_de_las_ausencias, semanal_equipo,
 };
 use crate::ausencias::filas::EstadoAusencia;
 use crate::avisos::asignaciones::{Asignacion, Para, VENTANA_ASIGNACION_MINUTOS, asignaciones};
@@ -673,7 +673,8 @@ impl Pasada {
     /// El semanal de un equipo: la semana revisada y la anterior, cada una con su propia carga
     /// y las dos con el mismo `hoy` (el lunes de la pasada). Las rachas no se usan: el periodo
     /// mismo va como `para_rachas` (el total y las cifras por persona no dependen de ellas,
-    /// así que cuadran con Estadísticas) y no se cargan 365 días por equipo.
+    /// así que cuadran con Estadísticas) y no se cargan 365 días por equipo. Las ausencias, en
+    /// cambio, son las de la semana que empieza ese lunes.
     async fn semanal_de(
         &self,
         equipo_id: i64,
@@ -704,12 +705,14 @@ impl Pasada {
             hoy,
             &self.zona,
         );
-        semanal.ausencias = self.ausencias_del_equipo(equipo_id, lunes, domingo).await?;
+        // Las ausencias son de la semana que empieza, no de la revisada.
+        let (desde, hasta) = semana_de_las_ausencias(domingo);
+        semanal.ausencias = self.ausencias_del_equipo(equipo_id, desde, hasta).await?;
         Ok(semanal)
     }
 
-    /// Las ausencias aprobadas de las personas activas del equipo que tocan la semana; una con
-    /// fechas ilegibles se anota y se omite.
+    /// Las ausencias aprobadas de las personas activas del equipo que tocan `[lunes, domingo]`;
+    /// una con fechas ilegibles se anota y se omite.
     async fn ausencias_del_equipo(
         &self,
         equipo_id: i64,

@@ -180,6 +180,13 @@ pub fn semanal(equipos: &[SemanalEquipo], base: &str) -> Notificacion {
         }
     };
     partes.extend(atencion);
+    // Las ausencias son de la semana que empieza hoy, no de la revisada.
+    let total_ausencias: usize = equipos.iter().map(|e| e.ausencias.len()).sum();
+    match total_ausencias {
+        0 => {}
+        1 => partes.push("1 ausencia esta semana".to_string()),
+        n => partes.push(format!("{n} ausencias esta semana")),
+    }
     // Todos los equipos comparten la semana; el lunes es el día siguiente a su fin.
     let (url, tag) = match equipos.first() {
         Some(e) => {
@@ -272,8 +279,8 @@ pub fn prueba(clave: &str, base: &str) -> Notificacion {
 mod pruebas {
     use super::*;
     use crate::actividades::avisos::{
-        AvisoActividad, LineaAtencion, LineaAtrasada, LineaHoy, LineaPersona, MotivoAtencion,
-        ResumenDia, SemanalEquipo,
+        AusenciaSemana, AvisoActividad, LineaAtencion, LineaAtrasada, LineaHoy, LineaPersona,
+        MotivoAtencion, ResumenDia, SemanalEquipo,
     };
     use crate::push::cifrado::{ClavesCliente, MAXIMO_TEXTO, cifrar_aleatorio};
     use chrono::NaiveDate;
@@ -526,6 +533,34 @@ mod pruebas {
         assert_eq!(n.titulo, "equipo Sistemas: 89 % la semana pasada");
         let n = semanal(&[equipo("EQUIPO", None, None, 0)], BASE);
         assert_eq!(n.titulo, "EQUIPO: sin datos la semana pasada");
+    }
+
+    #[test]
+    fn semanal_cuenta_las_ausencias_de_esta_semana() {
+        let ausencia = |nombre: &str| AusenciaSemana {
+            nombre: nombre.into(),
+            desde: fecha(2026, 11, 23),
+            hasta: fecha(2026, 11, 27),
+        };
+        let mut e = equipo("S", Some(80.0), None, 1);
+        e.ausencias = vec![ausencia("Laura")];
+        let n = semanal(&[e.clone()], BASE);
+        assert_eq!(
+            n.cuerpo,
+            "1 actividad necesita atención · 1 ausencia esta semana"
+        );
+        e.ausencias.push(ausencia("Beto"));
+        let mut otro = equipo("T", None, None, 0);
+        otro.ausencias = vec![ausencia("Ana")];
+        let n = semanal(&[e, otro], BASE);
+        assert!(
+            n.cuerpo.ends_with(" · 3 ausencias esta semana"),
+            "{}",
+            n.cuerpo
+        );
+        // Sin ausencias, nada.
+        let n = semanal(&[equipo("S", Some(80.0), None, 0)], BASE);
+        assert!(!n.cuerpo.contains("ausencia"), "{}", n.cuerpo);
     }
 
     #[test]

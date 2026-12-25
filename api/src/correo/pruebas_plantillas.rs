@@ -1056,12 +1056,17 @@ fn semanal_con_ausencias() {
         },
     ];
     let c = semanal(&[equipo], BASE);
-    assert!(c.html.contains("Ausencias de la semana · 2"), "{}", c.html);
+    // Son las de la semana que empieza el lunes del aviso, no las de la revisada.
+    assert!(
+        c.html.contains("Ausencias de esta semana · 2"),
+        "{}",
+        c.html
+    );
     assert!(c.html.contains("Paola &lt;E&gt;"));
     assert!(c.html.contains("del 2 al 10 de noviembre"));
     assert!(
         c.texto.contains(
-            "AUSENCIAS DE LA SEMANA (2)\n  · Jorge Salas — del 2 al 10 de noviembre\n  · Paola <E> — del 13 al 20 de noviembre"
+            "AUSENCIAS DE ESTA SEMANA (2)\n  · Jorge Salas — del 2 al 10 de noviembre\n  · Paola <E> — del 13 al 20 de noviembre"
         ),
         "{}",
         c.texto

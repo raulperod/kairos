@@ -1075,7 +1075,7 @@ fn bloque_equipo(e: &SemanalEquipo, arriba: Option<u32>) -> String {
             })
             .collect();
         html.push_str(&separador(
-            &format!("Ausencias de la semana · {}", e.ausencias.len()),
+            &format!("Ausencias de esta semana · {}", e.ausencias.len()),
             &filas,
             false,
             24,
@@ -1184,7 +1184,7 @@ fn texto_equipo(titulo: &str, e: &SemanalEquipo) -> String {
         }
     }
     if !e.ausencias.is_empty() {
-        let _ = write!(t, "\n\nAUSENCIAS DE LA SEMANA ({})", e.ausencias.len());
+        let _ = write!(t, "\n\nAUSENCIAS DE ESTA SEMANA ({})", e.ausencias.len());
         for a in &e.ausencias {
             t.push_str(&linea_ausencia(a));
         }

@@ -547,6 +547,20 @@ fn ausencias_de_la_semana_solo_las_que_la_tocan() {
     );
 }
 
+#[test]
+fn las_ausencias_del_semanal_son_de_la_semana_que_empieza() {
+    // El lunes 9 se revisa del 2 al 8; las ausencias son las del lunes 9 al domingo 15.
+    assert_eq!(
+        semana_de_las_ausencias(f("2026-11-08")),
+        (f("2026-11-09"), f("2026-11-15"))
+    );
+    // Cruza de año.
+    assert_eq!(
+        semana_de_las_ausencias(f("2026-12-27")),
+        (f("2026-12-28"), f("2027-01-03"))
+    );
+}
+
 // ---- Ausencias y suplentes ----
 
 #[test]

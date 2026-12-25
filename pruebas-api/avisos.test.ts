@@ -462,6 +462,34 @@ describe("semanal", () => {
   }, LENTA);
 });
 
+describe("semanal con ausencias", () => {
+  it("lista las ausencias de la semana que empieza, no las de la revisada", async () => {
+    // El lunes 14 de abril de 2025 revisa del 7 al 13; las ausencias son del 14 al 20. Un equipo
+    // sin series: solo las ausencias hacen que el semanal salga.
+    const nombre = `Equipo Ausencias ${SUFIJO}`;
+    const equipo = sembrarEquipo(nombre);
+    const [jefa, viene, paso, admin] = sembrar([
+      { nombre: "Jimena Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Valeria Viene", rol: "miembro", equipoId: equipo },
+      { nombre: "Pablo Pasado", rol: "miembro", equipoId: equipo },
+      { nombre: "Amalia Admin", rol: "admin" },
+    ]);
+    sql(`${sqlPreferencias(jefa.id, { semanal: true })}; ${sqlPreferencias(admin.id, { semanal: true })};
+         ${sqlPreferencias(viene.id, {})}; ${sqlPreferencias(paso.id, {})};
+         ${sqlAusencia(viene.id, "2025-04-17", "2025-04-25")};
+         ${sqlAusencia(paso.id, "2025-04-08", "2025-04-13")}`);
+    expect(await pasada(local("2025-04-14", "07:30"))).toMatchObject({ enviados: 2 });
+    for (const u of [jefa, admin]) {
+      const [correo] = correosDe(u.correo);
+      expect(correo.cuerpo.subject).toBe(`Kairos · ${nombre} — semana del 7 al 13 abr`);
+      expect(correo.cuerpo.html).toContain("Ausencias de esta semana · 1");
+      expect(correo.cuerpo.text).toContain("AUSENCIAS DE ESTA SEMANA (1)\n  · Valeria Viene — del 17 al 25 de abril");
+      expect(correo.cuerpo.html).not.toContain("Pablo Pasado");
+      expect(correo.cuerpo.text).not.toContain("Pablo Pasado");
+    }
+  }, LENTA);
+});
+
 /** SQL de una ausencia aprobada de `usuario` (sin pasar por la API: no deja entrada en la bitácora). */
 function sqlAusencia(usuario: number, desde: string, hasta: string): string {
   return `INSERT INTO ausencias (usuario_id, desde, hasta, estado, creada_por, creada_en, actualizada_en)
