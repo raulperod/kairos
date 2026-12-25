@@ -4,6 +4,7 @@
 // que la entrada menciona. Los nombres van entre « »; lo que ya no existe (su nombre es `null`)
 // vuelve a "n.º 7". Solo la actividad que existe es enlace, y el enlace cubre únicamente su título.
 import type { EntradaBitacora } from "../../api/auditoria";
+import { resumenRespaldo } from "../../api/respaldo";
 import { nombreDeEquipo, unirNombres } from "../../componentes/aCargo";
 import type { NombreIcono } from "../../componentes/Icono";
 import { fechaSinAnio, fechaValida } from "../../fechas";
@@ -257,6 +258,15 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
       const cuenta = numero(d, "usuario_id");
       const partes = [grupo ? `Tipo: ${grupo}.` : undefined, cuenta !== undefined ? `Cuenta n.º ${cuenta}.` : undefined].filter(Boolean);
       return armar([sujeto, " consultó la bitácora", ...periodoDe(d), "."], { icono: "buscar", ...(partes.length ? { nota: { texto: partes.join(" ") } } : {}) });
+    }
+
+    // ---------- Respaldo ----------
+    // `detalle`: `{bytes, filas}` del archivo, nunca su contenido (`api/src/rutas/respaldo.rs`).
+    case "respaldo.descargar": {
+      const bytes = numero(d, "bytes");
+      const filas = numero(d, "filas");
+      const cuanto = bytes !== undefined && filas !== undefined ? ` (${resumenRespaldo(bytes, filas)})` : "";
+      return armar([sujeto, ` bajó un respaldo${cuanto}.`], { icono: "documento" });
     }
 
     // ---------- Conexiones de IA ----------

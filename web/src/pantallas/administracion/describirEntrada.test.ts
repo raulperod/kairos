@@ -648,3 +648,16 @@ describe("describirEntrada · ausencias", () => {
     expect(d.icono).toBe("calendario");
   });
 });
+
+describe("describirEntrada · respaldo", () => {
+  it("bitacora_describe_respaldo_descargar: el tamaño en MB o KB con un decimal y las filas con espacio de miles", () => {
+    const base = { accion: "respaldo.descargar", entidad: "respaldo", entidad_id: null, usuario_id: 1, usuario_nombre: "Raúl Pérez" };
+    const d = describirEntrada(entrada({ ...base, detalle: { bytes: 1_258_291, filas: 4318 } }));
+    expect(d.frase).toBe("Raúl Pérez bajó un respaldo (1.2\u00a0MB, 4\u00a0318 filas).");
+    expect(negritas(entrada({ ...base, detalle: { bytes: 1, filas: 1 } }))).toEqual(["Raúl Pérez"]);
+    expect(describirEntrada(entrada({ ...base, detalle: { bytes: 5_120, filas: 1 } })).frase).toBe("Raúl Pérez bajó un respaldo (5.0\u00a0KB, 1 fila).");
+    // Sin los números (detalle ilegible), la frase sin paréntesis.
+    expect(describirEntrada(entrada({ ...base, detalle: {} })).frase).toBe("Raúl Pérez bajó un respaldo.");
+    expect(d.atencion).toBe(false);
+  });
+});

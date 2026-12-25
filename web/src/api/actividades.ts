@@ -216,6 +216,12 @@ export interface VistaHoy {
   ausente_hasta: string | null;
   /** Solicitudes de ausencia por revisar, para jefes y administración; `null` para los demás. */
   ausencias_por_revisar: number | null;
+  /**
+   * Para la administración, si hace falta bajar un respaldo: `"nunca"` si no se ha bajado
+   * ninguno, `"vencido"` si el último es de hace más de 30 días; `null` si no hace falta o para
+   * los demás roles.
+   */
+  respaldo_atrasado: "nunca" | "vencido" | null;
 }
 
 /** Cuerpo de `GET /api/calendario`: las ocurrencias con fecha efectiva en [desde, hasta]. */

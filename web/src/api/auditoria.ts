@@ -8,9 +8,9 @@ import { pedir } from "./cliente";
  * Familia de acciones por la que se filtra (`sesion.%`, `equipo.%` y `usuario.%`, `serie.%`…;
  * `conexiones` es `mcp.%`, las apps de IA conectadas; `ausencias`, `ausencia.%`).
  * `cambios` es todo menos las sesiones (`sesion.%`, `contrasena.%`, `totp.%`) y las consultas
- * (`reporte.%`, `auditoria.%`).
+ * (`reporte.%`, `auditoria.%`). `respaldo` es `respaldo.%`, las descargas del respaldo de la base.
  */
-export type GrupoBitacora = "cambios" | "sesiones" | "consultas" | "cuentas" | "actividades" | "ocurrencias" | "categorias" | "conexiones" | "ausencias";
+export type GrupoBitacora = "cambios" | "sesiones" | "consultas" | "cuentas" | "actividades" | "ocurrencias" | "categorias" | "conexiones" | "ausencias" | "respaldo";
 
 /**
  * Los nombres de hoy de lo que una entrada menciona. Cada uno es `null` si la entrada no menciona

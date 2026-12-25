@@ -149,6 +149,7 @@ export function Hoy() {
       </p>
       {notaAviso}
       <PorRevisar cuantas={vista.ausencias_por_revisar} />
+      <RespaldoAtrasado atraso={vista.respaldo_atrasado} />
       {esPropio && vista.ausente_hasta && <Nota>Estás ausente hasta el {diaCorto(vista.ausente_hasta)}. Tus actividades están pausadas o las cubre alguien más.</Nota>}
       {huerfanos.map(([clave, texto]) => (
         <p key={clave} className="alerta alerta--suelta">
@@ -192,6 +193,20 @@ function PorRevisar({ cuantas }: { cuantas: number | null }) {
     <p className="nota nota--enlace">
       <Icono nombre="info" />
       <Link to="/administracion#ausencias">{cuantas === 1 ? "1 solicitud de ausencia por revisar" : `${cuantas} solicitudes de ausencia por revisar`}</Link>
+    </p>
+  );
+}
+
+/**
+ * Administración sin un respaldo de los últimos 30 días (o sin ninguno): una línea que lleva a
+ * Administración > Respaldo (la API da `null` a los demás).
+ */
+function RespaldoAtrasado({ atraso }: { atraso: VistaHoy["respaldo_atrasado"] }) {
+  if (!atraso) return null;
+  return (
+    <p className="nota nota--enlace">
+      <Icono nombre="info" />
+      <Link to="/administracion#respaldo">{atraso === "nunca" ? "Todavía no se ha bajado ningún respaldo" : "Hace más de 30 días que no se baja un respaldo"}</Link>
     </p>
   );
 }

@@ -10,6 +10,7 @@ import { SeccionAusencias } from "./administracion/SeccionAusencias";
 import { SeccionCategorias } from "./administracion/SeccionCategorias";
 import { SeccionCuentas } from "./administracion/SeccionCuentas";
 import { SeccionEquipos } from "./administracion/SeccionEquipos";
+import { SeccionRespaldo } from "./administracion/SeccionRespaldo";
 
 type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; equipos: Equipo[]; cuentas: Cuenta[] };
 
@@ -19,7 +20,7 @@ export interface Contexto {
 }
 
 /**
- * Administración: para el administrador, cuentas, equipos, categorías y ausencias; para un jefe,
+ * Administración: para el administrador, cuentas, equipos, categorías, ausencias y respaldo; para un jefe,
  * las ausencias y las categorías de su equipo (sin pedir nada que le daría 403).
  */
 export function Administracion() {
@@ -49,6 +50,9 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
           </a>
           <a className="cuenta__salto" href="#ausencias">
             Ausencias
+          </a>
+          <a className="cuenta__salto" href="#respaldo">
+            Respaldo
           </a>
         </nav>
       )}
@@ -80,7 +84,7 @@ function CategoriasDelJefe() {
 }
 
 /**
- * Cuentas, equipos y categorías (solo el administrador), con los saltos y la Bitácora arriba. Se piden juntos al entrar; cada cambio pone en la
+ * Cuentas, equipos, categorías, ausencias y respaldo (solo el administrador), con los saltos y la Bitácora arriba. Se piden juntos al entrar; cada cambio pone en la
  * lista la respuesta del servidor, sin volver a pedirla entera. Un 403 en cualquier petición
  * recarga la sesión (lo hace el proveedor de sesión para toda la aplicación): si dejó de ser
  * administrador, la sección desaparece; si no, se ve el error.
@@ -162,6 +166,7 @@ function EquiposYCuentas() {
             />
             <SeccionCategorias equipos={carga.equipos} {...contexto} />
             <SeccionAusencias equipos={carga.equipos} {...contexto} />
+            <SeccionRespaldo {...contexto} />
           </>
         )}
       </div>

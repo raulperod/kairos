@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { aCargoDe, atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
 import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
-import { PERSONAS_JEFE, YO_JEFE } from "../pruebas/cuentas";
+import { PERSONAS_ADMIN, PERSONAS_JEFE, YO_ADMIN, YO_JEFE } from "../pruebas/cuentas";
 
 const YO_OK: Simulada = { estado: 200, cuerpo: YO };
 const PUT = (i: { serie_id: number; fecha_original: string }) => `PUT /api/series/${i.serie_id}/ocurrencias/${i.fecha_original}`;
@@ -909,6 +909,27 @@ describe("Hoy", () => {
       await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") });
       if (texto) expect(screen.getByRole("link", { name: texto })).toHaveAttribute("href", "/administracion#ausencias");
       else expect(screen.queryByText(/de ausencia por revisar/)).not.toBeInTheDocument();
+    });
+  });
+
+  describe("recordatorio del respaldo", () => {
+    it.each([
+      ["nunca", "Todavía no se ha bajado ningún respaldo"],
+      ["vencido", "Hace más de 30 días que no se baja un respaldo"],
+    ] as const)("hoy_admin_enlaza_al_respaldo (%s)", async (atraso, texto) => {
+      simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_ADMIN }, "GET /api/personas": PERSONAS_ADMIN, "GET /api/hoy": vistaHoy([correo], [], FECHA, { respaldo_atrasado: atraso }) });
+      const { usuario } = renderizarApp("/");
+      const enlace = await screen.findByRole("link", { name: texto });
+      expect(enlace).toHaveAttribute("href", "/administracion#respaldo");
+      await usuario.click(enlace);
+      expect(rutaActual()).toBe("/administracion");
+    });
+
+    it("hoy_admin_enlaza_al_respaldo (null): sin respaldo atrasado no se ve nada", async () => {
+      simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_ADMIN }, "GET /api/personas": PERSONAS_ADMIN, "GET /api/hoy": vistaHoy([correo]) });
+      renderizarApp("/");
+      await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") });
+      expect(screen.queryByText(/respaldo/)).not.toBeInTheDocument();
     });
   });
 

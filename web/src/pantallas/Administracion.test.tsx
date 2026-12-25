@@ -17,6 +17,7 @@ async function enAdministracion(rutas: Record<string, Manejador | Manejador[]> =
     "GET /api/hoy": HOY_VACIO,
     "GET /api/equipos": { estado: 200, cuerpo: [SOPORTE, VENTAS] },
     "GET /api/usuarios": { estado: 200, cuerpo: [ANA, LUIS, CUENTA_ADMIN] },
+    "GET /api/respaldo": { estado: 200, cuerpo: { ultimo: null } },
     ...rutas,
   });
   const app = renderizarApp("/administracion", <Fuera />);
@@ -93,7 +94,7 @@ describe("Administración", () => {
       expect(within(propia).getByText("(tú)")).toBeInTheDocument();
     });
 
-    it("arriba están los saltos «Cuentas · Equipos · Categorías · Ausencias» y, aparte, el enlace a la Bitácora", async () => {
+    it("arriba están los saltos «Cuentas · Equipos · Categorías · Ausencias · Respaldo» y, aparte, el enlace a la Bitácora", async () => {
       await enAdministracion();
       await screen.findByRole("region", { name: "Cuentas" });
       const indice = screen.getByRole("navigation", { name: "En esta página" });
@@ -102,19 +103,21 @@ describe("Administración", () => {
         ["Equipos", "#equipos"],
         ["Categorías", "#categorias"],
         ["Ausencias", "#ausencias"],
+        ["Respaldo", "#respaldo"],
       ]);
       // Cada salto lleva a su sección.
       expect(cuentas()).toHaveAttribute("id", "cuentas");
       expect(equipos()).toHaveAttribute("id", "equipos");
       expect(screen.getByRole("region", { name: "Categorías" })).toHaveAttribute("id", "categorias");
       expect(screen.getByRole("region", { name: "Ausencias" })).toHaveAttribute("id", "ausencias");
+      expect(screen.getByRole("region", { name: "Respaldo" })).toHaveAttribute("id", "respaldo");
       // La Bitácora es otra página: va junto a los saltos, fuera del índice.
       const bitacora = screen.getByRole("link", { name: "Bitácora" });
       expect(bitacora).toHaveAttribute("href", "/administracion/bitacora");
       expect(indice).not.toContainElement(bitacora);
-      // Las cuentas van primero, luego los equipos, las categorías y las ausencias.
+      // Las cuentas van primero, luego los equipos, las categorías, las ausencias y el respaldo.
       const secciones = screen.getAllByRole("region").filter((r) => r.classList.contains("admin__seccion")).map((r) => r.id);
-      expect(secciones).toEqual(["cuentas", "equipos", "categorias", "ausencias"]);
+      expect(secciones).toEqual(["cuentas", "equipos", "categorias", "ausencias", "respaldo"]);
     });
 
     it("sin equipos lo dice", async () => {

@@ -133,14 +133,22 @@ function avisar(error: ErrorApi, metodo: string, ruta: string): ErrorApi {
 }
 
 /**
- * GET de un archivo. Errores igual que `pedir` (JSON, 401, 403, redirección de Access). Solo se
- * da por archivo una respuesta 200 con `Content-Disposition: attachment`: así una página de
- * inicio de sesión (de Access o de un proxy) nunca se guarda en disco con nombre de .xlsx.
+ * Baja un archivo: GET, o POST con `cuerpo` en JSON (p. ej. el respaldo, que pide la contraseña).
+ * Errores igual que `pedir` (JSON, 401, 403, redirección de Access). Solo se da por archivo una
+ * respuesta 200 con `Content-Disposition: attachment`: así una página de inicio de sesión (de
+ * Access o de un proxy) nunca se guarda en disco con nombre de .xlsx. `encabezados` son los de
+ * la respuesta, para quien necesite otro dato (p. ej. `X-Respaldo-Filas`).
  */
-export async function descargar(ruta: string): Promise<{ blob: Blob; nombre: string }> {
+export async function descargar(ruta: string, cuerpo?: unknown): Promise<{ blob: Blob; nombre: string; encabezados: Headers }> {
+  const metodo = cuerpo === undefined ? "GET" : "POST";
+  const init: RequestInit = { method: metodo, credentials: "same-origin", redirect: "manual" };
+  if (cuerpo !== undefined) {
+    init.headers = { "Content-Type": "application/json" };
+    init.body = JSON.stringify(cuerpo);
+  }
   let respuesta: Response;
   try {
-    respuesta = await fetch(ruta, { method: "GET", credentials: "same-origin", redirect: "manual" });
+    respuesta = await fetch(ruta, init);
   } catch {
     throw new ErrorApi(0, "red", MENSAJE_SIN_CONEXION);
   }
@@ -152,11 +160,11 @@ export async function descargar(ruta: string): Promise<{ blob: Blob; nombre: str
   try {
     if (!respuesta.ok) {
       const error = errorDeLaApi(respuesta.status, interpretar(await respuesta.text()));
-      throw avisar(error, "GET", ruta);
+      throw avisar(error, metodo, ruta);
     }
     const disposicion = respuesta.headers.get("Content-Disposition") ?? "";
     if (!/^\s*attachment\b/i.test(disposicion)) throw new ErrorApi(respuesta.status, "interno", MENSAJE_SIN_CONEXION);
-    return { blob: await respuesta.blob(), nombre: nombreDeArchivo(disposicion) };
+    return { blob: await respuesta.blob(), nombre: nombreDeArchivo(disposicion), encabezados: respuesta.headers };
   } catch (causa) {
     // Lo que no es de la API (el cuerpo se cortó a medias) cuenta como red.
     throw causa instanceof ErrorApi ? causa : new ErrorApi(0, "red", MENSAJE_SIN_CONEXION);

@@ -269,6 +269,33 @@ describe("descargar", () => {
     simularApi({ [`GET ${RUTA_XLSX}`]: "red" });
     expect((await errorDe(descargar(RUTA_XLSX))).codigo).toBe("red");
   });
+
+  it("con cuerpo manda POST con JSON y entrega también los encabezados", async () => {
+    const { llamadas } = simularApi({
+      "POST /api/respaldo": { estado: 200, texto: "PRAGMA defer_foreign_keys=TRUE;", tipo: "application/sql", encabezados: { "Content-Disposition": 'attachment; filename="kairos-respaldo-2026-12-24.sql"', "X-Respaldo-Filas": "12" } },
+    });
+    const { blob, nombre, encabezados } = await descargar("/api/respaldo", { contrasena: "secreta" });
+    expect([nombre, await blob.text(), encabezados.get("X-Respaldo-Filas")]).toEqual(["kairos-respaldo-2026-12-24.sql", "PRAGMA defer_foreign_keys=TRUE;", "12"]);
+    expect([llamadas[0].metodo, llamadas[0].cuerpo, llamadas[0].encabezados.get("Content-Type"), llamadas[0].credenciales, llamadas[0].redireccion]).toEqual([
+      "POST",
+      { contrasena: "secreta" },
+      "application/json",
+      "same-origin",
+      "manual",
+    ]);
+  });
+
+  it("con cuerpo, un 200 sin attachment tampoco se da por archivo", async () => {
+    simularApi({ "POST /api/respaldo": { estado: 200, texto: "<!doctype html><title>Access</title>" } });
+    const error = await errorDe(descargar("/api/respaldo", { contrasena: "secreta" }));
+    expect([error.codigo, error.mensaje]).toEqual(["interno", MENSAJE_SIN_CONEXION]);
+  });
+
+  it("con cuerpo, un 422 lanza ErrorApi con su campo", async () => {
+    simularApi({ "POST /api/respaldo": validacion("Código incorrecto", "codigo_totp") });
+    const error = await errorDe(descargar("/api/respaldo", { contrasena: "secreta", codigo_totp: "000000" }));
+    expect([error.estado, error.campo]).toEqual([422, "codigo_totp"]);
+  });
 });
 
 describe("descargar con redirección opaca (Punto de revisión 5)", () => {
