@@ -128,11 +128,13 @@ En el índice que agrupa las pausas por serie (`api/src/actividades/vista.rs`, `
 ### Cambios a una ausencia
 
 - **Acortar:** mueve `hasta`. Las fechas que quedan fuera vuelven solas a la titular.
+- **Aprobar tarde:** aprobar una solicitud cuyo `desde` ya pasó la hace empezar el día en que se aprueba. Los días anteriores no se pausan ni cambian sus cifras: lo que la persona traía atrasado sigue con ella. Quien aprueba no puede fecharla hacia atrás, y desde ese momento se trata como una ausencia que empieza hoy: solo se acorta o se cancela.
 - **Cancelar antes de que empiece:** `estado = 'cancelada'`.
 - **Cancelar ya empezada:** `hasta = ayer`. Lo hecho sigue contando a la suplente. Si empezó hoy, queda `cancelada`.
 - **Cambiar o quitar una suplencia:** aplica de hoy en adelante. En una ausencia que no ha empezado se reemplaza el tramo. En una en curso, el tramo vigente se cierra en ayer y, si hay suplente nueva, se abre otro desde hoy. Las fechas anteriores a hoy siguen siendo de quien las cubría, incluidas las atrasadas. Solo se cambian suplencias de una ausencia que no ha terminado.
 - **Acortar y tramos:** al acortar, los tramos se recortan al nuevo `hasta` y se borran los que quedan enteros fuera.
 - **Editar la serie durante la ausencia:** la suplencia sigue a la serie. Un corte desde una fecha crea una serie nueva: los tramos de suplencia desde la fecha del corte **pasan** a la serie nueva si esta sigue a cargo solo de la titular, y se cierran en la víspera del corte si no.
+- **Guardar después de un corte:** volver a guardar las suplencias tal como las muestra la pantalla no cambia nada. El tramo de la serie anterior sigue cerrado en la víspera del corte, el de la serie nueva sigue desde el día del corte y la bitácora no lo registra como un cambio de suplencias.
 
 ## Contrato
 
@@ -205,7 +207,7 @@ Usan los canales y los interruptores que ya existen (correo y push):
 - **A la persona:** al aprobarse o rechazarse. Con el interruptor de asignaciones.
 - **A cada suplente:** al aprobar o cambiar suplencias, "Cubrirás 2 actividades de Laura del 5 al 16 de enero". Con el interruptor de asignaciones.
 - **Resumen del día y recordatorio previo:** los de la suplente incluyen lo cubierto. A la persona ausente no se le mandan durante su ausencia.
-- **Semanal del jefe:** lista las ausencias de la semana.
+- **Semanal del jefe** (y el de la administración): lista las ausencias aprobadas que tocan la semana que empieza ese lunes, no la semana que revisa, que es la que ya pasó.
 
 ## MCP
 

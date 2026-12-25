@@ -48,6 +48,12 @@ Alcance, igual para todos los roles (también jefes y administradores):
   historial que cubrió una suplente. Sin suplencia, `cubre_a` no aparece. La IA puede completar
   y reabrir esas fechas como las demás, pero no pide, aprueba ni cambia ausencias: eso se hace
   en Kairos.
+- **`cubre_a` en lo del equipo:** `cubre_a` siempre trae el nombre de la persona ausente, no el
+  de quien cubre. Si eres jefe o administrador y ves una fecha de alguien de tu equipo con
+  `"cubre_a": "Laura Méndez"`, quiere decir que Laura está ausente y una suplente cubre esa
+  fecha; por lo general es otra persona del equipo, no tú. El MCP no dice quién es la suplente:
+  eso se ve en Kairos. Como cualquier fecha de tu gente, la IA no la puede completar por ti; solo
+  si tú eres la suplente, la fecha sale también en tus pendientes de hoy y la puedes completar.
 
 Los permisos son `pendientes:leer` y `pendientes:escribir`. Al aceptar puedes marcar **Solo
 lectura** para negar la escritura.
