@@ -276,6 +276,15 @@ export interface PermisosDetalle {
   borrar_definitivo: boolean;
 }
 
+/** Una próxima fecha que cubre una suplente ("La cubre Ana"). */
+export interface ProximaCubierta {
+  fecha: string;
+  /** `null` si la cuenta de la suplente ya no existe. */
+  cubierta_por_nombre: string | null;
+  /** Quien mira es la suplente. */
+  cubierta_por_mi: boolean;
+}
+
 /** Cuerpo de `GET /api/series/:id[?fecha=]`. */
 export interface DetalleSerie {
   serie: SerieDetalle;
@@ -284,6 +293,8 @@ export interface DetalleSerie {
   pausas: Pausa[];
   /** Hasta 5 fechas desde hoy (vacía si la serie está eliminada). */
   proximas: string[];
+  /** Las de `proximas` que cubre una suplente, en el mismo orden. */
+  proximas_cubiertas: ProximaCubierta[];
   /** El `Item` de `?fecha=`; `null` sin ella. */
   ocurrencia: Item | null;
   /** Lo más reciente primero, hasta 50. */

@@ -98,6 +98,8 @@ pub struct Detalle {
     pub subtareas: Vec<SubtareaDetalle>,
     pub pausas: Vec<PausaDetalle>,
     pub proximas: Vec<NaiveDate>,
+    /// Las de `proximas` que cubre una suplente, en el mismo orden ("La cubre Ana").
+    pub proximas_cubiertas: Vec<ProximaCubierta>,
     /// El `Item` de `?fecha=`; `null` sin ella o si esa fecha no tiene nada (ver
     /// [`armar_detalle`]).
     pub ocurrencia: Option<Item>,
@@ -106,6 +108,16 @@ pub struct Detalle {
     /// En una serie del equipo entero, cuántas personas activas tiene hoy su equipo ("hoy son 5
     /// personas"); `null` en una de personas o si no se cargó.
     pub personas_del_equipo: Option<i64>,
+}
+
+/// Una fecha de `proximas` que cubre una suplente.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ProximaCubierta {
+    pub fecha: NaiveDate,
+    /// La suplente; `null` si su cuenta ya no existe.
+    pub cubierta_por_nombre: Option<String>,
+    /// Quien mira es la suplente (por identidad, no por permiso).
+    pub cubierta_por_mi: bool,
 }
 
 /// Lo cargado de D1 para el detalle de una serie.
@@ -181,6 +193,21 @@ impl Cubiertas {
         nombre_de_suplente(&self.suplentes, self.cobertura.suplente(serie_id, fecha)?)
     }
 
+    /// Las de `fechas` de la serie que cubre una suplente, vistas por `actor`.
+    fn proximas(&self, serie_id: i64, fechas: &[NaiveDate], actor: &Actor) -> Vec<ProximaCubierta> {
+        fechas
+            .iter()
+            .filter_map(|&fecha| {
+                let suplente = self.cobertura.suplente(serie_id, fecha)?;
+                Some(ProximaCubierta {
+                    fecha,
+                    cubierta_por_nombre: nombre_de_suplente(&self.suplentes, suplente),
+                    cubierta_por_mi: suplente == actor.id,
+                })
+            })
+            .collect()
+    }
+
     /// Si `actor` es suplente en la serie de hoy en adelante o cubrió esa fecha.
     fn es_o_fue_suplente(&self, actor: &Actor, serie_id: i64, fecha: NaiveDate) -> bool {
         self.vigentes.contains(&serie_id)
@@ -247,6 +274,13 @@ pub fn armar_detalle(
     for antecesora in carga.antecesoras {
         por_serie.insert(antecesora.id, antecesora.datos_permiso()?);
     }
+    // Lo que deja en pausa una ausencia sin suplente no sale (la serie ya trae esas pausas).
+    let proximas = if vigente {
+        fechas_vista_previa(&serie, hoy)
+    } else {
+        Vec::new()
+    };
+    let proximas_cubiertas = cubiertas.proximas(fila.id, &proximas, actor);
     let mut pausas = pausas;
     pausas.sort_by(|a, b| a.desde.cmp(&b.desde).then(a.id.cmp(&b.id)));
     Ok(Detalle {
@@ -260,11 +294,8 @@ pub fn armar_detalle(
                 hasta: p.hasta.clone(),
             })
             .collect(),
-        proximas: if vigente {
-            fechas_vista_previa(&serie, hoy)
-        } else {
-            Vec::new()
-        },
+        proximas,
+        proximas_cubiertas,
         ocurrencia,
         historial: armar_historial(
             carga.historial,

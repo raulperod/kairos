@@ -463,6 +463,7 @@ fn detalle_sin_fecha_con_subtareas_pausas_proximas_e_historial() {
             "permisos",
             "personas_del_equipo",
             "proximas",
+            "proximas_cubiertas",
             "serie",
             "subtareas"
         ]
@@ -494,6 +495,8 @@ fn detalle_sin_fecha_con_subtareas_pausas_proximas_e_historial() {
             "2026-11-16"
         ])
     );
+    // Sin ausencias, ninguna próxima está cubierta.
+    assert_eq!(valor["proximas_cubiertas"], json!([]));
     assert_eq!(valor["ocurrencia"], Value::Null);
     assert_eq!(valor["historial"].as_array().map(Vec::len), Some(1));
     assert_eq!(valor["historial"][0]["completada_por_nombre"], "Ana");
@@ -1076,4 +1079,54 @@ fn cubierta_por_mi_sale_de_la_identidad_no_del_permiso() {
         .detalle(&laura(), Some("2026-11-10"))
         .expect("detalle");
     assert!(!de_laura.ocurrencia.expect("ocurrencia").cubierta_por_mi);
+}
+
+#[test]
+fn proximas_cubiertas_dicen_quien_cubre_cada_fecha() {
+    // Laura se ausenta del 9 al 14; Ana la cubre del 9 al 10 y el 13 y 14 quedan en pausa (no
+    // salen en `proximas`). Hoy es el 10: de las próximas, solo el 10 está cubierto.
+    let mut datos = Datos::de(de_laura(20));
+    datos.ausencias = vec![ausencia_de_laura("2026-11-09", "2026-11-14")];
+    datos.tramos = vec![cubre_ana(20, "2026-11-09", "2026-11-10")];
+    for (actor, mia) in [
+        (laura(), false),
+        (jefa(), false),
+        (admin(), false),
+        (ana(), true),
+    ] {
+        let valor =
+            serde_json::to_value(datos.detalle(&actor, None).expect("detalle")).expect("JSON");
+        assert_eq!(
+            valor["proximas"],
+            json!([
+                "2026-11-10",
+                "2026-11-15",
+                "2026-11-16",
+                "2026-11-17",
+                "2026-11-18"
+            ]),
+            "{actor:?}"
+        );
+        assert_eq!(
+            valor["proximas_cubiertas"],
+            json!([{ "fecha": "2026-11-10", "cubierta_por_nombre": "Ana", "cubierta_por_mi": mia }]),
+            "{actor:?}"
+        );
+    }
+    // Si la cuenta de la suplente ya no existe, sigue cubierta pero sin nombre.
+    datos.suplentes = Vec::new();
+    let sin_nombre = datos.detalle(&laura(), None).expect("detalle");
+    assert_eq!(
+        serde_json::to_value(&sin_nombre.proximas_cubiertas).expect("JSON"),
+        json!([{ "fecha": "2026-11-10", "cubierta_por_nombre": null, "cubierta_por_mi": false }])
+    );
+    // Una serie eliminada no tiene próximas, ni cubiertas.
+    datos.serie = eliminada(datos.serie.clone());
+    assert!(
+        datos
+            .detalle(&admin(), None)
+            .expect("detalle")
+            .proximas_cubiertas
+            .is_empty()
+    );
 }

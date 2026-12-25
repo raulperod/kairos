@@ -102,6 +102,7 @@ export function detalleSerie(parcial: Partial<DetalleSerie> = {}): DetalleSerie 
     subtareas: [],
     pausas: [],
     proximas: [FECHA],
+    proximas_cubiertas: [],
     ocurrencia: null,
     historial: [],
     permisos: { editar: true, resolver: true, borrar_definitivo: false },
