@@ -225,6 +225,17 @@ describe("pedir, aprobar y resolver", () => {
     const detalle = await exigir<{ ocurrencia: { cubierta_por_nombre: string | null } }>(
       await como(e.laura, "GET", `/api/series/${s.id}?fecha=${HOY}`), 200);
     expect(detalle.ocurrencia.cubierta_por_nombre).toBe("Ana Suplente");
+    // Las próximas fechas cubiertas dicen quién las cubre; `cubierta_por_mi` solo para Ana.
+    type Proximas = { proximas: string[]; proximas_cubiertas: { fecha: string; cubierta_por_nombre: string | null; cubierta_por_mi: boolean }[] };
+    for (const [quien, mia] of [[e.laura, false], [e.jefa, false], [e.ana, true]] as const) {
+      const d = await exigir<Proximas>(await como(quien, "GET", `/api/series/${s.id}`), 200);
+      // La ausencia va de hoy al 12: lo que cae ahí lo cubre Ana; después, nadie.
+      const cubiertas = d.proximas.filter((f) => f <= "2026-11-12");
+      expect(cubiertas.length).toBeGreaterThan(0);
+      expect(d.proximas.length).toBeGreaterThan(cubiertas.length);
+      expect(d.proximas_cubiertas).toEqual(
+        cubiertas.map((fecha) => ({ fecha, cubierta_por_nombre: "Ana Suplente", cubierta_por_mi: mia })));
+    }
     const [fila] = sql(`SELECT completada_por FROM ocurrencias WHERE serie_id = ${lit(s.id)} AND fecha_original = ${lit(HOY)}`);
     expect(fila.completada_por).toBe(e.ana.id);
   }, LENTA);
@@ -451,6 +462,28 @@ describe("suplencias", () => {
     for (const a of creadas) {
       expect(sql(`SELECT count(*) AS n FROM auditoria WHERE entidad = 'ausencia' AND entidad_id = ${lit(a.id)}`))
         .toEqual([{ n: 1 }]);
+    }
+  }, LENTA);
+
+  it("alta a la vez con la de su suplente: no queda con una suplente ausente", async () => {
+    // A la vez: la de Laura con Ana de suplente y la de Ana en las mismas fechas. Si la de Ana
+    // gana el id y la de Laura lo reintenta, el reintento vuelve a validar a la suplente (422).
+    // Que las dos sean 201 solo vale si la de Laura se creó primero (id menor).
+    for (let vuelta = 0; vuelta < 2; vuelta++) {
+      const e = await equipo();
+      const s = await crearSerie(e.laura, diaria("Cubierta"));
+      const fechas = { desde: "2026-11-20", hasta: "2026-11-22" };
+      const [deLaura, deAna] = await Promise.all([
+        crear(e.jefa, { usuario_id: e.laura.id, ...fechas, suplencias: [{ serie_id: s.id, suplente_id: e.ana.id }] }),
+        crear(e.jefa, { usuario_id: e.ana.id, ...fechas }),
+      ]);
+      expect(deAna.status).toBe(201);
+      expect([201, 422]).toContain(deLaura.status);
+      if (deLaura.status === 201) {
+        expect((await deLaura.json() as Ausencia).id).toBeLessThan((await deAna.json() as Ausencia).id);
+      } else {
+        expect(await errorDe(deLaura)).toMatchObject({ campo: "suplencias" });
+      }
     }
   }, LENTA);
 
