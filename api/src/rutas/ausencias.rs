@@ -565,8 +565,6 @@ async fn actividades_de(
     ))
 }
 
-/// `reglas::validar_suplencias` con lo que hace falta de D1 (las suplentes y sus ausencias
-/// aprobadas).
 /// Las suplentes de `pedido`, sin repetir.
 fn suplentes_de(pedido: &[(i64, i64)]) -> Vec<i64> {
     let mut ids: Vec<i64> = pedido.iter().map(|(_, suplente)| *suplente).collect();
@@ -575,6 +573,8 @@ fn suplentes_de(pedido: &[(i64, i64)]) -> Vec<i64> {
     ids
 }
 
+/// `reglas::validar_suplencias` con lo que hace falta de D1 (las suplentes y sus ausencias
+/// aprobadas).
 async fn validar_suplencias(
     bd: &D1Database,
     pedido: &[(i64, i64)],

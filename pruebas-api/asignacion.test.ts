@@ -252,7 +252,7 @@ describe("GET /api/series/:id", () => {
   it("detalle de una serie asignada: serie, subtareas, pausas, próximas e historial", async () => {
     const d = await detalle(c.miembro1, s.id);
     expect(Object.keys(d).sort()).toEqual(
-      ["historial", "ocurrencia", "pausas", "permisos", "personas_del_equipo", "proximas", "serie", "subtareas"],
+      ["historial", "ocurrencia", "pausas", "permisos", "personas_del_equipo", "proximas", "proximas_cubiertas", "serie", "subtareas"],
     );
     expect(Object.keys(d.serie).sort()).toEqual(CLAVES_DETALLE);
     expect(d.serie).toMatchObject({
