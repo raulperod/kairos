@@ -179,13 +179,25 @@ pub fn semanal(equipos: &[SemanalEquipo], base: &str) -> Notificacion {
             )
         }
     };
-    partes.extend(atencion);
     // Las ausencias son de la semana que empieza hoy, no de la revisada.
     let total_ausencias: usize = equipos.iter().map(|e| e.ausencias.len()).sum();
-    match total_ausencias {
-        0 => {}
-        1 => partes.push("1 ausencia esta semana".to_string()),
-        n => partes.push(format!("{n} ausencias esta semana")),
+    let ausencias = match total_ausencias {
+        0 => None,
+        1 => Some("1 ausencia esta semana".to_string()),
+        n => Some(format!("{n} ausencias esta semana")),
+    };
+    let cuentas: Vec<String> = atencion.into_iter().chain(ausencias).collect();
+    // Las cuentas van al final; si el cuerpo no cabe (muchos equipos), van primero para que el
+    // recorte se coma la lista de cifras y no a ellas.
+    let largo: usize = partes
+        .iter()
+        .chain(&cuentas)
+        .map(|p| p.chars().count() + " · ".chars().count())
+        .sum();
+    if largo > MAXIMO_CUERPO + " · ".chars().count() {
+        partes.splice(0..0, cuentas);
+    } else {
+        partes.extend(cuentas);
     }
     // Todos los equipos comparten la semana; el lunes es el día siguiente a su fin.
     let (url, tag) = match equipos.first() {
@@ -561,6 +573,37 @@ mod pruebas {
         // Sin ausencias, nada.
         let n = semanal(&[equipo("S", Some(80.0), None, 0)], BASE);
         assert!(!n.cuerpo.contains("ausencia"), "{}", n.cuerpo);
+    }
+
+    #[test]
+    fn semanal_largo_no_pierde_las_cuentas() {
+        // Muchos equipos con nombre largo: la lista de cifras pasa de 120 caracteres. Las
+        // cuentas (atención y ausencias) van primero para que el recorte no se las coma.
+        let mut equipos: Vec<SemanalEquipo> = (0..8)
+            .map(|i| {
+                equipo(
+                    &format!("Equipo Operaciones Regionales {i}"),
+                    Some(80.0),
+                    None,
+                    0,
+                )
+            })
+            .collect();
+        equipos[0].atencion = equipo("x", None, None, 2).atencion;
+        equipos[7].ausencias = vec![AusenciaSemana {
+            nombre: "Laura".into(),
+            desde: fecha(2026, 11, 23),
+            hasta: fecha(2026, 11, 27),
+        }];
+        let n = semanal(&equipos, BASE);
+        assert_eq!(n.cuerpo.chars().count(), MAXIMO_CUERPO, "{}", n.cuerpo);
+        assert!(
+            n.cuerpo
+                .starts_with("2 actividades necesitan atención · 1 ausencia esta semana · "),
+            "{}",
+            n.cuerpo
+        );
+        assert!(n.cuerpo.ends_with('…'), "{}", n.cuerpo);
     }
 
     #[test]
