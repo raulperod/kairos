@@ -112,8 +112,8 @@ pub async fn bajar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
 }
 
 /// La contraseña y, con la verificación en dos pasos activa, el código. El código vacío es 422
-/// sin contar como intento (423 si la cuenta está bloqueada); una contraseña o un código incorrectos cuentan (y pueden bloquear la
-/// cuenta). Si pasa, el contador vuelve a cero.
+/// sin contar como intento (423 si la cuenta está bloqueada); una contraseña o un código
+/// incorrectos cuentan (y pueden bloquear la cuenta). Si pasa, el contador vuelve a cero.
 async fn confirmar_identidad(
     bd: &D1Database,
     env: &Env,

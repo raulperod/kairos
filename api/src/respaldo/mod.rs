@@ -136,8 +136,9 @@ pub fn armar(
     generado: NaiveDateTime,
     ultima_migracion: Option<&str>,
 ) -> Respaldo {
-    // Todo va a un solo `String`, línea por línea, sin juntar antes las líneas en un `Vec`: así el
-    // pico de memoria es el archivo y no el doble. La capacidad inicial es una estimación.
+    // Todo va a un solo `String`, línea por línea, sin juntar antes las líneas en un `Vec`. La
+    // capacidad inicial es una estimación: si se queda corta, el `String` crece y el pico de
+    // memoria puede pasar del tamaño del archivo.
     let mut texto = String::with_capacity(capacidad_estimada(lectura));
     let mut linea = |l: &str| {
         texto.push_str(l);

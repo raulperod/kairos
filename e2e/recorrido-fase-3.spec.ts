@@ -262,7 +262,7 @@ test("la miembro busca, mide y descarga su seguimiento; la jefa ve al equipo y l
     // "Solo cambios": se marca, esconde las sesiones y deja los cambios.
     const soloCambios = adriana.getByRole("button", { name: "Solo cambios" });
     await expect(soloCambios).toHaveAttribute("aria-pressed", "false");
-    await expect(soloCambios).toHaveAccessibleDescription("Todo menos las sesiones");
+    await expect(soloCambios).toHaveAccessibleDescription("Todo menos sesiones, consultas y respaldos");
     await soloCambios.click();
     await expect(soloCambios).toHaveAttribute("aria-pressed", "true");
     await expect(adriana).toHaveURL(/[?&]grupo=cambios(&|$)/);
