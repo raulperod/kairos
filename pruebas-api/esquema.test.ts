@@ -161,6 +161,15 @@ describe("esquema de D1", () => {
     expect(usuario.map((f) => f.name)).toEqual(["usuario_id", "creado_en"]);
   });
 
+  it("la migración 0012: el índice de la auditoría por acción existe con sus columnas", () => {
+    const [indices, columnas] = sqlVarias(
+      `SELECT name, tbl_name FROM sqlite_master WHERE type = 'index' AND name = 'idx_auditoria_accion';
+       SELECT name FROM pragma_index_info('idx_auditoria_accion') ORDER BY seqno`,
+    );
+    expect(indices).toEqual([{ name: "idx_auditoria_accion", tbl_name: "auditoria" }]);
+    expect(columnas.map((f) => f.name)).toEqual(["accion", "id"]);
+  });
+
   it("la_migracion_conserva_los_datos: las seis tablas reconstruidas conservan columnas, claves, CHECK e índices", () => {
     const [columnas, claves, indices, tablas, indiceNombre, secuencia] = sqlVarias(
       `SELECT m.name AS t, p.name, p.type, p."notnull" AS nn, p.dflt_value AS d, p.pk
