@@ -7,8 +7,9 @@ import { pedir } from "./cliente";
 /**
  * Familia de acciones por la que se filtra (`sesion.%`, `equipo.%` y `usuario.%`, `serie.%`…;
  * `conexiones` es `mcp.%`, las apps de IA conectadas; `ausencias`, `ausencia.%`).
- * `cambios` es todo menos las sesiones (`sesion.%`, `contrasena.%`, `totp.%`) y las consultas
- * (`reporte.%`, `auditoria.%`). `respaldo` es `respaldo.%`, las descargas del respaldo de la base.
+ * `cambios` es todo menos las sesiones (`sesion.%`, `contrasena.%`, `totp.%`), las consultas
+ * (`reporte.%`, `auditoria.%`) y los respaldos. `respaldo` es `respaldo.%`, las descargas del
+ * respaldo de la base.
  */
 export type GrupoBitacora = "cambios" | "sesiones" | "consultas" | "cuentas" | "actividades" | "ocurrencias" | "categorias" | "conexiones" | "ausencias" | "respaldo";
 

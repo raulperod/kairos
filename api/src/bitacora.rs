@@ -25,8 +25,8 @@ pub enum GrupoBitacora {
     Ausencias,
     /// Respaldos de la base: bajarlos.
     Respaldo,
-    /// Todo menos [`GrupoBitacora::Sesiones`] y [`GrupoBitacora::Consultas`]: los cambios
-    /// que alguien hizo en los datos.
+    /// Todo menos [`GrupoBitacora::Sesiones`], [`GrupoBitacora::Consultas`] y
+    /// [`GrupoBitacora::Respaldo`]: los cambios que alguien hizo en los datos.
     Cambios,
 }
 
@@ -82,6 +82,7 @@ impl GrupoBitacora {
                 "totp.%",
                 "reporte.%",
                 "auditoria.%",
+                "respaldo.%",
             ],
             Self::Cuentas => &["equipo.%", "usuario.%"],
             Self::Actividades => &["serie.%", "subtarea.%"],
@@ -313,12 +314,22 @@ mod pruebas {
     }
 
     #[test]
-    fn cambios_es_todo_menos_sesiones_y_consultas() {
+    fn cambios_es_todo_menos_sesiones_consultas_y_respaldos() {
         let g = GrupoBitacora::Cambios;
         assert!(g.excluye());
         let mut esperados = GrupoBitacora::Sesiones.patrones().to_vec();
         esperados.extend_from_slice(GrupoBitacora::Consultas.patrones());
+        esperados.extend_from_slice(GrupoBitacora::Respaldo.patrones());
         assert_eq!(g.patrones(), esperados.as_slice());
+        // Bajar el respaldo no es un cambio: sale en «respaldo» y no en «cambios».
+        let excluido = |accion| g.patrones().iter().any(|p| coincide(p, accion));
+        assert!(excluido("respaldo.descargar"));
+        assert!(
+            GrupoBitacora::Respaldo
+                .patrones()
+                .iter()
+                .any(|p| coincide(p, "respaldo.descargar"))
+        );
         assert!(!GRUPOS.iter().any(|g| g.excluye()));
         assert_eq!(GrupoBitacora::desde_texto("cambios"), Some(g));
     }

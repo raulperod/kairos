@@ -325,16 +325,18 @@ describe("bitácora de las consultas", () => {
     expect(contar()).toBe(antes);
   });
 
-  it("grupo_consultas_trae_exportaciones_y_lecturas_y_cambios_las_excluye", async () => {
+  it("grupo_consultas_trae_exportaciones_y_lecturas_y_cambios_las_excluye_con_los_respaldos", async () => {
     const u = sembrarUsuario({ nombre: "Persona Consultas" });
     const t = "2026-06-12T18:00:00Z";
     sembrarFilas([
       [u.id, "reporte.exportar", "{}", t],
       [u.id, "auditoria.ver", "{}", t],
+      [u.id, "respaldo.descargar", "{}", t],
       [u.id, "serie.crear", "{}", t],
     ]);
     const rango = `?desde=2026-06-12&hasta=2026-06-12&usuario=${u.id}`;
     expect((await bitacora(`${rango}&grupo=consultas`)).entradas.map((e) => e.accion).sort()).toEqual(["auditoria.ver", "reporte.exportar"]);
+    expect((await bitacora(`${rango}&grupo=respaldo`)).entradas.map((e) => e.accion)).toEqual(["respaldo.descargar"]);
     expect((await bitacora(`${rango}&grupo=cambios`)).entradas.map((e) => e.accion)).toEqual(["serie.crear"]);
   });
 });
