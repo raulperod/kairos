@@ -203,7 +203,7 @@ describe("Administración > Ausencias", () => {
       const nuevoHasta = sumarDias(HOY, 1);
       const { seccion, usuario, de } = await conFechas({
         "GET /api/ausencias/31/actividades": DE_DIEGO,
-        "PUT /api/ausencias/31": { estado: 200, cuerpo: { ...EN_CURSO, hasta: nuevoHasta, version: 6 } },
+        "PUT /api/ausencias/31": { estado: 200, cuerpo: { ...EN_CURSO, hasta: nuevoHasta, version: 6, pausadas_por_fechas: [] } },
       });
       await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
       const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
@@ -220,7 +220,12 @@ describe("Administración > Ausencias", () => {
       await waitFor(() => expect(de("PUT /api/ausencias/31")).toHaveLength(1));
       // La de Laura ya no aplica (también se ausenta): queda pausada, como en la pantalla de suplencias.
       expect(de("PUT /api/ausencias/31")[0].cuerpo).toEqual({ version: 5, hasta: nuevoHasta, suplencias: [{ serie_id: CAJA.serie_id, suplente_id: ANA.id }] });
-      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}.`));
+      // Y el anuncio lo dice: la web no la mandó, así que la API no la cuenta.
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(
+          `La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}. «${CONCILIACION.titulo}» queda en pausa.`,
+        ),
+      );
       expect(within(seccion).queryByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` })).not.toBeInTheDocument();
       expect(fila(await lista(seccion, "Próximas y en curso"), DIEGO.nombre)).toHaveTextContent(periodoAusencia(EN_CURSO.desde, nuevoHasta));
     });
@@ -230,7 +235,7 @@ describe("Administración > Ausencias", () => {
       const hasta = sumarDias(HOY, 16);
       const { seccion, usuario, de } = await conFechas({
         "GET /api/ausencias/33/actividades": actividadesDe(FUTURA, [CAJA]),
-        "PUT /api/ausencias/33": { estado: 200, cuerpo: { ...FUTURA, desde, hasta, version: 3 } },
+        "PUT /api/ausencias/33": { estado: 200, cuerpo: { ...FUTURA, desde, hasta, version: 3, pausadas_por_fechas: [] } },
       });
       await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Cambiar las fechas de la ausencia de ${ANA.nombre}` }));
       const formulario = within(seccion).getByRole("form", { name: `Cambiar las fechas de la ausencia de ${ANA.nombre}` });
@@ -245,6 +250,63 @@ describe("Administración > Ausencias", () => {
       await waitFor(() =>
         expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${ANA.nombre} ahora es del ${periodoAusencia(desde, hasta)}. Revisa quién cubre los días nuevos.`),
       );
+    });
+
+    it("el anuncio cuenta lo que pausó la API y lo que la web ya no mandó, sin repetir", async () => {
+      const nuevoHasta = sumarDias(HOY, 1);
+      const { seccion, usuario } = await conFechas({
+        "GET /api/ausencias/31/actividades": DE_DIEGO,
+        "PUT /api/ausencias/31": {
+          estado: 200,
+          cuerpo: {
+            ...EN_CURSO,
+            hasta: nuevoHasta,
+            version: 6,
+            // La de Conciliación también la reporta la API: cuenta una vez.
+            pausadas_por_fechas: [
+              { serie_id: CAJA.serie_id, titulo: CAJA.titulo },
+              { serie_id: CONCILIACION.serie_id, titulo: null },
+              { serie_id: 104, titulo: null },
+            ],
+          },
+        },
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), nuevoHasta);
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}. 3 actividades quedan en pausa.`),
+      );
+    });
+
+    it("una sola pausada sin título dice «1 actividad queda en pausa»", async () => {
+      const nuevoHasta = sumarDias(HOY, 1);
+      const { seccion, usuario } = await conFechas({
+        "GET /api/ausencias/31/actividades": actividadesDe(EN_CURSO, [{ ...CAJA, suplente_id: ANA.id }]),
+        "PUT /api/ausencias/31": { estado: 200, cuerpo: { ...EN_CURSO, hasta: nuevoHasta, version: 6, pausadas_por_fechas: [{ serie_id: 104, titulo: null }] } },
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), nuevoHasta);
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/del .+\. 1 actividad queda en pausa\.$/));
+    });
+
+    it("un 422 en «suplencias» dice qué hacer", async () => {
+      const { seccion, usuario } = await conFechas({
+        "GET /api/ausencias/31/actividades": DE_DIEGO,
+        "PUT /api/ausencias/31": validacion("La suplente no puede cubrir en esas fechas", "suplencias"),
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), sumarDias(HOY, 2));
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+      const alerta = await within(formulario).findByRole("alert");
+      expect(alerta).toHaveTextContent("Una suplente ya no puede cubrir en las fechas nuevas: ajústalas en «Editar» y vuelve a intentarlo.");
     });
 
     it("un 422 de la API sale junto a su campo", async () => {

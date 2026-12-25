@@ -2,7 +2,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, use
 import { useLocation } from "react-router-dom";
 import { fechaDeHoy } from "../../api/actividades";
 import type { Equipo } from "../../api/administracion";
-import { type Ausencia, actividadesDeAusencia, cancelarAusencia, crearAusencia, guardarAusencia, rechazarAusencia } from "../../api/ausencias";
+import { type Ausencia, type AusenciaGuardada, actividadesDeAusencia, cancelarAusencia, crearAusencia, guardarAusencia, type PausadaPorFechas, rechazarAusencia } from "../../api/ausencias";
 import { aErrorApi } from "../../api/cliente";
 import type { Persona } from "../../api/personas";
 import { Alerta } from "../../componentes/Alerta";
@@ -261,11 +261,14 @@ function AusenciasDelEquipo({ equipoId, yoId, selector, alContar, anunciar }: Pr
                 equipo={equipo}
                 hoy={hoy}
                 titulo={accionFechas}
-                alGuardar={(nueva) => {
-                  poner(nueva);
+                alGuardar={(nueva, quitadas) => {
+                  const { pausadas_por_fechas: pausadasPorLaApi, ...guardada } = nueva;
+                  poner(guardada);
                   setCambiando(null);
                   const crece = nueva.desde < a.desde || nueva.hasta > a.hasta;
-                  anunciar(`La ausencia de ${nueva.nombre} ahora es del ${periodoAusencia(nueva.desde, nueva.hasta)}.${crece ? " Revisa quién cubre los días nuevos." : ""}`);
+                  anunciar(
+                    `La ausencia de ${nueva.nombre} ahora es del ${periodoAusencia(nueva.desde, nueva.hasta)}.${textoPausadas([...quitadas, ...pausadasPorLaApi])}${crece ? " Revisa quién cubre los días nuevos." : ""}`,
+                  );
                   enfocar(`fechas-${a.id}`);
                 }}
                 alRecargar={() => {
@@ -391,11 +394,31 @@ interface PropsFechas {
   hoy: string;
   /** El nombre accesible del formulario (el del botón que lo abrió). */
   titulo: string;
-  alGuardar(ausencia: Ausencia): void;
+  /**
+   * La ausencia guardada (con lo que la API pausó sola) y las suplencias que la web ya no mandó
+   * porque no aplicaban (ver `suplenciasVigentes`).
+   */
+  alGuardar(ausencia: AusenciaGuardada, quitadas: PausadaPorFechas[]): void;
   /** Un 409 o un 404: cerrar y volver a pedir la lista. */
   alRecargar(): void;
   alCancelar(): void;
 }
+
+/**
+ * " «Conciliar la caja chica» queda en pausa." o " 3 actividades quedan en pausa.": las
+ * suplencias que quedaron en pausa al cambiar las fechas, cada serie una vez; "" si ninguna.
+ */
+function textoPausadas(pausadas: PausadaPorFechas[]): string {
+  const porSerie = new Map<number, string | null>();
+  for (const p of pausadas) porSerie.set(p.serie_id, porSerie.get(p.serie_id) ?? p.titulo);
+  if (porSerie.size === 0) return "";
+  if (porSerie.size > 1) return ` ${porSerie.size} actividades quedan en pausa.`;
+  const [titulo] = porSerie.values();
+  return titulo ? ` «${titulo}» queda en pausa.` : " 1 actividad queda en pausa.";
+}
+
+/** El 422 de `suplencias` al cambiar fechas: una que se eligió a mano ya no puede cubrir. */
+const AVISO_SUPLENCIAS = "Una suplente ya no puede cubrir en las fechas nuevas: ajústalas en «Editar» y vuelve a intentarlo.";
 
 /**
  * Cambiar las fechas de una aprobada. Si no ha empezado, «Desde» y «Hasta» como al registrarla;
@@ -448,7 +471,10 @@ function FormularioFechas({ ausencia: a, equipo, hoy, titulo, alGuardar, alRecar
     try {
       const { actividades } = await actividadesDeAusencia(a.id);
       const suplencias = suplenciasVigentes(actividades, equipo);
-      alGuardar(await guardarAusencia(a.id, { version: a.version, ...(empezada ? {} : { desde }), hasta, suplencias }));
+      const quitadas = actividades
+        .filter((x) => x.suplente_id !== null && !suplencias.some((s) => s.serie_id === x.serie_id))
+        .map((x) => ({ serie_id: x.serie_id, titulo: x.titulo }));
+      alGuardar(await guardarAusencia(a.id, { version: a.version, ...(empezada ? {} : { desde }), hasta, suplencias }), quitadas);
     } catch (causa) {
       const error = aErrorApi(causa);
       if (error.estado === 401) return;
@@ -460,7 +486,7 @@ function FormularioFechas({ ausencia: a, equipo, hoy, titulo, alGuardar, alRecar
         errores.mostrarErrores({ [campo]: error.mensaje });
         enfocar(campo);
       } else {
-        errores.mostrarAviso({ titulo: motivoDelFallo(error) });
+        errores.mostrarAviso({ titulo: error.estado === 422 && error.campo === "suplencias" ? AVISO_SUPLENCIAS : motivoDelFallo(error) });
         enfocar("aviso");
       }
     } finally {
