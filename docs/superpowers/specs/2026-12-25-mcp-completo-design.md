@@ -63,6 +63,11 @@ API. Si otra persona cambió la fecha al mismo tiempo, la respuesta es 409.
   `detalle_pendiente`, porque el comentario se reemplaza.
 - **Bitácora:** queda con `via: "mcp"` y la conexión, sin el texto del motivo ni del
   comentario, como las demás acciones del MCP.
+- **`completar_pendiente` con comentario:** también reemplaza el que haya, así que su respuesta
+  trae `comentario_anterior` y su descripción pide leerlo antes con `detalle_pendiente`. Un
+  `comentario` vacío o de puros espacios se ignora (las IA suelen mandar `""` en un campo
+  opcional): el MCP no lo manda y la API, en cualquier acción por el MCP, lo quita del cuerpo, para
+  que nunca borre.
 - **Validación en el MCP:** los mismos límites que la API (500 y 1000), para que la IA reciba el
   error antes de llamar.
 
@@ -88,6 +93,11 @@ Es de lectura: pide `pendientes:leer`. Entrada: `desde?`, `hasta?` (AAAA-MM-DD) 
     que para uno inexistente.
   - **Administración:** elige el equipo por nombre (sin distinguir mayúsculas) o por id. Sin
     equipo, recibe la lista de equipos (`id`, `nombre`) para escoger, sin cifras.
+  - **Primero el id:** si `equipo` es un número y hay un equipo con ese id, es ese; si no, se busca
+    por nombre. El nombre no es único: si lo tienen varios, la administración recibe la lista solo
+    de esos. Al jefe solo le vale si lo pedido incluye su equipo.
+  - La ruta admite `equipo` en la consulta, pero la guardia del MCP sigue rechazando otro
+    `usuario` (404), como en las demás rutas.
   - **Miembro:** 403 "Solo jefes de equipo y la administración pueden ver el cumplimiento de un
     equipo."
 - **Respuesta** (tipo propio, solo cifras):
@@ -112,7 +122,8 @@ Es de lectura: pide `pendientes:leer`. Entrada: `desde?`, `hasta?` (AAAA-MM-DD) 
 - **MCP:** las cuatro definiciones, los esquemas compartidos y el compactado de pendientes con los
   campos nuevos.
 - **Web:** el texto de la pantalla de autorización para el permiso de escritura dice "completar,
-  reabrir, posponer, omitir y comentar". Las conexiones que ya tienen ese permiso reciben las
+  reabrir, posponer, omitir y comentar", y el de lectura avisa que incluye las cifras de
+  cumplimiento del equipo para jefes y la administración. Las conexiones que ya tienen ese permiso reciben las
   acciones nuevas sin volver a autorizar.
 - **Documentación:** `docs/mcp/LEEME.md`, con la tabla de herramientas, los permisos, la
   excepción del cumplimiento y sus riesgos.

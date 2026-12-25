@@ -27,7 +27,7 @@ Dieciséis herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no 
 | `cumplimiento_del_equipo` | leer | Cifras de cumplimiento de un equipo, para jefes y administración (`desde`, `hasta` y `equipo`, los tres opcionales) |
 | `crear_pendiente` | escribir | Crea una actividad **personal**, con subtareas si se indican |
 | `editar_pendiente` | escribir | Edita una actividad **personal** |
-| `completar_pendiente` | escribir | Completa la ocurrencia de una fecha |
+| `completar_pendiente` | escribir | Completa la ocurrencia de una fecha; con `comentario`, **reemplaza** el que haya |
 | `reabrir_pendiente` | escribir | Deshace ese completar o un omitir; una pospuesta sin resolver regresa a su fecha original |
 | `posponer_pendiente` | escribir | Mueve una fecha (`actividad_id`, `fecha`, `fecha_nueva`, `motivo`) |
 | `omitir_pendiente` | escribir | Marca que una fecha no se hará (`actividad_id`, `fecha`, `motivo`) |
@@ -69,6 +69,10 @@ llamar.
 Siguen las mismas reglas que en la app. En las tres, `fecha` es la fecha **original** de la
 ocurrencia, también después de posponerla.
 
+- **`completar_pendiente`:** el `comentario` es opcional (hasta 1000 caracteres). Cada fecha tiene
+  un solo comentario: si ya hay uno, el nuevo lo **reemplaza** y la respuesta trae el anterior en
+  `comentario_anterior` (o `null`); conviene leerlo antes con `detalle_pendiente`. Un comentario
+  vacío o de puros espacios se ignora: completa y deja el que había.
 - **`posponer_pendiente`:** `fecha_nueva` va de hoy a 366 días y debe ser distinta de la vigente.
   El motivo es obligatorio (1 a 500 caracteres). No se pospone algo completado u omitido; para
   volver a la fecha original se usa `reabrir_pendiente`.
@@ -91,6 +95,10 @@ cifras**.
 - **Quién la usa:** un jefe de equipo ve el suyo; pedir otro responde «Ese equipo no existe». La
   administración lo elige por nombre o por id y, sin `equipo`, recibe la lista de equipos para
   escoger. A un miembro se le niega, aunque cubra a alguien como suplente.
+- **Cómo se elige el equipo:** primero por id: si `equipo` es un número y hay un equipo con ese
+  id, es ese, aunque otro se llame así. Si no, por nombre, sin distinguir mayúsculas. Dos equipos
+  pueden llamarse igual: entonces la administración recibe la lista solo de esos, para escoger por
+  id.
 - **Periodo:** por omisión, del lunes de esta semana a hoy; como máximo 366 días.
 - **Qué trae:** el total, cada persona por su nombre (con lo que hizo como suplente aparte) y cada
   semana, con `esperadas`, `completadas`, `a_tiempo`, `tarde`, `omitidas`, `sin_resolver` y
@@ -186,15 +194,17 @@ la bitácora con `"via": "mcp"` (sin el texto del motivo ni del comentario); aut
   lectura.
 - **Actividades del equipo:** posponer u omitir aplica para todos sus integrantes, como en la app.
   Se deshace con `reabrir_pendiente` y queda en la bitácora como «vía MCP».
-- **Comentarios reemplazados:** si la IA comenta sobre un comentario existente, el anterior solo
-  queda en la respuesta (`comentario_anterior`); la bitácora no guarda el texto.
+- **Comentarios reemplazados:** si la IA comenta, o completa con comentario, sobre un comentario
+  existente, el anterior solo queda en la respuesta (`comentario_anterior`); la bitácora no guarda
+  el texto.
 - **Inyección de instrucciones:** el texto de tus pendientes (títulos, notas, comentarios y
   motivos), incluido el que escribieron otras personas en los propios o en los del equipo, se le
   entrega a la IA. Si alguien te asigna o comparte un pendiente con texto hostil, podría intentar
   darle órdenes a tu IA. Con permiso de escritura el daño posible son cambios en tus pendientes
   personales y completar, posponer, omitir o comentar lo que tienes a cargo; revisa lo que hace tu IA.
 - **Cifras del equipo:** si eres jefe o administrador, tu IA recibe los nombres y las cifras de
-  cumplimiento de tu equipo, lo mismo que ves en Seguimiento.
+  cumplimiento de tu equipo (o de cualquiera, si eres administrador), lo mismo que ves en
+  Seguimiento. La pantalla de autorización lo dice junto al permiso de lectura.
 - El diseño completo, con sus restricciones y decisiones, está en
   `docs/superpowers/specs/2026-12-13-mcp-remoto-design.md`.
 
