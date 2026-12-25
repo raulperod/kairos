@@ -211,6 +211,19 @@ las pruebas de la API y de la interfaz).
 En los recorridos de las fases 2, 4 y 5, la jefa asigna con la lista "A cargo de" (desmarca "Tú" y
 marca a su miembro; `aCargoSoloDe` en `ayudas.ts`) en lugar del antiguo selector "Responsable".
 
+## Conexión con una IA (`mcp.spec.ts`)
+
+Una miembro en su propio equipo ("Equipo Conexiones"). `kairos-mcp` no corre aquí:
+
+1. La solicitud de autorización se siembra por SQL; la miembro la acepta con solo lectura, ve la
+   app en Mi cuenta y la revoca.
+2. Con otra conexión sembrada con escritura, la prueba llama a la API como lo haría `kairos-mcp`
+   (cabeceras internas y `MCP_INTERNO` de prueba): crea un pendiente, lo pospone a mañana y lo
+   comenta, y la miembro lo ve así en el detalle.
+
+**No cubre:** el Worker `kairos-mcp` ni sus herramientas (`npm --prefix mcp test` y las pruebas de
+la API).
+
 ## Cómo correrlo
 
 ```sh

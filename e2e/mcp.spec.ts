@@ -7,12 +7,17 @@
 // pantalla; ve la app y su redirección completa, marca «Solo lectura», escribe el código y acepta:
 // el navegador va a `…/autorizar/fin`. En Mi cuenta aparece la app con «Lectura»; la revoca y
 // desaparece (y en la base queda revocada). La cuenta la deja lista `preparacion.ts`.
+//
+// Después, con otra conexión (sembrada con escritura), la prueba llama a la API como lo haría
+// `kairos-mcp` (mismas cabeceras internas): crea un pendiente, lo pospone a mañana y lo comenta, y
+// la miembro lo ve así en la app.
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { expect, test } from "@playwright/test";
-import { codigoTotpNuevo, contextoDe, type Hallazgos, vigilar } from "./ayudas";
-import { type CuentasMcp, DIRECTORIO_DATOS, RAIZ, URL_MCP_E2E, VARIABLE_CUENTAS_MCP } from "./preparacion";
+import { MCP_INTERNO_PRUEBA } from "../pruebas-api/base";
+import { codigoTotpNuevo, contextoDe, entrarConTotp, type Hallazgos, hoyDelEquipo, patronDeFechaLarga, sumarDias, vigilar } from "./ayudas";
+import { BASE, type CuentasMcp, DIRECTORIO_DATOS, RAIZ, URL_MCP_E2E, VARIABLE_CUENTAS_MCP } from "./preparacion";
 
 const CLI = join(RAIZ, "node_modules", "wrangler", "bin", "wrangler.js");
 const REDIRECCION = "https://claude.ai/api/mcp/auth_callback";
@@ -82,7 +87,7 @@ test("conectar una IA con solo lectura, verla en Mi cuenta y revocarla", async (
     await expect(pagina.getByText("Claude", { exact: true })).toBeVisible();
     await expect(pagina.getByText(REDIRECCION, { exact: true })).toBeVisible();
     const permisos = pagina.getByRole("list", { name: "Podrá" });
-    await expect(permisos.getByRole("listitem")).toHaveText(["Ver tus pendientes", "Crear, editar, completar y reabrir tus pendientes"]);
+    await expect(permisos.getByRole("listitem")).toHaveText(["Ver tus pendientes", "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes"]);
     // Se pulsa su etiqueta, como una persona: la caja dibujada tapa la casilla real.
     await pagina.getByText("Solo lectura", { exact: true }).click();
     await expect(pagina.getByRole("checkbox", { name: "Solo lectura" })).toBeChecked();
@@ -115,6 +120,76 @@ test("conectar una IA con solo lectura, verla en Mi cuenta y revocarla", async (
     // Tras recargar sigue sin aparecer.
     await pagina.reload();
     await expect(apps.getByText(/^Ninguna IA conectada/)).toBeVisible();
+  });
+
+  await contexto.close();
+});
+
+/** Una conexión ya autorizada, con escritura, de la cuenta `correo`. */
+function sembrarConexion(correo: string): { usuario: number; conexion: number } {
+  const [{ id: usuario }] = sql(`SELECT id FROM usuarios WHERE correo = ${lit(correo)}`);
+  const [{ id: conexion }] = sql(
+    `INSERT INTO conexiones_mcp (usuario_id, cliente_id, cliente_nombre, redirect_uri, scopes, autorizada_en)
+     VALUES (${Number(usuario)}, ${lit(`cliente-e2e-${randomUUID()}`)}, 'Asistente de prueba', ${lit(REDIRECCION)},
+             'pendientes:leer pendientes:escribir', ${lit(instante(Date.now()))}) RETURNING id`,
+  );
+  return { usuario: Number(usuario), conexion: Number(conexion) };
+}
+
+/** La llamada interna que haría `kairos-mcp` al ejecutar `herramienta`; devuelve la respuesta. */
+async function comoMcp(
+  quien: { usuario: number; conexion: number },
+  herramienta: string,
+  metodo: string,
+  ruta: string,
+  cuerpo: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const r = await fetch(`${BASE}${ruta}`, {
+    method: metodo,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Kairos-Interno": MCP_INTERNO_PRUEBA,
+      "X-Mcp-Usuario": String(quien.usuario),
+      "X-Mcp-Conexion": String(quien.conexion),
+      "X-Mcp-Herramienta": herramienta,
+    },
+    body: JSON.stringify(cuerpo),
+  });
+  const texto = await r.text();
+  expect(r.ok, `${herramienta}: ${r.status} ${texto}`).toBe(true);
+  return JSON.parse(texto) as Record<string, unknown>;
+}
+
+test("lo que la IA pospone y comenta se ve en la app", async ({ browser }) => {
+  const { miembro } = JSON.parse(process.env[VARIABLE_CUENTAS_MCP] ?? "{}") as CuentasMcp;
+  const quien = sembrarConexion(miembro.correo);
+  const titulo = "Enviar el informe de conexiones";
+  const motivo = "Falta un dato del proveedor";
+  const comentario = "Se pidió el dato por teléfono";
+  const hoy = hoyDelEquipo();
+  const serie = await comoMcp(quien, "crear_pendiente", "POST", "/api/series", { titulo, fecha_inicio: hoy, regla_tipo: "unica" });
+  const ocurrencia = `/api/series/${serie.id}/ocurrencias/${hoy}`;
+
+  const contexto = await contextoDe(browser, miembro.correo);
+  const pagina = await contexto.newPage();
+  vigilar(pagina, miembro.nombre, hallazgos);
+  await entrarConTotp(pagina, miembro.correo, miembro.contrasena, miembro.secreto);
+  await expect(pagina.getByRole("listitem").filter({ hasText: titulo })).toBeVisible();
+  // En el detalle, la tarjeta de la fecha es una región con el nombre del día al que se movió.
+  const tarjeta = pagina.getByRole("region", { name: patronDeFechaLarga(sumarDias(hoy, 1)) });
+
+  await test.step("la pospone a mañana con motivo: la tarjeta dice pospuesta", async () => {
+    await comoMcp(quien, "posponer_pendiente", "PUT", ocurrencia, { accion: "posponer", fecha_nueva: sumarDias(hoy, 1), motivo });
+    await pagina.goto(`/actividad/${serie.id}?fecha=${hoy}`);
+    await expect(tarjeta).toContainText("Pospuesta desde");
+    await expect(tarjeta).toContainText(motivo);
+  });
+
+  await test.step("la comenta: el comentario está en el detalle", async () => {
+    const respuesta = await comoMcp(quien, "comentar_pendiente", "PUT", ocurrencia, { accion: "comentar", comentario });
+    expect(respuesta.comentario_anterior ?? null).toBeNull();
+    await pagina.reload();
+    await expect(tarjeta).toContainText(`Comentario: ${comentario}`);
   });
 
   await contexto.close();

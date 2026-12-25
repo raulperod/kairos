@@ -4,6 +4,7 @@ import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { MCP_INTERNO_PRUEBA } from "../pruebas-api/base";
 import { CLAVE_TOTP_PRUEBA, detener, entornoWrangler, type ParVapid, parVapid } from "../pruebas-api/global-setup";
 import { codigoTotp, CONTRASENA_PRUEBA, cookieDe, DESDE_EQUIPO_SIEMBRA, HASH_PRUEBA, PASO_TOTP_MS, secretoDeUri } from "../pruebas-api/semillas";
 
@@ -338,6 +339,8 @@ function arrancarWrangler(vapid: ParVapid): ChildProcess {
     // MCP: el consentimiento redirige a una dirección local que responde la prueba (NUNCA al
     // dominio real de `kairos-mcp`).
     "--var", `URL_MCP:${URL_MCP_E2E}`,
+    // Con este secreto la prueba del MCP llama a la API como lo haría `kairos-mcp`, que aquí no corre.
+    "--var", `MCP_INTERNO:${MCP_INTERNO_PRUEBA}`,
     "--show-interactive-dev-session=false",
   ];
   return spawn(process.execPath, args, {

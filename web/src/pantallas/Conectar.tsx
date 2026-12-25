@@ -20,7 +20,7 @@ const ID_AVISO = "conectar-aviso";
 /** Cada permiso que existe, en lenguaje claro y en este orden. */
 const PERMISOS: [string, string][] = [
   [LEER, "Ver tus pendientes"],
-  [ESCRIBIR, "Crear, editar, completar y reabrir tus pendientes"],
+  [ESCRIBIR, "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes"],
 ];
 
 /** `true` si `texto` es una URL absoluta `http:` o `https:`. */

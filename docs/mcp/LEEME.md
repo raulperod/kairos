@@ -16,18 +16,22 @@ para Claude y para otros clientes (desde la 1.8.1).
 
 ## Qué puede hacer la IA
 
-Doce herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no se puede borrar una actividad:
+Dieciséis herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no se puede borrar una actividad:
 
 | Herramienta | Permiso | Qué hace |
 |---|---|---|
 | `pendientes_de_hoy` | leer | Lo de hoy, incluidas las recurrentes |
 | `pendientes_atrasados` | leer | Las atrasadas de Hoy (últimos 90 días, series con arrastre) |
 | `buscar_pendientes` | leer | Búsqueda por texto, periodo, categoría y estado |
-| `detalle_pendiente` | leer | Notas, subtareas (con su `subtarea_id`, y si están hechas ese día) e historial de una actividad |
+| `detalle_pendiente` | leer | Notas, subtareas (con su `subtarea_id`, y si están hechas ese día), comentario, motivo e historial de una actividad |
+| `cumplimiento_del_equipo` | leer | Cifras de cumplimiento de un equipo, para jefes y administración (`desde`, `hasta` y `equipo`, los tres opcionales) |
 | `crear_pendiente` | escribir | Crea una actividad **personal**, con subtareas si se indican |
 | `editar_pendiente` | escribir | Edita una actividad **personal** |
 | `completar_pendiente` | escribir | Completa la ocurrencia de una fecha |
-| `reabrir_pendiente` | escribir | Deshace ese completar |
+| `reabrir_pendiente` | escribir | Deshace ese completar o un omitir; una pospuesta sin resolver regresa a su fecha original |
+| `posponer_pendiente` | escribir | Mueve una fecha (`actividad_id`, `fecha`, `fecha_nueva`, `motivo`) |
+| `omitir_pendiente` | escribir | Marca que una fecha no se hará (`actividad_id`, `fecha`, `motivo`) |
+| `comentar_pendiente` | escribir | Guarda el comentario de una fecha (`actividad_id`, `fecha`, `comentario`) y **reemplaza** el anterior |
 | `agregar_subtareas` | escribir | Agrega subtareas (máximo 20) a una actividad **personal** |
 | `editar_subtarea` | escribir | Renombra una subtarea (**personal**) y/o la marca o desmarca en una fecha |
 | `eliminar_subtarea` | escribir | Quita una subtarea (**personal**) y sus marcas |
@@ -36,7 +40,7 @@ Doce herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no se pue
 Alcance, igual para todos los roles (también jefes y administradores):
 
 - **Leer:** lo que tú ves en Hoy y en tu búsqueda, incluido lo del equipo que tienes a cargo.
-- **Completar y reabrir**, y marcar subtareas en una fecha: lo que tienes a cargo.
+- **Completar, reabrir, posponer, omitir y comentar**, y marcar subtareas en una fecha: lo que tienes a cargo.
 - **Crear y editar** (también agregar, renombrar, quitar y reordenar subtareas): solo actividades personales (tuyas, solo contigo como responsable, sin
   «para el equipo»).
 - Editar nunca corta una serie con historial: la hora y la fecha de fin de una actividad con
@@ -45,18 +49,51 @@ Alcance, igual para todos los roles (también jefes y administradores):
 - **Ausencias:** una fecha que cubres como suplente de alguien ausente sale en tus lecturas como
   cualquier pendiente tuyo, con el campo `cubre_a` y el nombre de esa persona (por ejemplo
   `"cubre_a": "Laura Méndez"`); también en el detalle, en la ocurrencia y en las entradas del
-  historial que cubrió una suplente. Sin suplencia, `cubre_a` no aparece. La IA puede completar
-  y reabrir esas fechas como las demás, pero no pide, aprueba ni cambia ausencias: eso se hace
+  historial que cubrió una suplente. Sin suplencia, `cubre_a` no aparece. La IA puede completar,
+  reabrir, posponer, omitir y comentar esas fechas como las demás, pero no pide, aprueba ni cambia ausencias: eso se hace
   en Kairos.
 - **`cubre_a` en lo del equipo:** `cubre_a` siempre trae el nombre de la persona ausente, no el
   de quien cubre. Si eres jefe o administrador y ves una fecha de alguien de tu equipo con
   `"cubre_a": "Laura Méndez"`, quiere decir que Laura está ausente y una suplente cubre esa
   fecha; por lo general es otra persona del equipo, no tú. El MCP no dice quién es la suplente:
-  eso se ve en Kairos. Como cualquier fecha de tu gente, la IA no la puede completar por ti; solo
+  eso se ve en Kairos. Como cualquier fecha de tu gente, la IA no la puede completar ni cambiar por ti; solo
   si tú eres la suplente, la fecha sale también en tus pendientes de hoy y la puedes completar.
 
 Los permisos son `pendientes:leer` y `pendientes:escribir`. Al aceptar puedes marcar **Solo
-lectura** para negar la escritura.
+lectura** para negar la escritura: esa conexión no ve las herramientas de escritura ni las puede
+llamar.
+
+## Posponer, omitir y comentar
+
+Siguen las mismas reglas que en la app. En las tres, `fecha` es la fecha **original** de la
+ocurrencia, también después de posponerla.
+
+- **`posponer_pendiente`:** `fecha_nueva` va de hoy a 366 días y debe ser distinta de la vigente.
+  El motivo es obligatorio (1 a 500 caracteres). No se pospone algo completado u omitido; para
+  volver a la fecha original se usa `reabrir_pendiente`.
+- **`omitir_pendiente`:** el motivo es obligatorio (1 a 500 caracteres). No se omite algo
+  completado ni algo ya omitido.
+- **`comentar_pendiente`:** de 1 a 1000 caracteres, en cualquier estado. Cada fecha tiene un solo
+  comentario: el nuevo reemplaza al anterior y la respuesta lo devuelve en `comentario_anterior`
+  (o `null`). La IA no puede borrar un comentario.
+
+Para que la IA no pise lo que no conoce, los pendientes de las listas traen `pospuesta_a` (si se
+movió), `motivo` (si está pospuesta u omitida) y `tiene_comentario`; el texto del comentario va en
+`detalle_pendiente`.
+
+## Cumplimiento del equipo
+
+La regla del MCP es que **la IA no ve datos de otras personas**: solo lo que ves en Hoy y en tu
+búsqueda. `cumplimiento_del_equipo` es la **única excepción**, y da **solo cifras**.
+
+- **Quién la usa:** un jefe de equipo ve el suyo; pedir otro responde «Ese equipo no existe». La
+  administración lo elige por nombre o por id y, sin `equipo`, recibe la lista de equipos para
+  escoger. A un miembro se le niega, aunque cubra a alguien como suplente.
+- **Periodo:** por omisión, del lunes de esta semana a hoy; como máximo 366 días.
+- **Qué trae:** el total, cada persona por su nombre (con lo que hizo como suplente aparte) y cada
+  semana, con `esperadas`, `completadas`, `a_tiempo`, `tarde`, `omitidas`, `sin_resolver` y
+  `porcentaje`. Son las cifras de Seguimiento para el mismo equipo y periodo.
+- **Qué no trae:** títulos de actividades, rachas, categorías, comentarios ni motivos.
 
 ## Conectar Claude
 
@@ -133,18 +170,29 @@ nuevo en N segundos».
 
 Cada llamada a una herramienta queda en `accesos_mcp` (herramienta, instante, id de la actividad y
 fecha afectadas, resultado), **sin títulos, notas ni comentarios**. Las escrituras quedan además en
-la bitácora con `"via": "mcp"`; autorizar y revocar, como «Conexiones de IA».
+la bitácora con `"via": "mcp"` (sin el texto del motivo ni del comentario); autorizar y revocar, como «Conexiones de IA».
 
 ## Riesgos que debes conocer
 
-- **La IA puede escribir** (crear, editar, completar, reabrir) dentro de su alcance. Si no lo quieres,
+- **La IA puede escribir** (crear, editar, completar, reabrir, posponer, omitir, comentar) dentro de su alcance. Si no lo quieres,
   acepta con **Solo lectura**. Con escritura también puede **quitar subtareas** de tus actividades
   personales (y sus marcas de hecha; no se deshace). No puede borrar actividades.
-- **Inyección de instrucciones:** el texto de tus pendientes (títulos, notas, comentarios) se le
+- **Conexiones que ya autorizaste:** las que tienen permiso de escritura reciben posponer, omitir y
+  comentar **sin volver a autorizar**. Si no lo quieres, revócalas y conecta de nuevo con **Solo
+  lectura**.
+- **Actividades del equipo:** posponer u omitir aplica para todos sus integrantes, como en la app.
+  Se deshace con `reabrir_pendiente` y queda en la bitácora como «vía MCP».
+- **Comentarios reemplazados:** si la IA comenta sobre un comentario existente, el anterior solo
+  queda en la respuesta (`comentario_anterior`); la bitácora no guarda el texto.
+- **Inyección de instrucciones:** el texto de tus pendientes (títulos, notas, comentarios y
+  motivos), incluido el que escribieron otras personas en los propios o en los del equipo, se le
   entrega a la IA. Si alguien te asigna o comparte un pendiente con texto hostil, podría intentar
   darle órdenes a tu IA. Con permiso de escritura el daño posible son cambios en tus pendientes
-  personales y completar lo que tienes a cargo; revisa lo que hace tu IA.
+  personales y completar, posponer, omitir o comentar lo que tienes a cargo; revisa lo que hace tu IA.
+- **Cifras del equipo:** si eres jefe o administrador, tu IA recibe los nombres y las cifras de
+  cumplimiento de tu equipo, lo mismo que ves en Seguimiento.
 - El diseño completo, con sus restricciones y decisiones, está en
   `docs/superpowers/specs/2026-12-13-mcp-remoto-design.md`.
 
-El despliegue en producción está en la sección «Despliegue» del `README.md`.
+El despliegue en producción está en la sección «Despliegue» del `README.md`. Tras desplegar una
+versión con herramientas nuevas, **reconecta el conector en Claude** para que aparezcan.

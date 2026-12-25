@@ -81,7 +81,9 @@ restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
 - Servidor MCP remoto (1.8): una IA (Claude u otro cliente MCP) lee y, si la persona lo
   permite, escribe sus pendientes con OAuth 2.1; se acepta en Kairos con el código de
   verificación, y las conexiones se revisan y revocan en Mi cuenta > Apps conectadas. La
-  IA crea y edita solo actividades personales y no borra nada (`docs/mcp/LEEME.md`).
+  IA crea y edita solo actividades personales y no borra actividades; también completa,
+  reabre, pospone, omite y comenta lo que la persona tiene a cargo, y a jefes y
+  administración les da el cumplimiento del equipo, solo cifras (`docs/mcp/LEEME.md`).
 - Plazo en días: una actividad puede tener varios días (naturales, de 1 a 31) para terminarse.
   Durante el plazo aparece en Hoy como pendiente, con su vencimiento ("vence mié 16"); solo
   después se cuenta como atrasada o sin resolver, y si se completa dentro del plazo cuenta a

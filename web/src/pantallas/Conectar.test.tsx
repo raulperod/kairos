@@ -50,7 +50,7 @@ describe("Conectar", () => {
     const permisos = screen.getByRole("list", { name: "Podrá" });
     expect(within(permisos).getAllByRole("listitem").map((i) => i.textContent)).toEqual([
       "Ver tus pendientes",
-      "Crear, editar, completar y reabrir tus pendientes",
+      "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes",
     ]);
     expect(screen.getByRole("checkbox", { name: "Solo lectura" })).not.toBeChecked();
   });
