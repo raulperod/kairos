@@ -45,7 +45,27 @@ export const plazoDias = z
   .max(31, MENSAJE_PLAZO)
   .describe("Días para terminarla, contando el de inicio (1 a 31); 1 por omisión");
 
-export const comentario = z.string().max(500, "El comentario no puede pasar de 500 caracteres");
+/**
+ * Recortado, de 1 a 1000 caracteres, como en la app (`COMENTARIO_MAXIMO` de
+ * `api/src/actividades/cuerpo_ocurrencia.rs`). Puros espacios es vacío: desde la IA no se borra.
+ */
+export const comentario = z
+  .string()
+  .trim()
+  .min(1, "Escribe el comentario; desde la IA no se puede borrar")
+  .max(1000, "El comentario no puede tener más de 1000 caracteres");
+
+/** Recortado, de 1 a 500 caracteres (`MOTIVO_MAXIMO` de `cuerpo_ocurrencia.rs`). */
+export const motivo = z
+  .string()
+  .trim()
+  .min(1, "El motivo es obligatorio")
+  .max(500, "El motivo no puede tener más de 500 caracteres");
+
+/** La fecha a la que se pospone; el rango (de hoy a 366 días) lo valida Kairos con su «hoy». */
+export const fechaNueva = fecha.describe(
+  "Fecha nueva (AAAA-MM-DD, día de America/Hermosillo), de hoy a 366 días, distinta de la fecha vigente",
+);
 
 /** Tipos de repetición de Kairos. */
 export const TIPOS_DE_REPETICION = ["unica", "diaria", "semanal", "mensual_dia", "mensual_posicion", "anual"] as const;

@@ -19,31 +19,51 @@ const HERRAMIENTAS = [
   "pendientes_atrasados",
   "buscar_pendientes",
   "detalle_pendiente",
+  "cumplimiento_del_equipo",
   "crear_pendiente",
   "editar_pendiente",
   "completar_pendiente",
   "reabrir_pendiente",
+  "posponer_pendiente",
+  "omitir_pendiente",
+  "comentar_pendiente",
   "agregar_subtareas",
   "editar_subtarea",
   "eliminar_subtarea",
   "reordenar_subtareas",
 ];
-const LECTURA = HERRAMIENTAS.slice(0, 4);
-const ESCRITURA = HERRAMIENTAS.slice(4);
+const LECTURA = HERRAMIENTAS.slice(0, 5);
+const ESCRITURA = HERRAMIENTAS.slice(5);
 
 const HOY = { fecha: "2026-11-10", atrasadas: [], del_dia: [] };
 
-async function listar() {
+async function listar(props: PropsMcp = AMBOS) {
   const { env } = entornoDePrueba({});
-  const respuesta = await enviar(env, AMBOS, peticionMcp("tools/list"));
+  const respuesta = await enviar(env, props, peticionMcp("tools/list"));
   expect(respuesta.status).toBe(200);
   return (await mensajeDe(respuesta)).result.tools as Array<Record<string, any>>;
 }
 
 describe("tools/list", () => {
-  it("registra exactamente las doce herramientas", async () => {
+  it("registra exactamente las dieciséis herramientas", async () => {
     const nombres = (await listar()).map((h) => h.name).sort();
+    expect(HERRAMIENTAS).toHaveLength(16);
     expect(nombres).toEqual([...HERRAMIENTAS].sort());
+  });
+
+  it("las tres nuevas de escritura son de escritura y cumplimiento_del_equipo es de lectura", () => {
+    for (const nombre of ["posponer_pendiente", "omitir_pendiente", "comentar_pendiente"]) {
+      expect(ESCRITURA, nombre).toContain(nombre);
+    }
+    expect(LECTURA).toContain("cumplimiento_del_equipo");
+  });
+
+  it("una conexión de solo lectura solo ve las de lectura", async () => {
+    const nombres = (await listar(SOLO_LECTURA)).map((h) => h.name).sort();
+    expect(nombres).toEqual([...LECTURA].sort());
+    for (const nombre of ["posponer_pendiente", "omitir_pendiente", "comentar_pendiente"]) {
+      expect(nombres, nombre).not.toContain(nombre);
+    }
   });
 
   it("ninguna se llama ni se describe como borrar", async () => {
@@ -67,6 +87,7 @@ describe("tools/list", () => {
     });
     for (const nombre of [
       "editar_pendiente", "completar_pendiente", "reabrir_pendiente", "editar_subtarea", "reordenar_subtareas",
+      "posponer_pendiente", "omitir_pendiente", "comentar_pendiente",
     ]) {
       expect(porNombre[nombre], nombre).toEqual({ destructiveHint: false, idempotentHint: true, openWorldHint: false });
     }
@@ -78,21 +99,23 @@ describe("tools/list", () => {
 });
 
 describe("scopes", () => {
-  it("solo lectura: crear_pendiente responde el error de permiso sin llamar a Kairos", async () => {
+  it.each([
+    ["crear_pendiente", { titulo: "Nueva", fecha: "2026-11-10" }],
+    ["posponer_pendiente", { actividad_id: 41, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo: "Viaje" }],
+    ["omitir_pendiente", { actividad_id: 41, fecha: "2026-11-10", motivo: "No aplica" }],
+    ["comentar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Hola" }],
+  ])("solo lectura: %s no existe para la conexión y no llama a Kairos", async (nombre, args) => {
     const { env, llamadas } = entornoDePrueba({});
-    const r = await llamar(env, SOLO_LECTURA, "crear_pendiente", { titulo: "Nueva", fecha: "2026-11-10" });
-    expect(r.estado).toBe(200);
-    expect(r.esError).toBe(true);
-    expect(r.texto).toBe("Esta conexión no tiene permiso de escritura");
+    const r = await llamar(env, SOLO_LECTURA, nombre, args);
+    expect(r.mensaje.error?.message).toBe(`Tool ${nombre} not found`);
     expect(llamadas).toEqual([]);
   });
 
-  it("sin lectura: pendientes_de_hoy responde el error de permiso de lectura", async () => {
+  it("sin lectura: pendientes_de_hoy no existe para la conexión y no llama a Kairos", async () => {
     const { env, llamadas } = entornoDePrueba({});
     const soloEscritura: PropsMcp = { ...AMBOS, scopes: ["pendientes:escribir"] };
     const r = await llamar(env, soloEscritura, "pendientes_de_hoy");
-    expect(r.esError).toBe(true);
-    expect(r.texto).toBe("Esta conexión no tiene permiso de lectura");
+    expect(r.mensaje.error?.message).toBe("Tool pendientes_de_hoy not found");
     expect(llamadas).toEqual([]);
   });
 });

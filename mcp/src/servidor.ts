@@ -22,7 +22,7 @@ export function desafio401(env: Pick<Env, "URL_MCP">): string {
   );
 }
 
-/** Las doce herramientas, ninguna otra. */
+/** Las dieciséis herramientas, ninguna otra. */
 export const HERRAMIENTAS: Herramienta[] = [...HERRAMIENTAS_LECTURA, ...HERRAMIENTAS_ESCRITURA];
 
 /**
@@ -47,8 +47,8 @@ async function ejecutar(
   herramienta: Herramienta,
   args: unknown,
 ): Promise<ResultadoDeHerramienta> {
-  const scope = herramienta.tipo === "lectura" ? "pendientes:leer" : "pendientes:escribir";
-  if (!props.scopes.includes(scope)) {
+  // Ya no se registra sin su scope; se comprueba otra vez por si acaso.
+  if (!props.scopes.includes(scopeDe(herramienta))) {
     return resultadoDeError(`Esta conexión no tiene permiso de ${herramienta.tipo}`);
   }
   const contexto: ContextoHerramienta = {
@@ -76,7 +76,15 @@ async function ejecutar(
   }
 }
 
-/** Servidor MCP con las doce herramientas para la conexión de `props`. */
+/** El scope que pide una herramienta según su tipo. */
+function scopeDe(herramienta: Herramienta): string {
+  return herramienta.tipo === "lectura" ? "pendientes:leer" : "pendientes:escribir";
+}
+
+/**
+ * Servidor MCP para la conexión de `props`, con las herramientas que sus scopes permiten: una
+ * conexión de solo lectura no ve las de escritura.
+ */
 export function crearServidor(env: Env, props: PropsMcp, desenlace: Desenlace = {}): McpServer {
   const servidor = new McpServer(
     { name: "kairos", title: "Kairos", version: "1.0.0" },
@@ -86,7 +94,7 @@ export function crearServidor(env: Env, props: PropsMcp, desenlace: Desenlace = 
         "pendiente se identifica por actividad_id y, en las ocurrencias, fecha.",
     },
   );
-  for (const herramienta of HERRAMIENTAS) {
+  for (const herramienta of HERRAMIENTAS.filter((h) => props.scopes.includes(scopeDe(h)))) {
     servidor.registerTool(
       herramienta.nombre,
       {

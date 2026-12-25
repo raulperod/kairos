@@ -1,5 +1,5 @@
-// Las cuatro herramientas de lectura (scope `pendientes:leer`). Las fechas son las de Kairos, en
-// America/Hermosillo, y cada respuesta incluye `hoy`.
+// Las cinco herramientas de lectura (scope `pendientes:leer`). Las fechas son las de Kairos, en
+// America/Hermosillo, y cada respuesta de pendientes incluye `hoy`.
 import { z } from "zod";
 import { compactarDetalle, compactarItem, hoyEnZona, sumarDias } from "../compacto";
 import type { Herramienta } from "../tipos";
@@ -109,9 +109,43 @@ const detallePendiente = definir({
   },
 });
 
+const cumplimientoDelEquipo = definir({
+  nombre: "cumplimiento_del_equipo",
+  titulo: "Cumplimiento del equipo",
+  descripcion:
+    "Cifras de cumplimiento de un equipo, las mismas de Seguimiento en la app: el total, por persona " +
+    "(con lo que hizo como suplente aparte) y por semana (el lunes de cada una). Cada resumen trae " +
+    "esperadas, completadas, a_tiempo, tarde, omitidas, sin_resolver y porcentaje (0 a 1, o null sin " +
+    "esperadas). Solo cifras y nombres: sin títulos, comentarios ni motivos. Para jefes de equipo (su " +
+    "equipo) y la administración (elige el equipo por nombre o id; sin `equipo` recibe la lista de " +
+    "equipos para escoger). Periodo en días de America/Hermosillo (AAAA-MM-DD): por omisión, del lunes " +
+    "de esta semana a hoy; solo `desde` llega hasta hoy; como máximo 366 días.",
+  tipo: "lectura",
+  anotaciones: ANOTACIONES,
+  entrada: z.object({
+    desde: fecha.optional().describe("Inicio del periodo (AAAA-MM-DD)"),
+    hasta: fecha.optional().describe("Fin del periodo (AAAA-MM-DD); pide también `desde`"),
+    equipo: z
+      .union([z.number().int().positive(), z.string().trim().min(1).max(100)])
+      .optional()
+      .describe("Nombre (sin distinguir mayúsculas) o id del equipo; un jefe ve solo el suyo"),
+  }),
+  async ejecutar(kairos, args) {
+    const consulta = new URLSearchParams();
+    if (args.desde !== undefined) consulta.set("desde", args.desde);
+    if (args.hasta !== undefined) consulta.set("hasta", args.hasta);
+    if (args.equipo !== undefined) consulta.set("equipo", String(args.equipo));
+    const texto = consulta.toString();
+    const ruta = `/api/mcp/cumplimiento${texto ? `?${texto}` : ""}`;
+    // Kairos arma la respuesta solo con cifras (o la lista de equipos): pasa tal cual.
+    return (await kairos.pedir("GET", ruta, undefined, { noExiste: "Ese equipo no existe" })).cuerpo;
+  },
+});
+
 export const HERRAMIENTAS_LECTURA: Herramienta[] = [
   pendientesDeHoy,
   pendientesAtrasados,
   buscarPendientes,
   detallePendiente,
+  cumplimientoDelEquipo,
 ];

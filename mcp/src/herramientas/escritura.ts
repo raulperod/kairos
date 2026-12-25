@@ -1,5 +1,6 @@
 // Las herramientas de escritura (scope `pendientes:escribir`). Kairos decide qué se puede:
-// crear y editar solo lo personal, completar y reabrir lo que el usuario tiene a cargo.
+// crear y editar solo lo personal; completar, reabrir, posponer, omitir y comentar lo que el
+// usuario tiene a cargo o cubre como suplente.
 import { z } from "zod";
 import { compactarDetalle, compactarItem, compactarSerie, hoyEnZona, sumarDias } from "../compacto";
 import { ErrorDeHerramienta } from "../kairos";
@@ -9,7 +10,9 @@ import {
   comentario,
   definir,
   fecha,
+  fechaNueva,
   hora,
+  motivo,
   nombreDeCategoria,
   notas,
   plazoDias,
@@ -255,7 +258,9 @@ const completarPendiente = definir({
 const reabrirPendiente = definir({
   nombre: "reabrir_pendiente",
   titulo: "Reabrir pendiente",
-  descripcion: "Deshace el completar de la ocurrencia de esa fecha: vuelve a quedar pendiente.",
+  descripcion:
+    "Deshace el completar o el omitir de la ocurrencia de esa fecha: vuelve a quedar pendiente (o " +
+    "pospuesta, si lo estaba). En una pospuesta sin resolver, la regresa a su fecha original.",
   tipo: "escritura",
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({
@@ -270,10 +275,92 @@ const reabrirPendiente = definir({
   },
 });
 
+/** La `fecha` de posponer, omitir y comentar: siempre la original, también ya pospuesta. */
+const fechaOriginal = fecha.describe(
+  "Fecha ORIGINAL de la ocurrencia (AAAA-MM-DD), la `fecha` que dan las otras herramientas; " +
+    "aunque ya esté pospuesta, no la fecha a la que se movió (`pospuesta_a`)",
+);
+
+/** El aviso de posponer y omitir en una actividad del equipo. */
+const AVISO_EQUIPO = "En una actividad del equipo aplica para todos sus integrantes, como en la app.";
+
+const posponerPendiente = definir({
+  nombre: "posponer_pendiente",
+  titulo: "Posponer pendiente",
+  descripcion:
+    "Mueve la ocurrencia de una fecha a `fecha_nueva` (AAAA-MM-DD, días de America/Hermosillo, de hoy " +
+    "a 366 días), con un motivo obligatorio. `fecha` es siempre la fecha original de la ocurrencia, " +
+    "también si ya se pospuso antes (para moverla otra vez). No se pospone algo completado u omitido. " +
+    `${AVISO_EQUIPO} Para volver a la fecha original, usa reabrir_pendiente.`,
+  tipo: "escritura",
+  anotaciones: ANOTACIONES_IDEMPOTENTE,
+  entrada: z.strictObject({
+    actividad_id: actividadId,
+    fecha: fechaOriginal,
+    fecha_nueva: fechaNueva,
+    motivo: motivo.describe("Por qué se pospone (1 a 500 caracteres)"),
+  }),
+  async ejecutar(kairos, args) {
+    const cuerpo: Objeto = { accion: "posponer", fecha_nueva: args.fecha_nueva, motivo: args.motivo };
+    const item = await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, cuerpo);
+    return compactarItem(item.cuerpo as Objeto);
+  },
+});
+
+const omitirPendiente = definir({
+  nombre: "omitir_pendiente",
+  titulo: "Omitir pendiente",
+  descripcion:
+    "Marca como omitida la ocurrencia de una fecha (no se hará), con un motivo obligatorio. `fecha` es " +
+    "siempre la fecha original de la ocurrencia (AAAA-MM-DD, día de America/Hermosillo), también si ya " +
+    `se pospuso. No se omite algo completado ni algo ya omitido. ${AVISO_EQUIPO} Para deshacerlo, ` +
+    "usa reabrir_pendiente.",
+  tipo: "escritura",
+  anotaciones: ANOTACIONES_IDEMPOTENTE,
+  entrada: z.strictObject({
+    actividad_id: actividadId,
+    fecha: fechaOriginal,
+    motivo: motivo.describe("Por qué se omite (1 a 500 caracteres)"),
+  }),
+  async ejecutar(kairos, args) {
+    const cuerpo: Objeto = { accion: "omitir", motivo: args.motivo };
+    const item = await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, cuerpo);
+    return compactarItem(item.cuerpo as Objeto);
+  },
+});
+
+const comentarPendiente = definir({
+  nombre: "comentar_pendiente",
+  titulo: "Comentar pendiente",
+  descripcion:
+    "Guarda el comentario de la ocurrencia de una fecha, en cualquier estado. Cada fecha tiene un solo " +
+    "comentario y este REEMPLAZA al anterior: antes, lee el actual con detalle_pendiente (con esa " +
+    "`fecha`) y, si quieres conservarlo, inclúyelo en el texto nuevo. La respuesta trae " +
+    "`comentario_anterior` (el texto reemplazado, o null). `fecha` es la fecha original de la " +
+    "ocurrencia (AAAA-MM-DD, día de America/Hermosillo). El comentario no puede quedar vacío.",
+  tipo: "escritura",
+  anotaciones: ANOTACIONES_IDEMPOTENTE,
+  entrada: z.strictObject({
+    actividad_id: actividadId,
+    fecha: fechaOriginal,
+    comentario: comentario.describe("El comentario completo (1 a 1000 caracteres); reemplaza al anterior"),
+  }),
+  async ejecutar(kairos, args) {
+    const cuerpo: Objeto = { accion: "comentar", comentario: args.comentario };
+    const item = (await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, cuerpo))
+      .cuerpo as Objeto;
+    const anterior = typeof item.comentario_anterior === "string" ? item.comentario_anterior : null;
+    return { ...compactarItem(item), comentario_anterior: anterior };
+  },
+});
+
 export const HERRAMIENTAS_ESCRITURA: Herramienta[] = [
   crearPendiente,
   editarPendiente,
   completarPendiente,
   reabrirPendiente,
+  posponerPendiente,
+  omitirPendiente,
+  comentarPendiente,
   ...HERRAMIENTAS_SUBTAREAS,
 ];

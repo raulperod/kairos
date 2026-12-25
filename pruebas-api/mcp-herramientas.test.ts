@@ -17,7 +17,6 @@ const METADATOS = new RegExp(
   `resource_metadata="(https://mcp\\.example\\.com|${URL_MCP_PRUEBA.replaceAll(".", "\\.")})` +
     `/\\.well-known/oauth-protected-resource/mcp"`,
 );
-const SIN_ESCRITURA = "Esta conexión no tiene permiso de escritura";
 const NO_EXISTE = "Esa actividad no existe";
 const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -172,15 +171,16 @@ describe("401 con WWW-Authenticate", () => {
 });
 
 describe("scopes", () => {
-  it("token de solo lectura: pendientes_de_hoy funciona y crear_pendiente da el error de permiso sin crear", async () => {
+  it("token de solo lectura: pendientes_de_hoy funciona y crear_pendiente no existe para la conexión, sin crear", async () => {
     const { token } = await conectada(true);
     const hoy = await herramienta(token, "pendientes_de_hoy");
     expect(hoy.estado).toBe(200);
     expect(hoy.esError).toBe(false);
     const titulo = tituloUnico("Sin permiso");
     const crear = await herramienta(token, "crear_pendiente", { titulo, fecha: hoyEnHermosillo() });
-    expect(crear.esError).toBe(true);
-    expect(crear.texto).toBe(SIN_ESCRITURA);
+    // Una conexión de solo lectura no ve las herramientas de escritura: el SDK responde que no existe.
+    expect(crear.estado).toBe(200);
+    expect(crear.mensaje.error?.message).toBe("Tool crear_pendiente not found");
     expect(cuentaSeries(titulo)).toBe(0);
   }, LENTA);
 });

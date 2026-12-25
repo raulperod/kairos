@@ -34,7 +34,8 @@ function item(extra: Record<string, unknown> = {}): Record<string, unknown> {
 
 describe("compactarItem", () => {
   it("deja solo actividad_id, titulo, fecha, estado, prioridad, hora y categoria", () => {
-    expect(compactarItem(item())).toEqual({
+    const sinPosponer = item({ fecha_efectiva: "2026-11-10", pospuesta: false, comentario: null, motivo: null });
+    expect(compactarItem(sinPosponer)).toEqual({
       actividad_id: 41,
       titulo: "Revisar facturas",
       fecha: "2026-11-10",
@@ -54,7 +55,9 @@ describe("compactarItem", () => {
   });
 
   it("omite hora y categoria cuando no hay", () => {
-    const compacto = compactarItem(item({ hora: null, categoria: null }));
+    const compacto = compactarItem(
+      item({ hora: null, categoria: null, fecha_efectiva: "2026-11-10", pospuesta: false, comentario: null, motivo: null }),
+    );
     expect(Object.keys(compacto).sort()).toEqual(["actividad_id", "estado", "fecha", "prioridad", "titulo"]);
   });
 
@@ -68,7 +71,38 @@ describe("compactarItem", () => {
     };
     expect(compactarItem(fila)).toEqual({
       actividad_id: 5, titulo: "Junta", fecha: "2026-11-01", estado: "completada", prioridad: "media",
+      tiene_comentario: true,
     });
+  });
+
+  it("pospuesta: lleva pospuesta_a (la fecha vigente) y el motivo", () => {
+    const compacto = compactarItem(item());
+    expect(compacto).toMatchObject({ fecha: "2026-11-10", pospuesta_a: "2026-11-12", motivo: "viaje" });
+  });
+
+  it("omitida con motivo: lleva motivo y no pospuesta_a", () => {
+    const compacto = compactarItem(
+      item({ situacion: "omitida", fecha_efectiva: "2026-11-10", pospuesta: false, motivo: "No aplica", comentario: null }),
+    );
+    expect(compacto).toMatchObject({ estado: "omitida", motivo: "No aplica" });
+    expect(compacto).not.toHaveProperty("pospuesta_a");
+    expect(compacto).not.toHaveProperty("tiene_comentario");
+  });
+
+  it("con comentario: tiene_comentario true, sin el texto", () => {
+    const compacto = compactarItem(item({ comentario: "nota privada" }));
+    expect(compacto.tiene_comentario).toBe(true);
+    expect(JSON.stringify(compacto)).not.toContain("nota privada");
+    expect(compacto).not.toHaveProperty("comentario");
+  });
+
+  it("sin posponer, sin motivo y sin comentario: ninguno de los tres", () => {
+    const compacto = compactarItem(item({ fecha_efectiva: "2026-11-10", pospuesta: false, motivo: null, comentario: null }));
+    expect(compacto).not.toHaveProperty("pospuesta_a");
+    expect(compacto).not.toHaveProperty("motivo");
+    expect(compacto).not.toHaveProperty("tiene_comentario");
+    // Un comentario vacío tampoco cuenta.
+    expect(compactarItem(item({ comentario: "" }))).not.toHaveProperty("tiene_comentario");
   });
 });
 
@@ -158,9 +192,28 @@ describe("compactarDetalle", () => {
       fecha_inicio: "2026-11-02",
       subtareas: [{ subtarea_id: 1, titulo: "Paso uno", hecha: false }],
       proximas: ["2026-11-12"],
-      ocurrencia: compactarItem(item()),
+      ocurrencia: {
+        actividad_id: 41, titulo: "Revisar facturas", fecha: "2026-11-10", estado: "pendiente", prioridad: "alta",
+        hora: "09:30", categoria: "Soporte", pospuesta_a: "2026-11-12", motivo: "viaje", comentario: "nota privada",
+      },
       historial: [{ fecha: "2026-11-03", estado: "completada", comentario: "listo", completada_por: "Otra Persona" }],
     });
+  });
+});
+
+describe("compactarDetalle: comentario y motivo de la ocurrencia", () => {
+  const serie = { id: 41, titulo: "X", prioridad: "baja", regla_tipo: "unica", fecha_inicio: "2026-11-10" };
+
+  it("la ocurrencia lleva el texto del comentario y el motivo", () => {
+    const r = compactarDetalle({ serie, ocurrencia: item({ situacion: "omitida", comentario: "Le avisé", motivo: "Cerrado" }) });
+    expect(r.ocurrencia).toMatchObject({ comentario: "Le avisé", motivo: "Cerrado" });
+    expect(r.ocurrencia).not.toHaveProperty("tiene_comentario");
+  });
+
+  it("sin comentario ni motivo no los lleva", () => {
+    const r = compactarDetalle({ serie, ocurrencia: item({ fecha_efectiva: "2026-11-10", comentario: null, motivo: null }) });
+    expect(r.ocurrencia).not.toHaveProperty("comentario");
+    expect(r.ocurrencia).not.toHaveProperty("motivo");
   });
 });
 

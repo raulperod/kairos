@@ -1,6 +1,6 @@
 // Respuestas compactas de las herramientas: solo lo que la IA necesita, sin datos de otras
 // personas más allá del nombre de quien completó y, en una fecha que cubre una suplente, el de
-// la titular (`cubre_a`). Las notas y subtareas, solo en el detalle.
+// la titular (`cubre_a`). Las notas, las subtareas y el texto del comentario, solo en el detalle.
 
 /** Zona en la que Kairos interpreta todas las fechas (`ZONA_HORARIA` del Worker `kairos`). */
 export const ZONA_KAIROS = "America/Hermosillo";
@@ -20,6 +20,12 @@ export interface ItemCompacto {
   vence?: string;
   /** Si una suplente cubre esta fecha, el nombre de la titular (la persona ausente). */
   cubre_a?: string;
+  /** La fecha vigente, solo si se pospuso (difiere de `fecha`, la original). */
+  pospuesta_a?: string;
+  /** El motivo de posponer u omitir, si lo hay. */
+  motivo?: string;
+  /** `true` si la fecha tiene comentario; el texto solo va en el detalle. */
+  tiene_comentario?: true;
 }
 
 /** Nombre de la categoría (`{id, nombre, color}`) o `undefined`. */
@@ -48,7 +54,19 @@ export function compactarItem(item: Objeto): ItemCompacto {
   // `vence` solo va si difiere de `fecha` (la original): con plazo de un día sin posponer es la
   // misma y no se repite; una pospuesta de plazo 1 sí lo lleva (vence el día al que se movió).
   if (typeof item.vence === "string" && item.vence !== compacto.fecha) compacto.vence = item.vence;
-  return siHay(compacto, "cubre_a", item.cubre_a);
+  siHay(compacto, "cubre_a", item.cubre_a);
+  // Lo necesario para no pisar nada al posponer, omitir o comentar: a dónde se movió, por qué y
+  // si ya hay un comentario (el texto, solo en el detalle).
+  if (typeof item.fecha_efectiva === "string" && item.fecha_efectiva !== compacto.fecha) {
+    compacto.pospuesta_a = item.fecha_efectiva;
+  }
+  if (textoConAlgo(item.motivo)) compacto.motivo = item.motivo;
+  if (textoConAlgo(item.comentario)) compacto.tiene_comentario = true;
+  return compacto;
+}
+
+function textoConAlgo(valor: unknown): valor is string {
+  return typeof valor === "string" && valor.length > 0;
 }
 
 /** La serie que responde Kairos al crear o editar, compacta. */
@@ -81,6 +99,13 @@ function entradaDeHistorial(entrada: Objeto): Objeto {
   return siHay(compacta, "cubre_a", entrada.cubre_a);
 }
 
+/** La ocurrencia del detalle: el item compacto con el texto del comentario en vez de `tiene_comentario`. */
+function ocurrenciaDelDetalle(ocurrencia: Objeto): Objeto {
+  const { tiene_comentario: _, ...compacta } = compactarItem(ocurrencia);
+  if (textoConAlgo(ocurrencia.comentario)) return { ...compacta, comentario: ocurrencia.comentario };
+  return compacta;
+}
+
 /** El detalle de `GET /api/series/:id`: notas, subtareas, repetición, ocurrencia e historial. */
 export function compactarDetalle(detalle: Objeto): Objeto {
   const serie = (detalle.serie ?? {}) as Objeto;
@@ -104,7 +129,7 @@ export function compactarDetalle(detalle: Objeto): Objeto {
     return subtarea;
   });
   compacto.proximas = detalle.proximas ?? [];
-  if (ocurrencia) compacto.ocurrencia = compactarItem(ocurrencia);
+  if (ocurrencia) compacto.ocurrencia = ocurrenciaDelDetalle(ocurrencia);
   compacto.historial = ((detalle.historial ?? []) as Objeto[]).map(entradaDeHistorial);
   return compacto;
 }

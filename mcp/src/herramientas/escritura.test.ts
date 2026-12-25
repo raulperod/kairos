@@ -1,4 +1,4 @@
-// Las cuatro herramientas de escritura: esquemas de entrada y lo que mandan a Kairos.
+// Las herramientas de escritura de pendientes: esquemas de entrada y lo que mandan a Kairos.
 import { describe, expect, it } from "vitest";
 import { AMBOS, entornoDePrueba, llamar } from "../../test/entorno";
 import { HERRAMIENTAS_ESCRITURA } from "./escritura";
@@ -40,7 +40,7 @@ describe("esquemas", () => {
     expect(esquema("completar_pendiente").safeParse({ actividad_id: 1, fecha: "2026-13-01" }).success).toBe(false);
   });
 
-  it("notas ≤ 2 000, comentario ≤ 500, prioridad alta|media|baja, recurrencia con tipo conocido", () => {
+  it("notas ≤ 2 000, comentario ≤ 1 000, prioridad alta|media|baja, recurrencia con tipo conocido", () => {
     expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", notas: "n".repeat(2001) }).success).toBe(false);
     expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", prioridad: "urgente" }).success).toBe(false);
     expect(crear.safeParse({ titulo: "x", fecha: "2026-11-10", recurrencia: { tipo: "horaria" } }).success).toBe(false);
@@ -48,8 +48,8 @@ describe("esquemas", () => {
       crear.safeParse({ titulo: "x", fecha: "2026-11-10", recurrencia: { tipo: "semanal", dias_semana: 5 } }).success,
     ).toBe(true);
     const completar = esquema("completar_pendiente");
-    expect(completar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario: "c".repeat(501) }).success).toBe(false);
-    expect(completar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario: "c".repeat(500) }).success).toBe(true);
+    expect(completar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario: "c".repeat(1001) }).success).toBe(false);
+    expect(completar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario: "c".repeat(1000) }).success).toBe(true);
   });
 
   it.each([
@@ -58,6 +58,9 @@ describe("esquemas", () => {
     ["editar_pendiente", { actividad_id: 1, titulo: "x", responsable_id: 9 }],
     ["completar_pendiente", { actividad_id: 1, fecha: "2026-11-10", usuario: 9 }],
     ["reabrir_pendiente", { actividad_id: 1, fecha: "2026-11-10", version: 3 }],
+    ["posponer_pendiente", { actividad_id: 1, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo: "m", version: 3 }],
+    ["omitir_pendiente", { actividad_id: 1, fecha: "2026-11-10", motivo: "m", usuario: 9 }],
+    ["comentar_pendiente", { actividad_id: 1, fecha: "2026-11-10", comentario: "c", accion: "completar" }],
   ])("%s rechaza un campo que no existe (%o), en vez de ignorarlo", (nombre, args) => {
     expect(esquema(nombre).safeParse(args).success).toBe(false);
   });
@@ -370,5 +373,138 @@ describe("editar_pendiente", () => {
     expect(r.esError).toBe(true);
     expect(r.texto).toBe("Indica al menos un campo para cambiar");
     expect(llamadas).toEqual([]);
+  });
+});
+
+describe("posponer_pendiente, omitir_pendiente y comentar_pendiente", () => {
+  const RUTA = "PUT /api/series/41/ocurrencias/2026-11-10";
+
+  it("posponer: PUT de la ocurrencia con accion, fecha_nueva y motivo", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({
+      [RUTA]: () =>
+        Response.json({ ...ITEM, situacion: "pendiente", fecha_efectiva: "2026-11-12", motivo: "Viaje", comentario: null }),
+    });
+    const r = await llamar(env, AMBOS, "posponer_pendiente", {
+      actividad_id: 41, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo: "Viaje",
+    });
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual([RUTA]);
+    expect(cuerpos[0]).toEqual({ accion: "posponer", fecha_nueva: "2026-11-12", motivo: "Viaje" });
+    expect(r.datos).toMatchObject({ actividad_id: 41, fecha: "2026-11-10", pospuesta_a: "2026-11-12", motivo: "Viaje" });
+  });
+
+  it("posponer: el motivo va recortado", async () => {
+    const { env, cuerpos } = entornoDePrueba({ [RUTA]: () => Response.json(ITEM) });
+    await llamar(env, AMBOS, "posponer_pendiente", {
+      actividad_id: 41, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo: "  Viaje  ",
+    });
+    expect(cuerpos[0]).toEqual({ accion: "posponer", fecha_nueva: "2026-11-12", motivo: "Viaje" });
+  });
+
+  it("omitir: PUT con accion omitir y motivo", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({
+      [RUTA]: () => Response.json({ ...ITEM, situacion: "omitida", motivo: "No aplica" }),
+    });
+    const r = await llamar(env, AMBOS, "omitir_pendiente", { actividad_id: 41, fecha: "2026-11-10", motivo: "No aplica" });
+    expect(llamadas).toEqual([RUTA]);
+    expect(cuerpos[0]).toEqual({ accion: "omitir", motivo: "No aplica" });
+    expect(r.datos).toMatchObject({ estado: "omitida", motivo: "No aplica" });
+  });
+
+  it("comentar: PUT con accion comentar; el resultado trae comentario_anterior", async () => {
+    const { env, llamadas, cuerpos } = entornoDePrueba({
+      [RUTA]: () => Response.json({ ...ITEM, comentario: "Nuevo", comentario_anterior: "Viejo" }),
+    });
+    const r = await llamar(env, AMBOS, "comentar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Nuevo" });
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual([RUTA]);
+    expect(cuerpos[0]).toEqual({ accion: "comentar", comentario: "Nuevo" });
+    expect(r.datos).toMatchObject({ actividad_id: 41, tiene_comentario: true, comentario_anterior: "Viejo" });
+  });
+
+  it("comentar sin comentario previo: comentario_anterior es null", async () => {
+    const { env } = entornoDePrueba({
+      [RUTA]: () => Response.json({ ...ITEM, comentario: "Nuevo", comentario_anterior: null }),
+    });
+    const r = await llamar(env, AMBOS, "comentar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Nuevo" });
+    expect(r.datos.comentario_anterior).toBeNull();
+  });
+
+  it("un 422 de Kairos llega con su mensaje", async () => {
+    const { env } = entornoDePrueba({
+      [RUTA]: () =>
+        Response.json(
+          { error: { codigo: "validacion", mensaje: "No se puede posponer algo completado", campo: "fecha" } },
+          { status: 422 },
+        ),
+    });
+    const r = await llamar(env, AMBOS, "posponer_pendiente", {
+      actividad_id: 41, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo: "Viaje",
+    });
+    expect(r.esError).toBe(true);
+    expect(r.texto).toBe("No se puede posponer algo completado");
+  });
+
+  it("esquema de comentar: rechaza vacío, puros espacios y 1001 caracteres; acepta 1000", () => {
+    const comentar = esquema("comentar_pendiente");
+    const con = (comentario: string) => comentar.safeParse({ actividad_id: 1, fecha: "2026-11-10", comentario }).success;
+    expect(con("")).toBe(false);
+    expect(con("   ")).toBe(false);
+    expect(con("c".repeat(1001))).toBe(false);
+    expect(con("c".repeat(1000))).toBe(true);
+    expect(comentar.safeParse({ actividad_id: 1, fecha: "2026-11-10" }).success).toBe(false);
+  });
+
+  it("un comentario de puros espacios no llega a Kairos", async () => {
+    const { env, llamadas } = entornoDePrueba({});
+    const r = await llamar(env, AMBOS, "comentar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "   " });
+    expect(r.esError || r.mensaje.error !== undefined).toBe(true);
+    expect(llamadas).toEqual([]);
+  });
+
+  it("esquema de motivo: rechaza vacío y 501 caracteres; acepta 500", () => {
+    const omitir = esquema("omitir_pendiente");
+    const posponer = esquema("posponer_pendiente");
+    const omitirCon = (motivo: string) => omitir.safeParse({ actividad_id: 1, fecha: "2026-11-10", motivo }).success;
+    const posponerCon = (motivo: string) =>
+      posponer.safeParse({ actividad_id: 1, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo }).success;
+    for (const con of [omitirCon, posponerCon]) {
+      expect(con("")).toBe(false);
+      expect(con("  ")).toBe(false);
+      expect(con("m".repeat(501))).toBe(false);
+      expect(con("m".repeat(500))).toBe(true);
+    }
+    expect(omitir.safeParse({ actividad_id: 1, fecha: "2026-11-10" }).success).toBe(false);
+  });
+
+  it("esquema de posponer: fecha_nueva obligatoria y con formato AAAA-MM-DD", () => {
+    const posponer = esquema("posponer_pendiente");
+    const base = { actividad_id: 1, fecha: "2026-11-10", motivo: "m" };
+    expect(posponer.safeParse(base).success).toBe(false);
+    expect(posponer.safeParse({ ...base, fecha_nueva: "12/11/2026" }).success).toBe(false);
+    expect(posponer.safeParse({ ...base, fecha_nueva: "2026-02-30" }).success).toBe(false);
+  });
+
+  it("la descripción de comentar_pendiente pide leer antes con detalle_pendiente y avisa que reemplaza", () => {
+    const h = HERRAMIENTAS_ESCRITURA.find((x) => x.nombre === "comentar_pendiente");
+    expect(h?.descripcion).toContain("detalle_pendiente");
+    expect(h?.descripcion).toMatch(/reemplaza/i);
+    expect(h?.descripcion).toContain("comentario_anterior");
+  });
+
+  it.each(["posponer_pendiente", "omitir_pendiente"])(
+    "la descripción de %s avisa que en una del equipo aplica para todos y que `fecha` es la original",
+    (nombre) => {
+      const h = HERRAMIENTAS_ESCRITURA.find((x) => x.nombre === nombre);
+      expect(h?.descripcion).toMatch(/equipo/);
+      expect(h?.descripcion).toMatch(/para todos/);
+      expect(h?.descripcion).toMatch(/original/);
+    },
+  );
+
+  it("la descripción de posponer_pendiente dice cómo volver a la fecha original", () => {
+    const h = HERRAMIENTAS_ESCRITURA.find((x) => x.nombre === "posponer_pendiente");
+    expect(h?.descripcion).toContain("reabrir_pendiente");
+    expect(h?.descripcion).toContain("America/Hermosillo");
   });
 });

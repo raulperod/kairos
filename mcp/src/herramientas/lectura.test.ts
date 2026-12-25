@@ -1,4 +1,4 @@
-// Las cuatro herramientas de lectura, con un Kairos falso.
+// Las cinco herramientas de lectura, con un Kairos falso.
 import { describe, expect, it } from "vitest";
 import { compactarItem, hoyEnZona } from "../compacto";
 import { AMBOS, entornoDePrueba, llamar } from "../../test/entorno";
@@ -105,5 +105,72 @@ describe("detalle_pendiente", () => {
     const r = await llamar(env, AMBOS, "detalle_pendiente", { actividad_id: 99 });
     expect(r.esError).toBe(true);
     expect(r.texto).toBe("Esa actividad no existe");
+  });
+});
+
+describe("cumplimiento_del_equipo", () => {
+  const RESUMEN = { esperadas: 4, completadas: 3, a_tiempo: 2, tarde: 1, omitidas: 0, sin_resolver: 1, porcentaje: 0.75 };
+  const CIFRAS = {
+    equipo: { id: 1, nombre: "Equipo Soporte" }, desde: "2026-11-09", hasta: "2026-11-10", total: RESUMEN,
+    por_persona: [{ nombre: "Ana", resumen: RESUMEN, como_suplente: null }],
+    por_semana: [{ lunes: "2026-11-09", resumen: RESUMEN }],
+  };
+
+  it("sin parámetros: GET /api/mcp/cumplimiento sin consulta, con su herramienta; devuelve las cifras tal cual", async () => {
+    let herramienta: string | null = null;
+    const { env, llamadas } = entornoDePrueba({
+      "GET /api/mcp/cumplimiento": (p) => {
+        herramienta = p.headers.get("X-Mcp-Herramienta");
+        return Response.json(CIFRAS);
+      },
+    });
+    const r = await llamar(env, AMBOS, "cumplimiento_del_equipo");
+    expect(r.esError).toBe(false);
+    expect(llamadas).toEqual(["GET /api/mcp/cumplimiento"]);
+    expect(herramienta).toBe("cumplimiento_del_equipo");
+    expect(r.datos).toEqual(CIFRAS);
+  });
+
+  it("solo con los parámetros presentes, y el nombre del equipo codificado", async () => {
+    const { env, llamadas } = entornoDePrueba({ "GET /api/mcp/cumplimiento": () => Response.json(CIFRAS) });
+    await llamar(env, AMBOS, "cumplimiento_del_equipo", { desde: "2026-11-01", equipo: "Soporte & Ventas" });
+    expect(llamadas).toEqual(["GET /api/mcp/cumplimiento?desde=2026-11-01&equipo=Soporte+%26+Ventas"]);
+    const consulta = new URLSearchParams(llamadas[0].split("?")[1]);
+    expect(consulta.get("equipo")).toBe("Soporte & Ventas");
+    expect(consulta.has("hasta")).toBe(false);
+  });
+
+  it("el equipo por id y el periodo completo", async () => {
+    const { env, llamadas } = entornoDePrueba({ "GET /api/mcp/cumplimiento": () => Response.json(CIFRAS) });
+    await llamar(env, AMBOS, "cumplimiento_del_equipo", { desde: "2026-11-01", hasta: "2026-11-30", equipo: 3 });
+    expect(llamadas).toEqual(["GET /api/mcp/cumplimiento?desde=2026-11-01&hasta=2026-11-30&equipo=3"]);
+  });
+
+  it("a la administración sin equipo le devuelve la lista de equipos tal cual", async () => {
+    const LISTA = { equipos: [{ id: 1, nombre: "Soporte" }, { id: 2, nombre: "Ventas" }] };
+    const { env } = entornoDePrueba({ "GET /api/mcp/cumplimiento": () => Response.json(LISTA) });
+    const r = await llamar(env, AMBOS, "cumplimiento_del_equipo");
+    expect(r.datos).toEqual(LISTA);
+  });
+
+  it("un equipo que no existe → «Ese equipo no existe»; un miembro → el 403 de Kairos", async () => {
+    const sinEquipo = entornoDePrueba({});
+    const r404 = await llamar(sinEquipo.env, AMBOS, "cumplimiento_del_equipo", { equipo: "Nada" });
+    expect(r404.esError).toBe(true);
+    expect(r404.texto).toBe("Ese equipo no existe");
+    const mensaje = "Solo jefes de equipo y la administración pueden ver el cumplimiento de un equipo.";
+    const miembro = entornoDePrueba({
+      "GET /api/mcp/cumplimiento": () => Response.json({ error: { codigo: "sin_permiso", mensaje } }, { status: 403 }),
+    });
+    const r403 = await llamar(miembro.env, AMBOS, "cumplimiento_del_equipo");
+    expect(r403.esError).toBe(true);
+    expect(r403.texto).toBe(mensaje);
+  });
+
+  it("rechaza una fecha con otro formato sin llamar a Kairos", async () => {
+    const { env, llamadas } = entornoDePrueba({});
+    const r = await llamar(env, AMBOS, "cumplimiento_del_equipo", { desde: "01/11/2026" });
+    expect(r.esError || r.mensaje.error !== undefined).toBe(true);
+    expect(llamadas).toEqual([]);
   });
 });
