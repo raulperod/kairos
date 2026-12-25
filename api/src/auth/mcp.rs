@@ -28,7 +28,7 @@ pub const ENCABEZADO_HERRAMIENTA: &str = "X-Mcp-Herramienta";
 pub const ENCABEZADO_HOY: &str = "X-Kairos-Hoy";
 
 /// Herramientas del servidor MCP: ninguna otra se acepta ni se registra.
-pub const HERRAMIENTAS: [&str; 12] = [
+pub const HERRAMIENTAS: [&str; 16] = [
     "pendientes_de_hoy",
     "pendientes_atrasados",
     "buscar_pendientes",
@@ -41,6 +41,10 @@ pub const HERRAMIENTAS: [&str; 12] = [
     "editar_subtarea",
     "eliminar_subtarea",
     "reordenar_subtareas",
+    "posponer_pendiente",
+    "omitir_pendiente",
+    "comentar_pendiente",
+    "cumplimiento_del_equipo",
 ];
 
 /// Llamadas de lectura por día UTC: (por app, por usuario).
@@ -66,8 +70,11 @@ pub const MENSAJE_HISTORIAL: &str =
     "Esta actividad tiene historial; cambia la hora o la fecha de fin desde Kairos";
 /// 422 (en el campo `regla_*`) al querer cambiar la regla de recurrencia por el MCP.
 pub const MENSAJE_REGLA: &str = "La regla de recurrencia no se cambia por el MCP";
-/// 422 (en `accion`) con una acción sobre la ocurrencia que no sea completar o reabrir.
-pub const MENSAJE_ACCION: &str = "Por el MCP solo puedes completar o reabrir";
+/// 422 (en `accion`) con una acción sobre la ocurrencia que no es la de la herramienta.
+pub const MENSAJE_ACCION: &str = "Esa herramienta no hace esa acción";
+/// 422 (en `comentario`) al comentar por el MCP con un texto vacío o de puros espacios: la IA
+/// no borra comentarios.
+pub const MENSAJE_COMENTARIO: &str = "Escribe el comentario; desde la IA no se puede borrar";
 
 /// `true` si la serie es personal de `usuario_id`: la creó, es su único responsable y no es
 /// del equipo entero.
@@ -134,12 +141,33 @@ pub fn con_version_vigente(mut cuerpo: Value, vigente: i64) -> Value {
     cuerpo
 }
 
-/// `true` si la acción pedida sobre la ocurrencia es `completar` o `reabrir`.
-pub fn accion_admitida(cuerpo: &Value) -> bool {
-    matches!(
-        cuerpo.get("accion").and_then(Value::as_str),
-        Some("completar" | "reabrir")
-    )
+/// `Ok(())` si la acción pedida sobre la ocurrencia es la de `herramienta`: cada herramienta
+/// hace solo la suya. Si no, `Err(MENSAJE_ACCION)` (422 en `accion`). Al comentar, el
+/// `comentario` recortado no puede quedar vacío: `Err(MENSAJE_COMENTARIO)` (422 en
+/// `comentario`). Los demás límites (longitudes, fechas) son los de siempre, de
+/// `pedido_ocurrencia` y `decidir`.
+pub fn accion_admitida(herramienta: &str, cuerpo: &Value) -> Result<(), &'static str> {
+    let propia = match herramienta {
+        "completar_pendiente" => "completar",
+        "reabrir_pendiente" => "reabrir",
+        "posponer_pendiente" => "posponer",
+        "omitir_pendiente" => "omitir",
+        "comentar_pendiente" => "comentar",
+        _ => return Err(MENSAJE_ACCION),
+    };
+    if cuerpo.get("accion").and_then(Value::as_str) != Some(propia) {
+        return Err(MENSAJE_ACCION);
+    }
+    // Un `comentario` que no es texto lo rechaza la validación de siempre, con su mensaje.
+    let sin_texto = match cuerpo.get("comentario") {
+        None | Some(Value::Null) => true,
+        Some(Value::String(texto)) => texto.trim().is_empty(),
+        Some(_) => false,
+    };
+    if propia == "comentar" && sin_texto {
+        return Err(MENSAJE_COMENTARIO);
+    }
+    Ok(())
 }
 
 /// El campo `regla_*` del cuerpo al que se atribuye el error, si viene alguno (aunque sea
@@ -177,6 +205,7 @@ pub fn permiso_de(metodo: &str, ruta: &str) -> Option<Permiso> {
     match (metodo, segmentos.as_slice()) {
         ("GET", ["hoy"] | ["busqueda"] | ["categorias"]) => Some(Permiso::Leer),
         ("GET", ["series", s]) if id(s) => Some(Permiso::Leer),
+        ("GET", ["mcp", "cumplimiento"]) => Some(Permiso::Leer),
         ("POST", ["series"]) => Some(Permiso::Escribir),
         ("PATCH", ["series", s]) if id(s) => Some(Permiso::Escribir),
         ("POST", ["series", s, "cortar"]) if id(s) => Some(Permiso::Escribir),
@@ -391,6 +420,7 @@ mod pruebas {
             ("GET", "/api/busqueda"),
             ("GET", "/api/series/12"),
             ("GET", "/api/categorias"),
+            ("GET", "/api/mcp/cumplimiento"),
         ];
         for (metodo, ruta) in lectura {
             assert_eq!(
@@ -437,6 +467,10 @@ mod pruebas {
             ("PUT", "/api/series/12/ocurrencias/2026-11-10/subtareas/3"),
             ("PUT", "/api/series/12/ocurrencias/"),
             ("POST", "/api/categorias"),
+            ("POST", "/api/mcp/cumplimiento"),
+            ("GET", "/api/estadisticas"),
+            ("GET", "/api/mcp/cumplimiento/"),
+            ("GET", "/api/mcp"),
         ];
         for (metodo, ruta) in fuera {
             assert_eq!(permiso_de(metodo, ruta), None, "{metodo} {ruta}");
@@ -493,13 +527,17 @@ mod pruebas {
     }
 
     #[test]
-    fn herramientas_solo_las_doce() {
-        assert_eq!(HERRAMIENTAS.len(), 12);
+    fn herramientas_son_dieciseis() {
+        assert_eq!(HERRAMIENTAS.len(), 16);
         for nueva in [
             "agregar_subtareas",
             "editar_subtarea",
             "eliminar_subtarea",
             "reordenar_subtareas",
+            "posponer_pendiente",
+            "omitir_pendiente",
+            "comentar_pendiente",
+            "cumplimiento_del_equipo",
         ] {
             assert!(herramienta_valida(nueva), "{nueva}");
         }
@@ -663,18 +701,68 @@ mod pruebas {
     }
 
     #[test]
-    fn solo_completar_o_reabrir() {
-        assert!(accion_admitida(&json!({ "accion": "completar" })));
-        assert!(accion_admitida(&json!({ "accion": "reabrir" })));
-        for cuerpo in [
-            json!({ "accion": "omitir", "motivo": "x" }),
-            json!({ "accion": "posponer" }),
-            json!({ "accion": "comentar" }),
-            json!({ "accion": 1 }),
-            json!({}),
-            json!("completar"),
+    fn accion_admitida_por_herramienta() {
+        for (herramienta, cuerpo) in [
+            ("completar_pendiente", json!({ "accion": "completar" })),
+            ("reabrir_pendiente", json!({ "accion": "reabrir" })),
+            (
+                "posponer_pendiente",
+                json!({ "accion": "posponer", "fecha_nueva": "2026-11-12", "motivo": "x" }),
+            ),
+            (
+                "omitir_pendiente",
+                json!({ "accion": "omitir", "motivo": "x" }),
+            ),
+            (
+                "comentar_pendiente",
+                json!({ "accion": "comentar", "comentario": "Listo" }),
+            ),
         ] {
-            assert!(!accion_admitida(&cuerpo), "{cuerpo}");
+            assert_eq!(
+                accion_admitida(herramienta, &cuerpo),
+                Ok(()),
+                "{herramienta}"
+            );
+        }
+        for (herramienta, cuerpo) in [
+            (
+                "completar_pendiente",
+                json!({ "accion": "omitir", "motivo": "x" }),
+            ),
+            ("posponer_pendiente", json!({ "accion": "completar" })),
+            ("crear_pendiente", json!({ "accion": "completar" })),
+            ("crear_pendiente", json!({ "accion": "reabrir" })),
+            ("crear_pendiente", json!({ "accion": "posponer" })),
+            ("crear_pendiente", json!({ "accion": "omitir" })),
+            (
+                "crear_pendiente",
+                json!({ "accion": "comentar", "comentario": "x" }),
+            ),
+            ("completar_pendiente", json!({ "accion": 1 })),
+            ("completar_pendiente", json!({})),
+            ("completar_pendiente", json!("completar")),
+        ] {
+            assert_eq!(
+                accion_admitida(herramienta, &cuerpo),
+                Err(MENSAJE_ACCION),
+                "{herramienta} {cuerpo}"
+            );
+        }
+    }
+
+    #[test]
+    fn comentar_sin_texto_no_se_admite() {
+        for cuerpo in [
+            json!({ "accion": "comentar" }),
+            json!({ "accion": "comentar", "comentario": null }),
+            json!({ "accion": "comentar", "comentario": "" }),
+            json!({ "accion": "comentar", "comentario": "   " }),
+        ] {
+            assert_eq!(
+                accion_admitida("comentar_pendiente", &cuerpo),
+                Err(MENSAJE_COMENTARIO),
+                "{cuerpo}"
+            );
         }
     }
 

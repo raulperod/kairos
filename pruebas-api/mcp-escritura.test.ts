@@ -11,6 +11,8 @@ import { sembrarEquipo } from "./semillas";
 const CREAR_PERSONAL = "Por el MCP solo puedes crear actividades personales";
 const EDITAR_PERSONAL = "Por el MCP solo puedes editar tus actividades personales";
 const HISTORIAL = "Esta actividad tiene historial; cambia la hora o la fecha de fin desde Kairos";
+const ACCION = "Esa herramienta no hace esa acción";
+const COMENTARIO = "Escribe el comentario; desde la IA no se puede borrar";
 
 /** Llamada interna con la herramienta indicada. */
 function mcp(
@@ -221,7 +223,7 @@ describe("MCP: editar y cortar solo lo personal", () => {
 });
 
 describe("MCP: completar y reabrir lo que tiene a cargo", () => {
-  it("completar y reabrir sin version una ocurrencia del equipo → 200; omitir → 422", async () => {
+  it("completar y reabrir sin version una ocurrencia del equipo → 200; otra acción con su cabecera → 422", async () => {
     const equipo = sembrarEquipo("Equipo MCP completar");
     const [jefe, miembro] = await personas([
       { rol: "jefe", equipoId: equipo },
@@ -253,7 +255,7 @@ describe("MCP: completar y reabrir lo que tiene a cargo", () => {
     ]) {
       const r = await mcp(miembro.id, c, "completar_pendiente", "PUT", ruta, cuerpo);
       expect(r.status, cuerpo.accion).toBe(422);
-      expect((await errorDe(r)).campo).toBe("accion");
+      expect(await errorDe(r)).toEqual({ codigo: "validacion", mensaje: ACCION, campo: "accion" });
     }
   });
 
@@ -317,5 +319,144 @@ describe("MCP: completar y reabrir lo que tiene a cargo", () => {
     const vigente = await mcp(p.id, c, "reabrir_pendiente", "PUT", ruta, { accion: "reabrir" });
     expect(vigente.status).toBe(200);
     expect((await vigente.json()).version).toBe(2);
+  });
+});
+
+/** `comentario` guardado en la fila de esa fecha original (`undefined` si no hay fila). */
+function comentarioGuardado(serieId: number, fecha: string): unknown {
+  const [fila] = sql(
+    `SELECT comentario FROM ocurrencias WHERE serie_id = ${lit(serieId)} AND fecha_original = ${lit(fecha)}`,
+  );
+  return fila?.comentario;
+}
+
+describe("MCP: posponer, omitir y comentar", () => {
+  it("posponer_pendiente a mañana → 200 y la bitácora trae via mcp sin el motivo", async () => {
+    const [p] = await personas([{}]);
+    const s = await crearSerie(p, diaria(tituloUnico("Posponible")));
+    const c = sembrarConexion(p.id);
+    const r = await mcp(p.id, c, "posponer_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/2026-11-10`, {
+      accion: "posponer",
+      fecha_nueva: "2026-11-11",
+      motivo: "Motivo reservado de posponer",
+    });
+    expect(r.status).toBe(200);
+    const item: Item & Record<string, unknown> = await r.json();
+    expect(item).toMatchObject({ fecha_original: "2026-11-10", fecha_efectiva: "2026-11-11", pospuesta: true });
+    expect(item).not.toHaveProperty("comentario_anterior");
+    expect(detalleOcurrencia("ocurrencia.posponer", p.id)).toEqual({
+      serie_id: s.id,
+      fecha_original: "2026-11-10",
+      via: "mcp",
+      conexion_id: c,
+    });
+  });
+
+  it("posponer dos veces con la fecha original → 200; con la ya pospuesta → 404", async () => {
+    const [p] = await personas([{}]);
+    const s = await crearSerie(p, { titulo: tituloUnico("Única posponible"), regla_tipo: "unica", fecha_inicio: "2026-11-10" });
+    const c = sembrarConexion(p.id);
+    const posponer = (fecha: string, fechaNueva: string) =>
+      mcp(p.id, c, "posponer_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/${fecha}`, {
+        accion: "posponer",
+        fecha_nueva: fechaNueva,
+        motivo: "Luego",
+      });
+    expect((await posponer("2026-11-10", "2026-11-11")).status).toBe(200);
+    const otra = await posponer("2026-11-10", "2026-11-12");
+    expect(otra.status).toBe(200);
+    expect(((await otra.json()) as Item).fecha_efectiva).toBe("2026-11-12");
+    const vigente = await posponer("2026-11-12", "2026-11-13");
+    expect(vigente.status).toBe(404);
+    expect((await errorDe(vigente)).codigo).toBe("no_encontrado");
+  });
+
+  it("omitir_pendiente con motivo → 200 omitida; omitir una completada → 422", async () => {
+    const [p] = await personas([{}]);
+    const s = await crearSerie(p, diaria(tituloUnico("Omitible")));
+    const c = sembrarConexion(p.id);
+    const omitir = (fecha: string) =>
+      mcp(p.id, c, "omitir_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/${fecha}`, {
+        accion: "omitir",
+        motivo: "Motivo reservado de omitir",
+      });
+    const r = await omitir("2026-11-10");
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as Item).situacion).toBe("omitida");
+    expect(detalleOcurrencia("ocurrencia.omitir", p.id)).toEqual({
+      serie_id: s.id,
+      fecha_original: "2026-11-10",
+      via: "mcp",
+      conexion_id: c,
+    });
+    expect((await resolver(p, s.id, "2026-11-09", { accion: "completar", version: 0 })).status).toBe(200);
+    const completada = await omitir("2026-11-09");
+    expect(completada.status).toBe(422);
+    expect((await errorDe(completada)).codigo).toBe("validacion");
+  });
+
+  it("comentar_pendiente reemplaza y devuelve comentario_anterior; en blanco → 422 sin borrar", async () => {
+    const [p] = await personas([{}]);
+    const s = await crearSerie(p, diaria(tituloUnico("Comentable")));
+    const c = sembrarConexion(p.id);
+    expect((await resolver(p, s.id, "2026-11-10", { accion: "comentar", comentario: "A", version: 0 })).status).toBe(200);
+    const comentar = (fecha: string, comentario: unknown) =>
+      mcp(p.id, c, "comentar_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/${fecha}`, {
+        accion: "comentar",
+        comentario,
+      });
+    const r = await comentar("2026-11-10", "B");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ comentario: "B", comentario_anterior: "A" });
+    expect(detalleOcurrencia("ocurrencia.comentar", p.id)).toEqual({
+      serie_id: s.id,
+      fecha_original: "2026-11-10",
+      via: "mcp",
+      conexion_id: c,
+    });
+    // Sin comentario previo (ni fila), el anterior es null.
+    const nueva = await comentar("2026-11-09", "Primera nota");
+    expect(nueva.status).toBe(200);
+    expect(await nueva.json()).toMatchObject({ comentario: "Primera nota", comentario_anterior: null });
+    // En blanco no borra lo guardado.
+    for (const blanco of ["   ", ""]) {
+      const vacio = await comentar("2026-11-10", blanco);
+      expect(vacio.status, JSON.stringify(blanco)).toBe(422);
+      expect(await errorDe(vacio)).toEqual({ codigo: "validacion", mensaje: COMENTARIO, campo: "comentario" });
+    }
+    expect(comentarioGuardado(s.id, "2026-11-10")).toBe("B");
+    // Por la web la respuesta queda como siempre.
+    const web = await resolver(p, s.id, "2026-11-10", { accion: "comentar", comentario: "C", version: 2 });
+    expect(web.status).toBe(200);
+    expect(await web.json()).not.toHaveProperty("comentario_anterior");
+  });
+
+  it("omitir con la cabecera de completar_pendiente → 422 en accion", async () => {
+    const [p] = await personas([{}]);
+    const s = await crearSerie(p, diaria(tituloUnico("Cabecera cruzada")));
+    const c = sembrarConexion(p.id);
+    const r = await mcp(p.id, c, "completar_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/2026-11-10`, {
+      accion: "omitir",
+      motivo: "x",
+    });
+    expect(r.status).toBe(422);
+    expect(await errorDe(r)).toEqual({ codigo: "validacion", mensaje: ACCION, campo: "accion" });
+    expect(comentarioGuardado(s.id, "2026-11-10")).toBeUndefined();
+  });
+
+  it("posponer con una conexión de solo lectura → 401; algo que no tiene a cargo → 404", async () => {
+    const [p, otra] = await personas([{}, {}]);
+    const s = await crearSerie(p, diaria(tituloUnico("Solo lectura")));
+    const cuerpo = { accion: "posponer", fecha_nueva: "2026-11-11", motivo: "Luego" };
+    const ruta = `/api/series/${s.id}/ocurrencias/2026-11-10`;
+    const lectura = sembrarConexion(p.id, "pendientes:leer");
+    // Sin `pendientes:escribir` la API interna responde 401, como en `mcp-interno.test.ts`; el
+    // worker del MCP ni siquiera le muestra la herramienta a esa conexión.
+    const r = await mcp(p.id, lectura, "posponer_pendiente", "PUT", ruta, cuerpo);
+    expect(r.status).toBe(401);
+    const ajena = await mcp(otra.id, sembrarConexion(otra.id), "posponer_pendiente", "PUT", ruta, cuerpo);
+    expect(ajena.status).toBe(404);
+    expect((await errorDe(ajena)).codigo).toBe("no_encontrado");
+    expect(comentarioGuardado(s.id, "2026-11-10")).toBeUndefined();
   });
 });

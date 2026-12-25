@@ -18,7 +18,7 @@ use crate::error::{ErrorApi, Resultado};
 use crate::permisos;
 use crate::recurrencia::Serie;
 use chrono::NaiveDate;
-use serde_json::json;
+use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext};
 
 /// `PUT /api/series/:id/ocurrencias/:fecha {accion, comentario?, fecha_nueva?, motivo?, version}`
@@ -26,16 +26,23 @@ use worker::{D1Database, Request, Response, RouteContext};
 /// 403, 409) → cuerpo (422) → fecha generada o con fila (404) → versión (409) → estado y fecha
 /// nueva (422). La escritura vuelve a exigir la versión y que la serie siga como se cargó (409 si
 /// otra petición ganó entre medias, o cortó, terminó o borró la serie). En modo MCP, antes del
-/// cuerpo: solo `completar` o `reabrir` (422 en `accion`) y, sin `version`, la vigente.
+/// cuerpo: solo la acción de la herramienta (422 en `accion`; comentar sin texto, 422 en
+/// `comentario`) y, sin `version`, la vigente. Al comentar por el MCP, la respuesta trae además
+/// `comentario_anterior` (texto o `null`).
 pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let (id, fecha) = serie_y_fecha(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
     let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
     let mut cuerpo = leer_cuerpo(&mut req).await?;
-    if contexto.mcp.is_some() {
-        if !mcp::accion_admitida(&cuerpo) {
-            return Err(validacion(mcp::MENSAJE_ACCION, "accion"));
+    if let Some(contexto_mcp) = &contexto.mcp {
+        if let Err(mensaje) = mcp::accion_admitida(&contexto_mcp.herramienta, &cuerpo) {
+            let campo = if mensaje == mcp::MENSAJE_COMENTARIO {
+                "comentario"
+            } else {
+                "accion"
+            };
+            return Err(validacion(mensaje, campo));
         }
         let vigente = cargada.ocurrencia.as_ref().map_or(0, |o| o.version);
         cuerpo = mcp::con_version_vigente(cuerpo, vigente);
@@ -66,7 +73,19 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     .await?
     .ok_or(ErrorApi::Conflicto)?;
     // Las marcas de hechas no cambian (una fila nueva no tiene ninguna).
-    responder_item(&ctx, contexto, &cargada, &escrita, &cargada.hechas, fecha)
+    let mut item = item_json(&ctx, contexto, &cargada, &escrita, &cargada.hechas, fecha)?;
+    // Comentar reemplaza: la IA recibe lo que había para poder decirlo (o rehacerlo).
+    if contexto.mcp.is_some()
+        && matches!(pedido.accion, actividades::Accion::Comentar)
+        && let Value::Object(campos) = &mut item
+    {
+        let anterior = cargada
+            .ocurrencia
+            .as_ref()
+            .and_then(|o| o.comentario.clone());
+        campos.insert("comentario_anterior".to_string(), json!(anterior));
+    }
+    json_ok(&item)
 }
 
 /// `PUT /api/series/:id/ocurrencias/:fecha/subtareas/:subtarea_id {hecha, version}` → el `Item`
@@ -156,7 +175,9 @@ async fn marcar(
             subtarea_id,
         });
     }
-    responder_item(&ctx, contexto, &cargada, &escrita, &hechas, fecha)
+    json_ok(&item_json(
+        &ctx, contexto, &cargada, &escrita, &hechas, fecha,
+    )?)
 }
 
 /// `:id` (404 si no es un id) y `:fecha` (422 en `fecha` si no es una fecha válida).
@@ -225,15 +246,15 @@ fn destino(cargada: &ParaResolver, fecha_original: NaiveDate, version: i64) -> D
     }
 }
 
-/// Respuesta con el `Item` de la ocurrencia ya escrita.
-fn responder_item(
+/// El `Item` de la ocurrencia ya escrita, en JSON.
+fn item_json(
     ctx: &RouteContext<DatosRuta>,
     contexto: &Contexto,
     cargada: &ParaResolver,
     escrita: &FilaOcurrencia,
     hechas: &[FilaHecha],
     fecha: NaiveDate,
-) -> Resultado<Response> {
+) -> Resultado<Value> {
     let zona = zona_horaria(&ctx.env)?;
     let item = actividades::item_de(
         &cargada.cargado(escrita, hechas),
@@ -243,5 +264,5 @@ fn responder_item(
         contexto.hoy,
         &zona,
     )?;
-    json_ok(&a_json(&item)?)
+    a_json(&item)
 }
