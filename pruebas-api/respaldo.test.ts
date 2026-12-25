@@ -108,8 +108,9 @@ beforeAll(async () => {
 }, LENTA);
 
 describe("recordatorio en Hoy", () => {
-  // Va primero: antes de cualquier descarga de este archivo.
   it("nunca, vencido con una de hace 31 días y null después de bajar uno; jefe y miembro, null", async () => {
+    // Parte sin descargas, aunque la base ya traiga algunas de otra corrida.
+    sql("DELETE FROM auditoria WHERE accion = 'respaldo.descargar'");
     expect(await atrasoEnHoy(principal)).toBe("nunca");
     expect(await atrasoEnHoy(jefe)).toBeNull();
     expect(await atrasoEnHoy(miembro)).toBeNull();
@@ -134,9 +135,11 @@ describe("POST /api/respaldo", () => {
     sql(`UPDATE series SET descripcion = ${lit(TEXTO_RARO)} WHERE id = ${lit(serie.id)}`);
     sembrarSubtarea(serie.id, "Subtarea del respaldo", 1);
     sembrarOcurrencia({ serieId: serie.id, fechaOriginal: "2026-11-03", estado: "omitida", motivo: "Sin luz" });
-    sql(`INSERT INTO ausencias (usuario_id, desde, hasta, estado, nota, creada_por, creada_en, actualizada_en)
-         VALUES (${lit(jefe.id)}, '2026-12-01', '2026-12-03', 'aprobada', ${lit(TEXTO_RARO)}, ${lit(principal.id)},
-                 '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z')`);
+    // `motivo_rechazo` va en NULL a propósito: tiene que volver como NULL, no como texto.
+    const [ausencia] = sql(`INSERT INTO ausencias (usuario_id, desde, hasta, estado, nota, motivo_rechazo, creada_por,
+                                                   creada_en, actualizada_en)
+         VALUES (${lit(jefe.id)}, '2026-12-01', '2026-12-03', 'aprobada', ${lit(TEXTO_RARO)}, NULL, ${lit(principal.id)},
+                 '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z') RETURNING id`);
 
     const { texto } = await bajar(principal);
     const restaurada = restaurar(texto);
@@ -163,6 +166,10 @@ describe("POST /api/respaldo", () => {
     const nota = restaurada.prepare("SELECT nota FROM ausencias WHERE usuario_id = ?").get(jefe.id) as
       { nota: string };
     expect(nota.nota).toBe(TEXTO_RARO);
+    const nulo = restaurada
+      .prepare("SELECT motivo_rechazo, typeof(motivo_rechazo) AS tipo FROM ausencias WHERE id = ?")
+      .get(Number(ausencia.id)) as { motivo_rechazo: unknown; tipo: string };
+    expect(nulo).toEqual({ motivo_rechazo: null, tipo: "null" });
     // Los enteros llegan como enteros, no como `12.0`.
     const fila = restaurada.prepare("SELECT id, typeof(id) AS tipo FROM series WHERE id = ?").get(serie.id) as
       { id: number; tipo: string };
