@@ -4,7 +4,7 @@
 // que la entrada menciona. Los nombres van entre « »; lo que ya no existe (su nombre es `null`)
 // vuelve a "n.º 7". Solo la actividad que existe es enlace, y el enlace cubre únicamente su título.
 import type { EntradaBitacora } from "../../api/auditoria";
-import { resumenRespaldo } from "../../api/respaldo";
+import { resumenRespaldo } from "../../cifras";
 import { nombreDeEquipo, unirNombres } from "../../componentes/aCargo";
 import type { NombreIcono } from "../../componentes/Icono";
 import { fechaSinAnio, fechaValida } from "../../fechas";

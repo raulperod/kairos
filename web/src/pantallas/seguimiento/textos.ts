@@ -1,4 +1,4 @@
-// Textos de Seguimiento que comparten el historial y las estadísticas: cifras, periodos en
+// Textos de Seguimiento que comparten el historial y las estadísticas: periodos en
 // palabras, de quién se habla y los nombres de los estados del filtro.
 import type { Alcance } from "../../api/actividades";
 import type { Persona } from "../../api/personas";
@@ -19,11 +19,6 @@ export const ESTADOS: readonly [EstadoFiltro, string][] = [
 
 /** El nombre de un estado del filtro ("a_tiempo" → "A tiempo"). */
 export const nombreEstado = (estado: EstadoFiltro): string => ESTADOS.find(([e]) => e === estado)?.[1] ?? estado;
-
-/** "1 984": miles separados por un espacio que no se parte (la norma del español). */
-export function cifra(n: number): string {
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-}
 
 const minuscula = (texto: string) => `${texto[0].toLowerCase()}${texto.slice(1)}`;
 const anio = (fecha: string) => fecha.slice(0, 4);

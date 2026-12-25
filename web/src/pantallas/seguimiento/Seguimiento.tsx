@@ -10,7 +10,8 @@ import type { SujetoEstadisticas } from "./Estadisticas";
 import { Exportar } from "./Exportar";
 import { Filtros } from "./Filtros";
 import { Historial } from "./Historial";
-import { cifra, nadaParaElAlcance, periodoEnPalabras, sujetoDelAlcance } from "./textos";
+import { cifra } from "../../cifras";
+import { nadaParaElAlcance, periodoEnPalabras, sujetoDelAlcance } from "./textos";
 import { atajoDe, erroresDeCampo, useFiltrosSeguimiento, useSeguimiento } from "./useSeguimiento";
 
 export type Pestana = "historial" | "estadisticas";

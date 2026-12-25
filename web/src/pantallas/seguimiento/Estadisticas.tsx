@@ -9,7 +9,8 @@ import { Nota } from "../../componentes/Nota";
 import { fechaLarga, fechaSinAnio } from "../../fechas";
 import { Grafica, useColoresTema } from "./Grafica";
 import { COMO_SUPLENTE, contaba, enCurso, etiquetaTramo, opcionesATiempo, opcionesPorCategoria, opcionesPorPersona, opcionesPorTramo, porcentajeTexto, renglonesPorPersona, type TipoTramo } from "./opcionesGraficas";
-import { capital, cifra, nombreEstado, periodoEnPalabras } from "./textos";
+import { cifra } from "../../cifras";
+import { capital, nombreEstado, periodoEnPalabras } from "./textos";
 import type { ResultadoSeguimiento } from "./useSeguimiento";
 
 /** De quién se habla en la frase: tú, el equipo o una persona (por su nombre). */

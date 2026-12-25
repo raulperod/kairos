@@ -3,7 +3,7 @@
 // textos siguen a la pantalla de Estadísticas y a la muestra F1 de `docs/maqueta/fase-3`.
 import type { FilaSeguimiento, GrupoPersona, Reporte, Resumen, Tramo } from "../../api/seguimiento";
 import { COMO_SUPLENTE, contaba, porcentajeTexto, type TipoTramo } from "./opcionesGraficas";
-import { cifra } from "./textos";
+import { cifra } from "../../cifras";
 import { nombresACargo } from "../../componentes/aCargo";
 
 /** Un trozo de la frase de resumen; los de `negrita` son las cifras. */
