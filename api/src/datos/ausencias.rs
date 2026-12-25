@@ -540,7 +540,8 @@ pub enum Alta {
 /// ausencia que se encima y apareció entre la validación y el lote.
 ///
 /// La auditoría va primero, con la misma condición que el alta; los tramos, al final, solo si
-/// la fila `id` es la recién creada (de esta persona, de quien la crea y de este instante).
+/// la fila `id` es la recién creada (de esta persona, de quien la crea, de este instante y con
+/// estas fechas).
 #[allow(clippy::too_many_arguments)]
 pub async fn crear(
     bd: &D1Database,
@@ -591,8 +592,10 @@ pub async fn crear(
         )?,
     ];
     if !tramos.is_empty() {
+        // Con sus fechas: otra alta de la misma persona en el mismo milisegundo (sin encimarse)
+        // no se queda con estos tramos.
         let suya = "EXISTS (SELECT 1 FROM ausencias WHERE id = ?1 AND usuario_id = ?2 \
-             AND creada_por = ?3 AND creada_en = ?4)";
+             AND creada_por = ?3 AND creada_en = ?4 AND desde = ?6 AND hasta = ?7)";
         sentencias.push(sentencia(
             bd,
             &insertar_tramos("?1", 5, suya),
@@ -602,6 +605,8 @@ pub async fn crear(
                 entero(creada_por),
                 texto(ahora),
                 texto(&tramos_json(tramos)?),
+                texto(&desde),
+                texto(&hasta),
             ],
         )?);
     }

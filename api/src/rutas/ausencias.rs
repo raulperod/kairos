@@ -92,66 +92,71 @@ pub async fn crear(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
     if !aprobada && !nueva.suplencias.is_empty() {
         return Err(validacion(MENSAJE_SOLICITUD, "suplencias"));
     }
-    let otras = datos_ausencias::encimadas(&bd, usuario_id, nueva.desde, nueva.hasta, None).await?;
-    reglas::sin_encimarse(nueva.desde, nueva.hasta, &otras)?;
-    let mut id = datos_ausencias::proxima(&bd).await?;
-    let ausencia = Ausencia {
-        id,
-        usuario_id,
-        desde: nueva.desde,
-        hasta: nueva.hasta,
-    };
-    let actividades = actividades_de(&bd, &ausencia, hoy).await?;
-    let mut detalle = periodo(&ausencia);
-    if aprobada {
-        let (_, afectadas) = &actividades;
-        validar_suplencias(
-            &bd,
-            &nueva.suplencias,
-            afectadas,
-            (usuario_id, equipo),
-            ausencia.desde,
-            ausencia.hasta,
-        )
-        .await?;
-        con_suplencias(&mut detalle, &nueva.suplencias, &actividades.0);
-    }
-    let tramos = reglas::rearmar_tramos(&[], &nueva.suplencias, &ausencia, hoy);
     let accion = if aprobada {
         "ausencia.registrar"
     } else {
         "ausencia.solicitar"
     };
-    let detalle = detalle.to_string();
-    let registro = registro(contexto, accion, "ausencia", &detalle);
     let ahora = instante_iso(contexto.ahora_ms);
-    let fila = Escritura {
-        estado,
-        desde: ausencia.desde,
-        hasta: ausencia.hasta,
-        nota: nueva.nota.as_deref(),
-        motivo_rechazo: None,
-        decidida_por: aprobada.then_some(actor.id),
-        decidida_en: aprobada.then_some(ahora.as_str()),
-    };
-    // El id es el mayor más uno: si otra alta lo tomó a la vez, se intenta con uno nuevo (los
-    // tramos no llevan el id: el lote usa el que recibe). Solo una ausencia que se encima y
-    // apareció entretanto es un conflicto para quien la registra.
+    // El id es el mayor más uno: si otra alta lo tomó a la vez, se intenta con uno nuevo. Cada
+    // intento valida otra vez (traslapes y suplentes): la alta que ganó pudo ser una ausencia
+    // que se encima, o la de la suplente elegida. Solo una ausencia que se encima y apareció
+    // entre la validación y el lote llega como 409.
     let mut intentos = 1;
-    loop {
+    let id = loop {
+        let otras =
+            datos_ausencias::encimadas(&bd, usuario_id, nueva.desde, nueva.hasta, None).await?;
+        reglas::sin_encimarse(nueva.desde, nueva.hasta, &otras)?;
+        let ausencia = Ausencia {
+            id: datos_ausencias::proxima(&bd).await?,
+            usuario_id,
+            desde: nueva.desde,
+            hasta: nueva.hasta,
+        };
+        let actividades = actividades_de(&bd, &ausencia, hoy).await?;
+        let mut detalle = periodo(&ausencia);
+        if aprobada {
+            let (_, afectadas) = &actividades;
+            validar_suplencias(
+                &bd,
+                &nueva.suplencias,
+                afectadas,
+                (usuario_id, equipo),
+                ausencia.desde,
+                ausencia.hasta,
+            )
+            .await?;
+            con_suplencias(&mut detalle, &nueva.suplencias, &actividades.0);
+        }
+        let tramos = reglas::rearmar_tramos(&[], &nueva.suplencias, &ausencia, hoy);
+        let detalle = detalle.to_string();
+        let registro = registro(contexto, accion, "ausencia", &detalle);
+        let fila = Escritura {
+            estado,
+            desde: ausencia.desde,
+            hasta: ausencia.hasta,
+            nota: nueva.nota.as_deref(),
+            motivo_rechazo: None,
+            decidida_por: aprobada.then_some(actor.id),
+            decidida_en: aprobada.then_some(ahora.as_str()),
+        };
         let alta = datos_ausencias::crear(
-            &bd, id, usuario_id, &fila, actor.id, &ahora, &tramos, &registro,
+            &bd,
+            ausencia.id,
+            usuario_id,
+            &fila,
+            actor.id,
+            &ahora,
+            &tramos,
+            &registro,
         )
         .await?;
         match alta {
-            Alta::Creada => break,
-            Alta::IdTomado if intentos < INTENTOS_ALTA => {
-                intentos += 1;
-                id = datos_ausencias::proxima(&bd).await?;
-            }
+            Alta::Creada => break ausencia.id,
+            Alta::IdTomado if intentos < INTENTOS_ALTA => intentos += 1,
             Alta::IdTomado | Alta::Encimada => return Err(ErrorApi::Conflicto),
         }
-    }
+    };
     Ok(responder(&bd, id, hoy).await?.with_status(CREADO))
 }
 
