@@ -181,8 +181,19 @@ test("lo que la IA pospone y comenta se ve en la app", async ({ browser }) => {
   // En el detalle, la tarjeta de la fecha es una región con el nombre del día al que se movió.
   const tarjeta = pagina.getByRole("region", { name: patronDeFechaLarga(sumarDias(hoy, 1)) });
 
-  await test.step("la pospone a mañana con motivo: la tarjeta dice pospuesta", async () => {
+  await test.step("la pospone a mañana con motivo: se va de Hoy y mañana su fila dice pospuesta", async () => {
     await comoMcp(quien, "posponer_pendiente", "PUT", ocurrencia, { accion: "posponer", fecha_nueva: sumarDias(hoy, 1), motivo });
+    await pagina.reload();
+    const deHoy = pagina.getByRole("region", { name: /^Hoy/ });
+    await expect(deHoy.getByRole("listitem").filter({ hasText: titulo })).toHaveCount(0);
+    await pagina.goto(`/calendario?vista=mes&fecha=${sumarDias(hoy, 1)}`);
+    const manana = pagina.getByRole("region", { name: patronDeFechaLarga(sumarDias(hoy, 1)) });
+    const fila = manana.getByRole("listitem").filter({ hasText: titulo }).filter({ hasText: "Pospuesta" });
+    await expect(fila).toBeVisible();
+    await expect(fila).toContainText(motivo);
+  });
+
+  await test.step("en el detalle, la tarjeta dice pospuesta", async () => {
     await pagina.goto(`/actividad/${serie.id}?fecha=${hoy}`);
     await expect(tarjeta).toContainText("Pospuesta desde");
     await expect(tarjeta).toContainText(motivo);

@@ -13,6 +13,9 @@ const EDITAR_PERSONAL = "Por el MCP solo puedes editar tus actividades personale
 const HISTORIAL = "Esta actividad tiene historial; cambia la hora o la fecha de fin desde Kairos";
 const ACCION = "Esa herramienta no hace esa acción";
 const COMENTARIO = "Escribe el comentario; desde la IA no se puede borrar";
+/** El día de `AHORA` y el siguiente, en America/Hermosillo. */
+const HOY = "2026-11-10";
+const MANANA = "2026-11-11";
 
 /** Llamada interna con la herramienta indicada. */
 function mcp(
@@ -335,14 +338,14 @@ describe("MCP: posponer, omitir y comentar", () => {
     const [p] = await personas([{}]);
     const s = await crearSerie(p, diaria(tituloUnico("Posponible")));
     const c = sembrarConexion(p.id);
-    const r = await mcp(p.id, c, "posponer_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/2026-11-10`, {
+    const r = await mcp(p.id, c, "posponer_pendiente", "PUT", `/api/series/${s.id}/ocurrencias/${HOY}`, {
       accion: "posponer",
-      fecha_nueva: "2026-11-11",
+      fecha_nueva: MANANA,
       motivo: "Motivo reservado de posponer",
     });
     expect(r.status).toBe(200);
     const item: Item & Record<string, unknown> = await r.json();
-    expect(item).toMatchObject({ fecha_original: "2026-11-10", fecha_efectiva: "2026-11-11", pospuesta: true });
+    expect(item).toMatchObject({ fecha_original: HOY, fecha_efectiva: MANANA, pospuesta: true });
     expect(item).not.toHaveProperty("comentario_anterior");
     expect(detalleOcurrencia("ocurrencia.posponer", p.id)).toEqual({
       serie_id: s.id,
@@ -392,7 +395,15 @@ describe("MCP: posponer, omitir y comentar", () => {
     expect((await resolver(p, s.id, "2026-11-09", { accion: "completar", version: 0 })).status).toBe(200);
     const completada = await omitir("2026-11-09");
     expect(completada.status).toBe(422);
-    expect((await errorDe(completada)).codigo).toBe("validacion");
+    expect(await errorDe(completada)).toMatchObject({
+      codigo: "validacion",
+      mensaje: "Reabre la actividad antes de omitirla",
+    });
+    // Sigue completada y sin el motivo.
+    const [fila] = sql(
+      `SELECT estado, motivo FROM ocurrencias WHERE serie_id = ${lit(s.id)} AND fecha_original = '2026-11-09'`,
+    );
+    expect(fila).toMatchObject({ estado: "completada", motivo: null });
   });
 
   it("comentar_pendiente reemplaza y devuelve comentario_anterior; en blanco → 422 sin borrar", async () => {
@@ -479,7 +490,7 @@ describe("MCP: posponer, omitir y comentar", () => {
   it("posponer con una conexión de solo lectura → 401; algo que no tiene a cargo → 404", async () => {
     const [p, otra] = await personas([{}, {}]);
     const s = await crearSerie(p, diaria(tituloUnico("Solo lectura")));
-    const cuerpo = { accion: "posponer", fecha_nueva: "2026-11-11", motivo: "Luego" };
+    const cuerpo = { accion: "posponer", fecha_nueva: MANANA, motivo: "Luego" };
     const ruta = `/api/series/${s.id}/ocurrencias/2026-11-10`;
     const lectura = sembrarConexion(p.id, "pendientes:leer");
     // Sin `pendientes:escribir` la API interna responde 401, como en `mcp-interno.test.ts`; el
