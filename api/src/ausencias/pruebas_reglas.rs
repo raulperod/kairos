@@ -492,3 +492,64 @@ fn serie_no_afectada_no_se_cubre() {
         Err(validacion(SERIE, "suplencias"))
     );
 }
+
+// ---------- Suplencias que se pausan al cambiar las fechas ----------
+
+/// Una ausencia aprobada de `usuario_id` del `desde` al `hasta` de enero.
+fn de(usuario_id: i64, desde: u32, hasta: u32) -> Ausencia {
+    Ausencia {
+        id: 90 + usuario_id,
+        usuario_id,
+        ..ausencia(desde, hasta)
+    }
+}
+
+#[test]
+fn al_acortar_se_pausa_la_serie_que_ya_no_esta_afectada() {
+    // Guardadas: la 11 y la 12 con Ana (4). Del 5 al 15 pasa al 5 al 8 y la 12 (una única del
+    // 10) ya no está afectada: se pausa sola. La 11 sigue.
+    let guardadas = [(11, 4), (12, 4)];
+    let pausadas = pausadas_por_fechas(&guardadas, &guardadas, &[11], &[], dia(5), dia(8));
+    assert_eq!(pausadas, vec![(12, 4)]);
+}
+
+#[test]
+fn al_mover_se_pausa_la_suplente_ausente_en_el_periodo_nuevo() {
+    // Ana (4) se ausenta del 20 al 25; Luis (5), no. La ausencia pasa al 18 al 22.
+    let guardadas = [(11, 4), (12, 5)];
+    let aprobadas = [de(4, 20, 25), de(5, 1, 3)];
+    let pausadas = pausadas_por_fechas(
+        &guardadas,
+        &guardadas,
+        &[11, 12],
+        &aprobadas,
+        dia(18),
+        dia(22),
+    );
+    assert_eq!(pausadas, vec![(11, 4)]);
+    // Sin cruce con el periodo nuevo, nada.
+    assert!(
+        pausadas_por_fechas(
+            &guardadas,
+            &guardadas,
+            &[11, 12],
+            &aprobadas,
+            dia(5),
+            dia(15)
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn lo_que_se_eligio_ahora_no_se_pausa_solo() {
+    // La 12 cambió de suplente (de Luis a Ana) y Ana está ausente; la 13 es nueva y no está
+    // afectada. Las dos las eligió quien edita: se validan como siempre (422), no se pausan.
+    let guardadas = [(11, 4), (12, 5)];
+    let pedido = [(11, 4), (12, 4), (13, 4)];
+    let aprobadas = [de(4, 20, 25)];
+    let pausadas =
+        pausadas_por_fechas(&pedido, &guardadas, &[11, 12], &aprobadas, dia(18), dia(22));
+    // Solo la 11, que sigue como estaba guardada.
+    assert_eq!(pausadas, vec![(11, 4)]);
+}

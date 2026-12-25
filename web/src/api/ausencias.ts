@@ -68,7 +68,16 @@ export function listarAusencias(de: { equipo?: number; usuario?: number } = {}):
 /** La de otra persona, si quien la registra puede decidirla, nace `aprobada`; la propia, `solicitada`. */
 export const crearAusencia = (nueva: NuevaAusencia) => pedir<Ausencia>("POST", "/api/ausencias", nueva);
 export const actividadesDeAusencia = (id: number) => pedir<ActividadesDeAusencia>("GET", `/api/ausencias/${id}/actividades`);
-export const guardarAusencia = (id: number, edicion: EdicionAusencia) => pedir<Ausencia>("PUT", `/api/ausencias/${id}`, edicion);
+/** Una suplencia que se pausó sola porque cambiaron las fechas (`titulo` null si ya no se encuentra). */
+export interface PausadaPorFechas {
+  serie_id: number;
+  titulo: string | null;
+}
+
+/** Respuesta de `PUT /api/ausencias/:id`: la ausencia y lo que se pausó solo (vacío si nada). */
+export type AusenciaGuardada = Ausencia & { pausadas_por_fechas: PausadaPorFechas[] };
+
+export const guardarAusencia = (id: number, edicion: EdicionAusencia) => pedir<AusenciaGuardada>("PUT", `/api/ausencias/${id}`, edicion);
 export const rechazarAusencia = (id: number, rechazo: { version: number; motivo?: string }) => pedir<Ausencia>("POST", `/api/ausencias/${id}/rechazar`, rechazo);
 export const cancelarAusencia = (id: number, version: number) => pedir<Ausencia>("POST", `/api/ausencias/${id}/cancelar`, { version });
 

@@ -221,6 +221,33 @@ pub struct Candidata {
 const MENSAJE_SUPLENTE: &str = "La suplente no es válida";
 const MENSAJE_SERIE: &str = "Esa actividad no se puede cubrir en esta ausencia";
 
+/// Al cambiar las fechas de una ausencia aprobada, las suplencias de `pedido` que siguen tal como
+/// estaban guardadas (`guardadas`, de hoy en adelante) pero ya no se pueden cubrir en el periodo
+/// nuevo [`desde`, `hasta`]: su serie ya no está afectada (`afectadas`) o su suplente tiene una
+/// ausencia aprobada que se cruza con él (`aprobadas`). Esas se pausan solas en lugar de dar 422:
+/// quien edita solo movió las fechas y la pantalla reenvía las suplencias sin cambios. Lo que
+/// cambió en el pedido no entra aquí: se valida como siempre ([`validar_suplencias`]).
+pub fn pausadas_por_fechas(
+    pedido: &[(i64, i64)],
+    guardadas: &[(i64, i64)],
+    afectadas: &[i64],
+    aprobadas: &[Ausencia],
+    desde: NaiveDate,
+    hasta: NaiveDate,
+) -> Vec<(i64, i64)> {
+    pedido
+        .iter()
+        .copied()
+        .filter(|par| guardadas.contains(par))
+        .filter(|&(serie_id, suplente_id)| {
+            !afectadas.contains(&serie_id)
+                || aprobadas
+                    .iter()
+                    .any(|a| a.usuario_id == suplente_id && a.desde <= hasta && desde <= a.hasta)
+        })
+        .collect()
+}
+
 /// Las suplencias pedidas para la ausencia de `ausente` (con su equipo) en [`desde`, `hasta`]
 /// (de hoy en adelante). Cada serie debe estar afectada por la ausencia (`afectadas`) y cada
 /// suplente debe ser del mismo equipo, activa, distinta de la ausente y sin una ausencia

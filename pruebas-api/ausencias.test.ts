@@ -226,7 +226,10 @@ describe("pedir, aprobar y resolver", () => {
       await como(e.laura, "GET", `/api/series/${s.id}?fecha=${HOY}`), 200);
     expect(detalle.ocurrencia.cubierta_por_nombre).toBe("Ana Suplente");
     // Las próximas fechas cubiertas dicen quién las cubre; `cubierta_por_mi` solo para Ana.
-    type Proximas = { proximas: string[]; proximas_cubiertas: { fecha: string; cubierta_por_nombre: string | null; cubierta_por_mi: boolean }[] };
+    type Proximas = {
+      proximas: string[];
+      proximas_cubiertas: { fecha: string; cubre_a: string | null; cubierta_por_nombre: string | null; cubierta_por_mi: boolean }[];
+    };
     for (const [quien, mia] of [[e.laura, false], [e.jefa, false], [e.ana, true]] as const) {
       const d = await exigir<Proximas>(await como(quien, "GET", `/api/series/${s.id}`), 200);
       // La ausencia va de hoy al 12: lo que cae ahí lo cubre Ana; después, nadie.
@@ -234,7 +237,7 @@ describe("pedir, aprobar y resolver", () => {
       expect(cubiertas.length).toBeGreaterThan(0);
       expect(d.proximas.length).toBeGreaterThan(cubiertas.length);
       expect(d.proximas_cubiertas).toEqual(
-        cubiertas.map((fecha) => ({ fecha, cubierta_por_nombre: "Ana Suplente", cubierta_por_mi: mia })));
+        cubiertas.map((fecha) => ({ fecha, cubre_a: "Laura Titular", cubierta_por_nombre: "Ana Suplente", cubierta_por_mi: mia })));
     }
     const [fila] = sql(`SELECT completada_por FROM ocurrencias WHERE serie_id = ${lit(s.id)} AND fecha_original = ${lit(HOY)}`);
     expect(fila.completada_por).toBe(e.ana.id);
@@ -447,6 +450,10 @@ describe("suplencias", () => {
     expect(lista.actividades.map((x) => [x.serie_id, x.suplente_id, x.suplencia_no_aplica])).toEqual([[s.id, e.ana.id, true]]);
   }, LENTA);
 
+  // Las pruebas de altas a la vez solo comprueban invariantes: no fuerzan que se pierda la
+  // carrera del id, así que el reintento no se ejercita de forma determinista. La condición de
+  // fechas de los tramos (`suya` en `datos::ausencias::crear`) no tiene prueba: haría falta que
+  // dos altas de la misma persona cayeran en el mismo milisegundo.
   it("altas a la vez de personas distintas: todas 201", async () => {
     // El id es el mayor más uno: las que lo calculan a la vez chocan, y la que pierde la
     // carrera lo vuelve a intentar con otro. Para la persona no hubo conflicto.
@@ -496,6 +503,33 @@ describe("suplencias", () => {
     // 409 si las dos pasaron la validación (el lote no escribe la segunda); 422 si no.
     expect([409, 422]).toContain(estados[1]);
     expect(sql(`SELECT count(*) AS n FROM ausencias WHERE usuario_id = ${lit(e.laura.id)}`)).toEqual([{ n: 1 }]);
+  }, LENTA);
+
+  it("acortar reenviando las suplencias pausa sola la que queda fuera", async () => {
+    // Del 10 al 14, Ana cubre la diaria y una única del 13. Se acorta al 12 y la pantalla
+    // reenvía las dos suplencias sin cambios: la única ya no cae en la ausencia y se pausa sola
+    // (sin 422); vuelve a ser de Laura.
+    const e = await equipo();
+    const diariaS = await crearSerie(e.laura, diaria("Diaria cubierta"));
+    const unica = await crearSerie(e.laura, { titulo: "Única del 13", regla_tipo: "unica", fecha_inicio: "2026-11-13" });
+    const suplencias = [{ serie_id: diariaS.id, suplente_id: e.ana.id }, { serie_id: unica.id, suplente_id: e.ana.id }];
+    const a = await registrada(e, suplencias, "2026-11-14");
+    expect(tramos(a.id).map((t) => t.serie_id).sort()).toEqual([diariaS.id, unica.id].sort());
+    const r = await guardar(e.jefa, a.id, { version: 0, hasta: "2026-11-12", suplencias });
+    const guardada = await exigir<Ausencia & { pausadas_por_fechas: { serie_id: number; titulo: string | null }[] }>(r, 200);
+    expect(guardada.hasta).toBe("2026-11-12");
+    expect(guardada.pausadas_por_fechas).toEqual([{ serie_id: unica.id, titulo: "Única del 13" }]);
+    expect(tramos(a.id)).toEqual([{ serie_id: diariaS.id, suplente_id: e.ana.id, desde: HOY, hasta: "2026-11-12" }]);
+    const deLaura = await calendario(e.laura, "2026-11-13", "2026-11-13");
+    expect(deLaura.filter((i) => i.serie_id === unica.id).map((i) => (i as Item & { cubre_a: string | null }).cubre_a)).toEqual([null]);
+    const [editar] = sql(
+      `SELECT detalle FROM auditoria WHERE entidad = 'ausencia' AND entidad_id = ${lit(a.id)} AND accion = 'ausencia.editar'`,
+    );
+    expect(JSON.parse(String(editar.detalle)).pausadas_por_fechas).toEqual([unica.id]);
+    // Sin cambiar las fechas, nada se pausa solo.
+    const otra = await exigir<{ pausadas_por_fechas: unknown[] }>(
+      await guardar(e.jefa, a.id, { version: 1, suplencias: [{ serie_id: diariaS.id, suplente_id: e.ana.id }] }), 200);
+    expect(otra.pausadas_por_fechas).toEqual([]);
   }, LENTA);
 
   it("dos aprobaciones a la vez", async () => {

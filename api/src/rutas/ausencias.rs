@@ -101,7 +101,9 @@ pub async fn crear(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
     // El id es el mayor más uno: si otra alta lo tomó a la vez, se intenta con uno nuevo. Cada
     // intento valida otra vez (traslapes y suplentes): la alta que ganó pudo ser una ausencia
     // que se encima, o la de la suplente elegida. Solo una ausencia que se encima y apareció
-    // entre la validación y el lote llega como 409.
+    // entre la validación y el lote llega como 409. Lo que el reintento no ve: una solicitud de
+    // la suplente que se aprueba (PUT) entre la validación y el lote queda como una suplencia
+    // que no aplica, igual que si se aprobara después (la pantalla lo señala). Ya pasaba antes.
     let mut intentos = 1;
     let id = loop {
         let otras =
@@ -215,6 +217,11 @@ pub async fn actividades(_req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
 /// ausencia y en la bitácora, y solo se puede acortar. Auditoría
 /// `ausencia.aprobar` o `ausencia.editar`; las suplencias van en el detalle solo al aprobar o si
 /// cambian.
+///
+/// Si cambian las fechas, una suplencia reenviada tal como estaba guardada que ya no se puede
+/// cubrir en el periodo nuevo se pausa sola en lugar de dar 422 (`reglas::pausadas_por_fechas`).
+/// La respuesta lleva `pausadas_por_fechas: [{serie_id, titulo}]` (vacía si no hubo) y el
+/// detalle de la bitácora, sus `serie_id`.
 pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let actor = &contexto.actor;
@@ -263,24 +270,52 @@ pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
         ..vieja
     };
     let actividades = actividades_de(&bd, &nueva, hoy).await?;
+    let actuales = datos_ausencias::tramos_de_varias(&bd, &[id]).await?;
+    let guardadas = reglas::suplencias_desde(&actuales, vieja.desde.max(hoy));
+    // Con fechas nuevas, una suplencia reenviada tal como estaba que ya no se puede cubrir (la
+    // serie ya no cae en el periodo o la suplente se ausenta en él) se pausa sola, sin 422.
+    let pausadas = if (desde, hasta) != (vieja.desde, vieja.hasta) {
+        let (_, aprobadas) =
+            datos_ausencias::candidatas(&bd, &suplentes_de(&pedido.suplencias)).await?;
+        reglas::pausadas_por_fechas(
+            &pedido.suplencias,
+            &guardadas,
+            &actividades.1,
+            &aprobadas,
+            desde.max(hoy),
+            hasta,
+        )
+    } else {
+        Vec::new()
+    };
+    let suplencias: Vec<(i64, i64)> = pedido
+        .suplencias
+        .iter()
+        .copied()
+        .filter(|par| !pausadas.contains(par))
+        .collect();
     validar_suplencias(
         &bd,
-        &pedido.suplencias,
+        &suplencias,
         &actividades.1,
         (vieja.usuario_id, actual.equipo_id),
         desde.max(hoy),
         hasta,
     )
     .await?;
-    let actuales = datos_ausencias::tramos_de_varias(&bd, &[id]).await?;
     let ajustados = reglas::ajustar_al_periodo(&actuales, &vieja, &nueva);
-    let tramos = reglas::rearmar_tramos(&ajustados, &pedido.suplencias, &nueva, hoy);
-    let mut pedidas = pedido.suplencias.clone();
+    let tramos = reglas::rearmar_tramos(&ajustados, &suplencias, &nueva, hoy);
+    let mut pedidas = suplencias.clone();
     pedidas.sort_unstable();
-    let cambian = aprobar || reglas::suplencias_desde(&actuales, vieja.desde.max(hoy)) != pedidas;
+    let cambian = aprobar || guardadas != pedidas;
     let mut detalle = periodo(&nueva);
     if cambian {
         con_suplencias(&mut detalle, &pedidas, &actividades.0);
+    }
+    let mut pausadas_ids: Vec<i64> = pausadas.iter().map(|(serie, _)| *serie).collect();
+    pausadas_ids.sort_unstable();
+    if !pausadas_ids.is_empty() {
+        detalle["pausadas_por_fechas"] = json!(pausadas_ids);
     }
     let accion = if aprobar {
         "ausencia.aprobar"
@@ -317,7 +352,27 @@ pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
     {
         return Err(ErrorApi::Conflicto);
     }
-    responder(&bd, id, hoy).await
+    // Lo que se pausó solo, para que la pantalla lo anuncie: `[{serie_id, titulo}]`.
+    let titulos = if pausadas_ids.is_empty() {
+        Vec::new()
+    } else {
+        datos_ausencias::series_solas(&bd, &[vieja.usuario_id])
+            .await?
+            .0
+    };
+    let pausadas_json: Vec<Value> = pausadas_ids
+        .iter()
+        .map(|serie_id| {
+            let titulo = titulos
+                .iter()
+                .find(|s| s.id == *serie_id)
+                .map(|s| s.titulo.clone());
+            json!({ "serie_id": serie_id, "titulo": titulo })
+        })
+        .collect();
+    let mut escrita = escrita_json(&bd, id, hoy).await?;
+    escrita["pausadas_por_fechas"] = Value::Array(pausadas_json);
+    json_ok(&escrita)
 }
 
 /// `POST /api/ausencias/:id/rechazar {version, motivo?}` → la ausencia. Solo una `solicitada`
@@ -512,6 +567,14 @@ async fn actividades_de(
 
 /// `reglas::validar_suplencias` con lo que hace falta de D1 (las suplentes y sus ausencias
 /// aprobadas).
+/// Las suplentes de `pedido`, sin repetir.
+fn suplentes_de(pedido: &[(i64, i64)]) -> Vec<i64> {
+    let mut ids: Vec<i64> = pedido.iter().map(|(_, suplente)| *suplente).collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
+}
+
 async fn validar_suplencias(
     bd: &D1Database,
     pedido: &[(i64, i64)],
@@ -523,10 +586,7 @@ async fn validar_suplencias(
     if pedido.is_empty() {
         return Ok(());
     }
-    let mut ids: Vec<i64> = pedido.iter().map(|(_, suplente)| *suplente).collect();
-    ids.sort_unstable();
-    ids.dedup();
-    let (candidatas, aprobadas) = datos_ausencias::candidatas(bd, &ids).await?;
+    let (candidatas, aprobadas) = datos_ausencias::candidatas(bd, &suplentes_de(pedido)).await?;
     reglas::validar_suplencias(
         pedido,
         afectadas,
@@ -564,11 +624,16 @@ fn con_suplencias(detalle: &mut Value, pedido: &[(i64, i64)], actividades: &Acti
 
 /// La ausencia `id` recién escrita, con su resumen.
 async fn responder(bd: &D1Database, id: i64, hoy: NaiveDate) -> Resultado<Response> {
+    json_ok(&escrita_json(bd, id, hoy).await?)
+}
+
+/// La ausencia `id` recién escrita, en JSON con su resumen.
+async fn escrita_json(bd: &D1Database, id: i64, hoy: NaiveDate) -> Resultado<Value> {
     let escrita = datos_ausencias::listada(bd, id)
         .await?
         .ok_or_else(|| ErrorApi::Interno(format!("ausencia {id} recién escrita sin cargar")))?;
     let mut con = con_resumen(bd, std::slice::from_ref(&escrita), hoy).await?;
-    json_ok(&con.pop().unwrap_or(Value::Null))
+    Ok(con.pop().unwrap_or(Value::Null))
 }
 
 /// Las ausencias en JSON con su resumen (`cubiertas`, `pausadas`): las series que lleva sola
