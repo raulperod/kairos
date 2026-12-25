@@ -112,7 +112,7 @@ pub async fn bajar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
 }
 
 /// La contraseña y, con la verificación en dos pasos activa, el código. El código vacío es 422
-/// sin contar como intento; una contraseña o un código incorrectos cuentan (y pueden bloquear la
+/// sin contar como intento (423 si la cuenta está bloqueada); una contraseña o un código incorrectos cuentan (y pueden bloquear la
 /// cuenta). Si pasa, el contador vuelve a cero.
 async fn confirmar_identidad(
     bd: &D1Database,
@@ -136,6 +136,8 @@ async fn confirmar_identidad(
             )));
         }
         Codigo::Falta => {
+            // Con la cuenta bloqueada responde el bloqueo, como si se hubiera comprobado.
+            yo::exigir_sin_bloqueo(usuario, contexto.ahora_ms)?;
             return Err(validacion(
                 "Ingresa tu código de verificación",
                 "codigo_totp",

@@ -255,6 +255,17 @@ pub(super) async fn comprobar_o_fallar(
     }
 }
 
+/// 423 si la cuenta tiene un bloqueo vigente, con el mismo criterio que `comprobar_o_fallar`.
+/// Sirve para responder el bloqueo antes de un error de validación que no cuenta como intento
+/// (p. ej. el código vacío del respaldo): sin esto, la cuenta bloqueada recibiría un 422.
+pub(super) fn exigir_sin_bloqueo(usuario: &Usuario, ahora_ms: i64) -> Resultado<()> {
+    if crate::cuentas::bloqueado_ahora(usuario.bloqueado_hasta.as_deref(), ahora_ms) {
+        Err(ErrorApi::Bloqueado)
+    } else {
+        Ok(())
+    }
+}
+
 /// Fila del usuario de la sesión (ya se comprobó que existe y está activo).
 async fn usuario_actual(bd: &D1Database, contexto: &Contexto) -> Resultado<Usuario> {
     usuarios::por_id(bd, contexto.actor.id)

@@ -318,3 +318,39 @@ describe("POST /api/respaldo", () => {
     expect(texto).not.toContain("BEGIN TRANSACTION");
   }, LENTA);
 });
+
+describe("cuenta bloqueada", () => {
+  // Va al final: bloquea al admin de las descargas y al terminar lo desbloquea.
+  it("con la cuenta bloqueada da 423, también con el código vacío y con los datos correctos", async () => {
+    const a = principal;
+    sql(`UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ${lit(a.id)}`);
+    try {
+      // Más de 256 caracteres cuenta como incorrecta sin llegar a Argon2.
+      const mala = "x".repeat(300);
+      const ahora = siguiente(a);
+      for (let i = 1; i <= 5; i++) {
+        const r = await pedirRespaldo(a, { contrasena: mala, codigo_totp: "000000" }, ahora + i);
+        expect(r.status, `intento ${i}`).toBe(422);
+      }
+      const [fila] = sql(`SELECT bloqueado_hasta FROM usuarios WHERE id = ${lit(a.id)}`);
+      expect(fila.bloqueado_hasta).not.toBeNull();
+
+      for (const cuerpo of [{ contrasena: CONTRASENA_PRUEBA }, { contrasena: CONTRASENA_PRUEBA, codigo_totp: " " }]) {
+        const r = await pedirRespaldo(a, cuerpo, ahora + 10);
+        expect(r.status, JSON.stringify(cuerpo)).toBe(423);
+        expect(await errorDe(r)).toMatchObject({ codigo: "bloqueado", mensaje: "La cuenta está bloqueada temporalmente" });
+      }
+
+      const despues = siguiente(a);
+      const correcto = { contrasena: CONTRASENA_PRUEBA, codigo_totp: codigoTotp(a.secreto, despues) };
+      const r = await pedirRespaldo(a, correcto, despues);
+      expect(r.status).toBe(423);
+      expect(r.headers.get("content-disposition")).toBeNull();
+      expect((await errorDe(r)).codigo).toBe("bloqueado");
+      // Durante el bloqueo nada cuenta ni lo prolonga.
+      expect(sql(`SELECT bloqueado_hasta FROM usuarios WHERE id = ${lit(a.id)}`)[0]).toEqual(fila);
+    } finally {
+      sql(`UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ${lit(a.id)}`);
+    }
+  }, LENTA);
+});
