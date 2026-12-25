@@ -30,10 +30,8 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
     }
     let desde = fecha_opcional(parametro(&req, "desde")?, "desde")?;
     let hasta = fecha_opcional(parametro(&req, "hasta")?, "hasta")?;
-    let (desde, hasta) = periodo(desde, hasta, contexto.hoy).map_err(|mensaje| {
-        let campo = if desde.is_none() { "desde" } else { "hasta" };
-        validacion(mensaje, campo)
-    })?;
+    let (desde, hasta) = periodo(desde, hasta, contexto.hoy)
+        .map_err(|invalido| validacion(invalido.mensaje, invalido.campo))?;
     let pedido = parametro(&req, "equipo")?;
     let bd = datos::bd(&ctx.env)?;
     let lista: Vec<EquipoBreve> = equipos::listar(&bd)

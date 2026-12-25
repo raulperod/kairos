@@ -5,7 +5,7 @@
 //! mismas [`Estadisticas`] que Seguimiento.
 
 use super::estadisticas::{Estadisticas, Resumen};
-use super::filtros::DIAS_MAXIMOS_SEGUIMIENTO;
+use super::filtros::{DIAS_MAXIMOS_SEGUIMIENTO, normalizar};
 use crate::permisos::Rol;
 use chrono::{Datelike, Days, NaiveDate};
 use serde::Serialize;
@@ -16,6 +16,8 @@ pub const DIAS_MAXIMOS_CUMPLIMIENTO: i64 = DIAS_MAXIMOS_SEGUIMIENTO;
 pub const MENSAJE_SIN_DESDE: &str = "Indica también desde.";
 /// 422 con `desde` posterior a `hasta`.
 pub const MENSAJE_INVERTIDO: &str = "La fecha desde es posterior a hasta.";
+/// 422 con solo `desde`, posterior a hoy.
+pub const MENSAJE_DESDE_FUTURA: &str = "La fecha desde no puede ser posterior a hoy.";
 /// 422 con un periodo de más de [`DIAS_MAXIMOS_CUMPLIMIENTO`] días.
 pub const MENSAJE_LARGO: &str = "El periodo puede ser de 366 días como máximo.";
 /// 404 de un equipo que no existe o que el jefe no puede ver (el mismo mensaje para ambos).
@@ -66,6 +68,13 @@ pub enum Eleccion {
     Lista(Vec<EquipoBreve>),
 }
 
+/// Un periodo que no vale: el mensaje del 422 y el parámetro al que se refiere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PeriodoInvalido {
+    pub mensaje: &'static str,
+    pub campo: &'static str,
+}
+
 /// Por qué no se puede mostrar el cumplimiento pedido.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCumplimiento {
@@ -76,24 +85,27 @@ pub enum ErrorCumplimiento {
 }
 
 /// Periodo pedido: por omisión, del lunes de esta semana a hoy; con solo `desde`, hasta hoy.
-/// `hoy` es el día local de America/Hermosillo. Error (el mensaje del 422) con solo `hasta`,
-/// con `desde` posterior a `hasta` o con más de [`DIAS_MAXIMOS_CUMPLIMIENTO`] días.
+/// `hoy` es el día local de America/Hermosillo. Error con solo `hasta` (en `desde`), con solo
+/// `desde` posterior a hoy (en `desde`), con `desde` posterior a `hasta` (en `hasta`) o con más
+/// de [`DIAS_MAXIMOS_CUMPLIMIENTO`] días (en `hasta`, o en `desde` si vino sola).
 pub fn periodo(
     desde: Option<NaiveDate>,
     hasta: Option<NaiveDate>,
     hoy: NaiveDate,
-) -> Result<(NaiveDate, NaiveDate), &'static str> {
-    let (desde, hasta) = match (desde, hasta) {
-        (None, None) => (lunes_de(hoy), hoy),
-        (Some(desde), None) => (desde, hoy),
-        (None, Some(_)) => return Err(MENSAJE_SIN_DESDE),
-        (Some(desde), Some(hasta)) => (desde, hasta),
+) -> Result<(NaiveDate, NaiveDate), PeriodoInvalido> {
+    let invalido = |mensaje, campo| Err(PeriodoInvalido { mensaje, campo });
+    let (desde, hasta, campo_fin) = match (desde, hasta) {
+        (None, None) => (lunes_de(hoy), hoy, "hasta"),
+        (Some(desde), None) if desde > hoy => return invalido(MENSAJE_DESDE_FUTURA, "desde"),
+        (Some(desde), None) => (desde, hoy, "desde"),
+        (None, Some(_)) => return invalido(MENSAJE_SIN_DESDE, "desde"),
+        (Some(desde), Some(hasta)) => (desde, hasta, "hasta"),
     };
     if desde > hasta {
-        return Err(MENSAJE_INVERTIDO);
+        return invalido(MENSAJE_INVERTIDO, "hasta");
     }
     if (hasta - desde).num_days() + 1 > DIAS_MAXIMOS_CUMPLIMIENTO {
-        return Err(MENSAJE_LARGO);
+        return invalido(MENSAJE_LARGO, campo_fin);
     }
     Ok((desde, hasta))
 }
@@ -104,8 +116,8 @@ fn lunes_de(dia: NaiveDate) -> NaiveDate {
     dia.checked_sub_days(Days::new(atras)).unwrap_or(dia)
 }
 
-/// Elige el equipo según el rol. `pedido` es un id o un nombre (sin distinguir mayúsculas ni
-/// espacios a los lados; vacío es como no pedir). `equipos` viene ordenado por nombre. Primero
+/// Elige el equipo según el rol. `pedido` es un id o un nombre (sin distinguir mayúsculas,
+/// acentos ni espacios; vacío es como no pedir). `equipos` viene ordenado por nombre. Primero
 /// el id: si `pedido` es un número y hay un equipo con ese id, es ese, aunque otro se llame
 /// así; si no, por nombre, que puede repetirse (`equipos.nombre` no es único).
 ///
@@ -150,17 +162,17 @@ pub fn elegir_equipo(
 
 /// Los equipos que corresponden a `pedido` (ya sin espacios a los lados), en el orden de
 /// `equipos`: el del id si `pedido` es el id de alguno; si no, los que se llaman así sin
-/// distinguir mayúsculas (ninguno, uno o varios).
+/// distinguir mayúsculas, acentos ni espacios repetidos (ninguno, uno o varios).
 fn coincidencias(equipos: &[EquipoBreve], pedido: &str) -> Vec<EquipoBreve> {
     if let Ok(id) = pedido.parse::<i64>()
         && let Some(equipo) = equipos.iter().find(|e| e.id == id)
     {
         return vec![equipo.clone()];
     }
-    let pedido = pedido.to_lowercase();
+    let pedido = normalizar(pedido);
     equipos
         .iter()
-        .filter(|e| e.nombre.trim().to_lowercase() == pedido)
+        .filter(|e| normalizar(&e.nombre) == pedido)
         .cloned()
         .collect()
 }

@@ -2,7 +2,7 @@
 //! la respuesta solo con cifras.
 
 use super::cumplimiento::{
-    Eleccion, EquipoBreve, ErrorCumplimiento, armar, elegir_equipo, periodo,
+    Eleccion, EquipoBreve, ErrorCumplimiento, PeriodoInvalido, armar, elegir_equipo, periodo,
 };
 use super::estadisticas::{Estadisticas, Grupo, GrupoPersona, Racha, Resumen, Tramo};
 use crate::permisos::Rol;
@@ -26,6 +26,13 @@ fn equipos() -> Vec<EquipoBreve> {
         equipo(1, "Equipo Soporte"),
         equipo(2, "Ventas"),
     ]
+}
+
+fn invalido(
+    mensaje: &'static str,
+    campo: &'static str,
+) -> Result<(NaiveDate, NaiveDate), PeriodoInvalido> {
+    Err(PeriodoInvalido { mensaje, campo })
 }
 
 fn elegido(r: Result<Eleccion, ErrorCumplimiento>) -> EquipoBreve {
@@ -61,13 +68,23 @@ fn periodo_con_solo_desde_llega_a_hoy() {
         periodo(Some(f("2026-12-01")), None, hoy),
         Ok((f("2026-12-01"), hoy))
     );
+    // Hoy mismo: un solo día.
+    assert_eq!(periodo(Some(hoy), None, hoy), Ok((hoy, hoy)));
+}
+
+#[test]
+fn periodo_con_solo_desde_futura_es_422_en_desde() {
+    assert_eq!(
+        periodo(Some(f("2026-12-24")), None, f("2026-12-23")),
+        invalido("La fecha desde no puede ser posterior a hoy.", "desde")
+    );
 }
 
 #[test]
 fn periodo_con_solo_hasta_es_422() {
     assert_eq!(
         periodo(None, Some(f("2026-12-20")), f("2026-12-23")),
-        Err("Indica también desde.")
+        invalido("Indica también desde.", "desde")
     );
 }
 
@@ -76,7 +93,7 @@ fn periodo_invertido_o_largo() {
     let hoy = f("2026-12-23");
     assert_eq!(
         periodo(Some(f("2026-12-10")), Some(f("2026-12-09")), hoy),
-        Err("La fecha desde es posterior a hasta.")
+        invalido("La fecha desde es posterior a hasta.", "hasta")
     );
     // 366 días contando ambos extremos: vale.
     assert_eq!(
@@ -86,12 +103,12 @@ fn periodo_invertido_o_largo() {
     // 367: no.
     assert_eq!(
         periodo(Some(f("2025-12-22")), Some(f("2026-12-23")), hoy),
-        Err("El periodo puede ser de 366 días como máximo.")
+        invalido("El periodo puede ser de 366 días como máximo.", "hasta")
     );
     // Solo `desde`, demasiado atrás.
     assert_eq!(
         periodo(Some(f("2025-12-22")), None, hoy),
-        Err("El periodo puede ser de 366 días como máximo.")
+        invalido("El periodo puede ser de 366 días como máximo.", "desde")
     );
 }
 
@@ -114,6 +131,21 @@ fn elegir_equipo_por_nombre_sin_mayusculas() {
     ));
     assert_eq!(e, equipo(1, "Equipo Soporte"));
     let e = elegido(elegir_equipo(Rol::Jefe, Some(1), Some("1"), &equipos()));
+    assert_eq!(e.id, 1);
+}
+
+#[test]
+fn elegir_equipo_por_nombre_sin_acentos_ni_espacios_repetidos() {
+    for pedido in ["almacen", "ALMACÉN", " Almacén "] {
+        let e = elegido(elegir_equipo(Rol::Admin, None, Some(pedido), &equipos()));
+        assert_eq!(e.id, 3, "{pedido}");
+    }
+    let e = elegido(elegir_equipo(
+        Rol::Admin,
+        None,
+        Some("equipo   soporte"),
+        &equipos(),
+    ));
     assert_eq!(e.id, 1);
 }
 

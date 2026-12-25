@@ -108,7 +108,7 @@ describe("MCP: cumplimiento del equipo", () => {
          ORDER BY id DESC LIMIT 1`,
     );
     expect(acceso).toEqual({ herramienta: HERRAMIENTA, resultado: "ok", serie_id: null, fecha: null });
-  });
+  }, LENTA);
 
   it("jefe sin periodo: del lunes a hoy; y por nombre con otras mayúsculas", async () => {
     const e = await equipoConSeries("Semana");
@@ -123,7 +123,7 @@ describe("MCP: cumplimiento del equipo", () => {
     const c2: Cumplimiento = await otra.json();
     expect(c2.equipo.id).toBe(e.equipo);
     expect([c2.desde, c2.hasta]).toEqual(["2026-11-09", "2026-11-10"]);
-  });
+  }, LENTA);
 
   it("jefe_otro_equipo_es_404, por id o por nombre, igual que uno inexistente", async () => {
     const e = await equipoConSeries("Propio");
@@ -133,7 +133,7 @@ describe("MCP: cumplimiento del equipo", () => {
       expect(r.status, equipo).toBe(404);
       expect(await errorDe(r)).toEqual({ codigo: "no_encontrado", mensaje: NO_EXISTE });
     }
-  });
+  }, LENTA);
 
   it("admin_elige_por_nombre_y_sin_equipo_recibe_lista", async () => {
     const e = await equipoConSeries("Admin");
@@ -196,7 +196,7 @@ describe("MCP: cumplimiento del equipo", () => {
     // Su propio id no estorba.
     const propio = await cumplimiento(e.jefa, { equipo: String(e.equipo), usuario: String(e.jefa.id) });
     expect(propio.status).toBe(200);
-  });
+  }, LENTA);
 
   it("miembro_recibe_403, también uno que cubre como suplente en otro equipo", async () => {
     const e = await equipoConSeries("Miembro");
@@ -230,18 +230,23 @@ describe("MCP: cumplimiento del equipo", () => {
 
   it("periodo_largo_es_422, invertido o con solo hasta", async () => {
     const e = await equipoConSeries("Periodo");
-    const casos: [Record<string, string>, string][] = [
-      [{ desde: "2025-11-09", hasta: "2026-11-10" }, "El periodo puede ser de 366 días como máximo."],
-      [{ desde: "2026-11-10", hasta: "2026-11-09" }, "La fecha desde es posterior a hasta."],
-      [{ hasta: "2026-11-10" }, "Indica también desde."],
-      [{ desde: "2026-13-01" }, "La fecha debe ser AAAA-MM-DD"],
+    // Hoy es 2026-11-10.
+    const casos: [Record<string, string>, string, string][] = [
+      [{ desde: "2025-11-09", hasta: "2026-11-10" }, "El periodo puede ser de 366 días como máximo.", "hasta"],
+      [{ desde: "2025-11-09" }, "El periodo puede ser de 366 días como máximo.", "desde"],
+      [{ desde: "2026-11-10", hasta: "2026-11-09" }, "La fecha desde es posterior a hasta.", "hasta"],
+      [{ desde: "2026-11-11" }, "La fecha desde no puede ser posterior a hoy.", "desde"],
+      [{ hasta: "2026-11-10" }, "Indica también desde.", "desde"],
+      [{ desde: "2026-13-01" }, "La fecha debe ser AAAA-MM-DD", "desde"],
     ];
-    for (const [consulta, mensaje] of casos) {
+    for (const [consulta, mensaje, campo] of casos) {
       const r = await cumplimiento(e.jefa, consulta);
       expect(r.status, JSON.stringify(consulta)).toBe(422);
-      expect((await errorDe(r)).mensaje).toBe(mensaje);
+      const error = await errorDe(r);
+      expect(error.mensaje, JSON.stringify(consulta)).toBe(mensaje);
+      expect(error.campo, JSON.stringify(consulta)).toBe(campo);
     }
-  });
+  }, LENTA);
 
   it("sin_mcp_es_404: con la sesión web la ruta no existe", async () => {
     const e = await equipoConSeries("Web");
@@ -250,5 +255,5 @@ describe("MCP: cumplimiento del equipo", () => {
     expect((await errorDe(r)).codigo).toBe("no_encontrado");
     const conEquipo = await como(e.jefa, "GET", `/api/mcp/cumplimiento?equipo=${e.equipo}`);
     expect(conEquipo.status).toBe(404);
-  });
+  }, LENTA);
 });
