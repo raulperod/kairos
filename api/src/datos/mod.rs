@@ -11,6 +11,7 @@ pub mod notificaciones;
 pub mod ocurrencias;
 pub mod pausas;
 pub mod personas;
+pub mod respaldo;
 pub mod series;
 pub mod sesiones;
 pub mod subtareas;

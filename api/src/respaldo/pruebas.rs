@@ -268,3 +268,88 @@ fn cuenta_filas_sin_sqlite_sequence() {
     assert_eq!(respaldo.filas, 3);
     assert!(respaldo.texto.contains("-- Última migración: ninguna\n"));
 }
+
+#[test]
+fn vista_que_termina_en_comentario_no_se_traga_el_punto_y_coma() {
+    let texto = texto_de(&Lectura {
+        objetos: vec![objeto(
+            "view",
+            "v",
+            "v",
+            Some("CREATE VIEW v AS\nSELECT 1 -- un comentario"),
+        )],
+        tablas: vec![],
+        secuencias: vec![],
+    });
+    assert!(
+        texto.contains("CREATE VIEW v AS\nSELECT 1 -- un comentario\n;\n"),
+        "{texto}"
+    );
+    // Sin comentario al final, el `;` va pegado.
+    let texto = texto_de(&Lectura {
+        objetos: vec![objeto(
+            "view",
+            "v",
+            "v",
+            Some("CREATE VIEW v AS -- arriba\nSELECT 1"),
+        )],
+        tablas: vec![],
+        secuencias: vec![],
+    });
+    assert!(
+        texto.contains("CREATE VIEW v AS -- arriba\nSELECT 1;\n"),
+        "{texto}"
+    );
+}
+
+#[test]
+fn admin_sin_totp_solo_da_contrasena() {
+    // Sin la verificación activa, el código que llegue se ignora.
+    assert_eq!(codigo_pedido(false, None, Some("123456")), Codigo::NoSePide);
+    assert_eq!(
+        codigo_pedido(false, Some("cifrado"), None),
+        Codigo::NoSePide
+    );
+    // Activa pero sin secreto guardado: como la de las conexiones, no se pide.
+    assert_eq!(codigo_pedido(true, None, Some("123456")), Codigo::NoSePide);
+}
+
+#[test]
+fn con_totp_el_codigo_vacio_falta_y_el_otro_se_comprueba() {
+    for vacio in [None, Some(""), Some("   ")] {
+        assert_eq!(codigo_pedido(true, Some("cifrado"), vacio), Codigo::Falta);
+    }
+    assert_eq!(
+        codigo_pedido(true, Some("cifrado"), Some(" 123456 ")),
+        Codigo::Comprobar {
+            secreto_cifrado: "cifrado",
+            codigo: "123456",
+        }
+    );
+}
+
+#[test]
+fn ultima_migracion_es_la_de_mayor_id() {
+    let migracion = |id: i64, nombre: &str| vec![Valor::Entero(id), Valor::Texto(nombre.into())];
+    let lectura = |filas: Vec<Vec<Valor>>| Lectura {
+        objetos: vec![],
+        tablas: vec![tabla("d1_migrations", &["id", "name"], filas)],
+        secuencias: vec![],
+    };
+    let desordenadas = lectura(vec![
+        migracion(2, "0002_fase_2.sql"),
+        migracion(11, "0011_ausencias.sql"),
+        migracion(3, "0003_ids_sin_reutilizar.sql"),
+    ]);
+    assert_eq!(
+        ultima_migracion(&desordenadas).as_deref(),
+        Some("0011_ausencias.sql")
+    );
+    assert_eq!(ultima_migracion(&lectura(vec![])), None);
+    let sin_tabla = Lectura {
+        objetos: vec![],
+        tablas: vec![],
+        secuencias: vec![],
+    };
+    assert_eq!(ultima_migracion(&sin_tabla), None);
+}

@@ -802,6 +802,7 @@ fn ninguna_plantilla_lleva_descripcion_ni_comentario() {
         del_dia: vec![item_con_secretos(2, "2026-11-17", SituacionItem::Pendiente)],
         ausente_hasta: None,
         ausencias_por_revisar: None,
+        respaldo_atrasado: None,
         descartadas: vec![(9, "DESCARTADA-PRIVADA".to_string())],
     };
     let r = resumen_dia(&vista).expect("trae pendientes");

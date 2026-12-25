@@ -13,6 +13,7 @@ use crate::recurrencia::{
     para_hoy, racha_actual,
 };
 use crate::reloj;
+use crate::respaldo::Atraso;
 use chrono::{Days, NaiveDate};
 use serde::Serialize;
 use std::cmp::Ordering;
@@ -137,6 +138,9 @@ pub struct Hoy {
     /// Ausencias por revisar, para jefes y administración (lo llena la ruta); `null` para los
     /// demás.
     pub ausencias_por_revisar: Option<u32>,
+    /// Si hace más de 30 días (o nunca) que no se baja un respaldo, solo para la
+    /// administración (lo llena la ruta); `null` para los demás.
+    pub respaldo_atrasado: Option<Atraso>,
     /// Series omitidas por datos que no se pudieron convertir (id y motivo): van a la bitácora.
     #[serde(skip)]
     pub descartadas: Vec<(i64, String)>,
@@ -767,6 +771,7 @@ pub fn armar_hoy(cargado: &Cargado, actor: &Actor, hoy: NaiveDate, zona: &str) -
         ausente_hasta: persona_de(cargado.alcance)
             .and_then(|persona| indice.cobertura.ausente_hasta(persona, hoy)),
         ausencias_por_revisar: None,
+        respaldo_atrasado: None,
         descartadas: Vec::new(),
     };
     let mut vistas = HashSet::new();

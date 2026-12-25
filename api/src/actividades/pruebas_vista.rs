@@ -1055,6 +1055,7 @@ fn armar_hoy_sin_series() {
             "del_dia": [],
             "ausente_hasta": null,
             "ausencias_por_revisar": null,
+            "respaldo_atrasado": null,
         })
     );
 }

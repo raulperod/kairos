@@ -63,6 +63,7 @@ describe("GET /api/hoy", () => {
     const p = await nueva();
     expect(await hoyDe(p)).toEqual({
       fecha: "2026-11-10", atrasadas: [], del_dia: [], ausente_hasta: null, ausencias_por_revisar: null,
+      respaldo_atrasado: null,
     });
   });
 

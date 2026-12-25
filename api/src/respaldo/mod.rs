@@ -4,6 +4,8 @@
 
 mod sql;
 
+pub use sql::identificador;
+
 use chrono::{NaiveDate, NaiveDateTime, Timelike};
 use serde::Serialize;
 use serde_json::Value;
@@ -89,6 +91,26 @@ pub fn valor_de_json(v: &Value) -> Valor {
     }
 }
 
+/// El nombre de la última migración aplicada: la fila de `d1_migrations` con el mayor `id`, de la
+/// misma lectura que el resto del archivo. `None` si la tabla no está o no tiene filas.
+pub fn ultima_migracion(lectura: &Lectura) -> Option<String> {
+    let tabla = lectura
+        .tablas
+        .iter()
+        .find(|t| t.nombre == "d1_migrations")?;
+    let posicion = |nombre: &str| tabla.columnas.iter().position(|c| c == nombre);
+    let (id, nombre) = (posicion("id")?, posicion("name")?);
+    tabla
+        .filas
+        .iter()
+        .filter_map(|fila| match (fila.get(id), fila.get(nombre)) {
+            (Some(Valor::Entero(id)), Some(Valor::Texto(nombre))) => Some((*id, nombre)),
+            _ => None,
+        })
+        .max_by_key(|(id, _)| *id)
+        .map(|(_, nombre)| nombre.clone())
+}
+
 /// Las tablas de SQLite y de Cloudflare no son de Kairos.
 fn es_interna(nombre: &str) -> bool {
     nombre.starts_with("sqlite_") || nombre.starts_with("_cf_")
@@ -139,7 +161,7 @@ pub fn armar(
         .iter()
         .filter(|o| !es_interna(&o.nombre) && !es_interna(&o.tabla))
         .partition(|o| o.tipo == "table");
-    let sentencia = |o: &&Objeto| o.sql.as_ref().map(|s| format!("{s};"));
+    let sentencia = |o: &&Objeto| o.sql.as_deref().map(terminar);
 
     lineas.extend(tablas.iter().filter_map(sentencia));
     let mut filas = 0;
@@ -168,6 +190,50 @@ pub fn armar(
     let mut texto = lineas.join("\n");
     texto.push('\n');
     Respaldo { texto, filas }
+}
+
+/// Cierra una sentencia de la estructura. SQLite guarda el `sql` sin los espacios del final: si
+/// la última línea trae un comentario `--`, el `;` pegado quedaría dentro de él.
+fn terminar(sql: &str) -> String {
+    let ultima = sql.lines().last().unwrap_or("");
+    if ultima.contains("--") {
+        format!("{sql}\n;")
+    } else {
+        format!("{sql};")
+    }
+}
+
+/// Lo que falta comprobar del código de verificación al bajar el respaldo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Codigo<'a> {
+    /// La cuenta no tiene la verificación en dos pasos activa: basta la contraseña, y un código
+    /// que llegue se ignora.
+    NoSePide,
+    /// Está activa y no llegó código (o llegó en blanco): 422 sin contar como intento.
+    Falta,
+    /// Está activa: hay que comprobar este código, ya sin espacios, con el secreto cifrado.
+    Comprobar {
+        secreto_cifrado: &'a str,
+        codigo: &'a str,
+    },
+}
+
+/// Qué pedir del código según la cuenta: `totp_activo` y su secreto cifrado, y el código recibido.
+pub fn codigo_pedido<'a>(
+    totp_activo: bool,
+    secreto_cifrado: Option<&'a str>,
+    codigo: Option<&'a str>,
+) -> Codigo<'a> {
+    let Some(secreto_cifrado) = secreto_cifrado.filter(|_| totp_activo) else {
+        return Codigo::NoSePide;
+    };
+    match codigo.map(str::trim).filter(|c| !c.is_empty()) {
+        Some(codigo) => Codigo::Comprobar {
+            secreto_cifrado,
+            codigo,
+        },
+        None => Codigo::Falta,
+    }
 }
 
 /// Nombre del archivo que baja el navegador, con el día local.

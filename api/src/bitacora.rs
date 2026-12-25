@@ -23,6 +23,8 @@ pub enum GrupoBitacora {
     Conexiones,
     /// Ausencias y suplencias: pedir, registrar, decidir, editar y cancelar.
     Ausencias,
+    /// Respaldos de la base: bajarlos.
+    Respaldo,
     /// Todo menos [`GrupoBitacora::Sesiones`] y [`GrupoBitacora::Consultas`]: los cambios
     /// que alguien hizo en los datos.
     Cambios,
@@ -30,7 +32,7 @@ pub enum GrupoBitacora {
 
 impl GrupoBitacora {
     /// `sesiones`, `consultas`, `cuentas`, `actividades`, `ocurrencias`, `categorias`,
-    /// `conexiones`, `ausencias` o `cambios`.
+    /// `conexiones`, `ausencias`, `respaldo` o `cambios`.
     pub fn desde_texto(t: &str) -> Option<Self> {
         match t {
             "sesiones" => Some(Self::Sesiones),
@@ -41,6 +43,7 @@ impl GrupoBitacora {
             "categorias" => Some(Self::Categorias),
             "conexiones" => Some(Self::Conexiones),
             "ausencias" => Some(Self::Ausencias),
+            "respaldo" => Some(Self::Respaldo),
             "cambios" => Some(Self::Cambios),
             _ => None,
         }
@@ -57,6 +60,7 @@ impl GrupoBitacora {
             Self::Categorias => "categorias",
             Self::Conexiones => "conexiones",
             Self::Ausencias => "ausencias",
+            Self::Respaldo => "respaldo",
             Self::Cambios => "cambios",
         }
     }
@@ -85,6 +89,7 @@ impl GrupoBitacora {
             Self::Categorias => &["categoria.%"],
             Self::Conexiones => &["mcp.%"],
             Self::Ausencias => &["ausencia.%"],
+            Self::Respaldo => &["respaldo.%"],
         }
     }
 }
@@ -230,7 +235,7 @@ mod pruebas {
         }
     }
 
-    const GRUPOS: [GrupoBitacora; 8] = [
+    const GRUPOS: [GrupoBitacora; 9] = [
         GrupoBitacora::Sesiones,
         GrupoBitacora::Consultas,
         GrupoBitacora::Cuentas,
@@ -239,10 +244,11 @@ mod pruebas {
         GrupoBitacora::Categorias,
         GrupoBitacora::Conexiones,
         GrupoBitacora::Ausencias,
+        GrupoBitacora::Respaldo,
     ];
 
     /// Acciones que existen hoy en la bitácora.
-    const ACCIONES: [&str; 44] = [
+    const ACCIONES: [&str; 45] = [
         "sesion.inicio",
         "sesion.cierre",
         "sesion.fallo",
@@ -287,6 +293,7 @@ mod pruebas {
         "ausencia.editar",
         "ausencia.cancelar",
         "ausencia.retirar",
+        "respaldo.descargar",
     ];
 
     /// ¿Coincide la acción con un patrón LIKE de la forma `prefijo%`?
@@ -477,6 +484,7 @@ mod pruebas {
             ("categorias", GrupoBitacora::Categorias),
             ("conexiones", GrupoBitacora::Conexiones),
             ("ausencias", GrupoBitacora::Ausencias),
+            ("respaldo", GrupoBitacora::Respaldo),
         ] {
             assert_eq!(GrupoBitacora::desde_texto(texto), Some(grupo));
         }

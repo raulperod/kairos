@@ -15,6 +15,7 @@ pub mod ocurrencias;
 pub mod pausas;
 pub mod personas;
 pub mod reportes;
+pub mod respaldo;
 pub mod series;
 pub mod sesion;
 pub mod subtareas;
@@ -264,6 +265,10 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
         })
         .get_async("/api/auditoria", |req, ctx| {
             manejar(auditoria::ver(req, ctx))
+        })
+        .get_async("/api/respaldo", |req, ctx| manejar(respaldo::ver(req, ctx)))
+        .post_async("/api/respaldo", |req, ctx| {
+            manejar(respaldo::bajar(req, ctx))
         })
         .post_async("/api/series/vista-previa", |req, ctx| {
             manejar(series::vista_previa(req, ctx))
