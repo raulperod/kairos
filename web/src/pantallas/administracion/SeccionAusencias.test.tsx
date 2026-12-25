@@ -223,7 +223,7 @@ describe("Administración > Ausencias", () => {
       // Y el anuncio lo dice: la web no la mandó, así que la API no la cuenta.
       await waitFor(() =>
         expect(screen.getByRole("status")).toHaveTextContent(
-          `La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}. «${CONCILIACION.titulo}» queda en pausa.`,
+          `La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}. Se quitó la suplencia de «${CONCILIACION.titulo}».`,
         ),
       );
       expect(within(seccion).queryByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` })).not.toBeInTheDocument();
@@ -277,11 +277,11 @@ describe("Administración > Ausencias", () => {
       await usuario.type(within(formulario).getByLabelText("Hasta"), nuevoHasta);
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
       await waitFor(() =>
-        expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}. 3 actividades quedan en pausa.`),
+        expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}. Se quitaron 3 suplencias.`),
       );
     });
 
-    it("una sola pausada sin título dice «1 actividad queda en pausa»", async () => {
+    it("una sola quitada sin título dice «Se quitó 1 suplencia»", async () => {
       const nuevoHasta = sumarDias(HOY, 1);
       const { seccion, usuario } = await conFechas({
         "GET /api/ausencias/31/actividades": actividadesDe(EN_CURSO, [{ ...CAJA, suplente_id: ANA.id }]),
@@ -292,7 +292,7 @@ describe("Administración > Ausencias", () => {
       await usuario.clear(within(formulario).getByLabelText("Hasta"));
       await usuario.type(within(formulario).getByLabelText("Hasta"), nuevoHasta);
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
-      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/del .+\. 1 actividad queda en pausa\.$/));
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/del .+\. Se quitó 1 suplencia\.$/));
     });
 
     it("un 422 en «suplencias» dice qué hacer", async () => {

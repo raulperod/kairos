@@ -405,16 +405,17 @@ interface PropsFechas {
 }
 
 /**
- * " «Conciliar la caja chica» queda en pausa." o " 3 actividades quedan en pausa.": las
- * suplencias que quedaron en pausa al cambiar las fechas, cada serie una vez; "" si ninguna.
+ * " Se quitó la suplencia de «Conciliar la caja chica»." o " Se quitaron 3 suplencias.": las
+ * suplencias que se quitaron al cambiar las fechas, cada serie una vez; "" si ninguna. No dice
+ * "en pausa": una actividad que ya no cae en las fechas nuevas vuelve a la titular.
  */
 function textoPausadas(pausadas: PausadaPorFechas[]): string {
   const porSerie = new Map<number, string | null>();
   for (const p of pausadas) porSerie.set(p.serie_id, porSerie.get(p.serie_id) ?? p.titulo);
   if (porSerie.size === 0) return "";
-  if (porSerie.size > 1) return ` ${porSerie.size} actividades quedan en pausa.`;
+  if (porSerie.size > 1) return ` Se quitaron ${porSerie.size} suplencias.`;
   const [titulo] = porSerie.values();
-  return titulo ? ` «${titulo}» queda en pausa.` : " 1 actividad queda en pausa.";
+  return titulo ? ` Se quitó la suplencia de «${titulo}».` : " Se quitó 1 suplencia.";
 }
 
 /** El 422 de `suplencias` al cambiar fechas: una que se eligió a mano ya no puede cubrir. */
