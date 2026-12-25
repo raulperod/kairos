@@ -234,13 +234,14 @@ describe("POST /api/respaldo", () => {
 
   it("contraseña incorrecta da 422 en contrasena y cuenta para el bloqueo", async () => {
     const a = principal;
-    expect(intentos(a.id)).toBe(0);
+    // Relativo: si una prueba anterior se cortó, el contador puede no venir en cero.
+    const antes = intentos(a.id);
     const ahora = siguiente(a);
     const r = await pedirRespaldo(a, { contrasena: "no es la contraseña", codigo_totp: codigoTotp(a.secreto, ahora) }, ahora);
     expect(r.status).toBe(422);
     expect(r.headers.get("content-disposition")).toBeNull();
     expect(await errorDe(r)).toMatchObject({ campo: "contrasena", mensaje: "La contraseña no es correcta" });
-    expect(intentos(a.id)).toBe(1);
+    expect(intentos(a.id)).toBe(antes + 1);
     const [fallo] = sql(`SELECT detalle FROM auditoria WHERE usuario_id = ${lit(a.id)} AND accion = 'sesion.fallo'
                          ORDER BY id DESC LIMIT 1`);
     expect(JSON.parse(String(fallo.detalle))).toEqual({ motivo: "contrasena_respaldo" });
@@ -251,12 +252,13 @@ describe("POST /api/respaldo", () => {
 
   it("con TOTP el código vacío da 422 sin contar como intento; el incorrecto sí cuenta", async () => {
     const a = principal;
+    const antes = intentos(a.id);
     for (const cuerpo of [{ contrasena: CONTRASENA_PRUEBA }, { contrasena: CONTRASENA_PRUEBA, codigo_totp: "  " }]) {
       const r = await pedirRespaldo(a, cuerpo, siguiente(a));
       expect(r.status, JSON.stringify(cuerpo)).toBe(422);
       expect(await errorDe(r)).toMatchObject({ campo: "codigo_totp", mensaje: "Ingresa tu código de verificación" });
     }
-    expect(intentos(a.id)).toBe(0);
+    expect(intentos(a.id)).toBe(antes);
 
     const ahora = siguiente(a);
     const bueno = codigoTotp(a.secreto, ahora);
@@ -264,7 +266,7 @@ describe("POST /api/respaldo", () => {
     const r = await pedirRespaldo(a, { contrasena: CONTRASENA_PRUEBA, codigo_totp: malo }, ahora);
     expect(r.status).toBe(422);
     expect(await errorDe(r)).toMatchObject({ campo: "codigo_totp", mensaje: "El código no es correcto" });
-    expect(intentos(a.id)).toBe(1);
+    expect(intentos(a.id)).toBe(antes + 1);
     const [fallo] = sql(`SELECT detalle FROM auditoria WHERE usuario_id = ${lit(a.id)} AND accion = 'sesion.fallo'
                          ORDER BY id DESC LIMIT 1`);
     expect(JSON.parse(String(fallo.detalle))).toEqual({ motivo: "codigo_respaldo" });

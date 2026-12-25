@@ -69,7 +69,11 @@ pub async fn bajar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
     confirmar_identidad(&bd, &ctx.env, &usuario, contexto, contrasena, codigo).await?;
 
     let zona = zona_horaria(&ctx.env)?;
-    let leido = lectura::leer(&bd).await?;
+    // Cualquier falla al leer (también por tamaño) da un mensaje claro; el detalle, solo al registro.
+    let leido = lectura::leer(&bd).await.map_err(|error| match error {
+        ErrorApi::Interno(detalle) => ErrorApi::LecturaRespaldo(detalle),
+        otro => otro,
+    })?;
     let generado = fecha_hora_en_zona(contexto.ahora_ms, &zona)?;
     let respaldo = armar(&leido, generado, ultima_migracion(&leido).as_deref());
     let bytes = respaldo.texto.len();

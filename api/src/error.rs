@@ -19,6 +19,10 @@ const MENSAJE_SERVICIO_PUSH: &str =
 /// Mensaje fijo para errores internos: nunca se muestran detalles al usuario.
 pub const MENSAJE_INTERNO: &str = "Ocurrió un error inesperado";
 
+/// Mensaje del 500 cuando no se pudo leer la base para el respaldo.
+pub const MENSAJE_LECTURA_RESPALDO: &str =
+    "No se pudo leer la base completa; no se entregó ningún archivo.";
+
 /// Error que cualquier operación de la API puede devolver.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ErrorApi {
@@ -58,6 +62,9 @@ pub enum ErrorApi {
     ServicioPush,
     /// El texto es el detalle interno: va a la bitácora, no al cliente.
     Interno(String),
+    /// 500 del respaldo: falló la lectura de la base (p. ej. por tamaño). Como en `Interno`, el
+    /// texto es el detalle de D1 y solo va a los registros; el cliente recibe un mensaje fijo.
+    LecturaRespaldo(String),
 }
 
 /// Resultado de una operación de la API.
@@ -77,7 +84,7 @@ impl ErrorApi {
             ErrorApi::Validacion { .. } => 422,
             ErrorApi::Bloqueado => 423,
             ErrorApi::Demasiadas { .. } | ErrorApi::LimiteMcp { .. } => 429,
-            ErrorApi::Interno(_) => 500,
+            ErrorApi::Interno(_) | ErrorApi::LecturaRespaldo(_) => 500,
             ErrorApi::ServicioCorreo | ErrorApi::ServicioPush => 502,
         }
     }
@@ -98,7 +105,7 @@ impl ErrorApi {
             ErrorApi::LimiteMcp { .. } => "limite",
             ErrorApi::ServicioCorreo => "servicio_correo",
             ErrorApi::ServicioPush => "servicio_push",
-            ErrorApi::Interno(_) => "interno",
+            ErrorApi::Interno(_) | ErrorApi::LecturaRespaldo(_) => "interno",
         }
     }
 
@@ -133,6 +140,15 @@ impl ErrorApi {
             ErrorApi::ServicioCorreo => MENSAJE_SERVICIO_CORREO.to_string(),
             ErrorApi::ServicioPush => MENSAJE_SERVICIO_PUSH.to_string(),
             ErrorApi::Interno(_) => MENSAJE_INTERNO.to_string(),
+            ErrorApi::LecturaRespaldo(_) => MENSAJE_LECTURA_RESPALDO.to_string(),
+        }
+    }
+
+    /// El detalle que solo va a los registros del Worker (`Interno` y `LecturaRespaldo`).
+    pub fn detalle_interno(&self) -> Option<&str> {
+        match self {
+            ErrorApi::Interno(detalle) | ErrorApi::LecturaRespaldo(detalle) => Some(detalle),
+            _ => None,
         }
     }
 
@@ -228,6 +244,7 @@ mod pruebas {
             (ErrorApi::Bloqueado, 423, "bloqueado"),
             (demasiadas(), 429, "demasiadas"),
             (ErrorApi::Interno("x".to_string()), 500, "interno"),
+            (ErrorApi::LecturaRespaldo("x".to_string()), 500, "interno"),
             (ErrorApi::PruebaEnCurso, 409, "conflicto"),
             (ErrorApi::ServicioCorreo, 502, "servicio_correo"),
             (ErrorApi::PruebaPushEnCurso, 409, "conflicto"),
@@ -380,6 +397,27 @@ mod pruebas {
             cuerpo,
             json!({ "error": { "codigo": "interno", "mensaje": "Ocurrió un error inesperado" } })
         );
+    }
+
+    #[test]
+    fn lectura_del_respaldo_da_mensaje_claro_sin_el_detalle() {
+        let error = ErrorApi::LecturaRespaldo("D1: string or blob too big".to_string());
+        let cuerpo = error.cuerpo();
+        assert!(!cuerpo.to_string().contains("too big"));
+        assert_eq!(
+            cuerpo,
+            json!({ "error": {
+                "codigo": "interno",
+                "mensaje": "No se pudo leer la base completa; no se entregó ningún archivo.",
+            } })
+        );
+        assert_eq!(error.estado(), 500);
+        assert_eq!(error.detalle_interno(), Some("D1: string or blob too big"));
+        assert_eq!(
+            ErrorApi::Interno("tabla x".to_string()).detalle_interno(),
+            Some("tabla x")
+        );
+        assert_eq!(ErrorApi::NoEncontrado.detalle_interno(), None);
     }
 
     #[test]

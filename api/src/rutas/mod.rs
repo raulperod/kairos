@@ -543,7 +543,7 @@ fn responder(resultado: Resultado<Value>) -> worker::Result<Response> {
 /// Respuesta `{ "error": ... }` con el estado del error (y `Retry-After` si lo lleva); el
 /// detalle interno solo va a la bitácora.
 fn respuesta_de_error(error: &ErrorApi) -> worker::Result<Response> {
-    if let ErrorApi::Interno(detalle) = error {
+    if let Some(detalle) = error.detalle_interno() {
         console_error!("error interno: {detalle}");
     }
     let mut respuesta = Response::from_json(&error.cuerpo())?.with_status(error.estado());
