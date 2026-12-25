@@ -506,7 +506,7 @@ fn insertar_tramos(ausencia: &str, n: u8, condicion: &str) -> String {
 }
 
 /// El id que tendrá la próxima ausencia (`ausencias.id` no es `AUTOINCREMENT`: el mayor más
-/// uno). Si otra alta lo toma antes, [`crear`] no escribe nada.
+/// uno). Si otra alta lo toma antes, [`crear`] no escribe nada y responde [`Alta::IdTomado`].
 pub async fn proxima(bd: &D1Database) -> Resultado<i64> {
     #[derive(serde::Deserialize)]
     struct Siguiente {
@@ -524,9 +524,20 @@ pub async fn proxima(bd: &D1Database) -> Resultado<i64> {
         .ok_or_else(|| ErrorApi::Interno("sin próximo id de ausencia".to_string()))
 }
 
+/// Cómo terminó [`crear`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Alta {
+    Creada,
+    /// No escribió nada porque otra alta tomó el id a la vez: se puede intentar con otro.
+    IdTomado,
+    /// No escribió nada porque entre la validación y el lote apareció una ausencia `solicitada`
+    /// o `aprobada` de la misma persona que se encima: es un conflicto de verdad.
+    Encimada,
+}
+
 /// Crea la ausencia `id` (de [`proxima`]) de `usuario_id`, con sus tramos y su auditoría, en un
-/// lote; `false` si no escribió nada (otra alta tomó el id o apareció una ausencia que se
-/// encima entre la validación y el lote).
+/// lote. Si no escribió nada, distingue el id tomado por otra alta (se puede reintentar) de una
+/// ausencia que se encima y apareció entre la validación y el lote.
 ///
 /// La auditoría va primero, con la misma condición que el alta; los tramos, al final, solo si
 /// la fila `id` es la recién creada (de esta persona, de quien la crea y de este instante).
@@ -540,7 +551,7 @@ pub async fn crear(
     ahora: &str,
     tramos: &[Tramo],
     registro: &Registro<'_>,
-) -> Resultado<bool> {
+) -> Resultado<Alta> {
     let desde = fila.desde.to_string();
     let hasta = fila.hasta.to_string();
     // ?1 id, ?2 persona, ?3 desde, ?4 hasta, ?5 estado, ?6 nota, ?7 quien la crea, ?8 instante,
@@ -598,7 +609,16 @@ pub async fn crear(
     let alta = resultados
         .get(1)
         .ok_or_else(|| ErrorApi::Interno("lote sin resultados".to_string()))?;
-    Ok(filas_cambiadas(alta)? > 0)
+    if filas_cambiadas(alta)? > 0 {
+        return Ok(Alta::Creada);
+    }
+    // No escribió nada: o se encima con otra que ya está, o el id ya lo tenía otra alta.
+    let otras = encimadas(bd, usuario_id, fila.desde, fila.hasta, None).await?;
+    Ok(if otras.is_empty() {
+        Alta::IdTomado
+    } else {
+        Alta::Encimada
+    })
 }
 
 /// Escribe la ausencia `id` si sigue en `version` (y la sube), con su auditoría y, con

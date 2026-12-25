@@ -436,6 +436,35 @@ describe("suplencias", () => {
     expect(lista.actividades.map((x) => [x.serie_id, x.suplente_id, x.suplencia_no_aplica])).toEqual([[s.id, e.ana.id, true]]);
   }, LENTA);
 
+  it("altas a la vez de personas distintas: todas 201", async () => {
+    // El id es el mayor más uno: las que lo calculan a la vez chocan, y la que pierde la
+    // carrera lo vuelve a intentar con otro. Para la persona no hubo conflicto.
+    const e = await equipo();
+    const quienes = [e.laura, e.ana, e.luis];
+    const respuestas = await Promise.all(
+      quienes.map((p) => crear(e.jefa, { usuario_id: p.id, desde: "2026-11-20", hasta: "2026-11-22" })),
+    );
+    expect(respuestas.map((r) => r.status)).toEqual([201, 201, 201]);
+    const creadas = await Promise.all(respuestas.map((r) => r.json() as Promise<Ausencia>));
+    expect(creadas.map((a) => a.usuario_id)).toEqual(quienes.map((p) => p.id));
+    expect(new Set(creadas.map((a) => a.id)).size).toBe(3);
+    for (const a of creadas) {
+      expect(sql(`SELECT count(*) AS n FROM auditoria WHERE entidad = 'ausencia' AND entidad_id = ${lit(a.id)}`))
+        .toEqual([{ n: 1 }]);
+    }
+  }, LENTA);
+
+  it("altas a la vez de la misma persona: una sola, la otra se rechaza", async () => {
+    const e = await equipo();
+    const cuerpo = { usuario_id: e.laura.id, desde: "2026-11-20", hasta: "2026-11-22" };
+    const respuestas = await Promise.all([crear(e.jefa, cuerpo), crear(e.jefa, cuerpo)]);
+    const estados = respuestas.map((r) => r.status).sort();
+    expect(estados[0]).toBe(201);
+    // 409 si las dos pasaron la validación (el lote no escribe la segunda); 422 si no.
+    expect([409, 422]).toContain(estados[1]);
+    expect(sql(`SELECT count(*) AS n FROM ausencias WHERE usuario_id = ${lit(e.laura.id)}`)).toEqual([{ n: 1 }]);
+  }, LENTA);
+
   it("dos aprobaciones a la vez", async () => {
     const e = await equipo();
     const s = await crearSerie(e.laura, diaria("Cubierta"));

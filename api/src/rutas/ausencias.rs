@@ -14,7 +14,7 @@ use crate::ausencias::cuerpo;
 use crate::ausencias::filas::{Ausencia, EstadoAusencia};
 use crate::ausencias::reglas;
 use crate::ausencias::resumen::{self, Actividades};
-use crate::datos::ausencias::{AusenciaListada, Escritura};
+use crate::datos::ausencias::{Alta, AusenciaListada, Escritura};
 use crate::datos::{self, ausencias as datos_ausencias};
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
@@ -26,6 +26,8 @@ use worker::{D1Database, Request, Response, RouteContext};
 
 /// Estado de una respuesta de alta.
 const CREADO: u16 = 201;
+/// Veces que se intenta un alta cuando otra, al mismo tiempo, toma el id calculado.
+const INTENTOS_ALTA: u32 = 3;
 const MENSAJE_PERSONA: &str = "La persona no es válida";
 const MENSAJE_TERMINADA: &str = "La ausencia ya terminó";
 const MENSAJE_CERRADA: &str = "La ausencia ya no se puede cambiar";
@@ -92,7 +94,7 @@ pub async fn crear(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
     }
     let otras = datos_ausencias::encimadas(&bd, usuario_id, nueva.desde, nueva.hasta, None).await?;
     reglas::sin_encimarse(nueva.desde, nueva.hasta, &otras)?;
-    let id = datos_ausencias::proxima(&bd).await?;
+    let mut id = datos_ausencias::proxima(&bd).await?;
     let ausencia = Ausencia {
         id,
         usuario_id,
@@ -132,12 +134,23 @@ pub async fn crear(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
         decidida_por: aprobada.then_some(actor.id),
         decidida_en: aprobada.then_some(ahora.as_str()),
     };
-    let escrita = datos_ausencias::crear(
-        &bd, id, usuario_id, &fila, actor.id, &ahora, &tramos, &registro,
-    )
-    .await?;
-    if !escrita {
-        return Err(ErrorApi::Conflicto);
+    // El id es el mayor más uno: si otra alta lo tomó a la vez, se intenta con uno nuevo (los
+    // tramos no llevan el id: el lote usa el que recibe). Solo una ausencia que se encima y
+    // apareció entretanto es un conflicto para quien la registra.
+    let mut intentos = 1;
+    loop {
+        let alta = datos_ausencias::crear(
+            &bd, id, usuario_id, &fila, actor.id, &ahora, &tramos, &registro,
+        )
+        .await?;
+        match alta {
+            Alta::Creada => break,
+            Alta::IdTomado if intentos < INTENTOS_ALTA => {
+                intentos += 1;
+                id = datos_ausencias::proxima(&bd).await?;
+            }
+            Alta::IdTomado | Alta::Encimada => return Err(ErrorApi::Conflicto),
+        }
     }
     Ok(responder(&bd, id, hoy).await?.with_status(CREADO))
 }
