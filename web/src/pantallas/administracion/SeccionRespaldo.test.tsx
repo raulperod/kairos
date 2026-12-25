@@ -109,6 +109,19 @@ describe("Administración > Respaldo", () => {
     expect(within(seccion).queryByText(/^Listo/)).not.toBeInTheDocument();
   });
 
+  it("un 422 en codigo_totp sin el campo a la vista (la sesión creía la verificación apagada) sale en el aviso", async () => {
+    const mensaje = "Ingresa tu código de verificación";
+    const { seccion, usuario } = await comoAdmin({ "POST /api/respaldo": validacion(mensaje, "codigo_totp") }, { ...YO_ADMIN, totp_activo: false });
+    await usuario.type(contrasena(seccion), "correcta");
+    await usuario.click(boton(seccion));
+
+    const aviso = await within(seccion).findByRole("alert");
+    expect(aviso).toHaveTextContent(mensaje);
+    expect(aviso).toHaveFocus();
+    expect(contrasena(seccion)).not.toHaveAttribute("aria-invalid");
+    expect(navegador.guardarArchivo).not.toHaveBeenCalled();
+  });
+
   it("sin contraseña no pide nada y lo dice junto al campo", async () => {
     const { seccion, usuario, posts } = await comoAdmin();
     await usuario.click(boton(seccion));

@@ -92,7 +92,10 @@ export function SeccionRespaldo({ anunciar }: Contexto) {
     } catch (causa) {
       const error = aErrorApi(causa);
       if (error.estado === 401) return;
-      const campo = (["contrasena", "codigo_totp"] as const).find((c) => c === error.campo);
+      // Solo los campos a la vista: si la sesión creía apagada la verificación y la API pide el
+      // código, el mensaje va al aviso (junto a un campo que no está no se vería).
+      const aLaVista: CampoRespaldo[] = conCodigo ? ["contrasena", "codigo_totp"] : ["contrasena"];
+      const campo = aLaVista.find((c) => c === error.campo);
       if (error.estado === 422 && campo) {
         errores.mostrarErrores({ [campo]: error.mensaje });
         enfocar(campo);

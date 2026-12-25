@@ -25,10 +25,13 @@ function entero(texto: string | null): number | undefined {
   return Number.isInteger(n) && n >= 0 ? n : undefined;
 }
 
-/** "1.2 MB" o "350.0 KB": con un decimal y un espacio que no se parte. */
+/**
+ * "1.2 MB" o "350.0 KB": con un decimal y un espacio que no se parte. La unidad sale del valor ya
+ * redondeado, para que nunca diga "1024.0 KB".
+ */
 export function tamanoArchivo(bytes: number): string {
-  const mb = bytes / (1024 * 1024);
-  return mb >= 1 ? `${mb.toFixed(1)}\u00a0MB` : `${(bytes / 1024).toFixed(1)}\u00a0KB`;
+  const kb = (bytes / 1024).toFixed(1);
+  return Number(kb) >= 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)}\u00a0MB` : `${kb}\u00a0KB`;
 }
 
 /** "1.2 MB, 4 318 filas": lo que dice el aviso de "Listo" y la bitácora. */
