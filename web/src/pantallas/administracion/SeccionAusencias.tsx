@@ -2,7 +2,7 @@ import { type FormEvent, Fragment, type ReactNode, useEffect, useId, useRef, use
 import { useLocation } from "react-router-dom";
 import { fechaDeHoy } from "../../api/actividades";
 import type { Equipo } from "../../api/administracion";
-import { type Ausencia, cancelarAusencia, crearAusencia, rechazarAusencia } from "../../api/ausencias";
+import { type Ausencia, actividadesDeAusencia, cancelarAusencia, crearAusencia, guardarAusencia, rechazarAusencia } from "../../api/ausencias";
 import { aErrorApi } from "../../api/cliente";
 import type { Persona } from "../../api/personas";
 import { Alerta } from "../../componentes/Alerta";
@@ -18,7 +18,7 @@ import { useFoco } from "../../componentes/useFoco";
 import { diasEntre, fechaValida } from "../../fechas";
 import { useSesion } from "../../sesion/ProveedorSesion";
 import type { Contexto } from "../Administracion";
-import { AvisoConflicto, Suplencias } from "./Suplencias";
+import { AvisoConflicto, Suplencias, suplenciasVigentes } from "./Suplencias";
 import { DIAS_MAXIMOS, periodoAusencia, repartir, resumenAusencia, TEXTO_MAXIMO, useAusencias, usePorRevisarPorEquipo } from "./useAusencias";
 
 /** El ancla de los avisos de ausencias (`/administracion#ausencias`). */
@@ -108,6 +108,8 @@ function AusenciasDelEquipo({ equipoId, yoId, selector, alContar, anunciar }: Pr
   contar.current = alContar;
   const [vista, setVista] = useState<Vista>({ tipo: "lista" });
   const [rechazando, setRechazando] = useState<Ausencia | null>(null);
+  /** La ausencia con el formulario de fechas abierto en su fila. */
+  const [cambiando, setCambiando] = useState<number | null>(null);
   const [aviso, setAviso] = useState<AvisoLista | null>(null);
   const enVuelo = useRef(false);
   const { refs, enfocar } = useFoco<string>();
@@ -249,16 +251,47 @@ function AusenciasDelEquipo({ equipoId, yoId, selector, alContar, anunciar }: Pr
         )}
       </Grupo>
       <Grupo titulo="Próximas y en curso" vacio="No hay ausencias próximas ni en curso." ausencias={proximas}>
-        {(a) => (
-          <FilaAusencia ausencia={a} hoy={hoy}>
-            <Boton variante="texto" ref={refs(`fila-${a.id}`)} aria-label={`Editar la ausencia de ${a.nombre}`} onClick={() => setVista({ tipo: "suplencias", ausencia: a })}>
-              Editar
-            </Boton>
-            <Boton variante="texto" aria-label={`Cancelar la ausencia de ${a.nombre}`} onClick={() => void cancelar(a)}>
-              Cancelar
-            </Boton>
-          </FilaAusencia>
-        )}
+        {(a) => {
+          const empezada = a.desde <= hoy;
+          const accionFechas = empezada ? `Acortar la ausencia de ${a.nombre}` : `Cambiar las fechas de la ausencia de ${a.nombre}`;
+          const abierto =
+            cambiando === a.id ? (
+              <FormularioFechas
+                ausencia={a}
+                equipo={equipo}
+                hoy={hoy}
+                titulo={accionFechas}
+                alGuardar={(nueva) => {
+                  poner(nueva);
+                  setCambiando(null);
+                  const crece = nueva.desde < a.desde || nueva.hasta > a.hasta;
+                  anunciar(`La ausencia de ${nueva.nombre} ahora es del ${periodoAusencia(nueva.desde, nueva.hasta)}.${crece ? " Revisa quién cubre los días nuevos." : ""}`);
+                  enfocar(`fechas-${a.id}`);
+                }}
+                alRecargar={() => {
+                  setCambiando(null);
+                  recargar();
+                }}
+                alCancelar={() => {
+                  setCambiando(null);
+                  enfocar(`fechas-${a.id}`);
+                }}
+              />
+            ) : undefined;
+          return (
+            <FilaAusencia ausencia={a} hoy={hoy} abierto={abierto}>
+              <Boton variante="texto" ref={refs(`fila-${a.id}`)} aria-label={`Editar la ausencia de ${a.nombre}`} onClick={() => setVista({ tipo: "suplencias", ausencia: a })}>
+                Editar
+              </Boton>
+              <Boton variante="texto" ref={refs(`fechas-${a.id}`)} aria-label={accionFechas} onClick={() => setCambiando(a.id)}>
+                {empezada ? "Acortar" : "Cambiar fechas"}
+              </Boton>
+              <Boton variante="texto" aria-label={`Cancelar la ausencia de ${a.nombre}`} onClick={() => void cancelar(a)}>
+                Cancelar
+              </Boton>
+            </FilaAusencia>
+          );
+        }}
       </Grupo>
       {anteriores.length > 0 && (
         <details className="plegable ausencias__anteriores">
@@ -325,11 +358,14 @@ function etiquetaDe(a: Ausencia, hoy: string): { texto: string; clase: string } 
   return null;
 }
 
-/** Una ausencia: persona, periodo, estado, nota o motivo, resumen de las aprobadas y sus botones. */
-function FilaAusencia({ ausencia: a, hoy, children }: { ausencia: Ausencia; hoy: string; children?: ReactNode }) {
+/**
+ * Una ausencia: persona, periodo, estado, nota o motivo, resumen de las aprobadas y sus botones.
+ * Con `abierto` (un formulario), la fila lo muestra debajo de los datos en lugar de los botones.
+ */
+function FilaAusencia({ ausencia: a, hoy, abierto, children }: { ausencia: Ausencia; hoy: string; abierto?: ReactNode; children?: ReactNode }) {
   const etiqueta = etiquetaDe(a, hoy);
   return (
-    <li className="lista__fila ausencia-fila">
+    <li className={abierto ? "lista__fila lista__fila--abierta ausencia-fila" : "lista__fila ausencia-fila"}>
       <span className="ausencia-fila__datos">
         <span className="ausencia-fila__linea">
           <span className="lista__nombre">{a.nombre}</span>
@@ -340,8 +376,148 @@ function FilaAusencia({ ausencia: a, hoy, children }: { ausencia: Ausencia; hoy:
         {a.nota && <span className="ausencia-fila__nota">Nota: {a.nota}</span>}
         {a.motivo_rechazo && <span className="ausencia-fila__nota">Motivo: {a.motivo_rechazo}</span>}
       </span>
-      {children && <span className="cat-fila__acciones">{children}</span>}
+      {abierto ?? (children && <span className="cat-fila__acciones">{children}</span>)}
     </li>
+  );
+}
+
+type CampoFechas = "desde" | "hasta";
+
+interface PropsFechas {
+  /** Una aprobada que no ha terminado. */
+  ausencia: Ausencia;
+  /** Las personas del equipo: una suplente que ya no está en él no se vuelve a mandar. */
+  equipo: Persona[];
+  hoy: string;
+  /** El nombre accesible del formulario (el del botón que lo abrió). */
+  titulo: string;
+  alGuardar(ausencia: Ausencia): void;
+  /** Un 409 o un 404: cerrar y volver a pedir la lista. */
+  alRecargar(): void;
+  alCancelar(): void;
+}
+
+/**
+ * Cambiar las fechas de una aprobada. Si no ha empezado, «Desde» y «Hasta» como al registrarla;
+ * si ya empezó, solo se acorta: «Hasta» entre hoy y el fin que tenía (para que termine antes de
+ * hoy está *Cancelar*). El `PUT` lleva la lista completa de suplencias, así que antes se piden
+ * las de hoy en adelante y se mandan tal como están (`suplenciasVigentes`); la versión es la de
+ * la lista, para que un cambio de otra persona dé 409.
+ */
+function FormularioFechas({ ausencia: a, equipo, hoy, titulo, alGuardar, alRecargar, alCancelar }: PropsFechas) {
+  const id = useId();
+  const empezada = a.desde <= hoy;
+  const [desde, setDesde] = useState(a.desde);
+  const [hasta, setHasta] = useState(a.hasta);
+  const [enviando, setEnviando] = useState(false);
+  const [conflicto, setConflicto] = useState<string | null>(null);
+  const enVuelo = useRef(false);
+  const errores = useErroresDeCampo<CampoFechas>(`${id}-aviso`);
+  const { refs, enfocar } = useFoco<CampoFechas | "aviso">();
+
+  function validar(): Partial<Record<CampoFechas, string>> {
+    if (!empezada) {
+      if (!fechaValida(desde)) return { desde: "Escribe la fecha en que empieza." };
+      if (desde < hoy) return { desde: "No puede empezar antes de hoy." };
+    }
+    if (!fechaValida(hasta)) return { hasta: "Escribe la fecha en que termina." };
+    if (empezada) {
+      if (hasta > a.hasta) return { hasta: "Ya empezó: solo se puede acortar, no alargar." };
+      if (hasta < hoy) return { hasta: "Para que termine antes de hoy, cancélala." };
+    } else {
+      if (hasta < desde) return { hasta: "«Hasta» no puede ser anterior a «Desde»." };
+      if (diasEntre(desde, hasta) + 1 > DIAS_MAXIMOS) return { hasta: `Una ausencia dura hasta ${DIAS_MAXIMOS} días.` };
+    }
+    if (desde === a.desde && hasta === a.hasta) return { hasta: "Son las mismas fechas que ya tiene." };
+    return {};
+  }
+
+  async function enviar(evento: FormEvent) {
+    evento.preventDefault();
+    if (enVuelo.current) return;
+    const mal = validar();
+    const primero = Object.keys(mal)[0] as CampoFechas | undefined;
+    if (primero) {
+      errores.mostrarErrores(mal);
+      enfocar(primero);
+      return;
+    }
+    enVuelo.current = true;
+    setEnviando(true);
+    setConflicto(null);
+    try {
+      const { actividades } = await actividadesDeAusencia(a.id);
+      const suplencias = suplenciasVigentes(actividades, equipo);
+      alGuardar(await guardarAusencia(a.id, { version: a.version, ...(empezada ? {} : { desde }), hasta, suplencias }));
+    } catch (causa) {
+      const error = aErrorApi(causa);
+      if (error.estado === 401) return;
+      const campo = (["desde", "hasta"] as const).find((c) => c === error.campo);
+      if (error.estado === 409 || error.estado === 404) {
+        errores.limpiar();
+        setConflicto(error.mensaje);
+      } else if (error.estado === 422 && campo && !(empezada && campo === "desde")) {
+        errores.mostrarErrores({ [campo]: error.mensaje });
+        enfocar(campo);
+      } else {
+        errores.mostrarAviso({ titulo: motivoDelFallo(error) });
+        enfocar("aviso");
+      }
+    } finally {
+      enVuelo.current = false;
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form className="cuenta-formulario" noValidate aria-label={titulo} onSubmit={enviar}>
+      {errores.aviso && <Alerta id={`${id}-aviso`} ref={refs("aviso")} titulo={errores.aviso.titulo} />}
+      <div className="ausencias__fechas">
+        {!empezada && (
+          <Campo
+            id={`${id}-desde`}
+            ref={refs("desde")}
+            etiqueta="Desde"
+            type="date"
+            required
+            autoFocus
+            min={hoy}
+            value={desde}
+            onChange={(e) => {
+              setDesde(e.target.value);
+              errores.alCambiar("desde");
+            }}
+            {...errores.deCampo("desde")}
+          />
+        )}
+        <Campo
+          id={`${id}-hasta`}
+          ref={refs("hasta")}
+          etiqueta="Hasta"
+          type="date"
+          required
+          autoFocus={empezada}
+          min={empezada ? hoy : desde || hoy}
+          max={empezada ? a.hasta : undefined}
+          value={hasta}
+          ayuda={empezada ? "Ya empezó: el inicio no cambia y solo se puede acortar." : `De 1 a ${DIAS_MAXIMOS} días, los dos incluidos.`}
+          onChange={(e) => {
+            setHasta(e.target.value);
+            errores.alCambiar("hasta");
+          }}
+          {...errores.deCampo("hasta")}
+        />
+      </div>
+      {conflicto && <AvisoConflicto mensaje={conflicto} alRecargar={alRecargar} />}
+      <div className="formulario__acciones">
+        <Boton type="submit" ocupado={enviando}>
+          {enviando ? "Guardando…" : "Guardar fechas"}
+        </Boton>
+        <Boton variante="texto" disabled={enviando} onClick={alCancelar}>
+          Cancelar
+        </Boton>
+      </div>
+    </form>
   );
 }
 

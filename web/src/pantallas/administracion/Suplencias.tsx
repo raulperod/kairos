@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type ActividadesDeAusencia, type Ausencia, actividadesDeAusencia, guardarAusencia } from "../../api/ausencias";
+import { type ActividadesDeAusencia, type Ausencia, actividadesDeAusencia, guardarAusencia, type Suplencia } from "../../api/ausencias";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import type { Persona } from "../../api/personas";
 import { Alerta } from "../../componentes/Alerta";
@@ -55,6 +55,22 @@ const textoFechas = (n: number) => (n === 1 ? "1 fecha" : `${n} fechas`);
 const yaNoEsDelEquipo = (a: ActividadesDeAusencia["actividades"][number], equipo: Persona[]) =>
   a.suplente_id !== null && !a.suplencia_no_aplica && !equipo.some((p) => p.id === a.suplente_id);
 
+/** La suplente que sigue valiendo de hoy en adelante; `null` (pausada) si no tiene o ya no aplica. */
+const suplenteVigente = (a: ActividadesDeAusencia["actividades"][number], equipo: Persona[]) =>
+  a.suplente_id === null || a.suplencia_no_aplica || yaNoEsDelEquipo(a, equipo) ? null : a.suplente_id;
+
+/**
+ * Las suplencias de hoy en adelante tal como están, para mandarlas completas en un `PUT` que solo
+ * cambia otra cosa (las fechas). Las que ya no aplican quedan fuera (pausadas), igual que al abrir
+ * la pantalla de suplencias: la API las rechazaría.
+ */
+export function suplenciasVigentes(actividades: ActividadesDeAusencia["actividades"], equipo: Persona[]): Suplencia[] {
+  return actividades.flatMap((a) => {
+    const suplente = suplenteVigente(a, equipo);
+    return suplente === null ? [] : [{ serie_id: a.serie_id, suplente_id: suplente }];
+  });
+}
+
 /**
  * La pantalla de suplencias: cada actividad que la persona lleva sola con fechas en el periodo y
  * un selector con "Pausada" (lo de omisión) y quien puede suplirla. "Poner a … en todas" llena
@@ -87,10 +103,10 @@ export function Suplencias({ ausencia, equipo, ausencias, alGuardar, alVolver }:
       if (pedida !== ultima.current) return;
       setElecciones(
         Object.fromEntries(
-          datos.actividades.map((a) => [
-            a.serie_id,
-            a.suplente_id === null || a.suplencia_no_aplica || yaNoEsDelEquipo(a, delEquipo.current) ? PAUSADA : String(a.suplente_id),
-          ]),
+          datos.actividades.map((a) => {
+            const suplente = suplenteVigente(a, delEquipo.current);
+            return [a.serie_id, suplente === null ? PAUSADA : String(suplente)];
+          }),
         ),
       );
       setCarga({ estado: "lista", datos });

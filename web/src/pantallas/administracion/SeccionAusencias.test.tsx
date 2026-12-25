@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { sumarDias } from "../../fechas";
-import { CONFLICTO_VERSION, type Manejador, simularApi, YO } from "../../pruebas/api";
+import { CONFLICTO_VERSION, type Manejador, simularApi, validacion, YO } from "../../pruebas/api";
 import { esperarHoy, renderizarApp, rutaActual } from "../../pruebas/aplicacion";
-import { actividadesDe, ausencia, EQUIPO_JEFE, HOY, HOY_DE_HOY, MARTA } from "../../pruebas/ausencias";
-import { DIEGO, PAOLA, persona, SOPORTE, VENTAS, YO_ADMIN, YO_JEFE } from "../../pruebas/cuentas";
+import { actividadesDe, ausencia, CAJA, CIERRE, CONCILIACION, EQUIPO_JEFE, HOY, HOY_DE_HOY, MARTA } from "../../pruebas/ausencias";
+import { ANA, DIEGO, LAURA, PAOLA, persona, SOPORTE, VENTAS, YO_ADMIN, YO_JEFE } from "../../pruebas/cuentas";
 import { periodoAusencia } from "./useAusencias";
 
 const SOLICITUD = ausencia({ nota: "Vacaciones de fin de año" });
@@ -176,6 +176,131 @@ describe("Administración > Ausencias", () => {
     const titulo = await screen.findByRole("heading", { level: 2, name: "Ausencias" });
     await waitFor(() => expect(titulo).toHaveFocus());
     expect(titulo.closest("section")).toHaveAttribute("id", "ausencias");
+  });
+
+  describe("cambiar las fechas", () => {
+    const FUTURA = ausencia({
+      id: 33,
+      usuario_id: ANA.id,
+      nombre: ANA.nombre,
+      desde: sumarDias(HOY, 10),
+      hasta: sumarDias(HOY, 14),
+      estado: "aprobada",
+      version: 2,
+    });
+    const TERMINADA = ausencia({ id: 27, desde: sumarDias(HOY, -9), hasta: sumarDias(HOY, -5), estado: "aprobada" });
+    const RECHAZADA = ausencia({ id: 28, desde: sumarDias(HOY, 20), hasta: sumarDias(HOY, 22), estado: "rechazada", motivo_rechazo: "Cierre de mes" });
+    const conFechas = (rutas: Record<string, Manejador | Manejador[]> = {}) =>
+      comoJefe({ "GET /api/ausencias?equipo=1": { estado: 200, cuerpo: [SOLICITUD, EN_CURSO, FUTURA, TERMINADA, RECHAZADA, CANCELADA] }, ...rutas });
+    /** Las actividades de Diego: una cubierta por Ana, una cuya suplente también se ausenta y una pausada. */
+    const DE_DIEGO = actividadesDe(EN_CURSO, [
+      { ...CAJA, suplente_id: ANA.id },
+      { ...CONCILIACION, suplente_id: LAURA.id, suplencia_no_aplica: true },
+      CIERRE,
+    ]);
+
+    it("acortar una en curso: solo cambia «Hasta» y conserva las suplencias de hoy en adelante", async () => {
+      const nuevoHasta = sumarDias(HOY, 1);
+      const { seccion, usuario, de } = await conFechas({
+        "GET /api/ausencias/31/actividades": DE_DIEGO,
+        "PUT /api/ausencias/31": { estado: 200, cuerpo: { ...EN_CURSO, hasta: nuevoHasta, version: 6 } },
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      // Ya empezó: el inicio no se cambia.
+      expect(within(formulario).queryByLabelText("Desde")).not.toBeInTheDocument();
+      const hasta = within(formulario).getByLabelText("Hasta");
+      expect(hasta).toHaveValue(EN_CURSO.hasta);
+      expect(hasta).toHaveAttribute("min", HOY);
+      expect(hasta).toHaveAttribute("max", EN_CURSO.hasta);
+      await usuario.clear(hasta);
+      await usuario.type(hasta, nuevoHasta);
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+
+      await waitFor(() => expect(de("PUT /api/ausencias/31")).toHaveLength(1));
+      // La de Laura ya no aplica (también se ausenta): queda pausada, como en la pantalla de suplencias.
+      expect(de("PUT /api/ausencias/31")[0].cuerpo).toEqual({ version: 5, hasta: nuevoHasta, suplencias: [{ serie_id: CAJA.serie_id, suplente_id: ANA.id }] });
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${DIEGO.nombre} ahora es del ${periodoAusencia(EN_CURSO.desde, nuevoHasta)}.`));
+      expect(within(seccion).queryByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` })).not.toBeInTheDocument();
+      expect(fila(await lista(seccion, "Próximas y en curso"), DIEGO.nombre)).toHaveTextContent(periodoAusencia(EN_CURSO.desde, nuevoHasta));
+    });
+
+    it("una que no ha empezado cambia «Desde» y «Hasta»; si crece, recuerda revisar quién cubre", async () => {
+      const desde = sumarDias(HOY, 8);
+      const hasta = sumarDias(HOY, 16);
+      const { seccion, usuario, de } = await conFechas({
+        "GET /api/ausencias/33/actividades": actividadesDe(FUTURA, [CAJA]),
+        "PUT /api/ausencias/33": { estado: 200, cuerpo: { ...FUTURA, desde, hasta, version: 3 } },
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Cambiar las fechas de la ausencia de ${ANA.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Cambiar las fechas de la ausencia de ${ANA.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Desde"));
+      await usuario.type(within(formulario).getByLabelText("Desde"), desde);
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), hasta);
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+
+      await waitFor(() => expect(de("PUT /api/ausencias/33")).toHaveLength(1));
+      expect(de("PUT /api/ausencias/33")[0].cuerpo).toEqual({ version: 2, desde, hasta, suplencias: [] });
+      await waitFor(() =>
+        expect(screen.getByRole("status")).toHaveTextContent(`La ausencia de ${ANA.nombre} ahora es del ${periodoAusencia(desde, hasta)}. Revisa quién cubre los días nuevos.`),
+      );
+    });
+
+    it("un 422 de la API sale junto a su campo", async () => {
+      const { seccion, usuario } = await conFechas({
+        "GET /api/ausencias/31/actividades": DE_DIEGO,
+        "PUT /api/ausencias/31": validacion("Una ausencia que ya empezó solo se puede acortar", "hasta"),
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), sumarDias(HOY, 2));
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+      const hasta = within(formulario).getByLabelText("Hasta");
+      await waitFor(() => expect(hasta).toHaveAccessibleDescription(/solo se puede acortar/));
+      expect(hasta).toHaveAttribute("aria-invalid", "true");
+      expect(hasta).toHaveFocus();
+    });
+
+    it("con «Hasta» después del fin actual no llama a la API", async () => {
+      const { seccion, usuario, de } = await conFechas();
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), sumarDias(HOY, 9));
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+      expect(await within(formulario).findByText(/Ya empezó: solo se puede acortar/)).toBeInTheDocument();
+      expect(de("GET /api/ausencias/31/actividades")).toHaveLength(0);
+      expect(de("PUT /api/ausencias/31")).toHaveLength(0);
+    });
+
+    it("un 409 dice el mensaje de la API y ofrece volver a cargar", async () => {
+      const { seccion, usuario, de } = await conFechas({
+        "GET /api/ausencias/31/actividades": DE_DIEGO,
+        "PUT /api/ausencias/31": CONFLICTO_VERSION,
+      });
+      await usuario.click(within(await lista(seccion, "Próximas y en curso")).getByRole("button", { name: `Acortar la ausencia de ${DIEGO.nombre}` }));
+      const formulario = within(seccion).getByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` });
+      await usuario.clear(within(formulario).getByLabelText("Hasta"));
+      await usuario.type(within(formulario).getByLabelText("Hasta"), sumarDias(HOY, 2));
+      await usuario.click(within(formulario).getByRole("button", { name: "Guardar fechas" }));
+      const alerta = await within(formulario).findByRole("alert");
+      expect(alerta).toHaveTextContent("Alguien más modificó esto");
+      await usuario.click(within(alerta).getByRole("button", { name: "Volver a cargar" }));
+      await waitFor(() => expect(de("GET /api/ausencias?equipo=1")).toHaveLength(2));
+      expect(within(seccion).queryByRole("form", { name: `Acortar la ausencia de ${DIEGO.nombre}` })).not.toBeInTheDocument();
+    });
+
+    it("no se ofrece en solicitudes ni en las terminadas, rechazadas o canceladas", async () => {
+      const { seccion } = await conFechas();
+      const nombre = /^(Acortar la ausencia|Cambiar las fechas)/;
+      expect(within(await lista(seccion, "Por revisar")).queryByRole("button", { name: nombre })).not.toBeInTheDocument();
+      const anteriores = within(seccion).getByText("Anteriores").closest("details") as HTMLElement;
+      expect(within(anteriores).getAllByRole("listitem")).toHaveLength(3);
+      expect(within(anteriores).queryByRole("button", { name: nombre, hidden: true })).not.toBeInTheDocument();
+      expect(within(await lista(seccion, "Próximas y en curso")).getAllByRole("button", { name: nombre })).toHaveLength(2);
+    });
   });
 
   describe("administración", () => {
