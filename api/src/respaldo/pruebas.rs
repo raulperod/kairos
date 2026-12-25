@@ -310,8 +310,15 @@ fn admin_sin_totp_solo_da_contrasena() {
         codigo_pedido(false, Some("cifrado"), None),
         Codigo::NoSePide
     );
-    // Activa pero sin secreto guardado: como la de las conexiones, no se pide.
-    assert_eq!(codigo_pedido(true, None, Some("123456")), Codigo::NoSePide);
+}
+
+#[test]
+fn totp_activo_sin_secreto_falla_cerrado() {
+    // Activa pero sin secreto guardado: es un estado roto y no basta la contraseña, como en el
+    // inicio de sesión. La ruta lo vuelve un error interno.
+    for codigo in [None, Some(""), Some("123456")] {
+        assert_eq!(codigo_pedido(true, None, codigo), Codigo::SinSecreto);
+    }
 }
 
 #[test]
@@ -352,4 +359,29 @@ fn ultima_migracion_es_la_de_mayor_id() {
         secuencias: vec![],
     };
     assert_eq!(ultima_migracion(&sin_tabla), None);
+}
+
+#[test]
+fn atraso_para_hoy_no_tumba_la_pantalla_si_falla_la_consulta() {
+    let hoy = dia(2026, 12, 31);
+    let zona = "America/Hermosillo";
+    // Sin falla: el mismo atraso de siempre, con el día local (07:00 UTC del 1 de diciembre es
+    // medianoche en Hermosillo).
+    assert_eq!(
+        atraso_para_hoy(Ok::<_, ()>(None), zona, hoy),
+        Ok(Some(Atraso::Nunca))
+    );
+    assert_eq!(
+        atraso_para_hoy(Ok::<_, ()>(Some("2026-12-01T07:00:00Z")), zona, hoy),
+        Ok(None)
+    );
+    assert_eq!(
+        atraso_para_hoy(Ok::<_, ()>(Some("2026-12-01T06:59:59Z")), zona, hoy),
+        Ok(Some(Atraso::Vencido))
+    );
+    // Con falla: un motivo para la bitácora del Worker, sin valores de los datos.
+    let motivo = atraso_para_hoy(Err::<Option<&str>, _>("D1 caída"), zona, hoy).unwrap_err();
+    assert!(!motivo.contains("D1 caída"), "{motivo}");
+    let motivo = atraso_para_hoy(Ok::<_, ()>(Some("no-es-fecha")), zona, hoy).unwrap_err();
+    assert!(!motivo.contains("no-es-fecha"), "{motivo}");
 }

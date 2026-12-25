@@ -8,8 +8,7 @@ use crate::actividades::{armar_hoy, desde_ventana};
 use crate::datos::{self, ausencias, respaldo, series};
 use crate::error::Resultado;
 use crate::permisos::Rol;
-use crate::reloj::fecha_local;
-use crate::respaldo::atraso;
+use crate::respaldo::atraso_para_hoy;
 use worker::{Request, Response, RouteContext, console_error};
 
 /// Lo que toca hoy y lo atrasado que se arrastra, de las series del alcance (sin parámetros,
@@ -30,11 +29,18 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
             Some(ausencias::por_revisar(&bd, &contexto.actor, hoy).await?);
     }
     if matches!(contexto.actor.rol, Rol::Admin) {
-        let ultimo = match respaldo::ultimo(&bd).await? {
-            Some(u) => Some(fecha_local(&u.creado_en, &zona)?),
-            None => None,
+        // Si falla, Hoy sale sin el aviso: no se le niega la pantalla a la administración.
+        let ultimo = respaldo::ultimo(&bd).await;
+        let creado_en = ultimo
+            .as_ref()
+            .map(|u| u.as_ref().map(|u| u.creado_en.as_str()));
+        vista.respaldo_atrasado = match atraso_para_hoy(creado_en, &zona, hoy) {
+            Ok(atraso) => atraso,
+            Err(motivo) => {
+                console_error!("hoy: sin aviso de respaldo: {motivo}");
+                None
+            }
         };
-        vista.respaldo_atrasado = atraso(ultimo, hoy);
     }
     for (serie_id, motivo) in &vista.descartadas {
         console_error!("hoy: se omitió la serie {serie_id}: {motivo}");

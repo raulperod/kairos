@@ -209,6 +209,9 @@ pub enum Codigo<'a> {
     /// La cuenta no tiene la verificación en dos pasos activa: basta la contraseña, y un código
     /// que llegue se ignora.
     NoSePide,
+    /// Está activa pero no hay secreto guardado: un estado roto. No basta la contraseña; la
+    /// ruta responde un error interno, como el inicio de sesión.
+    SinSecreto,
     /// Está activa y no llegó código (o llegó en blanco): 422 sin contar como intento.
     Falta,
     /// Está activa: hay que comprobar este código, ya sin espacios, con el secreto cifrado.
@@ -224,8 +227,11 @@ pub fn codigo_pedido<'a>(
     secreto_cifrado: Option<&'a str>,
     codigo: Option<&'a str>,
 ) -> Codigo<'a> {
-    let Some(secreto_cifrado) = secreto_cifrado.filter(|_| totp_activo) else {
+    if !totp_activo {
         return Codigo::NoSePide;
+    }
+    let Some(secreto_cifrado) = secreto_cifrado else {
+        return Codigo::SinSecreto;
     };
     match codigo.map(str::trim).filter(|c| !c.is_empty()) {
         Some(codigo) => Codigo::Comprobar {
@@ -234,6 +240,25 @@ pub fn codigo_pedido<'a>(
         },
         None => Codigo::Falta,
     }
+}
+
+/// El aviso de respaldo atrasado de Hoy a partir de la consulta del último (`creado_en`). Si la
+/// consulta falló o la fecha no se lee, `Err` con un motivo para la bitácora del Worker, sin
+/// valores de los datos: la ruta lo anota y no muestra el aviso, en vez de tumbar Hoy.
+pub fn atraso_para_hoy<E>(
+    ultimo: Result<Option<&str>, E>,
+    zona: &str,
+    hoy: NaiveDate,
+) -> Result<Option<Atraso>, &'static str> {
+    let ultimo = match ultimo {
+        Ok(None) => None,
+        Ok(Some(creado_en)) => Some(
+            crate::reloj::fecha_local(creado_en, zona)
+                .map_err(|_| "la fecha del último respaldo no se puede leer")?,
+        ),
+        Err(_) => return Err("no se pudo consultar el último respaldo"),
+    };
+    Ok(atraso(ultimo, hoy))
 }
 
 /// Nombre del archivo que baja el navegador, con el día local.

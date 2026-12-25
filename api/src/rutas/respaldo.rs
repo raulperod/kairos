@@ -129,6 +129,12 @@ async fn confirmar_identidad(
     );
     let totp = match pedido {
         Codigo::NoSePide => None,
+        Codigo::SinSecreto => {
+            return Err(ErrorApi::Interno(format!(
+                "usuario {} con TOTP activo sin secreto",
+                usuario.id
+            )));
+        }
         Codigo::Falta => {
             return Err(validacion(
                 "Ingresa tu código de verificación",
