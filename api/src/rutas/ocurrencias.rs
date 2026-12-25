@@ -135,7 +135,6 @@ async fn marcar(
         let vigente = cargada.ocurrencia.as_ref().map_or(0, |o| o.version);
         cuerpo = mcp::con_version_vigente(cuerpo, vigente);
     }
-    let anterior_en_respuesta = contexto.mcp.is_some() && mcp::trae_comentario_anterior(&cuerpo);
     let pedido = actividades::pedido_subtarea(&cuerpo)?;
     if !cargada.subtareas.iter().any(|s| s.id == subtarea_id) {
         return Err(ErrorApi::NoEncontrado);
