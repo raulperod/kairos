@@ -95,6 +95,12 @@ restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
   "Cubre a …", las resuelve solo en esas fechas y le cuentan en Seguimiento en una línea aparte,
   como suplente. Se calcula al vuelo: cancelar, acortar o cambiar suplencias no deja datos que
   limpiar. El MCP solo lee: muestra `cubre_a`, pero no pide ni aprueba ausencias.
+- Respaldo de la base: en Administración > Respaldo, solo el rol admin baja una copia completa
+  de la base en un archivo `.sql` que carga tal cual una D1 nueva o SQLite, para guardarla fuera
+  de Cloudflare o mudarse de plataforma. Pide otra vez la contraseña y el código, queda en la
+  bitácora y muestra el último respaldo; si pasan 30 días sin uno, la administración ve un
+  recordatorio en Hoy. Restaurar no se hace desde la app: se documenta con comandos en el README.
+  Time Travel de D1 sigue cubriendo los errores del día a día.
 - Fuera de alcance: días hábiles y festivos, ausencias de medio día, tipos de ausencia y saldos
   de días, uso sin conexión (el service worker solo
   muestra notificaciones), recuperación de contraseña por correo (la restablece la

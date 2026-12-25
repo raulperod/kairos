@@ -41,6 +41,8 @@ evidencia de cumplimiento.
 - **Seguimiento.** Historial con búsqueda y filtros, estadísticas de cumplimiento con
   gráficas, y descargas a Excel y PDF.
 - **Bitácora de auditoría** para la administración.
+- **Respaldo de la base.** La administración baja una copia completa en un archivo `.sql` que
+  carga tal cual una D1 nueva o SQLite. Ver [Respaldo y mudanza](#respaldo-y-mudanza).
 - **Avisos** por correo (resumen del día, asignaciones, recordatorio previo, resumen semanal
   para jefes) y por notificaciones push del navegador.
 - **Conexión con una IA por MCP.** Un servidor MCP remoto con OAuth 2.1 deja que Claude u
@@ -184,6 +186,68 @@ despliégalo también con `npm run desplegar:mcp`.
 
 Los tres usan los archivos de producción con `-c`. Un `npx wrangler deploy` a secas tomaría la
 plantilla: no lo uses para desplegar.
+
+## Respaldo y mudanza
+
+Para los errores del día a día (un despliegue o una migración que sale mal) está Time Travel de
+D1, que regresa la base a cualquier minuto de los últimos 30 días (7 en el plan gratuito). Sigue
+siendo la primera red. El respaldo cubre lo que Time Travel no cubre: que se pierda la cuenta de
+Cloudflare, que se borre la base completa o que haya que mudarse a otra plataforma.
+
+### Bajar el respaldo
+
+En **Administración > Respaldo** (`https://kairos.example.com/administracion#respaldo`, solo el
+rol admin) se escribe otra vez la contraseña y, si la cuenta tiene la verificación en dos pasos
+activa, el código. El archivo se llama
+`kairos-respaldo-AAAA-MM-DD.sql`, con el día de la oficina, y trae:
+
+- la estructura de todas las tablas, índices, vistas y disparadores;
+- las filas de todas las tablas, con `d1_migrations` y los contadores de `sqlite_sequence`;
+- los datos de acceso tal como están en la base: los hashes de las contraseñas y de los códigos
+  de recuperación, los secretos TOTP cifrados y las suscripciones push.
+
+No trae las filas de `sesiones`, `solicitudes_mcp`, `limites_mcp` ni `avisos_enviados`, que
+caducan solas: sus tablas llegan vacías. Tampoco trae el KV del servidor MCP.
+
+Cada descarga queda en la bitácora con su tamaño y su número de filas. Si pasan 30 días sin que
+nadie baje uno, la administración ve un recordatorio en Hoy.
+
+Guarda el archivo como guardarías una contraseña, fuera de Cloudflare, y no lo subas a ningún
+repositorio.
+
+### Restaurar en una D1 nueva
+
+La base debe ser nueva y estar vacía. **No apliques las migraciones antes**: el archivo trae la
+estructura y la tabla `d1_migrations`.
+
+```sh
+npx wrangler d1 create kairos
+npx wrangler d1 execute <base> --remote --file kairos-respaldo-AAAA-MM-DD.sql
+```
+
+Pon el `database_id` de la base nueva en `wrangler.produccion.toml` y en
+`mcp/wrangler.produccion.toml`, y agrega `-c wrangler.produccion.toml` al comando si la base no
+está en `wrangler.toml`. Después, `npm run migrar:remoto` solo aplica las migraciones que sean
+más nuevas que el respaldo.
+
+### Abrirlo en SQLite
+
+```sh
+sqlite3 kairos.db < kairos-respaldo-AAAA-MM-DD.sql
+```
+
+### Los secretos
+
+El respaldo no lleva los secretos del Worker. Guárdalos fuera de Cloudflare:
+
+- `CLAVE_TOTP` es indispensable: sin ella los secretos TOTP del respaldo no se pueden descifrar
+  y nadie con la verificación en dos pasos activa podría entrar.
+- También conviene guardar `VAPID_PRIVADA` (sin ella las suscripciones push dejan de servir y
+  cada quien tiene que activarlas otra vez) y `RESEND_API_KEY`.
+
+Con la base restaurada y los mismos secretos, cada persona entra con su misma contraseña. Las
+sesiones no viajan, así que todos vuelven a iniciar sesión, y cada quien vuelve a conectar su IA
+en Mi cuenta.
 
 ## Documentación
 

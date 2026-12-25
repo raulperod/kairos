@@ -44,6 +44,9 @@ Entra:
 
 - Autenticación y sesiones: contraseña, verificación en dos pasos (TOTP), códigos de
   recuperación, bloqueo por intentos y navegadores de confianza.
+- El respaldo de la base (Administración > Respaldo): que alguien lo baje sin ser admin o sin
+  confirmar su identidad, o que su contenido termine en la bitácora, en los registros o en una
+  caché.
 - Permisos entre roles y entre equipos: que alguien vea o modifique lo que no le toca.
 - El servidor MCP y su flujo OAuth: consentimiento, tokens, alcances y revocación.
 - Avisos por correo y notificaciones push: que lleguen a quien no deben o filtren contenido.
@@ -57,6 +60,22 @@ No entra:
   pruebas. Sí entra cualquier forma de activarlo o aprovecharlo fuera de `localhost`.
 - Hallazgos que exigen acceso físico al equipo de la víctima o una sesión ya abierta.
 - Reportes de herramientas automáticas sin una forma demostrada de aprovecharlos.
+
+## El respaldo de la base
+
+El respaldo es una copia completa de la base en un archivo `.sql`. Trae los pendientes y los
+datos de acceso de todas las cuentas: los hashes de las contraseñas (Argon2id) y de los códigos
+de recuperación, los secretos TOTP cifrados con `CLAVE_TOTP` (la llave no va en el archivo) y las
+suscripciones push. No trae las sesiones.
+
+- Solo lo baja el rol admin. Un jefe o un miembro reciben 403, y sin sesión, 401.
+- Hay que confirmar la identidad otra vez: la contraseña y, si la cuenta tiene la verificación
+  en dos pasos activa, el código. Un intento fallido cuenta para el bloqueo de la cuenta, como al
+  iniciar sesión.
+- Cada descarga queda en la bitácora con quién la hizo, su tamaño y su número de filas, nunca con
+  su contenido. La respuesta lleva `Cache-Control: no-store`.
+- El archivo no va cifrado: quien lo tenga puede leer los pendientes y atacar los hashes sin
+  conexión. Se guarda como una contraseña y nunca se sube a un repositorio.
 
 ## Pruebas sobre la instalación en producción
 
