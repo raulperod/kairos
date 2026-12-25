@@ -149,7 +149,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
  * suplente lo dice la API (`cubierta_por_mi`), no el permiso de resolver. Sin el nombre de la
  * suplente, "Cubre a Laura".
  */
-function textoDeCobertura(cubreA: string, cubiertaPor: string | null, suplente: boolean): string {
+export function textoDeCobertura(cubreA: string, cubiertaPor: string | null, suplente: boolean): string {
   return !suplente && cubiertaPor ? `La cubre ${nombreDePila(cubiertaPor)}` : textoCubre(cubreA, null, false);
 }
 

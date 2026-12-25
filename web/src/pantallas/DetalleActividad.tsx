@@ -18,17 +18,32 @@ import { useSesion } from "../sesion/ProveedorSesion";
 import { DialogoEliminar } from "./detalle/DialogoEliminar";
 import { Historial } from "./detalle/Historial";
 import { SeccionPausas } from "./detalle/SeccionPausas";
-import { ID_OCURRENCIA, SinOcurrencia, TarjetaOcurrencia } from "./detalle/TarjetaOcurrencia";
+import { ID_OCURRENCIA, SinOcurrencia, TarjetaOcurrencia, textoDeCobertura } from "./detalle/TarjetaOcurrencia";
 import { useDetalle } from "./detalle/useDetalle";
 import { useAvisoDeLlegada } from "./Hoy";
 import { useMarcado } from "./useMarcado";
 import { claveDe } from "./useVistaHoy";
-import { nombreDeEquipo, nombresACargo, soloQuienMira } from "../componentes/aCargo";
+import { nombreDeEquipo, nombreDePila, nombresACargo, soloQuienMira } from "../componentes/aCargo";
 
 const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
 
 /** El cuadro abierto sobre la ocurrencia o la serie. */
 type Cuadro = "posponer" | "omitir" | "eliminar" | null;
+
+/**
+ * Quién cubre una próxima fecha, con la regla de la ocurrencia (`textoDeCobertura`): "La cubre
+ * Ana" para los demás y "Cubre a Diego" para la suplente. La titular es quien lleva sola la
+ * serie (solo esas tienen suplencias); `null` si nadie la cubre.
+ */
+function coberturaDeProxima(detalle: DetalleSerie, fecha: string): string | null {
+  const cubierta = detalle.proximas_cubiertas.find((c) => c.fecha === fecha);
+  if (!cubierta) return null;
+  const { a_cargo } = detalle.serie;
+  const titular = a_cargo.tipo === "personas" && a_cargo.personas.length === 1 ? a_cargo.personas[0].nombre : null;
+  if (titular) return textoDeCobertura(titular, cubierta.cubierta_por_nombre, cubierta.cubierta_por_mi);
+  if (cubierta.cubierta_por_mi) return "La cubres tú";
+  return cubierta.cubierta_por_nombre ? `La cubre ${nombreDePila(cubierta.cubierta_por_nombre)}` : null;
+}
 
 /**
  * `/actividad/:id[?fecha=]`: los datos de la actividad, la ocurrencia de `fecha` con sus
@@ -181,11 +196,15 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
             <p className="detalle__nota">{eliminada ? "Está eliminada: ya no tiene fechas próximas." : "No tiene fechas próximas."}</p>
           ) : (
             <ul className="previa__lista" aria-labelledby="detalle-proximas">
-              {detalle.proximas.map((proxima) => (
-                <li key={proxima}>
-                  <time dateTime={proxima}>{proxima.slice(0, 4) === fechaHoy.slice(0, 4) ? fechaTecleada(proxima) : fechaCorta(proxima)}</time>
-                </li>
-              ))}
+              {detalle.proximas.map((proxima) => {
+                const cubierta = coberturaDeProxima(detalle, proxima);
+                return (
+                  <li key={proxima}>
+                    <time dateTime={proxima}>{proxima.slice(0, 4) === fechaHoy.slice(0, 4) ? fechaTecleada(proxima) : fechaCorta(proxima)}</time>
+                    {cubierta && ` · ${cubierta}`}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
