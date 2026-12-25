@@ -15,7 +15,7 @@ import { type CampoBitacora, type FiltrosBitacora, GRUPOS, useEntradasBitacora, 
 /**
  * Administración › Bitácora (`/administracion/bitacora`, solo administración): quién entró, qué
  * cambió y cuándo. Filtros de periodo (los últimos 7 días por defecto), persona y tipo, en la
- * URL, con el atajo "Solo cambios" (todo menos las sesiones); las entradas por día, de la más reciente a la más antigua, de 50 en 50 con "Cargar más".
+ * URL, con el atajo "Solo cambios" (todo menos sesiones, consultas y descargas del respaldo); las entradas por día, de la más reciente a la más antigua, de 50 en 50 con "Cargar más".
  */
 export function Bitacora() {
   const f = useFiltrosBitacora();
@@ -42,7 +42,7 @@ export function Bitacora() {
           <Filtros filtros={f.filtros} cuentas={cuentas} errores={errores} alCambiar={f.cambiar} />
           <p className="bita-cuenta">
             {capital(periodoEnPalabras(f.filtros.desde, f.filtros.hasta, f.hoy))}
-            {f.filtros.grupo === "cambios" && ", sin sesiones"}, lo más reciente primero.
+            {f.filtros.grupo === "cambios" && ", sin sesiones, consultas ni respaldos"}, lo más reciente primero.
           </p>
           {carga.estado === "inactiva" || Object.keys(deApi).length > 0 ? (
             <div className="vacio bita-vacio">
@@ -190,7 +190,7 @@ function Filtros({ filtros, cuentas, errores, alCambiar }: PropsFiltros) {
           Solo cambios
         </button>
         <span className="bita-atajo__ayuda" id="bita-atajo-ayuda">
-          Todo menos las sesiones
+          Todo menos sesiones, consultas y respaldos
         </span>
       </div>
     </form>

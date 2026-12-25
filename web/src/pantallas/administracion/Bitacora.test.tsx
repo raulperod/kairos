@@ -234,13 +234,13 @@ describe("Bitácora", () => {
     });
     const atajo = await screen.findByRole("button", { name: "Solo cambios" });
     expect(atajo).toHaveAttribute("aria-pressed", "false");
-    expect(atajo).toHaveAccessibleDescription("Todo menos las sesiones");
+    expect(atajo).toHaveAccessibleDescription("Todo menos sesiones, consultas y respaldos");
     await usuario.click(atajo);
     await waitFor(() => expect(rutasBitacora(llamadas).at(-1)).toBe(aud([["grupo", "cambios"]]).slice(4)));
     expect(screen.getByRole("button", { name: "Solo cambios" })).toHaveAttribute("aria-pressed", "true");
     // Es el mismo filtro que «Todos los cambios» en Tipo.
     expect(screen.getByLabelText("Tipo")).toHaveValue("cambios");
-    expect(screen.getByText("Del miércoles 11 al martes 17 de noviembre, sin sesiones, lo más reciente primero.")).toBeInTheDocument();
+    expect(screen.getByText("Del miércoles 11 al martes 17 de noviembre, sin sesiones, consultas ni respaldos, lo más reciente primero.")).toBeInTheDocument();
     await usuario.selectOptions(screen.getByLabelText("Tipo"), "Sesiones");
     await waitFor(() => expect(rutasBitacora(llamadas).at(-1)).toBe(aud([["grupo", "sesiones"]]).slice(4)));
     expect(screen.getByRole("button", { name: "Solo cambios" })).toHaveAttribute("aria-pressed", "false");
