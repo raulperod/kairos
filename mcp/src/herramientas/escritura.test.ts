@@ -226,7 +226,49 @@ describe("completar_pendiente y reabrir_pendiente", () => {
     const r = await llamar(env, AMBOS, "completar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Hecho" });
     expect(llamadas).toEqual(["PUT /api/series/41/ocurrencias/2026-11-10"]);
     expect(cuerpos[0]).toEqual({ accion: "completar", comentario: "Hecho" });
-    expect(r.datos).toEqual({ actividad_id: 41, titulo: "Nueva", fecha: "2026-11-10", estado: "completada", prioridad: "media" });
+    expect(r.datos).toEqual({
+      actividad_id: 41, titulo: "Nueva", fecha: "2026-11-10", estado: "completada", prioridad: "media",
+      comentario_anterior: null,
+    });
+  });
+
+  it("completar con comentario: el resultado trae comentario_anterior (el reemplazado, o null)", async () => {
+    const { env } = entornoDePrueba({
+      "PUT /api/series/41/ocurrencias/2026-11-10": () =>
+        Response.json({ ...ITEM, comentario: "Hecho", comentario_anterior: "Viejo" }),
+    });
+    const r = await llamar(env, AMBOS, "completar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Hecho" });
+    expect(r.datos).toMatchObject({ actividad_id: 41, tiene_comentario: true, comentario_anterior: "Viejo" });
+    const sinPrevio = entornoDePrueba({
+      "PUT /api/series/41/ocurrencias/2026-11-10": () => Response.json({ ...ITEM, comentario: "Hecho", comentario_anterior: null }),
+    });
+    const r2 = await llamar(sinPrevio.env, AMBOS, "completar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: "Hecho" });
+    expect(r2.datos.comentario_anterior).toBeNull();
+  });
+
+  it.each(["", "   ", "\n\t"])("completar con comentario %j: no lo manda (no borra el que hay)", async (blanco) => {
+    const { env, cuerpos } = entornoDePrueba({
+      "PUT /api/series/41/ocurrencias/2026-11-10": () => Response.json({ ...ITEM, comentario: "Viejo" }),
+    });
+    const r = await llamar(env, AMBOS, "completar_pendiente", { actividad_id: 41, fecha: "2026-11-10", comentario: blanco });
+    expect(r.esError).toBe(false);
+    expect(cuerpos[0]).toEqual({ accion: "completar" });
+    expect(r.datos).not.toHaveProperty("comentario_anterior");
+  });
+
+  it("completar sin comentario: no lo manda y el resultado no trae comentario_anterior", async () => {
+    const { env, cuerpos } = entornoDePrueba({
+      "PUT /api/series/41/ocurrencias/2026-11-10": () => Response.json(ITEM),
+    });
+    const r = await llamar(env, AMBOS, "completar_pendiente", { actividad_id: 41, fecha: "2026-11-10" });
+    expect(cuerpos[0]).toEqual({ accion: "completar" });
+    expect(r.datos).not.toHaveProperty("comentario_anterior");
+  });
+
+  it("la descripción de completar_pendiente avisa que reemplaza el comentario y pide leerlo antes", () => {
+    const h = HERRAMIENTAS_ESCRITURA.find((x) => x.nombre === "completar_pendiente");
+    expect(h?.descripcion).toContain("si ya hay un comentario, lo reemplaza; léelo antes con detalle_pendiente");
+    expect(h?.descripcion).toContain("comentario_anterior");
   });
 
   it("reabrir: accion reabrir", async () => {
@@ -496,9 +538,9 @@ describe("posponer_pendiente, omitir_pendiente y comentar_pendiente", () => {
     "la descripción de %s avisa que en una del equipo aplica para todos y que `fecha` es la original",
     (nombre) => {
       const h = HERRAMIENTAS_ESCRITURA.find((x) => x.nombre === nombre);
-      expect(h?.descripcion).toMatch(/equipo/);
-      expect(h?.descripcion).toMatch(/para todos/);
-      expect(h?.descripcion).toMatch(/original/);
+      expect(h?.descripcion).toContain("En una actividad del equipo aplica para todos sus integrantes");
+      expect(h?.descripcion).toContain("`fecha` es siempre la fecha original de la ocurrencia");
+      expect(h?.descripcion).toContain("también si ya se pospuso");
     },
   );
 

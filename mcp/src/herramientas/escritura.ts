@@ -8,6 +8,7 @@ import type { Herramienta } from "../tipos";
 import {
   actividadId,
   comentario,
+  comentarioOpcional,
   definir,
   fecha,
   fechaNueva,
@@ -240,18 +241,28 @@ const completarPendiente = definir({
   titulo: "Completar pendiente",
   descripcion:
     "Marca como completada la ocurrencia de una fecha (en las que se repiten, solo esa), con un " +
-    "comentario opcional. Sirve para lo que el usuario tiene a cargo.",
+    "comentario opcional. Sirve para lo que el usuario tiene a cargo. Cada fecha tiene un solo " +
+    "comentario: si ya hay un comentario, lo reemplaza; léelo antes con detalle_pendiente. Con " +
+    "comentario, la respuesta trae `comentario_anterior` (el texto reemplazado, o null). Un " +
+    "comentario vacío se ignora y deja el que había.",
   tipo: "escritura",
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({
     actividad_id: actividadId,
     fecha: fecha.describe("Fecha de la ocurrencia (AAAA-MM-DD), la que dan las otras herramientas"),
-    comentario: comentario.optional(),
+    comentario: comentarioOpcional
+      .optional()
+      .describe("Comentario (hasta 1000 caracteres); reemplaza al que haya. Vacío se ignora"),
   }),
   async ejecutar(kairos, args) {
-    const cuerpo: Objeto = { accion: "completar", comentario: args.comentario };
-    const item = await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, cuerpo);
-    return compactarItem(item.cuerpo as Objeto);
+    // Vacío es como no mandarlo: nunca borra el comentario que hay.
+    const conComentario = args.comentario !== undefined && args.comentario !== "";
+    const cuerpo: Objeto = { accion: "completar" };
+    if (conComentario) cuerpo.comentario = args.comentario;
+    const item = (await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, cuerpo))
+      .cuerpo as Objeto;
+    if (!conComentario) return compactarItem(item);
+    return { ...compactarItem(item), comentario_anterior: anteriorDe(item) };
   },
 });
 
@@ -349,10 +360,14 @@ const comentarPendiente = definir({
     const cuerpo: Objeto = { accion: "comentar", comentario: args.comentario };
     const item = (await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, cuerpo))
       .cuerpo as Objeto;
-    const anterior = typeof item.comentario_anterior === "string" ? item.comentario_anterior : null;
-    return { ...compactarItem(item), comentario_anterior: anterior };
+    return { ...compactarItem(item), comentario_anterior: anteriorDe(item) };
   },
 });
+
+/** El `comentario_anterior` que devuelve Kairos al reemplazar un comentario: el texto, o null. */
+function anteriorDe(item: Objeto): string | null {
+  return typeof item.comentario_anterior === "string" ? item.comentario_anterior : null;
+}
 
 export const HERRAMIENTAS_ESCRITURA: Herramienta[] = [
   crearPendiente,

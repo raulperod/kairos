@@ -55,6 +55,15 @@ export const comentario = z
   .min(1, "Escribe el comentario; desde la IA no se puede borrar")
   .max(1000, "El comentario no puede tener más de 1000 caracteres");
 
+/**
+ * El comentario opcional de completar: recortado, hasta 1000 caracteres. Vacío o puros espacios
+ * es como no mandarlo (las IA suelen mandar `""` en un campo opcional): no borra el que hay.
+ */
+export const comentarioOpcional = z
+  .string()
+  .trim()
+  .max(1000, "El comentario no puede tener más de 1000 caracteres");
+
 /** Recortado, de 1 a 500 caracteres (`MOTIVO_MAXIMO` de `cuerpo_ocurrencia.rs`). */
 export const motivo = z
   .string()
