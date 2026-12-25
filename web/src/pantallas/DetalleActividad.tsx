@@ -23,7 +23,7 @@ import { useDetalle } from "./detalle/useDetalle";
 import { useAvisoDeLlegada } from "./Hoy";
 import { useMarcado } from "./useMarcado";
 import { claveDe } from "./useVistaHoy";
-import { nombreDeEquipo, nombreDePila, nombresACargo, soloQuienMira } from "../componentes/aCargo";
+import { nombreDeEquipo, nombresACargo, soloQuienMira } from "../componentes/aCargo";
 
 const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
 
@@ -32,17 +32,13 @@ type Cuadro = "posponer" | "omitir" | "eliminar" | null;
 
 /**
  * Quién cubre una próxima fecha, con la regla de la ocurrencia (`textoDeCobertura`): "La cubre
- * Ana" para los demás y "Cubre a Diego" para la suplente. La titular es quien lleva sola la
- * serie (solo esas tienen suplencias); `null` si nadie la cubre.
+ * Ana" para los demás y "Cubre a Diego" para la suplente. `null` si nadie la cubre o si la API no
+ * sabe de quién es (`cubre_a` nulo: la cuenta de la titular ya no existe).
  */
 function coberturaDeProxima(detalle: DetalleSerie, fecha: string): string | null {
   const cubierta = detalle.proximas_cubiertas.find((c) => c.fecha === fecha);
-  if (!cubierta) return null;
-  const { a_cargo } = detalle.serie;
-  const titular = a_cargo.tipo === "personas" && a_cargo.personas.length === 1 ? a_cargo.personas[0].nombre : null;
-  if (titular) return textoDeCobertura(titular, cubierta.cubierta_por_nombre, cubierta.cubierta_por_mi);
-  if (cubierta.cubierta_por_mi) return "La cubres tú";
-  return cubierta.cubierta_por_nombre ? `La cubre ${nombreDePila(cubierta.cubierta_por_nombre)}` : null;
+  if (!cubierta?.cubre_a) return null;
+  return textoDeCobertura(cubierta.cubre_a, cubierta.cubierta_por_nombre, cubierta.cubierta_por_mi);
 }
 
 /**

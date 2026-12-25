@@ -110,6 +110,20 @@ describe("DetalleActividad", () => {
       expect(within(proximas).getAllByRole("listitem").map((li) => li.textContent)).toStrictEqual(["jue 12 nov · Cubre a Diego", "lun 16 nov"]);
     });
 
+    it("la titular sale de `cubre_a`, no de quién lleva la serie", async () => {
+      await abrir(
+        ok(
+          detalleSerie({
+            serie: serieDetalle({ a_cargo: aCargoDelEquipo(1, "Operaciones") }),
+            proximas: ["2026-11-12"],
+            proximas_cubiertas: [{ fecha: "2026-11-12", cubre_a: "Diego Robles", cubierta_por_nombre: "Ana López", cubierta_por_mi: true }],
+          }),
+        ),
+      );
+      const proximas = await screen.findByRole("list", { name: "Próximas fechas" });
+      expect(within(proximas).getAllByRole("listitem").map((li) => li.textContent)).toStrictEqual(["jue 12 nov · Cubre a Diego"]);
+    });
+
     it("sin el nombre de la suplente dice «Cubre a Diego»", async () => {
       await abrir(
         ok(detalleSerie({ serie: deDiego, proximas: ["2026-11-12"], proximas_cubiertas: [{ fecha: "2026-11-12", cubre_a: "Diego Robles", cubierta_por_nombre: null, cubierta_por_mi: false }] })),
