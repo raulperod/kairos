@@ -184,6 +184,10 @@ describe("navegación", () => {
   });
 
   it("un administrador abre /administracion/bitacora: encabezado y enlace de vuelta a Administración", async () => {
+    // La bitácora se carga con `lazy`: la primera vez, Vite transforma el módulo y sus
+    // dependencias, y con toda la suite corriendo eso puede pasar del segundo de `findBy`. Se
+    // carga antes, para que la prueba mida la ruta y no la velocidad del transformador.
+    await import("./pantallas/administracion/Bitacora");
     simularApi({ "GET /api/yo": { estado: 200, cuerpo: { ...YO, rol: "admin" } } });
     renderizarApp("/administracion/bitacora");
     expect(await screen.findByRole("heading", { level: 1, name: "Bitácora" })).toBeInTheDocument();
