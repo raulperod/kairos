@@ -219,7 +219,7 @@ Radios de 2, 4 y 6 px. Los separadores tienen pestaña con esquinas superiores r
 
 ### Buttons
 
-Primario en tinta impresa, secundario en tarjeta alzada con borde de campo, de texto en tinta impresa sobre fondo transparente. Altura mínima de 44 px. Deshabilitado sobre `campo` con `tinta-apagada`.
+Primario en tinta impresa, secundario en tarjeta alzada con borde de campo, de texto en tinta impresa sobre fondo transparente. Altura mínima de 44 px. Deshabilitado sobre `campo` con `tinta-apagada`. **Ocupado** no es deshabilitado: lleva `aria-busy` y `aria-disabled` (nunca `disabled`), conserva el foco y su color (el secundario se hunde en `campo`), muestra el giro junto al texto ("Guardando…") e ignora el clic y el envío.
 
 ### Inputs / Fields
 
@@ -269,7 +269,7 @@ Franja en `tarjeta` con regla inferior, entre la barra y el contenido, solo para
 El diálogo de producción (`dialogo`). Posponer: la actividad en una cajita, "Nueva fecha" (mañana por defecto, de hoy a un año) y "Motivo" obligatorio; sin motivo, el botón no se habilita. Omitir: igual, solo con motivo. Eliminar: dice qué pasará según haya historial o no; la administración ve además "Borrar también el historial", sin marcar. Ningún botón destructivo se pinta de rojo.
 
 ### Formulario ampliado (fase 2)
-Responsable (lista; solo si se puede asignar), Categoría (lista con la señal de la elegida dentro del control), Prioridad (tres opciones con barras y palabra; la elegida en tinta de acción) y Subtareas (número tecleado, campo, subir, bajar y quitar; en celular los botones bajan bajo el campo; "3 de 20"). Editar pregunta antes "Toda la actividad" o "Desde una fecha en adelante" con dos opciones grandes. Con algo capturado sin guardar, salir por la barra, "Atrás" o un enlace abre el cuadro "¿Salir sin guardar?" ("Seguir aquí" con el foco, secundario; "Salir sin guardar", primario; Escape y el velo se quedan), y cerrar o recargar la pestaña lo advierte el navegador. "Cancelar" y guardar con éxito salen sin preguntar.
+Responsable (lista; solo si se puede asignar), Categoría (lista con la señal de la elegida dentro del control), Prioridad (tres opciones con barras y palabra; la elegida en tinta de acción) y Subtareas (número tecleado, campo, subir, bajar y quitar; en celular los botones bajan bajo el campo; "3 de 20"). Editar pregunta antes "Toda la actividad" o "Desde una fecha en adelante" con dos opciones grandes. Con algo capturado sin guardar, salir por la barra, "Atrás", un enlace o **"Cancelar"** abre el cuadro "¿Salir sin guardar?" ("Seguir aquí" con el foco, secundario; "Salir sin guardar", primario; Escape y el velo se quedan), y cerrar o recargar la pestaña lo advierte el navegador. Guardar con éxito sale sin preguntar. La prioridad y los días de la semana elegidos llevan marco por dentro sobre el tinte.
 
 ### Detalle (fase 2)
 
@@ -291,6 +291,10 @@ Lista con señal, nombre y nombre del color. El color se elige entre ocho opcion
 
 Tinte de tinta impresa, icono de información, texto en tinta. Lleva el aviso de datos sensibles en los formularios. (Fase 3.) También el aviso "Se muestran las 500 más recientes de N" y el de que texto y estado no cambian las estadísticas: informan, no alarman, así que nunca van en ámbar.
 
+### Aviso con acciones
+
+Lo que acaba de pasar, en una nota a la vista, sin autocierre: se queda hasta que se cierra o lo reemplaza otro. Hasta dos acciones de texto y el botón de cerrar. Al posponer en Hoy: "«título» pospuesta al …" con **Deshacer** y **Ver**. En Hoy y en el calendario flota al pie (sobre la barra en celular); en Administración, uno por sección.
+
 ### Filtros de seguimiento (fase 3)
 
 Hoja en `tarjeta` con regla y radio l, arriba de las pestañas Historial y Estadísticas (como el periodo del calendario va arriba de Día, Semana y Mes), porque valen para las dos y para las descargas. "Buscar" siempre a la vista (lupa dentro del campo, hasta 100 caracteres). Periodo con atajos (Últimos 30 días, Esta semana, Este mes, Mes pasado, Este año) como botones de 44 px con `aria-pressed`, el elegido con marco interior sobre `impresa-tinte` (The Ring Not Frame Rule), y "Desde"/"Hasta" con la fecha en mono; Categoría (Todas, cada una, Sin categoría) y Estado (Todos y los ocho). En celular, periodo, categoría y estado se pliegan tras "Periodo y filtros" (con cuántos hay puestos en una cajita tecleada) y debajo queda el resumen en texto: "Este año · todas las categorías · todos los estados". En escritorio todo a la vista. Error de rango en el campo "Hasta". "Quitar filtros" como botón de texto.
@@ -309,7 +313,7 @@ Lista agrupada por fecha efectiva, de lo más reciente a lo más antiguo, dentro
 
 ### Entrada de bitácora (fase 3)
 
-Renglón de tres columnas: hora tecleada al margen (52 px; 64 en escritorio), icono del tipo (llave: sesión; persona: cuenta; tarjeta: actividad; calendario, posponer u omitir: fecha de actividad; etiqueta: categoría) y la frase. Quien actúa va en negrita; lo que se menciona va por su nombre de hoy entre « » ("creó la categoría «Redes» del equipo «Equipo Soporte»"), y lo que ya no existe vuelve a "n.º 7" sin romper la frase. La actividad es enlace solo si existe y el enlace cubre únicamente su título ("editó la actividad «[Verificar respaldo]»"); las fechas de actividad dicen primero qué y después cuándo ("completó «Revisar alertas» del 1 dic"). Las fechas van en mono; un dato de más ("Papel: jefe de equipo. Equipo «Sistemas».") va debajo en `dato`. Entrada rechazada y cuenta bloqueada: icono en tinta plena y la primera palabra en negrita, **sin subrayado** (el subrayado es de los enlaces) y sin rojo (no es un error de la aplicación). Arriba, junto a los filtros, el atajo **"Solo cambios"** con la forma de los atajos del periodo de Seguimiento (botón de 44 px con `aria-pressed`; elegido, marco interior sobre `impresa-tinte` y la palomita) y, al lado, la ayuda "Todo menos sesiones, consultas y respaldos" enlazada con `aria-describedby`. Es el mismo filtro que la opción "Todos los cambios" del select Tipo (`grupo=cambios`, un solo parámetro de la URL; elegir otro tipo lo apaga) y la frase de arriba añade ", sin sesiones, consultas ni respaldos". Maqueta aprobada en `docs/maqueta/critica-2-lenguaje/`. Agrupadas por día con una regla fuerte bajo la cabeza; al final, "Cargar más" centrado con cuántas se ven.
+Renglón de tres columnas: hora tecleada al margen (52 px; 64 en escritorio), icono del tipo (llave: sesión; persona: cuenta; tarjeta: actividad; calendario, posponer u omitir: fecha de actividad; etiqueta: categoría) y la frase. Quien actúa va en negrita; lo que se menciona va por su nombre de hoy entre « » ("creó la categoría «Redes» del equipo «Equipo Soporte»"), y lo que ya no existe vuelve a "n.º 7" sin romper la frase. La actividad es enlace solo si existe y el enlace cubre únicamente su título ("editó la actividad «[Verificar respaldo]»"); las fechas de actividad dicen primero qué y después cuándo ("completó «Revisar alertas» del 1 dic"). Las fechas van en mono; un dato de más ("Papel: jefe de equipo. Equipo «Sistemas».") va debajo en `dato`. Entrada rechazada y cuenta bloqueada: icono en tinta plena y la primera palabra en negrita, **sin subrayado** (el subrayado es de los enlaces) y sin rojo (no es un error de la aplicación). Arriba, junto a los filtros, el atajo **"Solo cambios"** con la forma de los atajos del periodo de Seguimiento (botón de 44 px con `aria-pressed`; elegido, marco interior sobre `impresa-tinte` y la palomita) y, al lado, la ayuda "Todo menos sesiones, consultas y respaldos" enlazada con `aria-describedby`. Es el mismo filtro que la opción "Todos los cambios" del select Tipo (`grupo=cambios`, un solo parámetro de la URL; elegir otro tipo lo apaga) y la frase de arriba añade ", sin sesiones, consultas ni respaldos". Maqueta aprobada en `docs/maqueta/critica-2-lenguaje/`. Agrupadas por día con una regla fuerte bajo la cabeza; al final, "Cargar más" centrado con cuántas se ven. En celular, periodo, persona y tipo se pliegan tras "Periodo y filtros" (con el resumen en texto debajo), y el periodo tiene atajos con la forma de los de Seguimiento.
 
 ### Muestra del PDF (fase 3)
 
@@ -320,7 +324,7 @@ Carta vertical, márgenes de 0.6 in, Helvetica, tinta oscura sobre blanco. Cabec
 Para encender o apagar un aviso. Una **pestaña que se corre** (no una píldora): pista de 48 × 26 px con radio m y pestaña cuadrada de 18 px con radio s. Encendido: pista en tinta impresa y la pestaña clara a la derecha, con su palomita en tinta impresa. Apagado: pista hundida (`campo`) con borde `campo-borde` y la pestaña en `tinta-3` a la izquierda, sin palomita. Posición, palomita y relleno dicen el estado; el color solo lo refuerza. Es un `input type="checkbox"` con `role="switch"`, nombrado por el renglón que lo lleva, con área táctil de 44 px; foco con el anillo exterior de siempre. En alto contraste: borde `CanvasText`, encendido sobre `Highlight`.
 
 ### Mi cuenta (crítica del 2026-11-27)
-Maqueta aprobada en `docs/maqueta/critica-1/`. Arriba, "Tus datos" una sola vez (nombre, correo en mono, papel) y, por debajo de 1 280 px, el tema y "Cerrar sesión" junto a ellos (y Administración por debajo de 336 px); en escritorio están en la barra. Después, solo en celular, tres saltos a anclas ("Avisos · Seguridad · Sesiones") con la forma de los atajos de minutos y 44 px de alto. Luego "Avisos" (con "Pruebas" plegadas en un `details`: título, una línea que dice para qué son y la flecha que gira), "Seguridad" (un solo título con dos subsecciones en `dato` fuerte y tinta 2, separadas por una regla punteada: "Verificación en dos pasos" y "Contraseña", esta plegada tras "Cambiar contraseña", que abre los campos con el foco en el primero; "Cancelar" o el éxito la pliegan y el foco vuelve al botón) y "Tus sesiones".
+Maqueta aprobada en `docs/maqueta/critica-1/`. Arriba, "Tus datos" una sola vez (nombre, correo en mono, papel) y, por debajo de 1 280 px, el tema y "Cerrar sesión" junto a ellos (y Administración por debajo de 336 px); en escritorio están en la barra. El tema se elige con palabras en una lista: "Como el sistema", "Claro" u "Oscuro". Después, solo por debajo de 48 rem, cinco saltos a anclas ("Avisos · Ausencias · Seguridad · Sesiones · Apps conectadas"; el segundo lleva a "Mis ausencias") con la forma de los atajos de minutos y 44 px de alto. Luego "Avisos" (con "Pruebas" plegadas en un `details`: título, una línea que dice para qué son y la flecha que gira), "Seguridad" (un solo título con dos subsecciones en `dato` fuerte y tinta 2, separadas por una regla punteada: "Verificación en dos pasos" y "Contraseña", esta plegada tras "Cambiar contraseña", que abre los campos con el foco en el primero; "Cancelar" o el éxito la pliegan y el foco vuelve al botón) y "Tus sesiones".
 
 ### Apps conectadas y "Conectar una IA" (MCP, 1.8)
 
@@ -328,14 +332,14 @@ Maqueta aprobada en `docs/maqueta/critica-1/`. Arriba, "Tus datos" una sola vez 
 
 ### Administración (crítica 2)
 
-Maqueta aprobada en `docs/maqueta/critica-2-orden/`. Arriba, para la administración, los saltos "Cuentas · Equipos · Categorías" con la forma de los de Mi cuenta (44 px de alto) y, en el mismo renglón pero fuera del `nav` "En esta página", el acceso a la **Bitácora**: la misma forma, con el icono del documento y la flecha a la derecha, porque lleva a otra página. A diferencia de Mi cuenta, los saltos se quedan también en escritorio: la página no cabe y ahí vive el acceso a la Bitácora. A 375 px la Bitácora baja a un segundo renglón. Luego, en este orden, Cuentas, Equipos y Categorías.
+Maqueta aprobada en `docs/maqueta/critica-2-orden/`. Arriba, para la administración, cinco saltos, "Cuentas · Equipos · Ausencias · Categorías · Respaldo", con la forma de los de Mi cuenta (44 px de alto) y, en el mismo renglón pero fuera del `nav` "En esta página", el acceso a la **Bitácora**: la misma forma, con el icono del documento y la flecha a la derecha, porque lleva a otra página. A diferencia de Mi cuenta, los saltos se quedan también en escritorio: la página no cabe y ahí vive el acceso a la Bitácora. A 375 px la Bitácora baja a un segundo renglón. Luego, en este orden, Cuentas, Equipos, Ausencias, Categorías y Respaldo. Cada sección dice lo que acaba de pasar a la vista, con su propio aviso (ver Aviso con acciones), y admite **un solo formulario en línea abierto**: Escape equivale a "Cancelar" y, si hay cambios, abrir otro pregunta "¿Salir sin guardar?".
 
 - **Cuentas:** agrupadas con el subtítulo de Mi cuenta (`dato` fuerte, tinta 2): "Administración" (las cuentas sin equipo) primero y luego cada equipo por nombre; un equipo sin cuentas no forma grupo. Cada cuenta: nombre (con "(tú)" en la propia) y correo en mono en una línea (a 375 px el correo baja), el papel debajo, y "Editar" arriba a la derecha, sin renglón propio. El equipo lo dice el grupo.
 - **Etiquetas solo de excepción:** "Inactiva" (punteada, con el nombre en tinta 3), "Debe cambiar contraseña", "Sin verificación en dos pasos" y "Bloqueada" (con candado). Una cuenta normal no lleva ninguna.
 - **Equipos:** lista compacta; "Cambiar nombre" siempre en el renglón del nombre: un nombre largo se parte, el botón no baja.
 - **Categorías:** el selector arranca en el primer equipo que tiene categorías (si ninguno tiene, en el primero).
 
-La jefa ve solo sus Categorías, sin saltos ni Bitácora.
+La jefa ve solo las Ausencias y las Categorías de su equipo, sin saltos ni Bitácora.
 
 ### Avisos en Mi cuenta (fase 4)
 
@@ -352,6 +356,36 @@ El marco lo pone el sistema operativo; Kairos decide el texto y el icono (la K s
 ### Correo de aviso (fase 4)
 
 Seis correos (`docs/maqueta/fase-4/correos/`): resumen del día, nueva asignación, semanal de un equipo, semanal de la administración, previo y prueba. HTML apto para correo: tablas y estilos en línea, 600 px como máximo, sin imágenes ni SVG (Gmail quita el SVG y la especificación no admite imágenes externas), así que la marca es la palabra **Kairos** en tinta impresa, 22 px, negrita; a la derecha la fecha tecleada. Fondo de charola, hoja en `tarjeta` con regla y radio l. Abre con la frase de resumen (22 px, cifras en negrita, como en Hoy). Los grupos son **separadores con pestaña** que llevan tiras en `tarjeta-alzada`, con la hora o "desde vie 13" tecleada al margen (ámbar solo en Atrasadas). En el semanal, por persona de peor a mejor con la barra de cumplimiento (lo lleno es el porcentaje, en tinta de sello; en celular se quita y quedan cifra y palabra) y "Necesitan atención". Un solo botón primario. Pie en `dato`: por qué le llega y "Cambiar mis avisos". Los colores de los tokens se escriben en hexadecimal y las reglas `rgba` se aplanan sobre la tarjeta (`regla` #d2d9d5, `regla-suave` #e1e6e3, `regla-fuerte` #b3bdb9), porque varios clientes no leen variables ni `rgba`. Declaran solo tema claro. Cada uno lleva su versión de texto plano. Nunca llevan descripción, comentario, motivo, notas ni subtareas.
+
+## Kit
+
+El catálogo vivo de lo anterior, con los componentes reales de la aplicación y sus estados: `npm --prefix web run dev` y abrir `/kit.html` (solo desarrollo; el build no lo incluye). Su código está en `web/src/kit/`, y `coherencia.test.ts` falla si un CSS escribe una duración, una curva o un color fuera de `tokens.css`, si una pantalla copia el marcado de una pieza o si `tokens.css` difiere de la maqueta.
+
+| Pieza (`web/src/componentes/`) | Cuándo usarla |
+| --- | --- |
+| `Boton` | Toda acción: primario la principal, secundario las demás, texto las de una fila y "Cancelar". Mientras trabaja, `ocupado`. Si navega, un `Link` con las clases `boton`. |
+| `BotonIcono` | Una acción que se entiende por su icono; `nombre` obligatorio. |
+| `Campo`, `CampoArea`, `CampoSeleccion` | Toda entrada, con su ayuda y su error. |
+| `Casilla` | Marcar algo hecho o una opción que se guarda con el formulario. |
+| `Interruptor` | Encender o apagar algo que se guarda al momento. |
+| `Glifo`, `Icono` | El estado donde no cabe la palabra; el dibujo que acompaña un texto. |
+| `Jinete`, `DatoCategoria` | La categoría en una fila. |
+| `Nota` | Informar sin alarmar, o decir junto a lo hecho que salió bien (icono de palomita). |
+| `Alerta` | Falló un formulario o una acción de la pantalla. |
+| `AvisoAccion` | Lo que acaba de pasar en una lista, con Deshacer o Ver. |
+| `Fallo`, `Vacio`, `Cargando` (`EstadoVista`) | No se pudo cargar; no hay nada; se está cargando. Hoy, calendario, detalle y Seguimiento usan esqueleto con su forma. |
+| `Giro` | El único indicador de "en curso", siempre junto al texto que dice qué pasa. |
+| `Dialogo` (`useConfirmacion`), `DialogoDescartar`, `Modal` | Confirmar algo delicado; antes de perder lo escrito; un cuadro propio. |
+| `FilaActividad` | Una actividad en una lista. |
+| `InterruptorTema` | El tema: botón en las barras, lista con palabras en Mi cuenta. |
+
+Sin componente, por clase: `.separador` con su pestaña, `.hoja` y `.hoja__tarjeta`, `.seccion__titulo` y `.seccion__subtitulo`, `.formulario__acciones`, `.alta` (formulario en línea), `.lista` y `.lista__fila` con `.fila-acciones`, `.etiqueta` y `.error-en-linea` (el error de una acción, junto a ella).
+
+### Movimiento
+
+Toda duración y curva sale de `tokens.css`. Se desplaza o cambia de tamaño con `--d-rapida` (120 ms, al pulsar), `--d-media` (200 ms, entradas) y `--d-salida` (100 ms, lo que se cierra o apaga); esas tres y `--d-pulso` (esqueleto) valen 0 con movimiento reducido. El color (`--d-color`) y los fundidos (`--d-fundido`) se quedan. Lo que entra o responde usa `--curva-salida`; lo que ya está en pantalla y se mueve, `--curva-mover`. El giro da una vuelta en `--d-giro` y se queda quieto con movimiento reducido. `--espera-lenta` (400 ms) es lo que se aguarda antes de mostrar "Guardando" o un esqueleto.
+
+**La regla del sello.** El sello "HECHA" cae y asienta, sin rebote, `--retraso-sello` después de la casilla, y solo en la fila que se marcó a la vista: la que ya llegó hecha se pinta quieta. Marcado con el teclado aparece sin animación y, con movimiento reducido, solo funde.
 
 ## Do's and Don'ts
 

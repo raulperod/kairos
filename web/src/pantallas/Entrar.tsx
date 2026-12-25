@@ -3,11 +3,11 @@ import { aErrorApi } from "../api/cliente";
 import { Alerta } from "../componentes/Alerta";
 import { Boton } from "../componentes/Boton";
 import { Campo } from "../componentes/Campo";
-import { Icono } from "../componentes/Icono";
 import { MarcoAcceso } from "../componentes/MarcoAcceso";
 import { useErroresDeCampo } from "../componentes/useErroresDeCampo";
 import { useFoco } from "../componentes/useFoco";
 import { useSesion } from "../sesion/ProveedorSesion";
+import { Casilla } from "../componentes/Casilla";
 
 type NombreCampo = "correo" | "contrasena" | "codigo";
 type Errores = Partial<Record<NombreCampo, string>>;
@@ -168,19 +168,14 @@ export function Entrar() {
         />
         <Campo {...campo("contrasena", contrasena, setContrasena)} etiqueta="Contraseña" type="password" mostrable autoComplete="current-password" />
         <div className="opcion">
-          <span className="casilla casilla--opcion">
-            <input
-              id="entrar-confiar"
-              className="casilla__control"
-              type="checkbox"
-              checked={confiar}
-              aria-describedby="entrar-confiar-ayuda"
-              onChange={(e) => setConfiar(e.target.checked)}
-            />
-            <span className="casilla__caja">
-              <Icono nombre="check" />
-            </span>
-          </span>
+          <Casilla
+            como="span"
+            clase="casilla--opcion"
+            id="entrar-confiar"
+            checked={confiar}
+            aria-describedby="entrar-confiar-ayuda"
+            onChange={(e) => setConfiar(e.target.checked)}
+          />
           <div className="opcion__texto">
             <label htmlFor="entrar-confiar">Confiar en este navegador durante 7 días</label>
             <p className="campo__ayuda" id="entrar-confiar-ayuda">

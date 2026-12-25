@@ -27,6 +27,7 @@ import { fechaLegible } from "./detalle/fechasEnTexto";
 import { useAvisoDeLlegada } from "./Hoy";
 import { cierraElCuadro, useMarcado } from "./useMarcado";
 import { claveDe } from "./useVistaHoy";
+import { Alerta } from "../componentes/Alerta";
 
 /** El foco del título del periodo (cuando la fila que lo tenía se fue del periodo). */
 const ENCABEZADO = "encabezado";
@@ -248,13 +249,14 @@ export function Calendario() {
         {cal.estado === "cargando" ? "Cargando el calendario…" : marcado.anuncio}
       </p>
       {sueltos.map(([clave, texto]) => (
-        <p key={clave} className="alerta alerta--suelta cal-alerta">
-          <Icono nombre="alerta" />
-          <span className="alerta__titulo">{titulos.has(clave) ? `${titulos.get(clave)}: ${texto}` : texto}</span>
-          <button type="button" className="boton-icono" aria-label="Cerrar el aviso de fallo" onClick={limpiarMensajes}>
-            <Icono nombre="quitar" />
-          </button>
-        </p>
+        <Alerta
+          key={clave}
+          id={`cal-alerta-${clave}`}
+          suelta
+          clase="cal-alerta"
+          titulo={titulos.has(clave) ? `${titulos.get(clave)}: ${texto}` : texto}
+          cerrar={{ nombre: "Cerrar el aviso de fallo", alCerrar: limpiarMensajes }}
+        />
       ))}
       <nav className="pestanas" aria-label="Vista del calendario">
         {VISTAS.map((v) => (

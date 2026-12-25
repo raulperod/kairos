@@ -5,6 +5,7 @@ import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { Icono } from "../../componentes/Icono";
 import { Modal } from "../../componentes/Modal";
+import { Casilla } from "../../componentes/Casilla";
 
 interface Props {
   serieId: number;
@@ -74,20 +75,15 @@ export function DialogoEliminar({ serieId, titulo, conHistorial, puedeBorrarHist
       )}
       {conCasilla && (
         <div className="opcion">
-          <span className="casilla casilla--opcion">
-            <input
-              id={`${id}-borrar`}
-              className="casilla__control"
-              type="checkbox"
-              checked={borrarHistorial}
-              disabled={enviando}
-              aria-describedby={`${id}-borrar-ayuda`}
-              onChange={(e) => setBorrarHistorial(e.target.checked)}
-            />
-            <span className="casilla__caja">
-              <Icono nombre="check" />
-            </span>
-          </span>
+          <Casilla
+            como="span"
+            clase="casilla--opcion"
+            id={`${id}-borrar`}
+            checked={borrarHistorial}
+            disabled={enviando}
+            aria-describedby={`${id}-borrar-ayuda`}
+            onChange={(e) => setBorrarHistorial(e.target.checked)}
+          />
           <div className="opcion__texto">
             <label htmlFor={`${id}-borrar`}>Borrar también el historial</label>
             <p className="campo__ayuda" id={`${id}-borrar-ayuda`}>

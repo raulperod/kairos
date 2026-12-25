@@ -189,22 +189,6 @@
   overflow-wrap: anywhere;
 }
 
-/* El fallo de una acción, junto a ella, con icono y palabra; mismo trazo que el aviso de una
-   fila de Hoy. */
-.error-en-linea {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--e-1);
-  font-size: var(--t-dato);
-  font-weight: var(--peso-medio);
-  line-height: var(--interlinea-fila);
-  color: var(--peligro);
-}
-
-.error-en-linea .icono {
-  margin-top: var(--borde);
-}
-
 /* ---------- La ocurrencia de la fecha: la tarjeta sacada de la charola ---------- */
 
 .ocurrencia {

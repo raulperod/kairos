@@ -1,5 +1,6 @@
 import type { Subtarea } from "../api/actividades";
 import { Icono } from "./Icono";
+import { Casilla } from "./Casilla";
 
 /** El avance ("2 de 4"): un botón que despliega u oculta la lista dentro de la tira. */
 export function AvanceSubtareas({ subtareas, idLista, abierta, alAlternar }: { subtareas: Subtarea[]; idLista: string; abierta: boolean; alAlternar(): void }) {
@@ -36,21 +37,14 @@ export function ListaSubtareas({ id, subtareas, soloLectura, guardando, alMarcar
         const idTexto = `${id}-${s.id}`;
         return (
           <li key={s.id} className="subtareas__fila">
-            <label className="casilla">
-              <input
-                id={`${idTexto}-casilla`}
-                className="casilla__control"
-                type="checkbox"
-                checked={s.hecha}
-                disabled={soloLectura}
-                aria-labelledby={idTexto}
-                aria-disabled={guardando || undefined}
-                onChange={(e) => !guardando && alMarcar(s.id, e.target.checked)}
-              />
-              <span className="casilla__caja">
-                <Icono nombre="check" />
-              </span>
-            </label>
+            <Casilla
+              id={`${idTexto}-casilla`}
+              checked={s.hecha}
+              disabled={soloLectura}
+              aria-labelledby={idTexto}
+              aria-disabled={guardando || undefined}
+              onChange={(e) => !guardando && alMarcar(s.id, e.target.checked)}
+            />
             <label className="subtareas__texto" id={idTexto} htmlFor={`${idTexto}-casilla`}>
               {s.titulo}
             </label>

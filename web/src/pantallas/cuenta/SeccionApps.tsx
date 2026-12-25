@@ -4,7 +4,7 @@ import { type ConexionApp, enLaOficina, listarConexiones, nombreDePermisos, revo
 import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { useConfirmacion } from "../../componentes/Dialogo";
-import { Cargando, Fallo } from "../../componentes/EstadoVista";
+import { Cargando, Fallo, Vacio } from "../../componentes/EstadoVista";
 import { Nota } from "../../componentes/Nota";
 import { useFoco } from "../../componentes/useFoco";
 import { ConectarIa } from "./ConectarIa";
@@ -93,7 +93,7 @@ export function SeccionApps({ urlMcp, conEquipo = false, anunciar }: { urlMcp?: 
 
   return (
     <section className="formulario__grupo cuenta__seccion" id={ANCLA_APPS} aria-labelledby="cuenta-apps-titulo">
-      <h2 className="formulario__titulo" id="cuenta-apps-titulo" ref={refs("titulo")} tabIndex={-1}>
+      <h2 className="seccion__titulo" id="cuenta-apps-titulo" ref={refs("titulo")} tabIndex={-1}>
         Apps conectadas
       </h2>
       <p className="cuenta__explicacion">
@@ -121,7 +121,7 @@ export function SeccionApps({ urlMcp, conEquipo = false, anunciar }: { urlMcp?: 
         </div>
       )}
 
-      {apps !== null && apps.length === 0 && <p className="vacio-seccion">Ninguna IA conectada todavía.{urlMcp && " Abajo dice cómo conectar una."}</p>}
+      {apps !== null && apps.length === 0 && <Vacio plano titulo="Ninguna IA conectada todavía." texto={urlMcp ? "Abajo dice cómo conectar una." : undefined} />}
 
       {apps !== null && apps.length > 0 && (
         <ul className="lista" aria-label="Tus apps conectadas">

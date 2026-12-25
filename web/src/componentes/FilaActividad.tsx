@@ -12,6 +12,7 @@ import { useRetrasado } from "./useRetrasado";
 import { useEstadoHaciaDetalle } from "./volver";
 import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "./aCargo";
 import { DatoACargo, FichaSoloLectura, hechaPor, PorQuien } from "./QuienLaLleva";
+import { Casilla } from "./Casilla";
 
 const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
 
@@ -221,23 +222,16 @@ export function FilaActividad(props: Props) {
           </span>
         </span>
       ) : (
-        <label className="casilla">
-          <input
-            ref={refFoco as Ref<HTMLInputElement>}
-            className="casilla__control"
-            type="checkbox"
-            checked={hecha}
-            aria-labelledby={`${idTitulo} ${idRegistro}`}
-            aria-describedby={[salda && idSalda, mensaje && idMensaje].filter(Boolean).join(" ") || undefined}
-            aria-disabled={guardando || undefined}
-            // Mientras guarda no se deshabilita (el foco se perdería): se ignora el cambio.
-            onChange={(e) => !guardando && alAlternar(e.target.checked)}
-          />
-          <span className="casilla__caja">
-            <Icono nombre="check" />
-          </span>
-          <span className="casilla__giro" aria-hidden="true" />
-        </label>
+        <Casilla
+          conGiro
+          ref={refFoco as Ref<HTMLInputElement>}
+          checked={hecha}
+          aria-labelledby={`${idTitulo} ${idRegistro}`}
+          aria-describedby={[salda && idSalda, mensaje && idMensaje].filter(Boolean).join(" ") || undefined}
+          aria-disabled={guardando || undefined}
+          // Mientras guarda no se deshabilita (el foco se perdería): se ignora el cambio.
+          onChange={(e) => !guardando && alAlternar(e.target.checked)}
+        />
       )}
       {atrasada ? <RegistroAtraso item={item} fechaHoy={fechaHoy} /> : <RegistroHora item={item} fechaHoy={fechaHoy} enCalendario={marcaAtraso} />}
       <span className="solo-lector" id={idRegistro}>

@@ -850,7 +850,7 @@
 
 /* Estado: guardando. El cambio es optimista: la palomita se ve al instante y el giro solo
    aparece, en el lugar de la caja, si el servidor tarda más de `--espera-lenta`. */
-.casilla__giro {
+.giro--casilla {
   position: absolute;
   top: var(--e-2);
   left: calc(50% - var(--caja-casilla) / 2);
@@ -868,7 +868,7 @@
   animation: ocultar-tarde var(--d-instante) var(--espera-lenta) forwards;
 }
 
-.tira--guardando .casilla__giro {
+.tira--guardando .giro--casilla {
   display: block;
   opacity: 0;
   animation: girar var(--d-giro) linear infinite, mostrar-tarde var(--d-instante) var(--espera-lenta) forwards;
@@ -891,7 +891,7 @@
 }
 
 /* Nuevo: con el foco en la casilla mientras guarda, el anillo rodea al giro. */
-.tira--guardando .casilla__control:focus-visible ~ .casilla__giro {
+.tira--guardando .casilla__control:focus-visible ~ .giro--casilla {
   outline: var(--borde-foco) solid var(--foco);
   outline-offset: var(--separacion-foco);
 }
@@ -1113,7 +1113,7 @@
   }
 
   /* Sin girar, pero igual aparece tras la espera: es la señal de que algo está pasando. */
-  .tira--guardando .casilla__giro {
+  .tira--guardando .giro--casilla {
     animation: mostrar-tarde var(--d-instante) var(--espera-lenta) forwards;
   }
 

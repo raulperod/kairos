@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useState } from "react";
 import { Boton } from "./Boton";
 import { Icono } from "./Icono";
+import { BotonIcono } from "./BotonIcono";
 
 /** Una acción de texto del aviso (p. ej. "Deshacer" o "Ver"). */
 export type AccionAviso = { texto: string; alActivar(): void };
@@ -31,9 +32,7 @@ export function AvisoAccion({ texto, acciones = [], alCerrar }: Props) {
                 {accion.texto}
               </Boton>
             ))}
-            <button type="button" className="boton-icono" aria-label="Cerrar" onClick={alCerrar}>
-              <Icono nombre="quitar" />
-            </button>
+            <BotonIcono icono="quitar" nombre="Cerrar" onClick={alCerrar} />
           </span>
         </div>
       )}

@@ -94,7 +94,7 @@ export function Bitacora() {
                       Cargar más
                     </Boton>
                     {typeof carga.mas === "object" && (
-                      <p className="campo__error" id="bita-mas-error" role="alert">
+                      <p className="error-en-linea" id="bita-mas-error" role="alert">
                         <Icono nombre="alerta" chico />
                         No se pudieron cargar más entradas. {motivoDelFallo(carga.mas)}
                       </p>
@@ -171,7 +171,7 @@ function Filtros({ filtros, hoy, personas, errores, alCambiar }: PropsFiltros) {
   return (
     <form className="filtros filtros--hoja" role="search" aria-label="Filtros de la bitácora" onSubmit={(e) => e.preventDefault()}>
       <div className="filtros__buscar">
-        <button className="boton boton--secundario filtros__abrir" type="button" aria-expanded={desplegada} aria-controls="bita-filtros-mas" onClick={() => setAbierta(!desplegada)}>
+        <Boton variante="secundario" className="filtros__abrir" aria-expanded={desplegada} aria-controls="bita-filtros-mas" onClick={() => setAbierta(!desplegada)}>
           <Icono nombre="filtros" />
           Periodo y filtros
           {puestos > 0 && (
@@ -181,7 +181,7 @@ function Filtros({ filtros, hoy, personas, errores, alCambiar }: PropsFiltros) {
             </span>
           )}
           <Icono nombre="abajo" clase="icono--chevron" />
-        </button>
+        </Boton>
         <p className="filtros__resumen">
           <strong>{periodo ?? `${fechaSinAnio(filtros.desde)}–${fechaSinAnio(filtros.hasta)}`}</strong>
           {" · "}

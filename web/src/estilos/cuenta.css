@@ -42,10 +42,6 @@
   overflow-wrap: anywhere;
 }
 
-.vacio-seccion {
-  color: var(--tinta-2);
-}
-
 .fila-acciones {
   display: flex;
   gap: var(--e-1);
@@ -103,12 +99,6 @@
 }
 
 /* Más chico que el título de la sección (que manda), en tinta 2: la jerarquía se lee sola. */
-.cuenta__subtitulo {
-  font-size: var(--t-dato);
-  font-weight: var(--peso-fuerte);
-  color: var(--tinta-2);
-}
-
 /* Pruebas plegadas: el resumen dice para qué son; la flecha gira al abrir. */
 .plegable__resumen {
   display: grid;
@@ -273,7 +263,6 @@
 
 /* Las secciones son rejillas con su propio espacio: el título no flota ni suma margen
    (así hay más aire arriba, sobre la regla, que debajo). */
-.cuenta__seccion .formulario__titulo,
 .admin__seccion .formulario__titulo {
   float: none;
   width: auto;
@@ -286,10 +275,6 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--e-3);
-}
-
-.admin__vacio {
-  color: var(--tinta-2);
 }
 
 /* Arriba de todo (crítica 2, docs/maqueta/critica-2-orden): los tres saltos de la página (la
@@ -526,11 +511,6 @@
 .cat-fila__color {
   font-size: var(--t-dato);
   color: var(--tinta-2);
-}
-
-.cat-fila__acciones {
-  display: flex;
-  gap: var(--e-1);
 }
 
 /* La muestra de la lista y la de los radios van en el flujo (en el control de categoría de
@@ -808,12 +788,6 @@
   display: grid;
   gap: var(--e-2);
   min-width: 0;
-}
-
-.equipo__titulo {
-  font-size: var(--t-dato);
-  font-weight: var(--peso-fuerte);
-  color: var(--tinta-2);
 }
 
 .equipo__estado {
@@ -1166,7 +1140,7 @@
 }
 
 .ausencia-fila .fila-acciones,
-.ausencia-fila .cat-fila__acciones {
+.admin__seccion .ausencia-fila .fila-acciones {
   margin-block: calc(-1 * var(--e-2));
 }
 

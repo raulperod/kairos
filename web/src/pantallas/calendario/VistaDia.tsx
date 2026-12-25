@@ -11,6 +11,7 @@ import { claveDe } from "../useVistaHoy";
 import { conQuien, cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "../../componentes/aCargo";
 import { FichaSoloLectura, hechaPor, iconoACargo, InicialesACargo, tituloFicha } from "../../componentes/QuienLaLleva";
 import { NadaEnElDia } from "./NadaEnElDia";
+import { Casilla } from "../../componentes/Casilla";
 
 /**
  * Lo que recibe el contenido de cada vista del calendario (Día, Semana, Mes): las actividades
@@ -309,22 +310,15 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           </span>
         </span>
       ) : (
-        <label className="casilla">
-          <input
-            ref={casilla.refFoco(item) as Ref<HTMLInputElement>}
-            className="casilla__control"
-            type="checkbox"
-            checked={hecha}
-            aria-labelledby={idTitulo}
-            aria-disabled={guardando || undefined}
-            // Mientras guarda no se deshabilita (el foco se perdería): se ignora el cambio.
-            onChange={(e) => !guardando && casilla.alAlternar(item, e.target.checked)}
-          />
-          <span className="casilla__caja">
-            <Icono nombre="check" />
-          </span>
-          <span className="casilla__giro" aria-hidden="true" />
-        </label>
+        <Casilla
+          conGiro
+          ref={casilla.refFoco(item) as Ref<HTMLInputElement>}
+          checked={hecha}
+          aria-labelledby={idTitulo}
+          aria-disabled={guardando || undefined}
+          // Mientras guarda no se deshabilita (el foco se perdería): se ignora el cambio.
+          onChange={(e) => !guardando && casilla.alAlternar(item, e.target.checked)}
+        />
       )}
       <div className="bloque__cuerpo">
         {/* El nombre se da entero: los `solo-lector` (posición absoluta) le metían a Chromium un espacio antes de la coma. */}

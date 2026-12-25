@@ -193,12 +193,12 @@ export function EsteEquipo(props: Props) {
     <div className={["equipo", variante].filter(Boolean).join(" ")} role="group" aria-labelledby={idTitulo}>
       <Icono nombre={icono} clase="equipo__icono" />
       <div className="equipo__cuerpo">
-        <h3 className="equipo__titulo" id={idTitulo} ref={refs("equipo")} tabIndex={-1}>
+        <h3 className="seccion__subtitulo" id={idTitulo} ref={refs("equipo")} tabIndex={-1}>
           Este navegador
         </h3>
         {cuerpo}
         {error && (
-          <p className="campo__error" id={idError}>
+          <p className="error-en-linea" id={idError}>
             <Icono nombre="alerta" chico />
             {error}
           </p>

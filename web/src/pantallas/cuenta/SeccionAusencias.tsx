@@ -7,7 +7,7 @@ import { Alerta } from "../../componentes/Alerta";
 import { Boton } from "../../componentes/Boton";
 import { Campo, CampoArea } from "../../componentes/Campo";
 import { useConfirmacion } from "../../componentes/Dialogo";
-import { Cargando, Fallo, motivoDelFallo } from "../../componentes/EstadoVista";
+import { Cargando, Fallo, motivoDelFallo, Vacio } from "../../componentes/EstadoVista";
 import { Icono } from "../../componentes/Icono";
 import { Nota } from "../../componentes/Nota";
 import { AYUDA_SENSIBLE } from "../../componentes/textos";
@@ -121,7 +121,7 @@ export function SeccionAusencias({ yoId, anunciar, arribaLista = false }: { yoId
 
   return (
     <section className="formulario__grupo cuenta__seccion" id={ANCLA_MIS_AUSENCIAS} aria-labelledby="cuenta-ausencias-titulo">
-      <h2 className="formulario__titulo" id="cuenta-ausencias-titulo" ref={titulo} tabIndex={-1}>
+      <h2 className="seccion__titulo" id="cuenta-ausencias-titulo" ref={titulo} tabIndex={-1}>
         Mis ausencias
       </h2>
       <p className="cuenta__explicacion">Pide los días que no estarás. Tu jefe de equipo la revisa y decide quién cubre tus actividades.</p>
@@ -164,7 +164,7 @@ export function SeccionAusencias({ yoId, anunciar, arribaLista = false }: { yoId
             </div>
           )}
           {carga.ausencias.length === 0 ? (
-            <p className="vacio-seccion">No has pedido ausencias.</p>
+            <Vacio plano titulo="No has pedido ausencias." />
           ) : (
             <ul className="lista" aria-label="Tus ausencias">
               {carga.ausencias.map((a) => {

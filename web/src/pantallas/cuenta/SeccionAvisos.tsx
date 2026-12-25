@@ -21,6 +21,7 @@ import { useNotificaciones } from "../../notificaciones/useNotificaciones";
 import { useSesion } from "../../sesion/ProveedorSesion";
 import { EsteEquipo, type FocoEquipo } from "./EsteEquipo";
 import { Pruebas } from "./Pruebas";
+import { Giro } from "../../componentes/Giro";
 
 /** Ancla de la sección: los correos de aviso enlazan a `/cuenta#avisos`. */
 export const ANCLA_AVISOS = "avisos";
@@ -340,7 +341,7 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
 
   return (
     <section className="formulario__grupo cuenta__seccion" id={ANCLA_AVISOS} aria-labelledby={idTitulo}>
-      <h2 className="formulario__titulo" id={idTitulo} ref={refs("titulo")} tabIndex={-1}>
+      <h2 className="seccion__titulo" id={idTitulo} ref={refs("titulo")} tabIndex={-1}>
         Avisos
       </h2>
       <DestinoDeAvisos correo={correo} />
@@ -455,11 +456,11 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
           <div className="avisos__guardar">
             {guardando ? (
               <p className="avisos__estado">
-                <span className="giro" aria-hidden="true" />
+                <Giro />
                 Guardando…
               </p>
             ) : aviso ? (
-              <p className="campo__error" id={idAviso} role="alert" ref={aLaVista}>
+              <p className="error-en-linea" id={idAviso} role="alert" ref={aLaVista}>
                 <Icono nombre="alerta" chico />
                 {aviso.titulo}
               </p>

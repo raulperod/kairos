@@ -15,7 +15,7 @@ function Marco({ children }: { children: ReactNode }) {
   const { yo } = useSesion();
   return (
     <section className="formulario__grupo cuenta__seccion" aria-labelledby={id}>
-      <h2 className="formulario__titulo" id={id}>
+      <h2 className="seccion__titulo" id={id}>
         Avisos
       </h2>
       {yo && (

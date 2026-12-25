@@ -170,7 +170,7 @@ function usePrueba<T extends PruebaEnviada>(clase: Clase<T>, anunciar: (mensaje:
         </p>
       )}
       {resultado.tipo === "error" && (
-        <p className="campo__error" id={idDescripcion} role="alert">
+        <p className="error-en-linea" id={idDescripcion} role="alert">
           <Icono nombre="alerta" chico />
           {resultado.mensaje}
         </p>

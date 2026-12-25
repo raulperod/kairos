@@ -7,7 +7,7 @@ import { Boton } from "../componentes/Boton";
 import { ComentarioEvidencia } from "../componentes/ComentarioEvidencia";
 import { DialogoOmitir } from "../componentes/DialogoOmitir";
 import { DialogoPosponer } from "../componentes/DialogoPosponer";
-import { Fallo } from "../componentes/EstadoVista";
+import { Fallo, Vacio } from "../componentes/EstadoVista";
 import { Icono } from "../componentes/Icono";
 import { claseCategoria } from "../componentes/Jinete";
 import { Nota } from "../componentes/Nota";
@@ -451,13 +451,16 @@ function DetalleFallo({ error, alReintentar }: { error: ErrorApi; alReintentar()
 export function NoEncontrada() {
   const volver = volverDe(useLocation().state);
   return (
-    <div className="vacio">
-      <h1 className="vacio__titulo">No se encontró la actividad</h1>
-      <p className="vacio__texto">Puede que se haya eliminado o que no tengas acceso a ella.</p>
-      <Link className="boton boton--secundario" to={volver.a}>
-        <Icono nombre="izquierda" />
-        {volver.texto}
-      </Link>
-    </div>
+    <Vacio
+      nivel={1}
+      titulo="No se encontró la actividad"
+      texto="Puede que se haya eliminado o que no tengas acceso a ella."
+      accion={
+        <Link className="boton boton--secundario" to={volver.a}>
+          <Icono nombre="izquierda" />
+          {volver.texto}
+        </Link>
+      }
+    />
   );
 }

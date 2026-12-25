@@ -127,11 +127,7 @@
 
 /* ---------- Giro (uno solo; ver componentes/Giro.tsx) ---------- */
 
-/* `.boton__giro`, `.cargando__giro` y `.casilla__giro` son alias mientras las pantallas migran. */
-.giro,
-.boton__giro,
-.cargando__giro,
-.casilla__giro {
+.giro {
   width: var(--icono);
   height: var(--icono);
   flex: none;
@@ -141,30 +137,24 @@
   animation: girar var(--d-giro) linear infinite;
 }
 
-.giro--chico,
-.boton__giro {
+.giro--chico {
   width: var(--icono-chico);
   height: var(--icono-chico);
 }
 
-.cargando__giro,
-.casilla__giro {
+.giro--casilla {
   width: var(--caja-casilla);
   height: var(--caja-casilla);
 }
 
 /* Sobre la tinta impresa del primario, el giro toma el color del texto. */
-.boton--primario .giro,
-.boton--primario .boton__giro {
+.boton--primario .giro {
   border-color: color-mix(in srgb, currentColor 35%, transparent);
   border-top-color: currentColor;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .giro,
-  .boton__giro,
-  .cargando__giro,
-  .casilla__giro {
+  .giro {
     animation: none;
   }
 }
@@ -244,6 +234,22 @@
 
 .campo__error .icono {
   margin-top: calc(var(--borde) * 1);
+}
+
+/* El fallo de una acción (no de un campo), junto a ella, con icono y palabra; mismo trazo que el
+   error de un campo y que el aviso de una fila de Hoy. */
+.error-en-linea {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--e-1);
+  font-size: var(--t-dato);
+  font-weight: var(--peso-medio);
+  line-height: var(--interlinea-fila);
+  color: var(--peligro);
+}
+
+.error-en-linea .icono {
+  margin-top: var(--borde);
 }
 
 .campo__control--codigo {

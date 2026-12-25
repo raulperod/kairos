@@ -119,7 +119,7 @@ export function MiCuenta() {
         {!restringido && <AvisosDiferidos anunciar={setAnuncio} alTerminarDeCargar={() => setAvisosListos(true)} />}
         {!restringido && <SeccionAusencias yoId={yo.id} anunciar={setAnuncio} arribaLista={avisosListos} />}
         <section className="formulario__grupo cuenta__seccion" id="seguridad" aria-labelledby="cuenta-seguridad-titulo">
-          <h2 className="formulario__titulo" id="cuenta-seguridad-titulo">
+          <h2 className="seccion__titulo" id="cuenta-seguridad-titulo">
             Seguridad
           </h2>
           <SeccionTotp yo={yo} anunciar={setAnuncio} codigos={codigos} ponerCodigos={setCodigos} />
@@ -172,7 +172,7 @@ function SeccionSesiones({ yo, bloqueada }: { yo: Yo; bloqueada: boolean }) {
 
   return (
     <section className="formulario__grupo cuenta__seccion" id="sesiones" aria-labelledby="cuenta-sesiones-titulo">
-      <h2 className="formulario__titulo" id="cuenta-sesiones-titulo">
+      <h2 className="seccion__titulo" id="cuenta-sesiones-titulo">
         Tus sesiones
       </h2>
       {yo.sesion_confiable_hasta ? (

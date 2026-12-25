@@ -397,7 +397,7 @@ function FilaAusencia({ ausencia: a, hoy, abierto, children }: { ausencia: Ausen
         {a.nota && <span className="ausencia-fila__nota">Nota: {a.nota}</span>}
         {a.motivo_rechazo && <span className="ausencia-fila__nota">Motivo: {a.motivo_rechazo}</span>}
       </span>
-      {abierto ?? (children && <span className="cat-fila__acciones">{children}</span>)}
+      {abierto ?? (children && <span className="fila-acciones">{children}</span>)}
     </li>
   );
 }

@@ -7,6 +7,7 @@ import { Icono } from "../../componentes/Icono";
 import { suscribirTema, temaActual } from "../../tema";
 import { cargarECharts } from "./bibliotecas";
 import type { ColoresTema } from "./opcionesGraficas";
+import { Boton } from "../../componentes/Boton";
 
 const COLORES_CATEGORIA: readonly ColorCategoria[] = ["azul", "verde", "ocre", "ladrillo", "ciruela", "petroleo", "rosa", "grafito"];
 
@@ -119,12 +120,12 @@ export function Grafica({ titulo, opciones, tabla, renglones, nombres = false, c
         <h3 className="grafica__titulo" id={`${id}-titulo`}>
           {titulo}
         </h3>
-        <button className="boton boton--texto grafica__cifras-boton" type="button" aria-expanded={verCifras} aria-controls={`${id}-cifras`} onClick={() => setVerCifras((v) => !v)}>
+        <Boton variante="texto" className="grafica__cifras-boton" aria-expanded={verCifras} aria-controls={`${id}-cifras`} onClick={() => setVerCifras((v) => !v)}>
           <Icono nombre="tabla" />
           {verCifras ? "Ocultar cifras" : "Ver cifras"}
           {/* Para distinguirlos en la lista de botones del lector. */}
           <span className="solo-lector"> {titulo}</span>
-        </button>
+        </Boton>
       </div>
       {clave}
       {fallo ? (

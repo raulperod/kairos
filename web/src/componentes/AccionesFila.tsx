@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useEstadoHaciaDetalle } from "./volver";
 import { estaAbierta, type Item } from "../api/actividades";
 import { Icono, type NombreIcono } from "./Icono";
+import { BotonIcono } from "./BotonIcono";
 
 /** Lo que se puede pedir desde el menú de una fila (las rutas van como enlaces). */
 export interface ManejadoresAcciones {
@@ -131,15 +132,14 @@ function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPos
 
   return (
     <div className="tira__acciones">
-      <button
+      <BotonIcono
         ref={asignarBoton}
-        className="boton-icono"
-        type="button"
+        icono="masAcciones"
         aria-haspopup="menu"
         aria-expanded={abierto}
         aria-controls={abierto ? idMenu : undefined}
         // Con el título: en la lista de botones del lector, cada uno dice de qué actividad es.
-        aria-label={`Acciones de «${item.titulo}»`}
+        nombre={`Acciones de «${item.titulo}»`}
         onClick={(e) => {
           // Enter y Espacio dan un clic sin botón de puntero (`detail` 0).
           setConTeclado(e.detail === 0);
@@ -147,9 +147,7 @@ function MenuAcciones({ item, id, refBoton, guardando = false, alComentar, alPos
           else setAbierto(true);
         }}
         onKeyDown={alTeclearBoton}
-      >
-        <Icono nombre="masAcciones" />
-      </button>
+      />
       {abierto && (
         <div className={arriba ? "menu menu--arriba" : "menu"} id={idMenu} role="menu" aria-label="Acciones" ref={menu} onKeyDown={alTeclearMenu} data-teclado={conTeclado || undefined}>
           <Opcion icono="comentario" alElegir={elegir(alComentar)}>

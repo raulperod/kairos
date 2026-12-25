@@ -7,10 +7,10 @@ import { Boton } from "../../componentes/Boton";
 import { Campo, CampoSeleccion } from "../../componentes/Campo";
 import type { Pregunta } from "../../componentes/Dialogo";
 import { motivoDelFallo } from "../../componentes/EstadoVista";
-import { Icono } from "../../componentes/Icono";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
 import { alEscape, type Sucio, useMarcarSucio } from "./enLinea";
+import { Casilla } from "../../componentes/Casilla";
 
 type NombreCampo = "nombre" | "correo" | "rol" | "equipo_id" | "activo";
 const ORDEN: NombreCampo[] = ["nombre", "correo", "rol", "equipo_id", "activo"];
@@ -164,12 +164,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
       </div>
       {cuenta && !propia && (
         <div className="opcion">
-          <span className="casilla casilla--opcion">
-            <input id={`${id}-activa`} ref={refs("activo")} className="casilla__control" type="checkbox" checked={v.activo} aria-describedby={`${id}-activa-ayuda`} onChange={(e) => poner({ activo: e.target.checked }, "activo")} />
-            <span className="casilla__caja">
-              <Icono nombre="check" />
-            </span>
-          </span>
+          <Casilla como="span" clase="casilla--opcion" id={`${id}-activa`} ref={refs("activo")} checked={v.activo} aria-describedby={`${id}-activa-ayuda`} onChange={(e) => poner({ activo: e.target.checked }, "activo")} />
           <div className="opcion__texto">
             <label htmlFor={`${id}-activa`}>Cuenta activa</label>
             <p className="campo__ayuda" id={`${id}-activa-ayuda`}>

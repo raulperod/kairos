@@ -21,6 +21,7 @@ import { fechasEnTexto } from "./detalle/fechasEnTexto";
 import { useDetalle } from "./detalle/useDetalle";
 import { cambiosToda, corteSinCambios, fusionarEscrito, notaCorteACargo, pedidoCorte, valoresDeSerie } from "./edicionSerie";
 import type { Valores } from "./nuevaSerie";
+import { Alerta } from "../componentes/Alerta";
 
 type Modo = "toda" | "desde";
 
@@ -347,22 +348,18 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
           {conflicto === "sin-recarga" ? (
             <AvisoConflicto mensaje={CONFLICTO_SIN_RECARGA} alRecargar={() => void ponerAlDia(escrito.current ?? valores)} />
           ) : (
-            <div className="alerta">
-              <Icono nombre="alerta" />
-              <p className="alerta__titulo">{CONFLICTO}</p>
-              <div className="alerta__texto">
-                {recuperado && recuperado.cambiados.length > 0 && <p>{`Mientras tanto cambiaron ${unirNombres(recuperado.cambiados)}.`}</p>}
-                <Boton
-                  variante="texto"
-                  onClick={() => {
-                    setConflicto(null);
-                    enfocar("cambiar");
-                  }}
-                >
-                  Cerrar aviso
-                </Boton>
-              </div>
-            </div>
+            <Alerta id="editar-conflicto" titulo={CONFLICTO} anunciar={false}>
+              {recuperado && recuperado.cambiados.length > 0 && <p>{`Mientras tanto cambiaron ${unirNombres(recuperado.cambiados)}.`}</p>}
+              <Boton
+                variante="texto"
+                onClick={() => {
+                  setConflicto(null);
+                  enfocar("cambiar");
+                }}
+              >
+                Cerrar aviso
+              </Boton>
+            </Alerta>
           )}
         </div>
       )}

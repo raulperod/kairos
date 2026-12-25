@@ -33,7 +33,7 @@ function Menu({ pasos }: { pasos: string[] }) {
 export function ConectarIa({ url, anunciar }: { url: string; anunciar(mensaje: string): void }) {
   return (
     <div className="conectar-ia" role="group" aria-labelledby="conectar-ia-titulo">
-      <h3 className="cuenta__subtitulo" id="conectar-ia-titulo">
+      <h3 className="seccion__subtitulo" id="conectar-ia-titulo">
         Conectar una IA
       </h3>
       <p className="conectar-ia__texto">

@@ -42,14 +42,24 @@ export function VistaCargando() {
   );
 }
 
+interface PropsVacio {
+  titulo: string;
+  texto?: string;
+  accion?: ReactNode;
+  plano?: boolean;
+  /** Si el título es un encabezado de la pantalla, su nivel; sin él, es un párrafo. */
+  nivel?: 1 | 2 | 3;
+}
+
 /**
  * No hay nada que mostrar: título y, si se quiere, una línea y una acción. `plano` es para dentro de
  * una charola o una tarjeta (sin marco propio).
  */
-export function Vacio({ titulo, texto, accion, plano = false }: { titulo: string; texto?: string; accion?: ReactNode; plano?: boolean }) {
+export function Vacio({ titulo, texto, accion, plano = false, nivel }: PropsVacio) {
+  const Titulo = nivel ? (`h${nivel}` as const) : "p";
   return (
     <div className={plano ? "vacio vacio--plano" : "vacio"}>
-      <p className="vacio__titulo">{titulo}</p>
+      <Titulo className="vacio__titulo">{titulo}</Titulo>
       {texto && <p className="vacio__texto">{texto}</p>}
       {accion}
     </div>
@@ -93,31 +103,33 @@ export function motivoDelFallo(error: ErrorApi): string {
   return error.codigo === "red" ? "Revisa tu conexión a la red de la oficina e inténtalo de nuevo." : error.mensaje;
 }
 
-interface PropsFallo {
+type PropsFallo = {
   /** Qué no se pudo hacer, con punto final. */
   titulo: string;
-  error: ErrorApi;
-  /** "Reintentar" repite la petición (no recarga la página). */
+  /** El botón que sale del paso: por omisión "Reintentar", que repite la petición (no recarga). */
   alReintentar(): void;
+  textoAccion?: string;
   /** Si el título es un encabezado de la pantalla, su nivel; sin él, es un párrafo. */
   nivel?: 1 | 2 | 3;
   /** Dentro de una `.hoja__tarjeta`: sin caja propia. */
   plano?: boolean;
-}
+  /** Clase extra de la caja. */
+  clase?: string;
+} & ({ error: ErrorApi; texto?: never } | { texto: string; error?: never });
 
-/** No se pudo cargar algo: título con icono, el motivo y "Reintentar". */
-export function Fallo({ titulo, error, alReintentar, nivel, plano = false }: PropsFallo) {
+/** No se pudo hacer algo: título con icono, el motivo (del error de la API, o `texto`) y un botón. */
+export function Fallo({ titulo, error, texto, alReintentar, textoAccion = "Reintentar", nivel, plano = false, clase }: PropsFallo) {
   const Titulo = nivel ? (`h${nivel}` as const) : "p";
   return (
-    <div className={plano ? "fallo fallo--plano" : "fallo"} role="alert">
+    <div className={["fallo", plano && "fallo--plano", clase].filter(Boolean).join(" ")} role="alert">
       <Titulo className="fallo__titulo">
         <Icono nombre="alerta" />
         {titulo}
       </Titulo>
-      <p className="fallo__texto">{motivoDelFallo(error)}</p>
+      <p className="fallo__texto">{error ? motivoDelFallo(error) : texto}</p>
       <Boton onClick={alReintentar}>
         <Icono nombre="reintentar" />
-        Reintentar
+        {textoAccion}
       </Boton>
     </div>
   );

@@ -40,7 +40,7 @@ export function SeccionContrasena({ anunciar, bloqueada }: { anunciar(mensaje: s
 
   return (
     <section className="cuenta__subseccion" aria-labelledby="cuenta-contrasena-titulo">
-      <h3 className="cuenta__subtitulo" id="cuenta-contrasena-titulo">
+      <h3 className="seccion__subtitulo" id="cuenta-contrasena-titulo">
         Contraseña
       </h3>
       {!abierta && (

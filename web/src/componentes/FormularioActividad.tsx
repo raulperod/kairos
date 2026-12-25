@@ -21,6 +21,7 @@ import { AYUDA_SENSIBLE } from "./textos";
 import { useCategoriasEquipo } from "./useCategoriasEquipo";
 import { useErroresDeCampo } from "./useErroresDeCampo";
 import { useFoco } from "./useFoco";
+import { Casilla } from "./Casilla";
 
 const ID_AVISO = "nueva-aviso";
 
@@ -154,7 +155,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   const sinGuardar = tocado && JSON.stringify(v) !== JSON.stringify(valoresIniciales);
   const protegido = useRef(false);
   protegido.current = sinGuardar;
-  // Al guardar o al pulsar "Cancelar" la salida es a propósito: no se pregunta.
+  // Al guardar, la salida es a propósito: no se pregunta («Cancelar» sí, si hay cambios).
   const salidaPermitida = useRef(false);
   const bloqueo = useBlocker(
     ({ currentLocation, nextLocation }) => protegido.current && !salidaPermitida.current && currentLocation.pathname !== nextLocation.pathname,
@@ -412,20 +413,15 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
               }
             />
             <div className="opcion">
-              <span className="casilla casilla--opcion">
-                <input
-                  ref={refs("arrastrar")}
-                  id="nueva-arrastrar"
-                  className="casilla__control"
-                  type="checkbox"
-                  checked={v.arrastrar}
-                  aria-describedby="nueva-arrastrar-ayuda"
-                  onChange={(e) => poner({ arrastrar: e.target.checked, arrastreTocado: true }, "arrastrar")}
-                />
-                <span className="casilla__caja">
-                  <Icono nombre="check" />
-                </span>
-              </span>
+              <Casilla
+                como="span"
+                clase="casilla--opcion"
+                ref={refs("arrastrar")}
+                id="nueva-arrastrar"
+                checked={v.arrastrar}
+                aria-describedby="nueva-arrastrar-ayuda"
+                onChange={(e) => poner({ arrastrar: e.target.checked, arrastreTocado: true }, "arrastrar")}
+              />
               <div className="opcion__texto">
                 <label htmlFor="nueva-arrastrar">Si se atrasa, que siga en Hoy hasta resolverla</label>
                 <p className="campo__ayuda" id="nueva-arrastrar-ayuda">

@@ -3,6 +3,7 @@ import type { SubtareaEditable } from "../pantallas/nuevaSerie";
 import { AvisoAccion } from "./AvisoAccion";
 import { Boton } from "./Boton";
 import { Icono } from "./Icono";
+import { BotonIcono } from "./BotonIcono";
 
 /** Máximo de subtareas por actividad (lo fija la API). */
 export const MAX_SUBTAREAS = 20;
@@ -107,15 +108,9 @@ export function EditorSubtareas({ subtareas, alCambiar }: Props) {
                   }}
                 />
                 <span className="editor-sub__botones">
-                  <button ref={ref(`${subtarea.id}:subir`)} className="boton-icono" type="button" aria-label={`Subir ${nombre}`} disabled={i === 0} onClick={() => mover(i, -1)}>
-                    <Icono nombre="subir" />
-                  </button>
-                  <button ref={ref(`${subtarea.id}:bajar`)} className="boton-icono" type="button" aria-label={`Bajar ${nombre}`} disabled={i === subtareas.length - 1} onClick={() => mover(i, 1)}>
-                    <Icono nombre="bajar" />
-                  </button>
-                  <button ref={ref(`${subtarea.id}:quitar`)} className="boton-icono editor-sub__quitar" type="button" aria-label={`Quitar ${nombre}`} onClick={() => quitar(i)}>
-                    <Icono nombre="quitar" />
-                  </button>
+                  <BotonIcono ref={ref(`${subtarea.id}:subir`)} icono="subir" nombre={`Subir ${nombre}`} disabled={i === 0} onClick={() => mover(i, -1)} />
+                  <BotonIcono ref={ref(`${subtarea.id}:bajar`)} icono="bajar" nombre={`Bajar ${nombre}`} disabled={i === subtareas.length - 1} onClick={() => mover(i, 1)} />
+                  <BotonIcono ref={ref(`${subtarea.id}:quitar`)} className="editor-sub__quitar" icono="quitar" nombre={`Quitar ${nombre}`} onClick={() => quitar(i)} />
                 </span>
               </li>
             );

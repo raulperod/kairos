@@ -100,7 +100,7 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
   const estado = yo.totp_activo ? "Activa" : "Inactiva";
   return (
     <section className="cuenta__subseccion" aria-labelledby="cuenta-totp-titulo">
-      <h3 className="cuenta__subtitulo" id="cuenta-totp-titulo">
+      <h3 className="seccion__subtitulo" id="cuenta-totp-titulo">
         Verificación en dos pasos
       </h3>
       {codigos ? (

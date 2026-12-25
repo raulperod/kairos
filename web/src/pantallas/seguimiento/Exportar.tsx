@@ -96,7 +96,7 @@ export function Exportar({ filtros, alcance, anunciar }: Props) {
         {boton("pdf", "documento")}
       </div>
       {error && (
-        <p className="campo__error exportar__error" id={idError} role="alert">
+        <p className="error-en-linea exportar__error" id={idError} role="alert">
           <Icono nombre="alerta" chico />
           <span>{error.mensaje}</span>
         </p>

@@ -14,6 +14,7 @@ import { useErroresDeCampo } from "../componentes/useErroresDeCampo";
 import { useFoco } from "../componentes/useFoco";
 import { irA } from "../navegador";
 import { useSesion } from "../sesion/ProveedorSesion";
+import { Casilla } from "../componentes/Casilla";
 
 export const VENCIDA = "Esta solicitud venció; vuelve a conectar desde tu IA";
 const ID_AVISO = "conectar-aviso";
@@ -220,20 +221,15 @@ export function Conectar() {
 
         {pideEscritura && (
           <div className="opcion">
-            <span className="casilla casilla--opcion">
-              <input
-                id="conectar-solo-lectura"
-                className="casilla__control"
-                type="checkbox"
-                checked={soloLectura}
-                disabled={ocupado}
-                aria-describedby="conectar-solo-lectura-ayuda"
-                onChange={(e) => setSoloLectura(e.target.checked)}
-              />
-              <span className="casilla__caja">
-                <Icono nombre="check" />
-              </span>
-            </span>
+            <Casilla
+              como="span"
+              clase="casilla--opcion"
+              id="conectar-solo-lectura"
+              checked={soloLectura}
+              disabled={ocupado}
+              aria-describedby="conectar-solo-lectura-ayuda"
+              onChange={(e) => setSoloLectura(e.target.checked)}
+            />
             <div className="opcion__texto">
               <label htmlFor="conectar-solo-lectura">Solo lectura</label>
               <p className="campo__ayuda" id="conectar-solo-lectura-ayuda">

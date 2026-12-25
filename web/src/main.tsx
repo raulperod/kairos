@@ -1,21 +1,5 @@
-// Punto de entrada: fuentes servidas desde el propio paquete, estilos y la aplicación.
-import "@fontsource/atkinson-hyperlegible-next/400.css";
-import "@fontsource/atkinson-hyperlegible-next/500.css";
-import "@fontsource/atkinson-hyperlegible-next/700.css";
-import "@fontsource/atkinson-hyperlegible-mono/400.css";
-import "@fontsource/atkinson-hyperlegible-mono/500.css";
-import "@fontsource/atkinson-hyperlegible-mono/700.css";
-import "./estilos/tokens.css";
-import "./estilos/base.css";
-import "./estilos/componentes.css";
-import "./estilos/acceso.css";
-import "./estilos/app.css";
-import "./estilos/formulario.css";
-import "./estilos/cuenta.css";
-import "./estilos/detalle.css";
-import "./estilos/calendario.css";
-import "./estilos/seguimiento.css";
-import "./estilos/administracion.css";
+// Punto de entrada: estilos (`estilos/todos.ts`) y la aplicación.
+import "./estilos/todos";
 
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

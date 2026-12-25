@@ -2,6 +2,7 @@ import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Marco } from "./componentes/Marco";
 import { CambiarContrasena } from "./pantallas/CambiarContrasena";
+import { Cargando as Indicador } from "./componentes/EstadoVista";
 import { Cargando } from "./pantallas/Cargando";
 import { DetalleActividad } from "./pantallas/DetalleActividad";
 import { EditarActividad } from "./pantallas/EditarActividad";
@@ -20,12 +21,7 @@ const Bitacora = lazy(() => import("./pantallas/administracion/Bitacora").then((
 
 /** Mientras llega el código de la bitácora. */
 function CargandoBitacora() {
-  return (
-    <p className="cargando" role="status">
-      <span className="cargando__giro" aria-hidden="true" />
-      Cargando la bitácora…
-    </p>
-  );
+  return <Indicador texto="Cargando la bitácora…" />;
 }
 
 /** Estado de navegación con el que se recuerda a dónde quería ir alguien antes de entrar. */

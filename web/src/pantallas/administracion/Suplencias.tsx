@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { type ActividadesDeAusencia, type Ausencia, actividadesDeAusencia, guardarAusencia, type Suplencia } from "../../api/ausencias";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import type { Persona } from "../../api/personas";
@@ -19,17 +19,14 @@ const PAUSADA = "";
  * al aparecer.
  */
 export function AvisoConflicto({ mensaje, alRecargar }: { mensaje: string; alRecargar(): void }) {
+  const id = useId();
   return (
-    <div className="alerta" role="alert">
-      <Icono nombre="alerta" />
-      <p className="alerta__titulo">{mensaje}</p>
-      <div className="alerta__texto">
-        <Boton variante="secundario" onClick={alRecargar}>
-          <Icono nombre="reintentar" />
-          Volver a cargar
-        </Boton>
-      </div>
-    </div>
+    <Alerta id={id} titulo={mensaje}>
+      <Boton variante="secundario" onClick={alRecargar}>
+        <Icono nombre="reintentar" />
+        Volver a cargar
+      </Boton>
+    </Alerta>
   );
 }
 

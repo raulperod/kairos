@@ -1,5 +1,6 @@
 import { type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes, useState } from "react";
 import { Icono } from "./Icono";
+import { Boton } from "./Boton";
 
 /** Lo común de todo campo: etiqueta, ayuda, error y otro elemento que lo describe. */
 interface Comun {
@@ -66,9 +67,9 @@ export function Campo({ id, etiqueta, error, ayuda, descritoPor, invalido, codig
       {mostrable && type === "password" ? (
         <span className="campo__con-sufijo">
           <input {...resto} type={tipo} ref={ref} id={id} className={clases} {...aria} />
-          <button type="button" className="boton boton--texto" aria-controls={id} aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
+          <Boton variante="texto" aria-controls={id} aria-pressed={visible} onClick={() => setVisible((v) => !v)}>
             Mostrar
-          </button>
+          </Boton>
         </span>
       ) : sufijo === undefined ? (
         <input {...resto} type={tipo} ref={ref} id={id} className={clases} {...aria} />

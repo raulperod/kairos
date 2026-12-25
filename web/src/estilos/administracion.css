@@ -5,15 +5,16 @@
   margin-top: calc(-1 * var(--e-4));
 }
 
-/* Los vacíos de una sección o de un grupo: una línea, no un bloque. */
-.admin__seccion .vacio--plano {
+/* Los vacíos de una sección o de un grupo (también en Mi cuenta): una línea, no un bloque. */
+.admin__seccion .vacio--plano,
+.cuenta__seccion .vacio--plano {
   padding: var(--e-3) 0;
   text-align: left;
   justify-items: start;
 }
 
 /* Con tres acciones, a 320 px bajan de renglón; separadas para no tocar la de al lado. */
-.admin__seccion .cat-fila__acciones {
+.admin__seccion .fila-acciones {
   flex-wrap: wrap;
   gap: var(--e-2);
 }

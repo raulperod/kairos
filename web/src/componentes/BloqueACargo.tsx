@@ -6,6 +6,7 @@ import { nombreDeEquipo, nombreDePila } from "./aCargo";
 import { CampoSeleccion } from "./Campo";
 import { Icono } from "./Icono";
 import { agrupar } from "./SelectorAlcance";
+import { Casilla } from "./Casilla";
 
 const ID = "nueva-a-cargo";
 
@@ -132,20 +133,15 @@ export function BloqueACargo({ yo, personas, valores: v, poner, error, refFoco, 
                     <ul ref={refLista} className={`a-cargo__personas${error ? " a-cargo__personas--error" : ""}`}>
                       {personasLista.map((p, i) => (
                         <li className="opcion" key={p.id}>
-                          <span className="casilla casilla--opcion">
-                            <input
-                              ref={i === 0 ? refFoco : undefined}
-                              className="casilla__control"
-                              type="checkbox"
-                              id={`${ID}-${p.id}`}
-                              checked={v.responsables.includes(p.id)}
-                              aria-invalid={error ? true : undefined}
-                              onChange={(e) => marcar(p.id, e.target.checked)}
-                            />
-                            <span className="casilla__caja">
-                              <Icono nombre="check" />
-                            </span>
-                          </span>
+                          <Casilla
+                            como="span"
+                            clase="casilla--opcion"
+                            ref={i === 0 ? refFoco : undefined}
+                            id={`${ID}-${p.id}`}
+                            checked={v.responsables.includes(p.id)}
+                            aria-invalid={error ? true : undefined}
+                            onChange={(e) => marcar(p.id, e.target.checked)}
+                          />
                           <div className="opcion__texto">
                             <label htmlFor={`${ID}-${p.id}`}>
                               {p.id === yo.id ? (
@@ -161,19 +157,14 @@ export function BloqueACargo({ yo, personas, valores: v, poner, error, refFoco, 
                       ))}
                       {fuera.map((p) => (
                         <li className="opcion" key={p.id}>
-                          <span className="casilla casilla--opcion">
-                            <input
-                              className="casilla__control"
-                              type="checkbox"
-                              id={`${ID}-${p.id}`}
-                              checked
-                              aria-invalid={error ? true : undefined}
-                              onChange={() => quitarFuera(p.id)}
-                            />
-                            <span className="casilla__caja">
-                              <Icono nombre="check" />
-                            </span>
-                          </span>
+                          <Casilla
+                            como="span"
+                            clase="casilla--opcion"
+                            id={`${ID}-${p.id}`}
+                            checked
+                            aria-invalid={error ? true : undefined}
+                            onChange={() => quitarFuera(p.id)}
+                          />
                           <div className="opcion__texto">
                             <label htmlFor={`${ID}-${p.id}`}>
                               {p.nombre} <span className="a-cargo__nombre">(ya no está en el equipo)</span>

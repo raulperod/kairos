@@ -331,7 +331,7 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
                       <span className="cat-fila__nombre">{categoria.nombre}</span>
                       <span className="cat-fila__color">{NOMBRE_COLOR[categoria.color]}</span>
                     </span>
-                    <span className="cat-fila__acciones">
+                    <span className="fila-acciones">
                       <Boton variante="texto" ref={refs(`editar-${categoria.id}`)} aria-label={`Editar la categoría ${categoria.nombre}`} onClick={() => salir(() => setAbierto(categoria.id))}>
                         Editar
                       </Boton>

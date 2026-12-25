@@ -46,7 +46,7 @@ export function Filtros({ filtros, hoy, categorias, errores, hayFiltros, alCambi
     <form className="filtros" role="search" aria-label="Filtros de seguimiento" onSubmit={(e) => e.preventDefault()}>
       <div className="filtros__buscar">
         <CampoBuscar texto={filtros.texto ?? ""} error={errores.texto} alCambiar={(texto) => alCambiar({ texto: texto.trim() === "" ? null : texto })} />
-        <button className="boton boton--secundario filtros__abrir" type="button" aria-expanded={desplegada} aria-controls="seg-filtros-mas" onClick={() => setAbierta(!desplegada)}>
+        <Boton variante="secundario" className="filtros__abrir" aria-expanded={desplegada} aria-controls="seg-filtros-mas" onClick={() => setAbierta(!desplegada)}>
           <Icono nombre="filtros" />
           Periodo y filtros
           {puestos > 0 && (
@@ -56,7 +56,7 @@ export function Filtros({ filtros, hoy, categorias, errores, hayFiltros, alCambi
             </span>
           )}
           <Icono nombre="abajo" clase="icono--chevron" />
-        </button>
+        </Boton>
         <p className="filtros__resumen">
           <strong>{atajo ? ATAJOS.find(([a]) => a === atajo)?.[1] : periodoCorto(filtros.desde, filtros.hasta)}</strong>
           {" · "}
