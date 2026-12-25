@@ -142,7 +142,7 @@ El archivo no lleva `BEGIN TRANSACTION`: D1 rechaza transacciones explícitas en
 
 - **README**, sección nueva "Respaldo y mudanza":
   - cómo bajar el respaldo;
-  - cómo restaurarlo en una D1 nueva y vacía, sin aplicar las migraciones antes: `npx wrangler d1 execute <base> --remote --file kairos-respaldo-AAAA-MM-DD.sql`;
+  - cómo restaurarlo en una D1 nueva y vacía, sin aplicar las migraciones antes y con su `database_id` ya puesto en `wrangler.produccion.toml` (los pasos exactos están en el README);
   - cómo abrirlo en SQLite: `sqlite3 kairos.db < kairos-respaldo-AAAA-MM-DD.sql`;
   - qué secretos guardar fuera de Cloudflare. `CLAVE_TOTP` es indispensable para que la verificación en dos pasos siga funcionando; también conviene guardar `VAPID_PRIVADA` y `RESEND_API_KEY`.
   - que Time Travel de D1 sigue siendo la red para los errores del día a día.
