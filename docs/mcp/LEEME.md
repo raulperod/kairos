@@ -75,12 +75,14 @@ ocurrencia, también después de posponerla.
   vacío o de puros espacios se ignora: completa y deja el que había.
 - **`posponer_pendiente`:** `fecha_nueva` va de hoy a 366 días y debe ser distinta de la vigente.
   El motivo es obligatorio (1 a 500 caracteres). No se pospone algo completado u omitido; para
-  volver a la fecha original se usa `reabrir_pendiente`.
+  volver a la fecha original se usa `reabrir_pendiente`. Repetirla igual responde con error, así
+  que no se anuncia como idempotente (tampoco `omitir_pendiente`).
 - **`omitir_pendiente`:** el motivo es obligatorio (1 a 500 caracteres). No se omite algo
   completado ni algo ya omitido.
 - **`comentar_pendiente`:** de 1 a 1000 caracteres, en cualquier estado. Cada fecha tiene un solo
   comentario: el nuevo reemplaza al anterior y la respuesta lo devuelve en `comentario_anterior`
-  (o `null`). La IA no puede borrar un comentario.
+  (o `null`). La IA no puede borrar un comentario. En una actividad del equipo, la fecha y su
+  comentario son los mismos para todos sus integrantes.
 
 Para que la IA no pise lo que no conoce, los pendientes de las listas traen `pospuesta_a` (si se
 movió), `motivo` (si está pospuesta u omitida) y `tiene_comentario`; el texto del comentario va en
@@ -96,10 +98,12 @@ cifras**.
   administración lo elige por nombre o por id y, sin `equipo`, recibe la lista de equipos para
   escoger. A un miembro se le niega, aunque cubra a alguien como suplente.
 - **Cómo se elige el equipo:** primero por id: si `equipo` es un número y hay un equipo con ese
-  id, es ese, aunque otro se llame así. Si no, por nombre, sin distinguir mayúsculas. Dos equipos
+  id, es ese, aunque otro se llame así. Si no, por nombre, sin distinguir mayúsculas, acentos ni
+  espacios repetidos. Dos equipos
   pueden llamarse igual: entonces la administración recibe la lista solo de esos, para escoger por
   id.
-- **Periodo:** por omisión, del lunes de esta semana a hoy; como máximo 366 días.
+- **Periodo:** por omisión, del lunes de esta semana a hoy; con solo `desde`, hasta hoy (y `desde`
+  no puede ser posterior a hoy); `hasta` pide también `desde`; como máximo 366 días.
 - **Qué trae:** el total, cada persona por su nombre (con lo que hizo como suplente aparte) y cada
   semana, con `esperadas`, `completadas`, `a_tiempo`, `tarde`, `omitidas`, `sin_resolver` y
   `porcentaje`. Son las cifras de Seguimiento para el mismo equipo y periodo.
