@@ -447,6 +447,12 @@
   }
 }
 
+/* Franja de avisos con problema, arriba de las listas. En pantallas angostas el texto se parte y
+   necesita aire arriba y abajo (la nota con enlace no lo trae). */
+.app__columna > .franja-avisos {
+  padding-block: var(--e-2);
+}
+
 /* Recordatorios de administración: una sola nota, bajo las listas. */
 .app__columna > .recordatorios {
   margin: var(--e-5) 0 0;

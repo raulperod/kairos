@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import { type Alcance, fechaDeHoy, type Item, type VistaHoy } from "../api/actividades";
+import type { AlertaAvisos } from "../api/estadoAvisos";
 import type { Persona } from "../api/personas";
 import { rutaDetalle } from "../componentes/AccionesFila";
 import { Alerta } from "../componentes/Alerta";
@@ -262,6 +263,7 @@ export function Hoy() {
           {marcado.anuncio}
         </p>
         {esPropio && vista.ausente_hasta && <Nota>Estás ausente hasta el {diaCorto(vista.ausente_hasta)}. Tus actividades están pausadas o las cubre alguien más.</Nota>}
+        {vista.avisos_alerta && <FranjaAvisos alerta={vista.avisos_alerta} />}
         {huerfanos.map(([clave, texto]) => (
           <Alerta key={clave} id={`huerfano-${clave}`} titulo={texto} suelta />
         ))}
@@ -299,6 +301,18 @@ export function Hoy() {
       {/* Siempre montado (también mientras carga): así el lector anuncia lo que llegue. */}
       <div className="aviso-flotante">{avisoAccion}</div>
     </>
+  );
+}
+
+/**
+ * Los avisos tienen un problema (solo administración; la API da `null` a los demás). Va arriba de
+ * las listas y no se puede cerrar: se quita cuando el problema se resuelve.
+ */
+function FranjaAvisos({ alerta }: { alerta: AlertaAvisos }) {
+  return (
+    <Nota icono="alerta" clase="nota--enlace franja-avisos">
+      Los avisos tienen un problema: {alerta.mensaje}. <Link to="/administracion#avisos">Ver estado</Link>
+    </Nota>
   );
 }
 

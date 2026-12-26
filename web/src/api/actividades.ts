@@ -4,6 +4,7 @@
 import { hoyLocal } from "../fechas";
 import type { Categoria } from "./categorias";
 import { pedir } from "./cliente";
+import type { AlertaAvisos } from "./estadoAvisos";
 import { tomarPrecargaHoy } from "./precarga";
 
 export type { Categoria, ColorCategoria } from "./categorias";
@@ -222,6 +223,8 @@ export interface VistaHoy {
    * los demás roles.
    */
   respaldo_atrasado: "nunca" | "vencido" | null;
+  /** Para la administración, si los avisos tienen un problema; `null` si no lo hay o para los demás roles. */
+  avisos_alerta: AlertaAvisos | null;
 }
 
 /** Cuerpo de `GET /api/calendario`: las ocurrencias con fecha efectiva en [desde, hasta]. */

@@ -946,6 +946,44 @@ describe("Hoy", () => {
     });
   });
 
+  describe("franja de avisos con problema", () => {
+    const alerta = { codigo: "claves_vapid", mensaje: "Las claves de notificaciones no corresponden", desde: "2026-11-10T15:00:00Z" };
+
+    async function montarAdmin(avisos_alerta: typeof alerta | null) {
+      simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO_ADMIN }, "GET /api/personas": PERSONAS_ADMIN, "GET /api/hoy": vistaHoy([correo], [minuta], FECHA, { avisos_alerta }) });
+      const app = renderizarApp("/");
+      await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") });
+      return app;
+    }
+
+    const franja = () => document.querySelector<HTMLElement>(".franja-avisos");
+
+    it("franja_con_alerta", async () => {
+      const { usuario } = await montarAdmin(alerta);
+      const enlace = screen.getByRole("link", { name: "Ver estado" });
+      expect(enlace).toHaveAttribute("href", "/administracion#avisos");
+      expect(franja()).toHaveTextContent("Los avisos tienen un problema: Las claves de notificaciones no corresponden. Ver estado");
+      expect(franja()).toContainElement(enlace);
+      for (const lista of [/Atrasadas/, /^Hoy/]) {
+        expect(franja()!.compareDocumentPosition(screen.getByRole("region", { name: lista })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      }
+      await usuario.click(enlace);
+      expect(rutaActual()).toBe("/administracion");
+    });
+
+    it("sin_alerta_sin_franja", async () => {
+      await montarAdmin(null);
+      expect(screen.queryByText(/Los avisos tienen un problema/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Ver estado" })).not.toBeInTheDocument();
+    });
+
+    it("sin_boton_de_cerrar", async () => {
+      await montarAdmin(alerta);
+      expect(franja()).not.toBeNull();
+      expect(within(franja()!).queryByRole("button")).not.toBeInTheDocument();
+    });
+  });
+
   it("al desmontar, deja de escuchar visibilitychange", async () => {
     const ahora = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
     const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), "POST /api/series/vista-previa": { estado: 200, cuerpo: { fechas: [] } } });
