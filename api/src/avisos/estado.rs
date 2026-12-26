@@ -118,7 +118,7 @@ impl Problema {
 }
 
 /// Lo que la administración ve cuando algo anda mal con los avisos.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Alerta {
     pub codigo: String,
     pub mensaje: String,

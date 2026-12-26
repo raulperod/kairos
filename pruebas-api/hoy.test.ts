@@ -1,5 +1,5 @@
 // Vista "Hoy" y completar / reabrir ocurrencias (Tarea 19). "Hoy" es el martes 2026-11-10.
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { lit, sql, sqlVarias } from "./bd";
 import {
   type SesionSembrada,
@@ -58,12 +58,22 @@ function ocurrenciasDe(serieId: number): number {
   return Number(sql(`SELECT count(*) AS n FROM ocurrencias WHERE serie_id = ${lit(serieId)}`)[0].n);
 }
 
+beforeEach(() => {
+  sql("DELETE FROM estado_avisos");
+});
+
 describe("GET /api/hoy", () => {
+  it("alerta_de_avisos_solo_para_la_administracion", async () => {
+    const [admin, jefe] = await personas([{ rol: "admin" }, { rol: "jefe" }]);
+    expect(await hoyDe(admin)).toHaveProperty("avisos_alerta.codigo", "sin_pasadas");
+    expect(await hoyDe(jefe)).toHaveProperty("avisos_alerta", null);
+  }, LENTA);
+
   it("sin series: listas vacías con la fecha de hoy en la zona", async () => {
     const p = await nueva();
     expect(await hoyDe(p)).toEqual({
       fecha: "2026-11-10", atrasadas: [], del_dia: [], ausente_hasta: null, ausencias_por_revisar: null,
-      respaldo_atrasado: null,
+      respaldo_atrasado: null, avisos_alerta: null,
     });
   });
 

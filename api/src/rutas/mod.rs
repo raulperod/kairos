@@ -9,6 +9,7 @@ pub mod catalogos;
 pub mod categorias;
 pub mod conexiones;
 pub mod estadisticas;
+pub mod estado_avisos;
 pub mod guardia;
 pub mod hoy;
 pub mod mcp_cumplimiento;
@@ -275,6 +276,9 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
         .get_async("/api/respaldo", |req, ctx| manejar(respaldo::ver(req, ctx)))
         .post_async("/api/respaldo", |req, ctx| {
             manejar(respaldo::bajar(req, ctx))
+        })
+        .get_async("/api/administracion/avisos/estado", |req, ctx| {
+            manejar(estado_avisos::ver(req, ctx))
         })
         .post_async("/api/series/vista-previa", |req, ctx| {
             manejar(series::vista_previa(req, ctx))

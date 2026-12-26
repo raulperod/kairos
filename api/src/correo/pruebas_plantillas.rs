@@ -803,6 +803,7 @@ fn ninguna_plantilla_lleva_descripcion_ni_comentario() {
         ausente_hasta: None,
         ausencias_por_revisar: None,
         respaldo_atrasado: None,
+        avisos_alerta: None,
         descartadas: vec![(9, "DESCARTADA-PRIVADA".to_string())],
     };
     let r = resumen_dia(&vista).expect("trae pendientes");

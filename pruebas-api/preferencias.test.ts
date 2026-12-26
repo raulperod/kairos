@@ -328,8 +328,9 @@ describe("POST /api/yo/avisos/prueba", () => {
     expect(pruebasRegistradas(m.id)).toBe(1);
   });
 
-  it("prueba_funciona_con_avisos_apagados", async () => {
-    // wrangler.toml deja AVISOS_ACTIVOS = "no" y las pruebas no lo cambian.
+  it("prueba_responde_202", async () => {
+    // La ruta no mira AVISOS_ACTIVOS. El Worker de las pruebas los tiene encendidos, así que aquí
+    // no se ejercita el caso apagado.
     const m = await persona();
     expect((await api(m, "POST", RUTA_PRUEBA)).status).toBe(202);
   });

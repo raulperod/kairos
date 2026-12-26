@@ -130,9 +130,10 @@ function arrancarWrangler(vapid: ParVapid): ChildProcess {
     // Las pruebas usan un admin para el TOTP obligatorio y un miembro para el opcional. Se fija
     // aquí (anula a wrangler.toml, que en producción obliga a los tres roles).
     "--var", "TOTP_OBLIGATORIO_ROLES:admin",
-    // El Cron Trigger solo se dispara a mano (`/cdn-cgi/local/scheduled`, la poda de solicitudes
-    // MCP): que no haga además una pasada real de avisos. Las pruebas de avisos usan la ruta dev.
-    "--var", "AVISOS_ACTIVOS:no",
+    // Encendidos para que el estado de los avisos y Hoy puedan alertar. El Cron Trigger solo se
+    // dispara a mano (`/cdn-cgi/local/scheduled`, la poda de solicitudes MCP) y entonces hace además
+    // una pasada contra la base local y los simuladores. Las pruebas de avisos usan la ruta dev.
+    "--var", "AVISOS_ACTIVOS:si",
     // Avisos: el cliente de Resend apunta al simulador local (pruebas-api/resend-simulado.ts,
     // puerto 8796) con una clave falsa. NUNCA a la API real de Resend.
     "--var", "RESEND_URL:http://127.0.0.1:8796/emails",

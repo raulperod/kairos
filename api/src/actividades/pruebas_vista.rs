@@ -1056,6 +1056,7 @@ fn armar_hoy_sin_series() {
             "ausente_hasta": null,
             "ausencias_por_revisar": null,
             "respaldo_atrasado": null,
+            "avisos_alerta": null,
         })
     );
 }
