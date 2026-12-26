@@ -211,6 +211,20 @@ las pruebas de la API y de la interfaz).
 En los recorridos de las fases 2, 4 y 5, la jefa asigna con la lista "A cargo de" (desmarca "Tú" y
 marca a su miembro; `aCargoSoloDe` en `ayudas.ts`) en lugar del antiguo selector "Responsable".
 
+## Franja de avisos (`avisos-estado.spec.ts`)
+
+Una administradora (la de la fase 3), con la base todavía sin pasadas del revisor:
+
+1. Entra y Hoy muestra la franja "Los avisos tienen un problema: Los avisos no han corrido en los
+   últimos 30 minutos."
+2. A 320 px de ancho la franja y su enlace "Ver estado" se ven, sin desborde horizontal.
+3. "Ver estado" lleva a `/administracion#avisos`: el foco va al título y la sección dice "Con
+   problemas" y "Todavía no ha corrido".
+
+Depende del orden alfabético de los archivos: corre antes que los de las fases 4 y 5, que sí corren
+el revisor. **No cubre:** los demás problemas ni la tabla de los 7 días (los cubren las pruebas de la
+API y de la interfaz).
+
 ## Conexión con una IA (`mcp.spec.ts`)
 
 Una miembro en su propio equipo ("Equipo Conexiones"). `kairos-mcp` no corre aquí:
