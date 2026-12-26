@@ -1,5 +1,6 @@
 //! Qué hace una pasada del revisor ante un envío fallido (puro: sin D1 ni red).
 
+use crate::avisos::estado::{Problema, Seccion};
 use crate::correo::resend::FalloEnvio;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 
@@ -7,7 +8,7 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 /// notificaciones push (contadas por equipo).
 ///
 /// En JSON, los campos `push_*` solo aparecen si alguno no es cero: sin notificaciones, el JSON
-/// es el de la fase 4.
+/// es el de la fase 4. `errores_bd` y `problema` aparecen solo si no están en cero o vacíos.
 #[derive(Debug, Default)]
 pub struct Informe {
     pub enviados: u32,
@@ -26,12 +27,23 @@ pub struct Informe {
     pub push_fallidos: u32,
     /// Suscripciones borradas porque el servicio de push respondió 404 o 410.
     pub push_borradas: u32,
+    /// Errores de la base de datos en esta pasada.
+    pub errores_bd: u32,
+    /// El problema más grave de la pasada.
+    pub problema: Option<Problema>,
 }
+
+/// Con este número de errores de la base en una pasada, la pasada se detiene.
+const ERRORES_BD_PARA_DETENER: u32 = 3;
 
 impl Serialize for Informe {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let con_push = self.push_enviados > 0 || self.push_fallidos > 0 || self.push_borradas > 0;
-        let mut campos = s.serialize_struct("Informe", if con_push { 8 } else { 5 })?;
+        let total = 5
+            + if con_push { 3 } else { 0 }
+            + usize::from(self.errores_bd > 0)
+            + usize::from(self.problema.is_some());
+        let mut campos = s.serialize_struct("Informe", total)?;
         campos.serialize_field("enviados", &self.enviados)?;
         campos.serialize_field("fallidos", &self.fallidos)?;
         campos.serialize_field("permanentes", &self.permanentes)?;
@@ -41,6 +53,12 @@ impl Serialize for Informe {
             campos.serialize_field("push_enviados", &self.push_enviados)?;
             campos.serialize_field("push_fallidos", &self.push_fallidos)?;
             campos.serialize_field("push_borradas", &self.push_borradas)?;
+        }
+        if self.errores_bd > 0 {
+            campos.serialize_field("errores_bd", &self.errores_bd)?;
+        }
+        if let Some(problema) = &self.problema {
+            campos.serialize_field("problema", &problema.codigo())?;
         }
         campos.end()
     }
@@ -53,6 +71,27 @@ pub fn se_suelta(fallo: &FalloEnvio) -> bool {
 }
 
 impl Informe {
+    /// Guarda `problema` si es más grave que el ya anotado.
+    pub fn anotar_problema(&mut self, problema: Problema) {
+        if self
+            .problema
+            .is_none_or(|anotado| problema.gravedad() > anotado.gravedad())
+        {
+            self.problema = Some(problema);
+        }
+    }
+
+    /// Cuenta un error de la base de datos y dice si la pasada se detiene (al tercero).
+    pub fn anotar_error_bd(&mut self, seccion: Seccion) -> bool {
+        self.errores_bd += 1;
+        self.anotar_problema(Problema::BaseDeDatos(seccion));
+        let detener = self.errores_bd >= ERRORES_BD_PARA_DETENER;
+        if detener {
+            self.anotar_problema(Problema::PasadaDetenida);
+        }
+        detener
+    }
+
     /// Cuenta un envío fallido y dice si la pasada se detiene. `sin_soltar`: había que soltar
     /// el reclamo y D1 no lo permitió ni al reintentar; el aviso queda reclamado, cuenta (una
     /// sola vez) en `fallidos` y la pasada se detiene.
@@ -84,6 +123,7 @@ impl Informe {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::avisos::estado::{Problema, Seccion};
     use crate::correo::resend::FalloEnvio;
 
     fn reintentable() -> FalloEnvio {
@@ -187,5 +227,44 @@ mod pruebas {
         informe.anotar_fallo(&reintentable(), true);
         informe.anotar_fallo(&permanente(), false);
         assert_eq!((informe.fallidos, informe.permanentes), (2, 1));
+    }
+
+    #[test]
+    fn gana_el_mas_grave() {
+        let mut informe = Informe::default();
+        informe.anotar_problema(Problema::TopeDiario);
+        informe.anotar_problema(Problema::ClavesVapid);
+        informe.anotar_problema(Problema::CuotaResend);
+        assert_eq!(informe.problema, Some(Problema::ClavesVapid));
+    }
+
+    #[test]
+    fn tercer_error_detiene() {
+        let mut informe = Informe::default();
+        assert!(!informe.anotar_error_bd(Seccion::Previos));
+        assert_eq!(
+            informe.problema,
+            Some(Problema::BaseDeDatos(Seccion::Previos))
+        );
+        assert!(!informe.anotar_error_bd(Seccion::Resumenes));
+        assert!(informe.anotar_error_bd(Seccion::Semanales));
+        assert_eq!(informe.errores_bd, 3);
+        assert_eq!(informe.problema, Some(Problema::PasadaDetenida));
+    }
+
+    #[test]
+    fn informe_sin_campos_nuevos() {
+        let sin = serde_json::to_value(Informe::default()).expect("serializa");
+        assert_eq!(
+            sin,
+            serde_json::json!({
+                "enviados": 0, "fallidos": 0, "permanentes": 0, "por_tope": false, "por_cuota": false,
+            })
+        );
+        let mut informe = Informe::default();
+        informe.anotar_error_bd(Seccion::Resumenes);
+        let con = serde_json::to_value(&informe).expect("serializa");
+        assert_eq!(con["errores_bd"], 1);
+        assert_eq!(con["problema"], "base_de_datos:resumenes");
     }
 }

@@ -4,4 +4,5 @@ pub mod asignaciones;
 pub mod ausencias;
 pub mod calendario;
 pub mod envio;
+pub mod estado;
 pub mod preferencias;
