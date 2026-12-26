@@ -241,10 +241,11 @@ pub async fn guardar_preferencias(
     Ok(())
 }
 
-/// INSERT OR IGNORE; `true` si este proceso lo reclamó.
+/// INSERT OR IGNORE; `true` si este proceso lo reclamó. La fila queda hecha (sin vencimiento):
+/// es para la prueba de correo y de push y para lo que no envía nada (el semanal vacío). El
+/// revisor, antes de enviar, usa [`apartar`].
 ///
-/// La fila (única por usuario, tipo y clave) se escribe ANTES de enviar: si dos procesos
-/// compiten, solo uno la inserta y solo ese envía.
+/// La fila es única por usuario, tipo y clave: si dos procesos compiten, solo uno la inserta.
 pub async fn reclamar(
     bd: &D1Database,
     usuario_id: i64,
@@ -269,18 +270,79 @@ pub async fn reclamar(
     Ok(filas_cambiadas(&resultado)? == 1)
 }
 
-/// `true` si el aviso ya está reclamado. Es solo un atajo para no calcular de nuevo lo que ya
-/// salió: la garantía contra duplicados sigue siendo [`reclamar`].
+/// Aparta el aviso hasta `vence_iso` ANTES de enviarlo: inserta la fila, o retoma una cuyo
+/// apartado venció (nadie la confirmó ni la soltó). `true` si este proceso se lo quedó; una
+/// fila hecha, o apartada y vigente, da `false`. Los instantes se comparan como texto: todos
+/// salen de `reloj::instante_iso`.
+pub async fn apartar(
+    bd: &D1Database,
+    usuario_id: i64,
+    tipo: TipoAviso,
+    clave: &str,
+    ahora_iso: &str,
+    vence_iso: &str,
+) -> Resultado<bool> {
+    let resultado = sentencia(
+        bd,
+        "INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta) \
+         VALUES (?1, ?2, ?3, ?4, ?5) \
+         ON CONFLICT (usuario_id, tipo, clave) DO UPDATE SET \
+                enviado_en = excluded.enviado_en, en_curso_hasta = excluded.en_curso_hasta \
+         WHERE avisos_enviados.en_curso_hasta IS NOT NULL \
+           AND avisos_enviados.en_curso_hasta < ?4",
+        &[
+            entero(usuario_id),
+            texto(tipo.como_texto()),
+            texto(clave),
+            texto(ahora_iso),
+            texto(vence_iso),
+        ],
+    )?
+    .run()
+    .await
+    .map_err(error_bd)?;
+    Ok(filas_cambiadas(&resultado)? == 1)
+}
+
+/// Deja hecho un aviso apartado cuyo envío ya no se reintenta.
+pub async fn confirmar(
+    bd: &D1Database,
+    usuario_id: i64,
+    tipo: TipoAviso,
+    clave: &str,
+) -> Resultado<()> {
+    sentencia(
+        bd,
+        "UPDATE avisos_enviados SET en_curso_hasta = NULL \
+         WHERE usuario_id = ?1 AND tipo = ?2 AND clave = ?3",
+        &[entero(usuario_id), texto(tipo.como_texto()), texto(clave)],
+    )?
+    .run()
+    .await
+    .map_err(error_bd)?;
+    Ok(())
+}
+
+/// `true` si el aviso está hecho o apartado y vigente en `ahora_iso` (un apartado vencido no
+/// cuenta: hay que retomarlo). Es solo un atajo para no calcular de nuevo lo que ya salió: la
+/// garantía contra duplicados sigue siendo [`apartar`].
 pub async fn ya_reclamado(
     bd: &D1Database,
     usuario_id: i64,
     tipo: TipoAviso,
     clave: &str,
+    ahora_iso: &str,
 ) -> Resultado<bool> {
     let fila: Option<Cuenta> = sentencia(
         bd,
-        "SELECT 1 AS n FROM avisos_enviados WHERE usuario_id = ?1 AND tipo = ?2 AND clave = ?3",
-        &[entero(usuario_id), texto(tipo.como_texto()), texto(clave)],
+        "SELECT 1 AS n FROM avisos_enviados WHERE usuario_id = ?1 AND tipo = ?2 AND clave = ?3 \
+           AND (en_curso_hasta IS NULL OR en_curso_hasta >= ?4)",
+        &[
+            entero(usuario_id),
+            texto(tipo.como_texto()),
+            texto(clave),
+            texto(ahora_iso),
+        ],
     )?
     .first(None)
     .await

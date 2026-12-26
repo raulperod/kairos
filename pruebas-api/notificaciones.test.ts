@@ -520,6 +520,34 @@ describe("fallos por equipo", () => {
   }, LENTA);
 });
 
+describe("apartados que vencen", () => {
+  /** El `en_curso_hasta` de las filas de `usuarioId`. */
+  const apartados = (usuarioId: number) =>
+    sql(`SELECT tipo, en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(usuarioId)}`);
+
+  it("notificacion_entregada_queda_hecha", async () => {
+    const [u] = sembrar([{ nombre: "Nora Entregada" }]);
+    sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenPush: true })};
+         ${sqlSerie({ responsable: u.id, titulo: "Se entrega", desde: "2026-12-01" })}`);
+    suscribir(u.id);
+    expect(await pasada(local("2026-12-01", "07:30"))).toMatchObject({ push_enviados: 1 });
+    expect(apartados(u.id)).toEqual([{ tipo: "resumen_push", en_curso_hasta: null }]);
+  }, LENTA);
+
+  it("notificacion_apartada_y_vencida_se_retoma", async () => {
+    const [u] = sembrar([{ nombre: "Néstor Retomado" }]);
+    sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenPush: true })};
+         ${sqlSerie({ responsable: u.id, titulo: "Se retoma", desde: "2026-12-01" })};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta)
+         VALUES (${lit(u.id)}, 'resumen_push', '2026-12-01', '2026-12-01T14:15:00Z',
+                 '2026-12-01T14:30:00Z')`);
+    const equipo = suscribir(u.id);
+    expect(await pasada(local("2026-12-01", "07:35"))).toMatchObject({ push_enviados: 1 });
+    expect(notificacionesDe(equipo)).toHaveLength(1);
+    expect(apartados(u.id)).toEqual([{ tipo: "resumen_push", en_curso_hasta: null }]);
+  }, LENTA);
+});
+
 describe("previo", () => {
   it("previo_ttl_hasta_la_actividad_y_urgency_high", async () => {
     const [u] = sembrar([{ nombre: "Paula Previo" }]);

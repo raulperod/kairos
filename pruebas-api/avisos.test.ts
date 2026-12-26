@@ -701,6 +701,93 @@ describe("fallos de Resend", () => {
   }, LENTA);
 });
 
+describe("apartados que vencen", () => {
+  /** Instante ISO sin milisegundos, como el de la API. */
+  const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const MINUTO = 60_000;
+
+  /**
+   * Una asignación recién hecha cuyo aviso ya está apartado hasta `vence` (relativo a la
+   * pasada), como lo dejaría un Worker cortado entre apartar y enviar.
+   */
+  async function asignacionApartada(nombre: string, vence: number) {
+    const T = local("2026-11-17", "10:00");
+    const ahora = T + 20 * MINUTO;
+    const equipo = sembrarEquipo(`Equipo ${nombre} ${SUFIJO}`);
+    const [jefa, miembro] = sembrar([
+      { nombre: `Jefa ${nombre}`, rol: "jefe", equipoId: equipo },
+      { nombre: `Miembro ${nombre}`, rol: "miembro", equipoId: equipo },
+    ]);
+    sql(sqlPreferencias(miembro.id, { asignacion: true }));
+    const j = await conSesion(jefa, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      titulo: "Revisar bitácora", regla_tipo: "diaria", regla_intervalo: 1,
+      fecha_inicio: "2026-11-18", hora: "09:00", responsable_id: miembro.id,
+    }, T), 201);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(serie.id)}`);
+    sql(`INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta)
+         VALUES (${lit(miembro.id)}, 'asignacion', ${lit(String(entrada.id))}, ${lit(iso(T))},
+                 ${lit(iso(ahora + vence))})`);
+    const filas = () =>
+      sql(`SELECT enviado_en, en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(miembro.id)}`);
+    return { T, ahora, miembro, filas };
+  }
+
+  it("apartado_vencido_se_retoma", async () => {
+    const { ahora, miembro, filas } = await asignacionApartada("Vencido", -16 * MINUTO);
+    expect(await pasada(ahora)).toMatchObject({ enviados: 1 });
+    expect(correosDe(miembro.correo)).toHaveLength(1);
+    expect(filas()).toEqual([{ enviado_en: iso(ahora), en_curso_hasta: null }]);
+  }, LENTA);
+
+  it("apartado_vigente_no_se_toca", async () => {
+    const { T, ahora, miembro, filas } = await asignacionApartada("Vigente", 5 * MINUTO);
+    expect(await pasada(ahora)).toMatchObject({ enviados: 0 });
+    expect(correosDe(miembro.correo)).toHaveLength(0);
+    expect(filas()).toEqual([{ enviado_en: iso(T), en_curso_hasta: iso(ahora + 5 * MINUTO) }]);
+  }, LENTA);
+
+  it("resumen_apartado_vencido_sale", async () => {
+    const [m] = sembrar([{ nombre: "Renata Retomada" }]);
+    const ahora = local("2026-11-17", "07:35");
+    sql(`${sqlPreferencias(m.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Pendiente del resumen", desde: "2026-11-17" })};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta)
+         VALUES (${lit(m.id)}, 'resumen', '2026-11-17', ${lit(iso(ahora - 20 * MINUTO))},
+                 ${lit(iso(ahora - 5 * MINUTO))})`);
+    expect(await pasada(ahora)).toMatchObject({ enviados: 1 });
+    expect(correosDe(m.correo)).toHaveLength(1);
+    expect(sql(`SELECT en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`))
+      .toEqual([{ en_curso_hasta: null }]);
+  }, LENTA);
+
+  it("envio_entregado_queda_hecho", async () => {
+    const [bien, rechazado] = sembrar([{ nombre: "Elena Entregada" }, { nombre: "Ramón Rechazado" }]);
+    sql(`${sqlPreferencias(bien.id, { resumen: "07:30" })};
+         ${sqlPreferencias(rechazado.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: bien.id, titulo: "Se entrega", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: rechazado.id, titulo: "Se rechaza", desde: "2026-11-17" })}`);
+    // Uno de los dos correos falla de forma permanente: también queda hecho.
+    resend.programar(403, { statusCode: 403, name: "validation_error", message: "dominio sin verificar" });
+    expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 1, permanentes: 1 });
+    expect(sql(`SELECT tipo, en_curso_hasta FROM avisos_enviados
+                WHERE usuario_id IN (${lit(bien.id)}, ${lit(rechazado.id)})`))
+      .toEqual([{ tipo: "resumen", en_curso_hasta: null }, { tipo: "resumen", en_curso_hasta: null }]);
+    expect(sql(`SELECT id FROM avisos_enviados WHERE en_curso_hasta IS NOT NULL`)).toEqual([]);
+  }, LENTA);
+
+  it("prueba_de_correo_queda_hecha", async () => {
+    const [u] = sembrar([{ nombre: "Paula Prueba" }]);
+    const T = local("2026-11-17", "10:00");
+    const s = await conSesion(u, T);
+    await exigir(await api(s, "POST", "/api/yo/avisos/prueba", undefined, T), 202);
+    expect(sql(`SELECT tipo, en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(u.id)}`))
+      .toEqual([{ tipo: "prueba", en_curso_hasta: null }]);
+    await exigir(await api(s, "POST", "/api/yo/avisos/prueba", undefined, T + 9 * MINUTO), 429);
+    expect(correosDe(u.correo)).toHaveLength(1);
+  }, LENTA);
+});
+
 describe("contenido y ruta", () => {
   it("correo_no_lleva_descripcion_ni_comentario", async () => {
     const T = local("2026-11-17", "07:00");

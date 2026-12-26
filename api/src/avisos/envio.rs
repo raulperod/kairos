@@ -13,7 +13,7 @@ use serde::ser::{Serialize, SerializeStruct, Serializer};
 pub struct Informe {
     pub enviados: u32,
     /// Fallos pasajeros: el reclamo se soltó y se reintenta en la siguiente pasada. También
-    /// los que no se pudieron soltar (quedan reclamados y hay que soltarlos a mano).
+    /// los que no se pudieron soltar (se reintentan cuando vence el apartado).
     pub fallidos: u32,
     /// Fallos que no se reintentan: el reclamo se conserva.
     pub permanentes: u32,
@@ -93,8 +93,9 @@ impl Informe {
     }
 
     /// Cuenta un envío fallido y dice si la pasada se detiene. `sin_soltar`: había que soltar
-    /// el reclamo y D1 no lo permitió ni al reintentar; el aviso queda reclamado, cuenta (una
-    /// sola vez) en `fallidos` y la pasada se detiene.
+    /// el reclamo y D1 no lo permitió ni al reintentar; cuenta (una sola vez) en `fallidos`,
+    /// pero no detiene la pasada: el apartado vence solo, y ese error de la base ya lo cuenta
+    /// [`anotar_error_bd`](Self::anotar_error_bd) para el fusible.
     pub fn anotar_fallo(&mut self, fallo: &FalloEnvio, sin_soltar: bool) -> bool {
         match fallo {
             FalloEnvio::Cuota(_) => {
@@ -106,7 +107,7 @@ impl Informe {
             }
             FalloEnvio::Reintentable(_) => {
                 self.fallidos += 1;
-                sin_soltar
+                false
             }
             FalloEnvio::Vencido(_) => {
                 self.fallidos += 1;
@@ -156,10 +157,10 @@ mod pruebas {
     }
 
     #[test]
-    fn reintentable_sin_soltar_cuenta_una_vez_y_detiene() {
+    fn reintentable_sin_soltar_cuenta_una_vez_y_sigue() {
         let mut informe = Informe::default();
         let detener = informe.anotar_fallo(&reintentable(), true);
-        assert!(detener);
+        assert!(!detener);
         assert_eq!(informe.fallidos, 1);
     }
 

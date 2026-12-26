@@ -3,8 +3,9 @@
 //! equipos suscritos de la persona. Lo dispara el Cron Trigger (`lib.rs`, cada 5 minutos) y,
 //! solo en modo dev, `POST /api/dev/avisos/correr` (con `X-Dev-Ahora`).
 //!
-//! Cada aviso se reclama en `avisos_enviados` antes de enviarlo, por separado en cada canal (la
-//! notificación con el tipo `{tipo}_push`): si ya estaba, no se repite. Un canal no detiene al
+//! Cada aviso se aparta en `avisos_enviados` antes de enviarlo, por separado en cada canal (la
+//! notificación con el tipo `{tipo}_push`): si ya estaba, no se repite. El apartado se confirma
+//! tras enviar y, si nadie lo confirma ni lo suelta, vence y se retoma. Un canal no detiene al
 //! otro: el tope, la cuota y la pausa de Resend son solo del correo.
 //! Los registros (`console_*`) y el `Informe` llevan solo ids y tipos: nunca correos, nombres,
 //! `endpoint` ni claves.
@@ -29,7 +30,7 @@ use crate::avisos::calendario::{
 };
 pub use crate::avisos::envio::Informe;
 use crate::avisos::envio::se_suelta;
-use crate::avisos::estado::Problema;
+use crate::avisos::estado::{Problema, Seccion};
 use crate::avisos::preferencias::{CAMPOS_PUSH, Preferencias};
 use crate::correo::resend::{self, ConfigCorreo, FalloEnvio};
 use crate::correo::{self, Correo};
@@ -57,6 +58,9 @@ const MINUTO_MS: i64 = 60_000;
 /// Pausa entre dos envíos de una misma pasada: Resend admite por omisión 2 peticiones por
 /// segundo por cuenta, y a las 07:30 salen muchos resúmenes juntos.
 const PAUSA_ENTRE_ENVIOS_MS: u64 = 600;
+/// Cuánto dura un apartado sin confirmar antes de que otra pasada lo retome. Sobra para lo que
+/// dura una pasada.
+const APARTADO_MS: i64 = 15 * MINUTO_MS;
 /// Días entre la semana revisada y la anterior.
 const SEMANA: Days = Days::new(7);
 
@@ -101,6 +105,8 @@ struct Pasada {
     /// Fecha y hora local (`ZONA_HORARIA`).
     ahora: NaiveDateTime,
     informe: Informe,
+    /// La sección que se está revisando: a ella se le anotan los errores de la base.
+    seccion: Seccion,
     /// El correo ya no envía más en esta pasada (tope, cuota o sin respuesta de Resend). Las
     /// notificaciones siguen.
     detenida: bool,
@@ -246,6 +252,7 @@ impl Pasada {
             ahora_ms,
             ahora_iso: reloj::instante_iso(ahora_ms),
             informe,
+            seccion: Seccion::Asignaciones,
             detenida: false,
             intentos: 0,
             push,
@@ -259,6 +266,7 @@ impl Pasada {
     /// del equipo) o no recibe avisos. La serie y quien asignó se leen una sola vez por
     /// asignación, y solo si algún destinatario tiene un canal que mandar.
     async fn asignaciones(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
+        self.seccion = Seccion::Asignaciones;
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_series(&self.bd, &desde).await?;
         for a in asignaciones(&entradas) {
@@ -364,6 +372,7 @@ impl Pasada {
     /// la suplente ya no cubre nada de hoy en adelante (la suplencia sale con lo que cubre
     /// ahora).
     async fn ausencias(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
+        self.seccion = Seccion::Ausencias;
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_ausencias(&self.bd, &desde).await?;
         let avisos = avisos_de_ausencia(&entradas);
@@ -436,6 +445,7 @@ impl Pasada {
     /// El aviso antes de cada actividad con hora de hoy (y de mañana, si el previo más largo
     /// ya cruza la medianoche).
     async fn previos(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
+        self.seccion = Seccion::Previos;
         let hoy = self.ahora.date();
         let manana = previo_cruza_medianoche(self.ahora)
             .then(|| hoy.succ_opt())
@@ -486,7 +496,14 @@ impl Pasada {
             let clave = clave_previo(item.serie_id, item.fecha_original);
             let por_correo = !self.detenida
                 && toca_previo(p, momento, self.ahora)
-                && !registro::ya_reclamado(&self.bd, d.id, TipoAviso::Previo, &clave).await?;
+                && !registro::ya_reclamado(
+                    &self.bd,
+                    d.id,
+                    TipoAviso::Previo,
+                    &clave,
+                    &self.ahora_iso,
+                )
+                .await?;
             let equipos = if toca_previo(&p_push, momento, self.ahora) {
                 self.equipos_por_notificar(d, TipoAviso::Previo, &clave)
                     .await
@@ -542,6 +559,7 @@ impl Pasada {
 
     /// El resumen del día, dentro de su ventana; si no hay nada que contar, no se envía.
     async fn resumenes(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
+        self.seccion = Seccion::Resumenes;
         let hoy = self.ahora.date();
         for d in destinatarios {
             let clave_correo = toca_resumen(&d.preferencias, self.ahora).filter(|_| !self.detenida);
@@ -551,7 +569,14 @@ impl Pasada {
                 continue;
             };
             let por_correo = clave_correo.is_some()
-                && !registro::ya_reclamado(&self.bd, d.id, TipoAviso::Resumen, &clave).await?;
+                && !registro::ya_reclamado(
+                    &self.bd,
+                    d.id,
+                    TipoAviso::Resumen,
+                    &clave,
+                    &self.ahora_iso,
+                )
+                .await?;
             let equipos = if clave_push.is_some() {
                 self.equipos_por_notificar(d, TipoAviso::Resumen, &clave)
                     .await
@@ -599,6 +624,7 @@ impl Pasada {
     /// no recibe nada. Los equipos sin nada que contar no van; si no queda ninguno, el aviso se
     /// reclama sin enviarse, para no calcularlo otra vez en cada pasada del lunes.
     async fn semanales(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
+        self.seccion = Seccion::Semanales;
         let mut nombres: Option<Vec<(i64, String)>> = None;
         let mut con_personas: Option<BTreeSet<i64>> = None;
         let mut calculados: HashMap<i64, SemanalEquipo> = HashMap::new();
@@ -611,7 +637,14 @@ impl Pasada {
                 continue;
             };
             let por_correo = toca_correo.is_some()
-                && !registro::ya_reclamado(&self.bd, d.id, TipoAviso::Semanal, &clave).await?;
+                && !registro::ya_reclamado(
+                    &self.bd,
+                    d.id,
+                    TipoAviso::Semanal,
+                    &clave,
+                    &self.ahora_iso,
+                )
+                .await?;
             let equipos_push = if toca_push.is_some() {
                 self.equipos_por_notificar(d, TipoAviso::Semanal, &clave)
                     .await
@@ -805,10 +838,10 @@ impl Pasada {
         vista
     }
 
-    /// Envía un aviso si el tope lo permite y nadie lo reclamó antes. Por cuota o sin respuesta
-    /// a tiempo: suelta el reclamo y detiene la pasada; reintentable: lo suelta y sigue;
-    /// permanente: lo conserva. Si el reclamo no se puede soltar, la pasada se detiene sin
-    /// error (ver `Informe::anotar_fallo`).
+    /// Envía un aviso si el tope lo permite y nadie lo apartó antes. Entregado o con fallo
+    /// permanente: confirma el apartado. Por cuota o sin respuesta a tiempo: lo suelta y
+    /// detiene la pasada; reintentable: lo suelta y sigue. Si no se puede soltar, vence solo
+    /// (ver `Pasada::soltar`).
     async fn enviar(
         &mut self,
         d: &Destinatario,
@@ -829,7 +862,7 @@ impl Pasada {
             self.detenida = true;
             return Ok(());
         }
-        if !registro::reclamar(&self.bd, d.id, tipo, clave, &self.ahora_iso).await? {
+        if !self.apartar(d.id, tipo, clave).await? {
             return Ok(());
         }
         if self.intentos > 0 {
@@ -841,12 +874,18 @@ impl Pasada {
         let Err(fallo) = resend::enviar(&self.correo, &d.correo, correo, &idempotencia).await
         else {
             self.informe.enviados += 1;
+            self.confirmar(d.id, tipo, clave).await;
             return Ok(());
         };
         let tipo_texto = tipo.como_texto();
         // El detalle viene de Resend: se le quita el correo de la persona por si lo repite.
         let sin_correo = |detalle: &str| detalle.replace(&d.correo, "[destinatario]");
-        let sin_soltar = se_suelta(&fallo) && !self.soltar(d.id, tipo, clave).await;
+        let sin_soltar = if se_suelta(&fallo) {
+            !self.soltar(d.id, tipo, clave).await
+        } else {
+            self.confirmar(d.id, tipo, clave).await;
+            false
+        };
         match &fallo {
             FalloEnvio::Cuota(detalle) => console_error!(
                 "avisos: Resend agotó su cuota ({tipo_texto} del usuario {}): {}; la pasada se detiene",
@@ -875,17 +914,37 @@ impl Pasada {
         Ok(())
     }
 
+    /// Aparta el aviso durante [`APARTADO_MS`] (ver `registro::apartar`).
+    async fn apartar(&self, usuario_id: i64, tipo: TipoAviso, clave: &str) -> Resultado<bool> {
+        let vence = reloj::instante_iso(self.ahora_ms + APARTADO_MS);
+        registro::apartar(&self.bd, usuario_id, tipo, clave, &self.ahora_iso, &vence).await
+    }
+
+    /// Deja hecho un apartado; si D1 falla, lo intenta una vez más. Si tampoco, solo se anota:
+    /// el aviso se repetirá cuando venza, que es mejor que perderlo.
+    async fn confirmar(&self, usuario_id: i64, tipo: TipoAviso, clave: &str) {
+        if registro::confirmar(&self.bd, usuario_id, tipo, clave)
+            .await
+            .is_ok()
+        {
+            return;
+        }
+        if registro::confirmar(&self.bd, usuario_id, tipo, clave)
+            .await
+            .is_err()
+        {
+            console_error!(
+                "avisos: el apartado quedó sin confirmar (usuario_id {usuario_id}, tipo {}, clave {clave})",
+                tipo.como_texto()
+            );
+        }
+    }
+
     /// Suelta el reclamo de un envío fallido; si D1 falla, lo intenta una vez más. `false` si
-    /// tampoco: el aviso queda reclamado (no se reintentará solo) y la bitácora dice cuál es,
-    /// solo con ids, tipo y clave, para borrarlo a mano de `avisos_enviados`. Con un correo la
-    /// pasada se detiene; con una notificación (`*_push`) sigue.
-    async fn soltar(&self, usuario_id: i64, tipo: TipoAviso, clave: &str) -> bool {
+    /// tampoco: el aviso queda apartado hasta que venza y el error cuenta para el fusible de la
+    /// base, que puede detener el correo.
+    async fn soltar(&mut self, usuario_id: i64, tipo: TipoAviso, clave: &str) -> bool {
         let tipo_texto = tipo.como_texto();
-        let pasada = if tipo.en_push() == tipo {
-            "la pasada sigue"
-        } else {
-            "la pasada se detiene"
-        };
         let Err(primero) = registro::soltar(&self.bd, usuario_id, tipo, clave).await else {
             return true;
         };
@@ -896,8 +955,11 @@ impl Pasada {
             Ok(()) => true,
             Err(error) => {
                 console_error!(
-                    "avisos: el reclamo quedó sin soltar (usuario_id {usuario_id}, tipo {tipo_texto}, clave {clave}); bórralo a mano de avisos_enviados para que se reintente; {pasada}: {error:?}"
+                    "avisos: el reclamo quedó sin soltar (usuario_id {usuario_id}, tipo {tipo_texto}, clave {clave}); el apartado vence solo y se reintenta: {error:?}"
                 );
+                if self.informe.anotar_error_bd(self.seccion) {
+                    self.detenida = true;
+                }
                 false
             }
         }
@@ -919,7 +981,7 @@ impl Pasada {
         }
         let tipo = tipo.en_push();
         let consulta = async {
-            if registro::ya_reclamado(&self.bd, d.id, tipo, clave).await? {
+            if registro::ya_reclamado(&self.bd, d.id, tipo, clave, &self.ahora_iso).await? {
                 return Ok(Vec::new());
             }
             suscripciones::de_usuario(&self.bd, d.id).await
@@ -937,11 +999,12 @@ impl Pasada {
         }
     }
 
-    /// Reclama `{tipo}_push` y manda la notificación a cada equipo de `equipos` (sin la pausa
+    /// Aparta `{tipo}_push` y manda la notificación a cada equipo de `equipos` (sin la pausa
     /// ni el tope de Resend). Por equipo: 404/410 → se borra la suscripción (no cuenta como
     /// fallo); entregado → `marcar_envio`; otro fallo → a la bitácora. Si ningún equipo la
     /// recibió, ninguno falló de forma permanente y alguno de forma reintentable (también sin
-    /// respuesta a tiempo), el reclamo se suelta para la siguiente pasada; si no, se queda.
+    /// respuesta a tiempo), el apartado se suelta para la siguiente pasada; si alguno la recibió
+    /// o falló de forma permanente, se confirma.
     /// Nunca devuelve error: un fallo de push no detiene la pasada del correo.
     async fn enviar_push(
         &mut self,
@@ -957,7 +1020,7 @@ impl Pasada {
         }
         let tipo = envio.tipo.en_push();
         let tipo_texto = tipo.como_texto();
-        match registro::reclamar(&self.bd, d.id, tipo, envio.clave, &self.ahora_iso).await {
+        match self.apartar(d.id, tipo, envio.clave).await {
             Ok(true) => {}
             Ok(false) => return,
             Err(error) => {
@@ -1038,8 +1101,10 @@ impl Pasada {
             }
         }
         if entregadas == 0 && permanentes == 0 && reintentables > 0 {
-            // Si no se puede soltar, `soltar` ya lo dejó en la bitácora para hacerlo a mano.
+            // Si no se puede soltar, vence solo (`soltar` ya lo anotó).
             self.soltar(d.id, tipo, envio.clave).await;
+        } else if entregadas > 0 || permanentes > 0 {
+            self.confirmar(d.id, tipo, envio.clave).await;
         }
     }
 
