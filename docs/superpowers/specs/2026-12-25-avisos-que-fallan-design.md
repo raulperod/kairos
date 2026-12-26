@@ -92,8 +92,12 @@ cuando algo anda mal.
   `soltar` fallido ya no detiene la pasada: cuenta en `fallidos` y en `errores_bd` (también cuenta
   para el fusible).
 - `reclamar_sin_enviar` (semanal vacío) inserta la fila ya hecha (`en_curso_hasta` nulo).
-- `ya_reclamado` y `enviados_desde` (tope de 60) siguen contando todas las filas, apartadas o
-  hechas: un aviso apartado cuenta para el tope, como hoy.
+- `ya_reclamado` cuenta solo las filas hechas o con el apartado vigente: si contara un apartado
+  vencido, previos, resúmenes y semanales (que lo preguntan antes de apartar) nunca se retomarían.
+  `enviados_desde` (tope de 60) sigue contando todas las filas: un aviso apartado cuenta para el
+  tope, como hoy.
+- `reclamar` se queda como está (fila hecha) para la prueba de correo y de push y el semanal vacío.
+  El revisor aparta con una función nueva con vencimiento. Así la prueba de Mi cuenta no cambia.
 - 15 minutos supera de sobra lo que dura una pasada. El cron corre cada 5 minutos, así que un
   apartado vencido se retoma a más tardar unos 20 minutos después.
 
@@ -187,14 +191,15 @@ Responde:
 
 ### 7. Franja en Hoy
 
-- Solo si la sesión es de administración: Hoy pide el estado al cargar, sin consultas periódicas.
+- `GET /api/hoy` trae un campo nuevo, `avisos_alerta` (la misma `alerta` de §5), que solo se llena
+  para la administración y es `null` para los demás, como `respaldo_atrasado`. No hay consulta
+  aparte ni periódica.
 - Si `alerta` no es nula, arriba de la lista: «Los avisos tienen un problema: ‹mensaje›.», con el
   enlace «Ver estado» a la sección de Avisos en Administración.
 - Usa el estilo de aviso de atención del kit, sin el rojo de error. No se puede cerrar: desaparece
   sola cuando la regla deja de cumplirse.
-- Si la consulta falla, no se muestra nada ni se registra error visible: un fallo de red no debe
-  alarmar.
-- No retrasa la lista: se pide en paralelo y aparece cuando llega.
+- Si calcular la alerta falla en el servidor, `avisos_alerta` sale `null` y Hoy carga igual: un
+  fallo de la base no debe tumbar la pantalla ni alarmar.
 
 ## Pruebas
 
