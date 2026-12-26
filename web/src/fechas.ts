@@ -20,6 +20,13 @@ export function hoyEnOficina(ahora = new Date()): string {
   return DIA_OFICINA.format(ahora);
 }
 
+const HORA_OFICINA = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ZONA_OFICINA });
+
+/** "08:15": la hora de un instante en la oficina. */
+export function horaEnOficina(instante: Date): string {
+  return HORA_OFICINA.format(instante);
+}
+
 /** Nombres de los meses ("enero"…), para los selectores. */
 export const NOMBRES_MESES: readonly string[] = MESES;
 

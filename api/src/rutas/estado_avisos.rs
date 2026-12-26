@@ -39,7 +39,8 @@ pub async fn leer(bd: &D1Database, env: &Env, ahora_ms: i64, hoy: NaiveDate) -> 
     let desde = hoy
         .checked_sub_days(Days::new(DIAS_ANTERIORES))
         .unwrap_or(NaiveDate::MIN);
-    let dias = estado_avisos::desde(bd, desde).await?;
+    let mut dias = estado_avisos::desde(bd, desde).await?;
+    dias.iter_mut().for_each(FilaEstado::completar_mensaje);
     let ultima_pasada_en = estado_avisos::ultima_pasada(bd).await?;
     let alerta = alerta(activos, ahora_ms, hoy, ultima_pasada_en.as_deref(), &dias);
     Ok(Estado {

@@ -18,6 +18,7 @@ async function enAdministracion(rutas: Record<string, Manejador | Manejador[]> =
     "GET /api/equipos": { estado: 200, cuerpo: [SOPORTE, VENTAS] },
     "GET /api/usuarios": { estado: 200, cuerpo: [ANA, LUIS, CUENTA_ADMIN] },
     "GET /api/respaldo": { estado: 200, cuerpo: { ultimo: null } },
+    "GET /api/administracion/avisos/estado": { estado: 200, cuerpo: { activos: true, ultima_pasada_en: null, alerta: null, dias: [] } },
     ...rutas,
   });
   const app = renderizarApp("/administracion", <Fuera />);
@@ -95,7 +96,7 @@ describe("Administración", () => {
       expect(within(propia).getByText("(tú)")).toBeInTheDocument();
     });
 
-    it("arriba están los saltos «Cuentas · Equipos · Ausencias · Categorías · Respaldo» y, aparte, el enlace a la Bitácora", async () => {
+    it("arriba están los saltos «Cuentas · Equipos · Ausencias · Categorías · Respaldo · Avisos» y, aparte, el enlace a la Bitácora", async () => {
       await enAdministracion();
       await screen.findByRole("region", { name: "Cuentas" });
       const indice = screen.getByRole("navigation", { name: "En esta página" });
@@ -105,6 +106,7 @@ describe("Administración", () => {
         ["Ausencias", "#ausencias"],
         ["Categorías", "#categorias"],
         ["Respaldo", "#respaldo"],
+        ["Avisos", "#avisos"],
       ]);
       // Cada salto lleva a su sección.
       expect(cuentas()).toHaveAttribute("id", "cuentas");
@@ -112,13 +114,14 @@ describe("Administración", () => {
       expect(screen.getByRole("region", { name: "Categorías" })).toHaveAttribute("id", "categorias");
       expect(screen.getByRole("region", { name: "Ausencias" })).toHaveAttribute("id", "ausencias");
       expect(screen.getByRole("region", { name: "Respaldo" })).toHaveAttribute("id", "respaldo");
+      expect(screen.getByRole("region", { name: "Avisos" })).toHaveAttribute("id", "avisos");
       // La Bitácora es otra página: va junto a los saltos, fuera del índice.
       const bitacora = screen.getByRole("link", { name: "Bitácora" });
       expect(bitacora).toHaveAttribute("href", "/administracion/bitacora");
       expect(indice).not.toContainElement(bitacora);
-      // Las cuentas van primero, luego los equipos, las ausencias, las categorías y el respaldo.
+      // Las cuentas van primero, luego los equipos, las ausencias, las categorías, el respaldo y los avisos.
       const secciones = screen.getAllByRole("region").filter((r) => r.classList.contains("admin__seccion")).map((r) => r.id);
-      expect(secciones).toEqual(["cuentas", "equipos", "ausencias", "categorias", "respaldo"]);
+      expect(secciones).toEqual(["cuentas", "equipos", "ausencias", "categorias", "respaldo", "avisos"]);
     });
 
     it("sin equipos lo dice", async () => {

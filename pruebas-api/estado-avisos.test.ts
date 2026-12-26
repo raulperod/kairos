@@ -88,12 +88,13 @@ describe(`GET ${RUTA}`, () => {
           correos_permanentes: 3, push_enviados: 4, push_fallidos: 5, push_borradas: 6,
           errores_bd: 7, por_tope: true, por_cuota: false, ultimo_problema: "tope_diario",
           ultimo_problema_en: problemaEn,
+          ultimo_problema_mensaje: "Se alcanzó el tope diario de correos",
         },
         {
           fecha: "2026-11-04", pasadas: 1, correos_enviados: 0, correos_fallidos: 0,
           correos_permanentes: 0, push_enviados: 0, push_fallidos: 0, push_borradas: 0,
           errores_bd: 0, por_tope: false, por_cuota: true, ultimo_problema: null,
-          ultimo_problema_en: null,
+          ultimo_problema_en: null, ultimo_problema_mensaje: null,
         },
       ],
     });

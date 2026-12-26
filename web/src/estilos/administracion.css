@@ -23,3 +23,33 @@
 .admin__seccion .suplencias__no-aplica {
   color: var(--tinta);
 }
+
+/* Avisos: el estado en una línea (a 320 px, la última pasada baja de renglón). */
+.avisos-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--e-1) var(--e-3);
+}
+
+/* La tabla de los 7 días: el problema es una frase y puede partirse; no es una cifra. */
+.avisos-dias td.avisos-dias__problema {
+  min-width: 14rem;
+  font-family: var(--fuente-texto);
+  font-weight: var(--peso-medio);
+  letter-spacing: 0;
+  text-align: left;
+  white-space: normal;
+}
+
+/* "sin pasadas" va junto a la fecha, a la vista sin deslizar; el encabezado, sobre su columna. */
+.avisos-dias td[colspan],
+.avisos-dias thead th:last-child {
+  text-align: left;
+}
+
+.avisos-dias .avisos-dias__vacio th,
+.avisos-dias .avisos-dias__vacio td {
+  color: var(--tinta-3);
+  font-weight: var(--peso-medio);
+}

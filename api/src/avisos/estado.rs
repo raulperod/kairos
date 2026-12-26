@@ -148,6 +148,20 @@ pub struct FilaEstado {
     pub por_cuota: bool,
     pub ultimo_problema: Option<String>,
     pub ultimo_problema_en: Option<String>,
+    /// El texto de `ultimo_problema`; no es una columna: lo pone `completar_mensaje`.
+    #[serde(skip_deserializing)]
+    pub ultimo_problema_mensaje: Option<String>,
+}
+
+impl FilaEstado {
+    /// Llena `ultimo_problema_mensaje`; queda `None` si no hay código o no se reconoce.
+    pub fn completar_mensaje(&mut self) {
+        self.ultimo_problema_mensaje = self
+            .ultimo_problema
+            .as_deref()
+            .and_then(Problema::desde_codigo)
+            .map(|problema| problema.mensaje());
+    }
 }
 
 /// D1 guarda los booleanos como enteros 0 o 1.
@@ -237,6 +251,7 @@ mod pruebas {
             por_cuota: false,
             ultimo_problema: None,
             ultimo_problema_en: None,
+            ultimo_problema_mensaje: None,
         }
     }
 
@@ -415,12 +430,29 @@ mod pruebas {
     }
 
     #[test]
+    fn fila_completa_el_texto_del_problema() {
+        let mut con = con_problema("2026-12-25");
+        con.completar_mensaje();
+        assert_eq!(
+            con.ultimo_problema_mensaje.as_deref(),
+            Some("Las claves de notificaciones no corresponden")
+        );
+        let mut desconocido = fila("2026-12-25");
+        desconocido.ultimo_problema = Some("otro".to_string());
+        desconocido.completar_mensaje();
+        assert_eq!(desconocido.ultimo_problema_mensaje, None);
+        let mut sin = fila("2026-12-25");
+        sin.completar_mensaje();
+        assert_eq!(sin.ultimo_problema_mensaje, None);
+    }
+
+    #[test]
     fn fila_lee_la_de_d1_y_sale_con_la_forma_de_la_ruta() {
         let dia_de_la_ruta = serde_json::json!({
             "fecha": "2026-12-25", "pasadas": 120, "correos_enviados": 4, "correos_fallidos": 0,
             "correos_permanentes": 0, "push_enviados": 6, "push_fallidos": 1, "push_borradas": 0,
             "errores_bd": 0, "por_tope": true, "por_cuota": false,
-            "ultimo_problema": null, "ultimo_problema_en": null,
+            "ultimo_problema": null, "ultimo_problema_en": null, "ultimo_problema_mensaje": null,
         });
         let mut de_d1 = dia_de_la_ruta.clone();
         de_d1["por_tope"] = 1.into();

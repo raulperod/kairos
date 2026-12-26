@@ -6,6 +6,7 @@ import { Cargando, Fallo } from "../componentes/EstadoVista";
 import { Icono } from "../componentes/Icono";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { SeccionAusencias } from "./administracion/SeccionAusencias";
+import { SeccionAvisos } from "./administracion/SeccionAvisos";
 import { SeccionCategorias } from "./administracion/SeccionCategorias";
 import { SeccionCuentas } from "./administracion/SeccionCuentas";
 import { SeccionEquipos } from "./administracion/SeccionEquipos";
@@ -14,7 +15,7 @@ import { SeccionRespaldo } from "./administracion/SeccionRespaldo";
 type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; equipos: Equipo[]; cuentas: Cuenta[] };
 
 /**
- * Administración: para el administrador, cuentas, equipos, categorías, ausencias y respaldo; para un jefe,
+ * Administración: para el administrador, cuentas, equipos, categorías, ausencias, respaldo y avisos; para un jefe,
  * las ausencias y las categorías de su equipo (sin pedir nada que le daría 403).
  */
 export function Administracion() {
@@ -48,6 +49,9 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
           <a className="cuenta__salto" href="#respaldo">
             Respaldo
           </a>
+          <a className="cuenta__salto" href="#avisos">
+            Avisos
+          </a>
         </nav>
       )}
       <Link className="cuenta__salto admin__bitacora" to="/administracion/bitacora">
@@ -73,7 +77,7 @@ function CategoriasDelJefe() {
 }
 
 /**
- * Cuentas, equipos, categorías, ausencias y respaldo (solo el administrador), con los saltos y la Bitácora arriba. Se piden juntos al entrar; cada cambio pone en la
+ * Cuentas, equipos, categorías, ausencias, respaldo y avisos (solo el administrador), con los saltos y la Bitácora arriba. Se piden juntos al entrar; cada cambio pone en la
  * lista la respuesta del servidor, sin volver a pedirla entera. Un 403 en cualquier petición
  * recarga la sesión (lo hace el proveedor de sesión para toda la aplicación): si dejó de ser
  * administrador, la sección desaparece; si no, se ve el error.
@@ -81,7 +85,7 @@ function CategoriasDelJefe() {
 function EquiposYCuentas() {
   const { yo } = useSesion();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
-  // Lo que está arriba de Respaldo cambia de alto al cargar: su ancla espera a las dos.
+  // Lo que está arriba de Respaldo y Avisos cambia de alto al cargar: sus anclas esperan a las dos.
   const [ausenciasListas, setAusenciasListas] = useState(false);
   const [categoriasListas, setCategoriasListas] = useState(false);
   const alListarAusencias = useCallback(() => setAusenciasListas(true), []);
@@ -140,6 +144,7 @@ function EquiposYCuentas() {
             <SeccionAusencias equipos={carga.equipos} alListar={alListarAusencias} />
             <SeccionCategorias equipos={carga.equipos} alListar={alListarCategorias} />
             <SeccionRespaldo arribaListo={ausenciasListas && categoriasListas} />
+            <SeccionAvisos arribaListo={ausenciasListas && categoriasListas} />
           </>
         )}
       </div>
