@@ -2,7 +2,7 @@
 // "Hoy" es el martes 2026-11-10. La base es compartida con los demás archivos: antes de cada prueba
 // se vacían `estado_avisos` y `avisos_enviados` y se apagan los avisos de todas las cuentas.
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { lit, sql } from "./bd";
+import { APAGAR_AVISOS, lit, sql } from "./bd";
 import { AHORA, type Cuadrilla, como, cuadrilla, errorDe } from "./actividades";
 import { pedir } from "./semillas";
 
@@ -30,9 +30,7 @@ beforeAll(async () => {
 beforeEach(() => {
   sql(`DELETE FROM estado_avisos;
        DELETE FROM avisos_enviados;
-       INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora,
-         previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo)
-       SELECT id, 0, NULL, 0, NULL, 0, 0 FROM usuarios`);
+       ${APAGAR_AVISOS}`);
 });
 
 async function estado(ahora: number = AHORA): Promise<Estado> {

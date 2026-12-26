@@ -62,3 +62,9 @@ function ejecutar(origen: string[], consulta: string): Fila[][] {
   }
   return resultado.map((r) => r.results ?? []);
 }
+
+/** SQL que apaga todos los avisos (correo y notificación) de todas las cuentas. */
+export const APAGAR_AVISOS = `INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo,
+    resumen_hora, previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo,
+    resumen_push, asignacion_push, previo_push, semanal_push)
+  SELECT id, 0, NULL, 0, NULL, 0, 0, 0, 0, 0, 0 FROM usuarios`;

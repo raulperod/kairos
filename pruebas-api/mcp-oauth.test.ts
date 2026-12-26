@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { como } from "./actividades";
 import { BASE, MCP_INTERNO_PRUEBA, RECURSO_MCP, URL_MCP_PRUEBA } from "./base";
-import { lit, sql, sqlVarias } from "./bd";
+import { APAGAR_AVISOS, lit, sql, sqlVarias } from "./bd";
 import { sembrarConexion } from "./mcp";
 import {
   EMISOR,
@@ -328,10 +328,7 @@ describe("Cron Trigger de Kairos", () => {
   // El cron hace además una pasada de avisos: con todo apagado no depende de lo que hayan dejado
   // en la base los demás archivos.
   beforeEach(() => {
-    sql(`INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora,
-           previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo, resumen_push,
-           asignacion_push, previo_push, semanal_push)
-         SELECT id, 0, NULL, 0, NULL, 0, 0, 0, 0, 0, 0 FROM usuarios`);
+    sql(APAGAR_AVISOS);
   });
 
   it("borra las solicitudes vencidas hace más de un día y deja las demás", async () => {
