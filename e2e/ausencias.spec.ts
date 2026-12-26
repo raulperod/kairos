@@ -89,7 +89,7 @@ test("una miembro pide ausencia, la jefa la aprueba con suplente y la suplente c
     // Por omisión, pausada.
     await expect(selector).toHaveValue("");
     await selector.selectOption({ label: suplente.nombre });
-    await seccion.getByRole("button", { name: "Aprobar", exact: true }).click();
+    await seccion.getByRole("button", { name: "Aprobar ausencia", exact: true }).click();
 
     // De vuelta en la lista, la ausencia está en curso con su resumen.
     const proximas = seccion.getByRole("list", { name: "Próximas y en curso" }).getByRole("listitem");

@@ -84,14 +84,14 @@ test("la administradora crea una cuenta y la miembro lleva una actividad de prin
     const equipos = admin.getByRole("region", { name: "Equipos" });
     await equipos.getByLabel("Nombre del equipo nuevo").fill(EQUIPO);
     await equipos.getByRole("button", { name: "Agregar equipo" }).click();
-    await expect(equipos.getByText(EQUIPO)).toBeVisible();
+    await expect(equipos.getByText(EQUIPO, { exact: true })).toBeVisible();
 
     const cuentas = admin.getByRole("region", { name: "Cuentas" });
     await cuentas.getByRole("button", { name: "Nueva cuenta" }).click();
     const formulario = cuentas.getByRole("form", { name: "Nueva cuenta" });
     await formulario.getByLabel("Nombre").fill(NOMBRE_MIEMBRO);
     await formulario.getByLabel("Correo").fill(CORREO_MIEMBRO);
-    await formulario.getByLabel("Rol").selectOption({ label: "Miembro" });
+    await formulario.getByLabel("Papel").selectOption({ label: "Miembro" });
     await formulario.getByLabel("Equipo").selectOption({ label: EQUIPO });
     await formulario.getByRole("button", { name: "Crear cuenta" }).click();
 
@@ -155,6 +155,8 @@ test("la administradora crea una cuenta y la miembro lleva una actividad de prin
     horaDelSello = /Hecha\s+(\d{2}:\d{2})/.exec((await fila(miembro).textContent()) ?? "")?.[1] ?? "";
     expect(horaDelSello).toMatch(/^\d{2}:\d{2}$/);
 
+    // La oferta de evidencia llega plegada en una línea: se toca para escribir.
+    await fila(miembro).getByRole("button", { name: "Agregar comentario" }).click();
     await fila(miembro).getByLabel("Comentario de evidencia (opcional)").fill(COMENTARIO);
     await fila(miembro).getByRole("button", { name: "Guardar comentario" }).click();
     await expect(fila(miembro)).toContainText(COMENTARIO);

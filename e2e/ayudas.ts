@@ -134,7 +134,7 @@ export async function cerrarSesion(pagina: Page): Promise<void> {
  */
 export async function activarTotpEnPantalla(pagina: Page, contrasena: string): Promise<string> {
   await expect(pagina.getByRole("heading", { level: 1, name: "Mi cuenta" })).toBeVisible();
-  await pagina.getByRole("button", { name: "Activar", exact: true }).click();
+  await pagina.getByRole("button", { name: "Activar verificación", exact: true }).click();
   // La clave en grupos de 4 (la que se teclea en la aplicación si no se escanea el QR).
   const clave = pagina.getByText(/^[A-Z2-7]{4}( [A-Z2-7]{4})+$/);
   await expect(clave).toBeVisible();

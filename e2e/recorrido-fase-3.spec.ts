@@ -116,6 +116,8 @@ test("la miembro busca, mide y descarga su seguimiento; la jefa ve al equipo y l
     await hecha.locator("label.casilla").click();
     await expect(hecha.getByRole("checkbox")).toBeChecked();
     await expect(hecha).toContainText(/Hecha\s+\d{2}:\d{2}/);
+    // La oferta de evidencia llega plegada en una línea: se toca para escribir.
+    await hecha.getByRole("button", { name: "Agregar comentario" }).click();
     await hecha.getByLabel("Comentario de evidencia (opcional)").fill(COMENTARIO);
     await hecha.getByRole("button", { name: "Guardar comentario" }).click();
     await expect(hecha).toContainText(COMENTARIO);

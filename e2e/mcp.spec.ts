@@ -5,7 +5,7 @@
 //
 // La miembro abre `/conectar?solicitud=…` sin sesión, entra (contraseña y código) y vuelve a la
 // pantalla; ve la app y su redirección completa, marca «Solo lectura», escribe el código y acepta:
-// el navegador va a `…/autorizar/fin`. En Mi cuenta aparece la app con «Lectura»; la revoca y
+// el navegador va a `…/autorizar/fin`. En Mi cuenta aparece la app con «Solo lectura»; la revoca y
 // desaparece (y en la base queda revocada). La cuenta la deja lista `preparacion.ts`.
 //
 // Después, con otra conexión (sembrada con escritura), la prueba llama a la API como lo haría
@@ -88,14 +88,17 @@ test("conectar una IA con solo lectura, verla en Mi cuenta y revocarla", async (
     await expect(pagina.getByText(REDIRECCION, { exact: true })).toBeVisible();
     const permisos = pagina.getByRole("list", { name: "Podrá" });
     await expect(permisos.getByRole("listitem")).toHaveText([
-      "Ver tus pendientes y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)",
-      "Crear, editar, completar, reabrir, posponer, omitir y comentar tus pendientes",
+      "Ver tus actividades y las cifras de cumplimiento de tu equipo (si eres jefe) o de cualquier equipo (si eres administrador)",
+      "Crear, editar, completar, reabrir, posponer, omitir y comentar tus actividades",
     ]);
     // Se pulsa su etiqueta, como una persona: la caja dibujada tapa la casilla real.
     await pagina.getByText("Solo lectura", { exact: true }).click();
     await expect(pagina.getByRole("checkbox", { name: "Solo lectura" })).toBeChecked();
     await expect(permisos.getByRole("listitem").nth(1)).toContainText("No se concederá");
-    await expect(pagina.getByRole("button", { name: "Aceptar" })).toBeDisabled();
+    // Sin código no se acepta: lo pide en el campo y la solicitud sigue ahí.
+    await pagina.getByRole("button", { name: "Aceptar" }).click();
+    await expect(pagina.getByLabel("Código de verificación")).toHaveAccessibleDescription(/Escribe el código/);
+    await expect(pagina.getByLabel("Código de verificación")).toBeFocused();
     await pagina.getByLabel("Código de verificación").fill(await codigoTotpNuevo(miembro.secreto));
     await pagina.getByRole("button", { name: "Aceptar" }).click();
     await pagina.waitForURL(`${URL_MCP_E2E}/autorizar/fin?**`);
@@ -106,12 +109,12 @@ test("conectar una IA con solo lectura, verla en Mi cuenta y revocarla", async (
     expect(conexion).toEqual({ scopes: "pendientes:leer", revocada_en: null });
   });
 
-  await test.step("en Mi cuenta aparece con «Lectura»; la revoca y desaparece", async () => {
+  await test.step("en Mi cuenta aparece con «Solo lectura»; la revoca y desaparece", async () => {
     await pagina.goto("/cuenta");
     const apps = pagina.getByRole("region", { name: "Apps conectadas" });
     const fila = apps.getByRole("listitem").filter({ hasText: "Claude" });
     await expect(fila).toBeVisible();
-    await expect(fila.getByText("Lectura", { exact: true })).toBeVisible();
+    await expect(fila.getByText("Solo lectura", { exact: true })).toBeVisible();
     await expect(fila).toContainText("Sin uso todavía");
     await fila.getByRole("button", { name: "Revocar «Claude»" }).click();
     const dialogo = pagina.getByRole("alertdialog", { name: "¿Revocar «Claude»?" });
