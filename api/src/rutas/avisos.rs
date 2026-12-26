@@ -37,7 +37,7 @@ use crate::correo::{self, Correo};
 use crate::datos::ausencias::{self as datos_ausencias, AusenciaListada};
 use crate::datos::avisos::{self as registro, Destinatario};
 use crate::datos::notificaciones::{self as suscripciones, Suscripcion};
-use crate::datos::{self, auditoria, equipos, personas, series, usuarios};
+use crate::datos::{self, auditoria, equipos, estado_avisos, personas, series, usuarios};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{Actor, Rol};
 use crate::push::cifrado as push_cifrado;
@@ -156,12 +156,48 @@ pub async fn correr(env: &Env, ahora_ms: i64) -> Resultado<Informe> {
     Ok(pasada.informe)
 }
 
+/// Días que se conservan las filas de `estado_avisos`.
+const DIAS_DE_ESTADO: u64 = 30;
+
+/// [`correr`] y suma su resultado a la fila del día en `estado_avisos`; una pasada que no pudo
+/// empezar también se anota. Si anotar falla, solo se registra. Devuelve lo de [`correr`].
+pub async fn correr_y_anotar(env: &Env, ahora_ms: i64) -> Resultado<Informe> {
+    let resultado = correr(env, ahora_ms).await;
+    let anotado = match &resultado {
+        Ok(informe) => anotar_pasada(env, ahora_ms, informe).await,
+        Err(_) => {
+            let mut informe = Informe::default();
+            informe.anotar_problema(Problema::NoEmpezo);
+            anotar_pasada(env, ahora_ms, &informe).await
+        }
+    };
+    if let Err(error) = anotado {
+        console_error!("avisos: no se pudo anotar la pasada: {error:?}");
+    }
+    resultado
+}
+
+async fn anotar_pasada(env: &Env, ahora_ms: i64, informe: &Informe) -> Resultado<()> {
+    let hoy = reloj::hoy_en_zona(ahora_ms, &zona_horaria(env)?)?;
+    let borrar_antes = hoy
+        .checked_sub_days(Days::new(DIAS_DE_ESTADO))
+        .ok_or_else(|| ErrorApi::Interno("fecha fuera de rango".to_string()))?;
+    estado_avisos::anotar(
+        &datos::bd(env)?,
+        hoy,
+        &reloj::instante_iso(ahora_ms),
+        informe,
+        borrar_antes,
+    )
+    .await
+}
+
 /// Solo con ACCESS_MODO=dev (si no, 404): POST /api/dev/avisos/correr, usa X-Dev-Ahora; responde el Informe.
 pub async fn correr_dev(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     if !guardia::es_modo_dev(&req, &ctx.env) {
         return Err(ErrorApi::NoEncontrado);
     }
-    let informe = correr(&ctx.env, guardia::ahora_ms(&req, &ctx.env)).await?;
+    let informe = correr_y_anotar(&ctx.env, guardia::ahora_ms(&req, &ctx.env)).await?;
     json_ok(&a_json(&informe)?)
 }
 
@@ -174,7 +210,7 @@ pub async fn programado(env: &Env, instante_ms: f64) {
     }
     // `scheduledTime` son milisegundos Unix enteros: el `as` no pierde nada.
     let ahora_ms = instante_ms as i64;
-    match correr(env, ahora_ms).await {
+    match correr_y_anotar(env, ahora_ms).await {
         Ok(informe) => console_log!("avisos: pasada terminada: {informe:?}"),
         Err(error) => console_error!("avisos: la pasada falló: {error:?}"),
     }

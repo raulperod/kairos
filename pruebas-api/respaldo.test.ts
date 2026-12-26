@@ -180,6 +180,9 @@ describe("POST /api/respaldo", () => {
 
   it("las tablas que caducan llegan vacías", async () => {
     expect(Number(sql("SELECT count(*) AS n FROM sesiones")[0].n)).toBeGreaterThan(0);
+    // Con una fila, se prueba que la tabla se queda fuera y no que ya venía vacía.
+    sql(`INSERT OR REPLACE INTO estado_avisos (fecha, ultima_pasada_en)
+         VALUES ('2026-11-17', '2026-11-17T12:00:00Z')`);
     const { texto } = await bajar(principal);
     const restaurada = restaurar(texto);
     for (const tabla of TABLAS_SIN_FILAS) {

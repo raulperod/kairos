@@ -788,6 +788,69 @@ describe("apartados que vencen", () => {
   }, LENTA);
 });
 
+describe("estado de los avisos", () => {
+  /** Instante ISO sin milisegundos, como el de la API. */
+  const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const filas = () => sql("SELECT * FROM estado_avisos ORDER BY fecha");
+
+  beforeEach(() => {
+    sql("DELETE FROM estado_avisos");
+  });
+
+  it("dos_pasadas_suman_en_la_fila_del_dia", async () => {
+    const [uno, dos] = sembrar([{ nombre: "Sara Suma" }, { nombre: "Saúl Suma" }]);
+    sql(`${sqlPreferencias(uno.id, { resumen: "07:30" })}; ${sqlPreferencias(dos.id, { resumen: "07:35" })};
+         ${sqlSerie({ responsable: uno.id, titulo: "Primera pasada", desde: "2026-11-17" })};
+         ${sqlSerie({ responsable: dos.id, titulo: "Segunda pasada", desde: "2026-11-17" })}`);
+    const primera = await pasada(local("2026-11-17", "07:30"));
+    const segunda = await pasada(local("2026-11-17", "07:35"));
+    expect([primera.enviados, segunda.enviados]).toEqual([1, 1]);
+    expect(filas()).toEqual([{
+      fecha: "2026-11-17", pasadas: 2, ultima_pasada_en: iso(local("2026-11-17", "07:35")),
+      correos_enviados: primera.enviados + segunda.enviados, correos_fallidos: 0, correos_permanentes: 0,
+      push_enviados: 0, push_fallidos: 0, push_borradas: 0, errores_bd: 0, por_tope: 0, por_cuota: 0,
+      ultimo_problema: null, ultimo_problema_en: null,
+    }]);
+  }, LENTA);
+
+  it("pasada_sin_problema_conserva_las_marcas_del_dia", async () => {
+    const antes = iso(local("2026-11-17", "09:00"));
+    sql(`INSERT INTO estado_avisos (fecha, pasadas, ultima_pasada_en, por_tope, por_cuota,
+           ultimo_problema, ultimo_problema_en)
+         VALUES ('2026-11-17', 1, ${lit(antes)}, 1, 1, 'tope_diario', ${lit(antes)})`);
+    await pasada(local("2026-11-17", "12:00"));
+    expect(filas()).toMatchObject([{
+      pasadas: 2, ultima_pasada_en: iso(local("2026-11-17", "12:00")), por_tope: 1, por_cuota: 1,
+      ultimo_problema: "tope_diario", ultimo_problema_en: antes,
+    }]);
+  }, LENTA);
+
+  it("pasada_a_las_23_59_es_del_dia_local", async () => {
+    // En UTC ya son las 06:59 del día 18.
+    await pasada(local("2026-11-17", "23:59"));
+    expect(filas()).toMatchObject([{ fecha: "2026-11-17", ultima_pasada_en: "2026-11-18T06:59:00Z" }]);
+  }, LENTA);
+
+  it("borra_lo_de_mas_de_30_dias", async () => {
+    sql(`INSERT INTO estado_avisos (fecha, ultima_pasada_en)
+         VALUES ('2026-10-17', '2026-10-17T12:00:00Z'), ('2026-10-18', '2026-10-18T12:00:00Z')`);
+    await pasada(local("2026-11-17", "12:00"));
+    expect(filas().map((f) => f.fecha)).toEqual(["2026-10-18", "2026-11-17"]);
+  }, LENTA);
+
+  it("tope_queda_anotado", async () => {
+    const [m, otro] = sembrar([{ nombre: "Teo Tope" }, { nombre: "Otro Anotado" }]);
+    const enviados = Array.from({ length: TOPE_DIARIO }, (_, i) =>
+      `(${lit(otro.id)}, 'resumen', ${lit(`anotado-${i}`)}, '2026-11-17T00:00:00Z')`).join(", ");
+    sql(`${sqlPreferencias(m.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Sin lugar en el tope", desde: "2026-11-17" })};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) VALUES ${enviados}`);
+    const ahora = local("2026-11-17", "07:30");
+    expect(await pasada(ahora)).toMatchObject({ enviados: 0, por_tope: true });
+    expect(filas()).toMatchObject([{ por_tope: 1, ultimo_problema: "tope_diario", ultimo_problema_en: iso(ahora) }]);
+  }, LENTA);
+});
+
 describe("contenido y ruta", () => {
   it("correo_no_lleva_descripcion_ni_comentario", async () => {
     const T = local("2026-11-17", "07:00");
