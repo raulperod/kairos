@@ -23,7 +23,7 @@ import { AHORA, como, crearSerie, errorDe, personas } from "./actividades";
 const LENTA = 60_000;
 const DIA_MS = 24 * 60 * 60 * 1000;
 /** Tablas cuyas filas no entran en el respaldo. */
-const TABLAS_SIN_FILAS = ["sesiones", "solicitudes_mcp", "limites_mcp", "avisos_enviados"];
+const TABLAS_SIN_FILAS = ["sesiones", "solicitudes_mcp", "limites_mcp", "avisos_enviados", "estado_avisos"];
 const TEXTO_RARO = "O'Brien dijo: \"listo\"\nsegunda línea con acentos áéíóú ñ y emojis 🎯🚀";
 
 /** Un administrador con TOTP activo y un contador propio de pasos para no repetir códigos. */

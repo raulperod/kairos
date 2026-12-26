@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { RAIZ, lit, sql, sqlVarias } from "./bd";
 
 const TABLAS = [
-  "accesos_mcp", "auditoria", "ausencias", "avisos_enviados", "categorias", "codigos_recuperacion", "conexiones_mcp", "equipos", "limites_mcp",
+  "accesos_mcp", "auditoria", "ausencias", "avisos_enviados", "categorias", "codigos_recuperacion", "conexiones_mcp", "equipos", "estado_avisos", "limites_mcp",
   "ocurrencias", "pausas", "pertenencias", "preferencias_avisos", "responsables_serie", "series",
   "sesiones", "solicitudes_mcp", "subtareas", "subtareas_hechas", "suplencias", "suscripciones_push", "usuarios",
 ];
@@ -120,7 +120,7 @@ function sembrarSerie(): number {
 }
 
 describe("esquema de D1", () => {
-  it("tiene exactamente las 22 tablas de la especificación", () => {
+  it("tiene exactamente las 23 tablas de la especificación", () => {
     const filas = sql(
       `SELECT name FROM sqlite_master WHERE type = 'table'
        AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'
@@ -422,6 +422,34 @@ describe("esquema de D1", () => {
     expect(String(defAusencias[0].sql).replace(/\s+/g, " ")).toContain(
       "CHECK (estado IN ('solicitada', 'aprobada', 'rechazada', 'cancelada'))",
     );
+  });
+
+  it("la migración 0013: estado_avisos y el vencimiento de los apartados", () => {
+    const [estado, enCurso] = sqlVarias(
+      `SELECT name, type, "notnull" AS nn, dflt_value AS d, pk FROM pragma_table_info('estado_avisos') ORDER BY cid;
+       SELECT m.name AS t, p.name, p.type, p."notnull" AS nn, p.dflt_value AS d, p.pk
+         FROM sqlite_master m, pragma_table_info(m.name) p
+        WHERE m.name = 'avisos_enviados' AND p.name = 'en_curso_hasta'`,
+    );
+    expect(estado.map((f) => [f.name, f.type, f.nn, f.d, f.pk])).toEqual([
+      ["fecha", "TEXT", 0, null, 1],
+      ["pasadas", "INTEGER", 1, "0", 0],
+      ["ultima_pasada_en", "TEXT", 1, null, 0],
+      ["correos_enviados", "INTEGER", 1, "0", 0],
+      ["correos_fallidos", "INTEGER", 1, "0", 0],
+      ["correos_permanentes", "INTEGER", 1, "0", 0],
+      ["push_enviados", "INTEGER", 1, "0", 0],
+      ["push_fallidos", "INTEGER", 1, "0", 0],
+      ["push_borradas", "INTEGER", 1, "0", 0],
+      ["errores_bd", "INTEGER", 1, "0", 0],
+      ["por_tope", "INTEGER", 1, "0", 0],
+      ["por_cuota", "INTEGER", 1, "0", 0],
+      ["ultimo_problema", "TEXT", 0, null, 0],
+      ["ultimo_problema_en", "TEXT", 0, null, 0],
+    ]);
+    expect(enCurso.map((f) => [f.t, f.name, f.type, f.nn, f.d, f.pk])).toEqual([
+      ["avisos_enviados", "en_curso_hasta", "TEXT", 0, null, 0],
+    ]);
   });
 
   it("una_sola_conexion_vigente_por_usuario_y_cliente", () => {

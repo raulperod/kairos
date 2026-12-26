@@ -14,11 +14,12 @@ use serde_json::Value;
 mod pruebas;
 
 /// Tablas cuyas filas caducan solas y no sirven en otra base: solo va su estructura.
-pub const TABLAS_SIN_FILAS: [&str; 4] = [
+pub const TABLAS_SIN_FILAS: [&str; 5] = [
     "sesiones",
     "solicitudes_mcp",
     "limites_mcp",
     "avisos_enviados",
+    "estado_avisos",
 ];
 
 /// Un valor de una columna, como lo guarda SQLite.
