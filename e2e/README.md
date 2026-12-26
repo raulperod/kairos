@@ -213,7 +213,8 @@ marca a su miembro; `aCargoSoloDe` en `ayudas.ts`) en lugar del antiguo selector
 
 ## Franja de avisos (`avisos-estado.spec.ts`)
 
-Una administradora (la de la fase 3), con la base todavía sin pasadas del revisor:
+Una administradora (la de la fase 3). El recorrido vacía por SQL `estado_avisos`, así que empieza sin
+pasadas del revisor anotadas:
 
 1. Entra y Hoy muestra la franja "Los avisos tienen un problema: Los avisos no han corrido en los
    últimos 30 minutos."
@@ -221,8 +222,7 @@ Una administradora (la de la fase 3), con la base todavía sin pasadas del revis
 3. "Ver estado" lleva a `/administracion#avisos`: el foco va al título y la sección dice "Con
    problemas" y "Todavía no ha corrido".
 
-Depende del orden alfabético de los archivos: corre antes que los de las fases 4 y 5, que sí corren
-el revisor. **No cubre:** los demás problemas ni la tabla de los 7 días (los cubren las pruebas de la
+**No cubre:** los demás problemas ni la tabla de los 7 días (los cubren las pruebas de la
 API y de la interfaz).
 
 ## Conexión con una IA (`mcp.spec.ts`)

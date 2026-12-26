@@ -1,11 +1,10 @@
 // El recorrido de la franja de avisos: la administración entra cuando el revisor no ha corrido, ve
 // la franja en Hoy (también a 320 px de ancho) y con «Ver estado» llega a la sección Avisos de
 // Administración. Usa la administradora que el arranque deja lista para la fase 3 (`preparacion.ts`).
-//
-// Necesita una base sin pasadas del revisor. En la corrida completa la tiene porque los archivos
-// corren en orden alfabético y este va antes que los de las fases 4 y 5, que sí lo corren.
+// Empieza por vaciar `estado_avisos` (por SQL): así no depende de que otro recorrido haya corrido
+// el revisor.
 import { expect, test } from "@playwright/test";
-import { cerrarSesion, contextoDe, entrarConTotp, type Hallazgos, vigilar } from "./ayudas";
+import { cerrarSesion, contextoDe, entrarConTotp, type Hallazgos, sql, vigilar } from "./ayudas";
 import { type CuentasFase3, VARIABLE_CUENTAS_FASE3 } from "./preparacion";
 
 const SIN_PASADAS = "Los avisos no han corrido en los últimos 30 minutos";
@@ -25,6 +24,7 @@ function leerCuentas(): CuentasFase3 {
 
 test("sin pasadas del revisor, la administración ve la franja en Hoy y «Ver estado» la lleva a la sección Avisos", async ({ browser }) => {
   const { admin } = leerCuentas();
+  sql("DELETE FROM estado_avisos");
   const contexto = await contextoDe(browser, admin.correo);
   const pagina = await contexto.newPage();
   vigilar(pagina, "administradora", hallazgos);

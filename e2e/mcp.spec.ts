@@ -11,15 +11,12 @@
 // Después, con otra conexión (sembrada con escritura), la prueba llama a la API como lo haría
 // `kairos-mcp` (mismas cabeceras internas): crea un pendiente, lo pospone a mañana y lo comenta, y
 // la miembro lo ve así en la app.
-import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { MCP_INTERNO_PRUEBA } from "../pruebas-api/base";
-import { codigoTotpNuevo, contextoDe, entrarConTotp, type Hallazgos, hoyDelEquipo, patronDeFechaLarga, sumarDias, vigilar } from "./ayudas";
-import { BASE, type CuentasMcp, DIRECTORIO_DATOS, RAIZ, URL_MCP_E2E, VARIABLE_CUENTAS_MCP } from "./preparacion";
+import { codigoTotpNuevo, contextoDe, entrarConTotp, type Hallazgos, hoyDelEquipo, patronDeFechaLarga, sql, sumarDias, vigilar } from "./ayudas";
+import { BASE, type CuentasMcp, URL_MCP_E2E, VARIABLE_CUENTAS_MCP } from "./preparacion";
 
-const CLI = join(RAIZ, "node_modules", "wrangler", "bin", "wrangler.js");
 const REDIRECCION = "https://claude.ai/api/mcp/auth_callback";
 
 // Los hallazgos se afirman al terminar la prueba, también si falló antes del final.
@@ -30,17 +27,6 @@ test.afterEach(() => {
 
 /** Literal SQL de un texto. */
 const lit = (texto: string) => `'${texto.replaceAll("'", "''")}'`;
-
-/** Consulta la base del recorrido (la misma que usa `wrangler dev`). */
-function sql(consulta: string): Record<string, unknown>[] {
-  const r = spawnSync(process.execPath, [CLI, "d1", "execute", "kairos", "--local", "--persist-to", DIRECTORIO_DATOS, "--command", consulta, "--json"], {
-    cwd: RAIZ,
-    encoding: "utf8",
-    env: { ...process.env, CI: "true" },
-  });
-  if (r.status !== 0) throw new Error(`Falló la consulta SQL: ${consulta}\n${r.stdout}\n${r.stderr}`);
-  return (JSON.parse(r.stdout) as { results?: Record<string, unknown>[] }[]).flatMap((x) => x.results ?? []);
-}
 
 /** "2026-12-13T19:10:00Z" (el formato de los instantes de la base). */
 const instante = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(".000Z", "Z");

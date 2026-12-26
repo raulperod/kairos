@@ -1,7 +1,9 @@
 // Ayudas del recorrido: contextos por persona, vigilancia de errores y los pasos de acceso.
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { type Browser, type BrowserContext, type Page, expect } from "@playwright/test";
 import { codigoTotp, PASO_TOTP_MS } from "../pruebas-api/semillas";
-import { BASE } from "./preparacion";
+import { BASE, DIRECTORIO_DATOS, RAIZ } from "./preparacion";
 
 /**
  * Último paso TOTP usado de cada clave en este proceso (el recorrido corre en un solo trabajador).
@@ -208,4 +210,16 @@ export async function aCargoSoloDe(pagina: Page, nombreJefa: string, nombre: str
   };
   await pulsar(`Tú (${nombreJefa})`, false);
   await pulsar(nombre, true);
+}
+
+/** Consulta la base del recorrido (la misma que usa `wrangler dev`). */
+export function sql(consulta: string): Record<string, unknown>[] {
+  const cli = join(RAIZ, "node_modules", "wrangler", "bin", "wrangler.js");
+  const r = spawnSync(process.execPath, [cli, "d1", "execute", "kairos", "--local", "--persist-to", DIRECTORIO_DATOS, "--command", consulta, "--json"], {
+    cwd: RAIZ,
+    encoding: "utf8",
+    env: { ...process.env, CI: "true" },
+  });
+  if (r.status !== 0) throw new Error(`Falló la consulta SQL: ${consulta}\n${r.stdout}\n${r.stderr}`);
+  return (JSON.parse(r.stdout) as { results?: Record<string, unknown>[] }[]).flatMap((x) => x.results ?? []);
 }
