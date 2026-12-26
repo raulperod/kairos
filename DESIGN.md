@@ -227,7 +227,7 @@ Fondo `campo` (hundido), borde `campo-borde` con 3:1, etiqueta visible arriba, a
 
 ### Marca
 
-El logotipo de `docs/marca/` (símbolo de tarjeta con pestaña + palabra "Kairos") va como SVG en línea (`componentes/Marca.tsx`), siempre en una sola tinta por `currentColor`: `impresa` en el tema claro y `tinta` en el oscuro (la versión negativa); en alto contraste, `CanvasText`. Barra de escritorio: 26 px de alto, enlace a Hoy. Pantalla de acceso: 36 px, centrada sobre la hoja. En la barra inferior del celular no va marca. Favicon y PWA: `web/public/favicon.svg`, `pwa.svg` y sus PNG (192, 512, máscara a sangre y Apple 180), con el manifiesto en `manifest.webmanifest`.
+El logotipo de `docs/marca/` (símbolo de tarjeta con pestaña + palabra "Kairos") va como SVG en línea (`web/src/componentes/Marca.tsx`), siempre en una sola tinta por `currentColor`: `impresa` en el tema claro y `tinta` en el oscuro (la versión negativa); en alto contraste, `CanvasText`. Barra de escritorio: 26 px de alto, enlace a Hoy. Pantalla de acceso: 36 px, centrada sobre la hoja. En la barra inferior del celular no va marca. Favicon y PWA: `web/public/favicon.svg`, `pwa.svg` y sus PNG (192, 512, máscara a sangre y Apple 180), con el manifiesto en `manifest.webmanifest`.
 
 **The One Ink Mark Rule.** La marca nunca lleva dos colores ni se pinta con ámbar, sello o categoría: es una sola tinta, la del lugar donde está.
 
