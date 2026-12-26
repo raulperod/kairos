@@ -20,24 +20,13 @@ fn interno(detalle: &str) -> ErrorApi {
     ErrorApi::Interno(format!("vapid: {detalle}"))
 }
 
-/// RFC 8292: `vapid t=<jwt>, k=<pública>`.
-///
-/// `privada_b64` (secreto `VAPID_PRIVADA`, 32 bytes) y `publica_b64` (`VAPID_PUBLICA`, 65 bytes
-/// sin comprimir) van en base64url y deben ser del mismo par. `aud` = [`origen`] del `endpoint`;
-/// `exp` = `ahora_s` + 12 h.
-pub fn autorizacion(
-    endpoint: &str,
-    sub: &str,
-    privada_b64: &str,
-    publica_b64: &str,
-    ahora_s: i64,
-) -> Resultado<String> {
-    let Some(aud) = origen(endpoint) else {
-        return Err(ErrorApi::Validacion {
-            mensaje: "La dirección del navegador no es válida".to_string(),
-            campo: Some("endpoint".to_string()),
-        });
-    };
+/// `Ok` si `publica_b64` es la pública de `privada_b64`; el error dice qué falla, sin las claves.
+pub fn par_valido(privada_b64: &str, publica_b64: &str) -> Resultado<()> {
+    leer_par(privada_b64, publica_b64).map(|_| ())
+}
+
+/// La clave para firmar y los bytes de la pública, si las dos son del mismo par.
+fn leer_par(privada_b64: &str, publica_b64: &str) -> Resultado<(SigningKey, Vec<u8>)> {
     // Los errores de base64 y de clave se descartan: su texto puede citar bytes de la clave.
     let privada = Zeroizing::new(
         URL_SAFE_NO_PAD
@@ -59,6 +48,28 @@ pub fn autorizacion(
     if firmante.verifying_key().to_sec1_point(false).as_bytes() != publica.as_slice() {
         return Err(interno("VAPID_PUBLICA no corresponde a VAPID_PRIVADA"));
     }
+    Ok((firmante, publica))
+}
+
+/// RFC 8292: `vapid t=<jwt>, k=<pública>`.
+///
+/// `privada_b64` (secreto `VAPID_PRIVADA`, 32 bytes) y `publica_b64` (`VAPID_PUBLICA`, 65 bytes
+/// sin comprimir) van en base64url y deben ser del mismo par. `aud` = [`origen`] del `endpoint`;
+/// `exp` = `ahora_s` + 12 h.
+pub fn autorizacion(
+    endpoint: &str,
+    sub: &str,
+    privada_b64: &str,
+    publica_b64: &str,
+    ahora_s: i64,
+) -> Resultado<String> {
+    let Some(aud) = origen(endpoint) else {
+        return Err(ErrorApi::Validacion {
+            mensaje: "La dirección del navegador no es válida".to_string(),
+            campo: Some("endpoint".to_string()),
+        });
+    };
+    let (firmante, publica) = leer_par(privada_b64, publica_b64)?;
 
     let reclamos = json!({ "aud": aud, "exp": ahora_s + VIDA_JWT_S, "sub": sub });
     let firmado = format!(
@@ -209,6 +220,29 @@ mod pruebas {
         }
         // Tolera espacios y saltos de línea alrededor del secreto.
         assert!(autorizacion(ENDPOINT, SUB, &format!(" {privada}\n"), &publica, AHORA).is_ok());
+    }
+
+    #[test]
+    fn par_valido_acepta_su_par() {
+        let (privada, publica) = par();
+        assert!(par_valido(&privada, &publica).is_ok());
+    }
+
+    #[test]
+    fn par_cruzado_se_rechaza_sin_bytes() {
+        let (privada, _) = par();
+        let (_, otra_publica) = par();
+        match par_valido(&privada, &otra_publica) {
+            Err(ErrorApi::Interno(detalle)) => {
+                assert!(
+                    detalle.ends_with("VAPID_PUBLICA no corresponde a VAPID_PRIVADA"),
+                    "{detalle}"
+                );
+                assert!(!detalle.contains(&privada), "{detalle}");
+                assert!(!detalle.contains(&otra_publica), "{detalle}");
+            }
+            otro => panic!("{otro:?}"),
+        }
     }
 
     #[test]

@@ -29,6 +29,7 @@ use crate::avisos::calendario::{
 };
 pub use crate::avisos::envio::Informe;
 use crate::avisos::envio::se_suelta;
+use crate::avisos::estado::Problema;
 use crate::avisos::preferencias::{CAMPOS_PUSH, Preferencias};
 use crate::correo::resend::{self, ConfigCorreo, FalloEnvio};
 use crate::correo::{self, Correo};
@@ -44,6 +45,7 @@ use crate::push::envio::{
     TTL_SEMANAL_S, ttl_previo,
 };
 use crate::push::mensajes::{self, Notificacion};
+use crate::push::vapid;
 use crate::reloj;
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 use serde_json::{Value, json};
@@ -174,6 +176,26 @@ fn config_correo(env: &Env) -> Resultado<ConfigCorreo> {
     })
 }
 
+/// Lo que hay para enviar notificaciones.
+enum EstadoPush {
+    Listo(ConfigPush),
+    /// Falta alguna variable (el error la nombra): así queda mientras no se configuren.
+    SinClaves(ErrorApi),
+    /// `VAPID_PUBLICA` y `VAPID_PRIVADA` no son un par válido: cada envío se perdería.
+    NoCorresponden,
+}
+
+/// [`config_push`] y, si no falta nada, la revisión de que las claves sean del mismo par.
+fn estado_push(env: &Env) -> EstadoPush {
+    match config_push(env) {
+        Err(error) => EstadoPush::SinClaves(error),
+        Ok(config) => match vapid::par_valido(&config.privada, &config.publica) {
+            Ok(()) => EstadoPush::Listo(config),
+            Err(_) => EstadoPush::NoCorresponden,
+        },
+    }
+}
+
 /// VAPID: la clave secreta `VAPID_PRIVADA`, `VAPID_PUBLICA` y, como asunto, `URL_PUBLICA`. Como
 /// con `RESEND_API_KEY`, que la privada no esté en `wrangler.toml` lo comprueba
 /// `pruebas_configuracion`. El error solo nombra lo que falta, nunca un valor.
@@ -197,12 +219,20 @@ impl Pasada {
         let tope = variable(env, "AVISOS_TOPE_DIARIO")?
             .parse::<u32>()
             .map_err(|_| ErrorApi::Interno("AVISOS_TOPE_DIARIO inválido".to_string()))?;
+        let mut informe = Informe::default();
         // Sin VAPID no hay notificaciones, pero el correo sale igual. Es un aviso, no un error:
         // así queda mientras Raul no guarde las claves.
-        let push = match config_push(env) {
-            Ok(config) => Some(config),
-            Err(error) => {
+        let push = match estado_push(env) {
+            EstadoPush::Listo(config) => Some(config),
+            EstadoPush::SinClaves(error) => {
                 console_log!("avisos: esta pasada no envía notificaciones: {error:?}");
+                None
+            }
+            EstadoPush::NoCorresponden => {
+                informe.anotar_problema(Problema::ClavesVapid);
+                console_error!(
+                    "avisos: las claves VAPID no corresponden; esta pasada no envía notificaciones"
+                );
                 None
             }
         };
@@ -215,7 +245,7 @@ impl Pasada {
             tope,
             ahora_ms,
             ahora_iso: reloj::instante_iso(ahora_ms),
-            informe: Informe::default(),
+            informe,
             detenida: false,
             intentos: 0,
             push,
@@ -1153,7 +1183,11 @@ async fn cuerpo_preferencias(
     cuerpo["semanal_disponible"] = json!(rol != Rol::Miembro);
     cuerpo["correo"] = json!(usuario.correo);
     // Solo la pública, y solo si el envío está configurado del todo.
-    cuerpo["vapid_publica"] = json!(config_push(env).ok().map(|c| c.publica));
+    let publica = match estado_push(env) {
+        EstadoPush::Listo(config) => Some(config.publica),
+        EstadoPush::SinClaves(_) | EstadoPush::NoCorresponden => None,
+    };
+    cuerpo["vapid_publica"] = json!(publica);
     cuerpo["equipos_con_notificaciones"] = json!(suscripciones::contar(bd, usuario.id).await?);
     Ok(cuerpo)
 }
@@ -1321,14 +1355,20 @@ pub async fn enviar_prueba_push(
         return Err(error);
     }
     // La configuración se lee ANTES de reclamar, como en el correo de prueba.
-    let (config, base) =
-        match config_push(&ctx.env).and_then(|c| Ok((c, variable(&ctx.env, "URL_PUBLICA")?))) {
-            Ok(lista) => lista,
-            Err(error) => {
-                console_error!("avisos: la notificación de prueba no pudo prepararse: {error:?}");
-                return Err(ErrorApi::ServicioPush);
-            }
-        };
+    let lista = match estado_push(&ctx.env) {
+        EstadoPush::Listo(c) => variable(&ctx.env, "URL_PUBLICA").map(|base| (c, base)),
+        EstadoPush::SinClaves(error) => Err(error),
+        EstadoPush::NoCorresponden => Err(ErrorApi::Interno(
+            "las claves VAPID no corresponden".to_string(),
+        )),
+    };
+    let (config, base) = match lista {
+        Ok(lista) => lista,
+        Err(error) => {
+            console_error!("avisos: la notificación de prueba no pudo prepararse: {error:?}");
+            return Err(ErrorApi::ServicioPush);
+        }
+    };
     let ahora_iso = reloj::instante_iso(sesion.ahora_ms);
     let clave: String = ahora_iso.chars().take(16).collect();
     if !registro::reclamar(&bd, usuario.id, tipo, &clave, &ahora_iso).await? {
