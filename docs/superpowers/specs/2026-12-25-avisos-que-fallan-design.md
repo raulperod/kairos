@@ -109,13 +109,13 @@ En la misma migración `0013`:
 | --- | --- | --- |
 | `fecha` | TEXT PRIMARY KEY | Día de Hermosillo, AAAA-MM-DD |
 | `pasadas` | INTEGER NOT NULL DEFAULT 0 | Pasadas que anotaron ese día |
-| `ultima_pasada_en` | TEXT NOT NULL | Instante ISO del fin de la última pasada |
+| `ultima_pasada_en` | TEXT NOT NULL | Instante ISO programado de la última pasada (el que usa el cron), no el de su fin |
 | `correos_enviados`, `correos_fallidos`, `correos_permanentes` | INTEGER NOT NULL DEFAULT 0 | Del `Informe` |
 | `push_enviados`, `push_fallidos`, `push_borradas` | INTEGER NOT NULL DEFAULT 0 | Del `Informe` |
 | `errores_bd` | INTEGER NOT NULL DEFAULT 0 | Errores de D1 contados en el revisor |
 | `por_tope`, `por_cuota` | INTEGER NOT NULL DEFAULT 0 | 1 si alguna pasada del día se detuvo por eso |
 | `ultimo_problema` | TEXT | Código del último problema del día, o nulo |
-| `ultimo_problema_en` | TEXT | Instante ISO del último problema |
+| `ultimo_problema_en` | TEXT | Instante ISO en que empezó el problema vigente; se conserva mientras el código no cambie |
 
 - **Códigos de problema** (`ultimo_problema`), con su texto fijo en español. El texto lo arma la API
   y no se guarda:
@@ -132,8 +132,8 @@ En la misma migración `0013`:
   texto lleva nombres, correos ni ids.
 - **Escritura:** al terminar, `programado` (y `correr_dev`) anotan el informe con un solo
   `INSERT … ON CONFLICT(fecha) DO UPDATE` que suma los contadores, pone `ultima_pasada_en`, marca
-  `por_tope`/`por_cuota` con `MAX` y, si la pasada trae problema, reemplaza `ultimo_problema` y
-  `ultimo_problema_en`. Va en el mismo lote que `DELETE FROM estado_avisos WHERE fecha < ‹hoy − 30 días›`.
+  `por_tope`/`por_cuota` con `MAX` y, si la pasada trae problema, reemplaza `ultimo_problema`;
+  `ultimo_problema_en` solo cambia si el código es distinto del que ya había. Va en el mismo lote que `DELETE FROM estado_avisos WHERE fecha < ‹hoy − 30 días›`.
   Si la escritura falla, solo se registra.
 - Con `AVISOS_ACTIVOS` distinto de `"si"` no se anota nada, como hoy la pasada no hace nada.
 - El `Informe` gana `errores_bd: u32` y `problema: Option<Problema>`. En el JSON de `correr_dev`

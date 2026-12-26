@@ -52,7 +52,7 @@ if self.problema.is_none_or(|anotado| problema.gravedad() > anotado.gravedad()) 
 }
 ```
 
-`is_none_or` da `true` si no hay nada o si la condición se cumple. La gravedad es un método con un `match` explícito (`estado.rs:108`), no el orden en que se declaran las variantes: reordenarlas no cambia cuál gana. La alerta usa el mismo método para la antigüedad: sin última pasada, o con una de hace más de 30 minutos, es `sin_pasadas` (`estado.rs:186`).
+`is_none_or` da `true` si no hay nada o si la condición se cumple. La gravedad es un método con un `match` explícito (`estado.rs:108`), no el orden en que se declaran las variantes: reordenarlas no cambia cuál gana. La alerta usa el mismo `is_none_or` para la antigüedad: sin última pasada, o con una de hace más de 30 minutos, es `sin_pasadas` (`estado.rs:186`).
 
 `bool::then` (`estado.rs:208`) convierte una condición en `Option`: `(n > 0).then(|| Alerta { .. })`.
 
