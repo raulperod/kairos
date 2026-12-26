@@ -546,6 +546,18 @@ describe("apartados que vencen", () => {
     expect(notificacionesDe(equipo)).toHaveLength(1);
     expect(apartados(u.id)).toEqual([{ tipo: "resumen_push", en_curso_hasta: null }]);
   }, LENTA);
+
+  it("todos_los_equipos_muertos_queda_hecha", async () => {
+    const [u] = sembrar([{ nombre: "Muriel Sin Equipos" }]);
+    sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenPush: true })};
+         ${sqlSerie({ responsable: u.id, titulo: "Sin a dónde llegar", desde: "2026-12-01" })}`);
+    suscribir(u.id);
+    suscribir(u.id);
+    push.programar(410);
+    push.programar(404);
+    expect(await pasada(local("2026-12-01", "07:30"))).toMatchObject({ push_enviados: 0, push_borradas: 2 });
+    expect(apartados(u.id)).toEqual([{ tipo: "resumen_push", en_curso_hasta: null }]);
+  }, LENTA);
 });
 
 describe("previo", () => {

@@ -249,7 +249,7 @@ enum EstadoPush {
     /// Falta alguna variable (el error la nombra): así queda mientras no se configuren.
     SinClaves(ErrorApi),
     /// `VAPID_PUBLICA` y `VAPID_PRIVADA` no son un par válido: cada envío se perdería.
-    NoCorresponden,
+    NoCorresponden(ErrorApi),
 }
 
 /// [`config_push`] y, si no falta nada, la revisión de que las claves sean del mismo par.
@@ -258,7 +258,7 @@ fn estado_push(env: &Env) -> EstadoPush {
         Err(error) => EstadoPush::SinClaves(error),
         Ok(config) => match vapid::par_valido(&config.privada, &config.publica) {
             Ok(()) => EstadoPush::Listo(config),
-            Err(_) => EstadoPush::NoCorresponden,
+            Err(error) => EstadoPush::NoCorresponden(error),
         },
     }
 }
@@ -295,10 +295,10 @@ impl Pasada {
                 console_log!("avisos: esta pasada no envía notificaciones: {error:?}");
                 None
             }
-            EstadoPush::NoCorresponden => {
+            EstadoPush::NoCorresponden(error) => {
                 informe.anotar_problema(Problema::ClavesVapid);
                 console_error!(
-                    "avisos: las claves VAPID no corresponden; esta pasada no envía notificaciones"
+                    "avisos: las claves VAPID no corresponden; esta pasada no envía notificaciones: {error:?}"
                 );
                 None
             }
@@ -1130,8 +1130,9 @@ impl Pasada {
     /// ni el tope de Resend). Por equipo: 404/410 → se borra la suscripción (no cuenta como
     /// fallo); entregado → `marcar_envio`; otro fallo → a la bitácora. Si ningún equipo la
     /// recibió, ninguno falló de forma permanente y alguno de forma reintentable (también sin
-    /// respuesta a tiempo), el apartado se suelta para la siguiente pasada; si alguno la recibió
-    /// o falló de forma permanente, se confirma.
+    /// respuesta a tiempo), el apartado se suelta para la siguiente pasada; en cualquier otro
+    /// caso (alguno la recibió, falló de forma permanente o ya no queda ningún equipo) se
+    /// confirma.
     /// Nunca devuelve error: un fallo de push no detiene la pasada del correo.
     async fn enviar_push(
         &mut self,
@@ -1230,7 +1231,7 @@ impl Pasada {
         if entregadas == 0 && permanentes == 0 && reintentables > 0 {
             // Si no se puede soltar, vence solo (`soltar` ya lo anotó).
             self.soltar(d.id, tipo, envio.clave).await;
-        } else if entregadas > 0 || permanentes > 0 {
+        } else {
             self.confirmar(d.id, tipo, envio.clave).await;
         }
     }
@@ -1377,7 +1378,7 @@ async fn cuerpo_preferencias(
     // Solo la pública, y solo si el envío está configurado del todo.
     let publica = match estado_push(env) {
         EstadoPush::Listo(config) => Some(config.publica),
-        EstadoPush::SinClaves(_) | EstadoPush::NoCorresponden => None,
+        EstadoPush::SinClaves(_) | EstadoPush::NoCorresponden(_) => None,
     };
     cuerpo["vapid_publica"] = json!(publica);
     cuerpo["equipos_con_notificaciones"] = json!(suscripciones::contar(bd, usuario.id).await?);
@@ -1550,7 +1551,7 @@ pub async fn enviar_prueba_push(
     let lista = match estado_push(&ctx.env) {
         EstadoPush::Listo(c) => variable(&ctx.env, "URL_PUBLICA").map(|base| (c, base)),
         EstadoPush::SinClaves(error) => Err(error),
-        EstadoPush::NoCorresponden => Err(ErrorApi::Interno(
+        EstadoPush::NoCorresponden(_) => Err(ErrorApi::Interno(
             "las claves VAPID no corresponden".to_string(),
         )),
     };
