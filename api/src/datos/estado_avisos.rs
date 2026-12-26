@@ -10,7 +10,8 @@ use serde::Deserialize;
 use worker::D1Database;
 
 /// Suma la pasada a la fila de `fecha` (la crea si no existe) y borra las anteriores a
-/// `borrar_antes`, en un solo lote. El último problema solo cambia si la pasada trae uno.
+/// `borrar_antes`, en un solo lote. El último problema solo cambia si la pasada trae uno, y
+/// `ultimo_problema_en` solo si además es otro: es desde cuándo está el problema vigente.
 pub async fn anotar(
     bd: &D1Database,
     fecha: NaiveDate,
@@ -38,7 +39,8 @@ pub async fn anotar(
              por_tope = MAX(por_tope, excluded.por_tope), \
              por_cuota = MAX(por_cuota, excluded.por_cuota), \
              ultimo_problema = COALESCE(excluded.ultimo_problema, ultimo_problema), \
-             ultimo_problema_en = COALESCE(excluded.ultimo_problema_en, ultimo_problema_en)",
+             ultimo_problema_en = COALESCE(CASE WHEN excluded.ultimo_problema = ultimo_problema \
+                 THEN ultimo_problema_en ELSE excluded.ultimo_problema_en END, ultimo_problema_en)",
         &[
             texto(&fecha.to_string()),
             texto(ahora_iso),

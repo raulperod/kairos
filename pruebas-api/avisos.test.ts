@@ -939,6 +939,36 @@ describe("estado de los avisos", () => {
     expect(await pasada(ahora)).toMatchObject({ enviados: 0, por_tope: true });
     expect(filas()).toMatchObject([{ por_tope: 1, ultimo_problema: "tope_diario", ultimo_problema_en: iso(ahora) }]);
   }, LENTA);
+
+  /** Deja lleno el tope del 17 (día UTC) con un resumen pendiente: cada pasada lo anota. */
+  function llenarTope(marca: string): void {
+    const [m, otro] = sembrar([{ nombre: `Desde ${marca}` }, { nombre: `Relleno ${marca}` }]);
+    const enviados = Array.from({ length: TOPE_DIARIO }, (_, i) =>
+      `(${lit(otro.id)}, 'resumen', ${lit(`${marca}-${i}`)}, '2026-11-17T00:00:00Z')`).join(", ");
+    sql(`${sqlPreferencias(m.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Sin lugar", desde: "2026-11-17" })};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) VALUES ${enviados}`);
+  }
+
+  it("el_mismo_problema_conserva_desde_cuando_empezo", async () => {
+    llenarTope("igual");
+    await pasada(local("2026-11-17", "07:30"));
+    await pasada(local("2026-11-17", "07:35"));
+    expect(filas()).toMatchObject([{
+      pasadas: 2, ultimo_problema: "tope_diario", ultimo_problema_en: iso(local("2026-11-17", "07:30")),
+    }]);
+  }, LENTA);
+
+  it("un_problema_distinto_reemplaza_codigo_e_instante", async () => {
+    const antes = iso(local("2026-11-17", "07:00"));
+    sql(`INSERT INTO estado_avisos (fecha, pasadas, ultima_pasada_en, ultimo_problema, ultimo_problema_en)
+         VALUES ('2026-11-17', 1, ${lit(antes)}, 'claves_vapid', ${lit(antes)})`);
+    llenarTope("distinto");
+    await pasada(local("2026-11-17", "07:30"));
+    expect(filas()).toMatchObject([{
+      ultimo_problema: "tope_diario", ultimo_problema_en: iso(local("2026-11-17", "07:30")),
+    }]);
+  }, LENTA);
 });
 
 describe("contenido y ruta", () => {
