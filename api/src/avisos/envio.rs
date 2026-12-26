@@ -85,11 +85,17 @@ impl Informe {
     pub fn anotar_error_bd(&mut self, seccion: Seccion) -> bool {
         self.errores_bd += 1;
         self.anotar_problema(Problema::BaseDeDatos(seccion));
-        let detener = self.errores_bd >= ERRORES_BD_PARA_DETENER;
+        let detener = self.fusible_bd();
         if detener {
             self.anotar_problema(Problema::PasadaDetenida);
         }
         detener
+    }
+
+    /// Los errores de la base ya detienen la pasada entera, correos y notificaciones. El tope,
+    /// la cuota y la pausa de Resend no: esos son solo del correo.
+    pub fn fusible_bd(&self) -> bool {
+        self.errores_bd >= ERRORES_BD_PARA_DETENER
     }
 
     /// Cuenta un envío fallido y dice si la pasada se detiene. `sin_soltar`: había que soltar
@@ -100,6 +106,7 @@ impl Informe {
         match fallo {
             FalloEnvio::Cuota(_) => {
                 self.por_cuota = true;
+                self.anotar_problema(Problema::CuotaResend);
                 if sin_soltar {
                     self.fallidos += 1;
                 }
@@ -251,6 +258,24 @@ mod pruebas {
         assert!(informe.anotar_error_bd(Seccion::Semanales));
         assert_eq!(informe.errores_bd, 3);
         assert_eq!(informe.problema, Some(Problema::PasadaDetenida));
+    }
+
+    #[test]
+    fn la_cuota_queda_anotada_como_problema() {
+        let mut informe = Informe::default();
+        informe.anotar_fallo(&cuota(), false);
+        assert_eq!(informe.problema, Some(Problema::CuotaResend));
+    }
+
+    #[test]
+    fn solo_los_errores_de_la_base_saltan_el_fusible() {
+        let mut informe = Informe::default();
+        informe.anotar_fallo(&cuota(), false);
+        informe.anotar_error_bd(Seccion::Previos);
+        informe.anotar_error_bd(Seccion::Previos);
+        assert!(!informe.fusible_bd());
+        informe.anotar_error_bd(Seccion::Previos);
+        assert!(informe.fusible_bd());
     }
 
     #[test]

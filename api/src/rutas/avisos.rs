@@ -92,6 +92,16 @@ impl AvisoAsignacion {
     }
 }
 
+/// Lo que el semanal lee una sola vez para todas las personas.
+#[derive(Default)]
+struct CacheSemanal {
+    /// Id y nombre de cada equipo.
+    nombres: Option<Vec<(i64, String)>>,
+    /// Equipos con personas activas.
+    con_personas: Option<BTreeSet<i64>>,
+    calculados: HashMap<i64, SemanalEquipo>,
+}
+
 /// Lo que comparte una pasada: configuración, el "ahora" y el informe que se va llenando.
 struct Pasada {
     bd: D1Database,
@@ -107,8 +117,9 @@ struct Pasada {
     informe: Informe,
     /// La sección que se está revisando: a ella se le anotan los errores de la base.
     seccion: Seccion,
-    /// El correo ya no envía más en esta pasada (tope, cuota o sin respuesta de Resend). Las
-    /// notificaciones siguen.
+    /// El correo ya no envía más en esta pasada (tope, cuota, sin respuesta de Resend o el
+    /// fusible de la base). Las notificaciones siguen, salvo que sea el fusible de la base
+    /// (`Informe::fusible_bd`).
     detenida: bool,
     /// Correos intentados en esta pasada (para la pausa entre uno y otro).
     intentos: u32,
@@ -120,15 +131,28 @@ struct Pasada {
     push_suspendido: bool,
 }
 
-/// Una pasada completa: asignaciones, ausencias, previos, resúmenes y semanal, en ese orden.
+/// Una pasada completa: asignaciones, ausencias, previos, resúmenes y semanal, en ese orden. Un
+/// error de la base no corta las demás secciones ni a las demás personas; al tercero, la pasada
+/// se detiene. Solo es fatal no poder leer los destinatarios.
 pub async fn correr(env: &Env, ahora_ms: i64) -> Resultado<Informe> {
     let mut pasada = Pasada::nueva(env, ahora_ms)?;
     let destinatarios = registro::destinatarios(&pasada.bd, &pasada.ahora_iso).await?;
-    pasada.asignaciones(&destinatarios).await?;
-    pasada.ausencias(&destinatarios).await?;
-    pasada.previos(&destinatarios).await?;
-    pasada.resumenes(&destinatarios).await?;
-    pasada.semanales(&destinatarios).await?;
+    for seccion in Seccion::TODAS {
+        if pasada.informe.fusible_bd() {
+            break;
+        }
+        pasada.seccion = seccion;
+        let resultado = match seccion {
+            Seccion::Asignaciones => pasada.asignaciones(&destinatarios).await,
+            Seccion::Ausencias => pasada.ausencias(&destinatarios).await,
+            Seccion::Previos => pasada.previos(&destinatarios).await,
+            Seccion::Resumenes => pasada.resumenes(&destinatarios).await,
+            Seccion::Semanales => pasada.semanales(&destinatarios).await,
+        };
+        if let Err(error) = resultado {
+            pasada.error_bd(&error);
+        }
+    }
     Ok(pasada.informe)
 }
 
@@ -260,19 +284,35 @@ impl Pasada {
         })
     }
 
+    /// Anota un error de la base en la sección que se está revisando; al tercero de la pasada,
+    /// la detiene.
+    fn error_bd(&mut self, error: &ErrorApi) {
+        console_error!(
+            "avisos: falló la sección {}: {error:?}",
+            self.seccion.codigo()
+        );
+        if self.informe.anotar_error_bd(self.seccion) {
+            self.detenida = true;
+        }
+    }
+
     /// Actividades que alguien dejó a cargo de otras personas o de un equipo en los últimos
     /// 60 minutos. Una asignación al equipo va a cada miembro que no esté en `excepto`. Se
     /// salta (sin error) si la serie ya no existe, la persona ya no está a cargo (o ya no es
     /// del equipo) o no recibe avisos. La serie y quien asignó se leen una sola vez por
     /// asignación, y solo si algún destinatario tiene un canal que mandar.
     async fn asignaciones(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
-        self.seccion = Seccion::Asignaciones;
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_series(&self.bd, &desde).await?;
         for a in asignaciones(&entradas) {
             let mut leida = None;
             for d in destinatarios_de(&a.para, destinatarios) {
-                self.asignacion(&a, d, &mut leida).await?;
+                if self.informe.fusible_bd() {
+                    return Ok(());
+                }
+                if let Err(error) = self.asignacion(&a, d, &mut leida).await {
+                    self.error_bd(&error);
+                }
             }
         }
         Ok(())
@@ -372,7 +412,6 @@ impl Pasada {
     /// la suplente ya no cubre nada de hoy en adelante (la suplencia sale con lo que cubre
     /// ahora).
     async fn ausencias(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
-        self.seccion = Seccion::Ausencias;
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_ausencias(&self.bd, &desde).await?;
         let avisos = avisos_de_ausencia(&entradas);
@@ -388,6 +427,9 @@ impl Pasada {
             })
             .collect();
         for aviso in &avisos {
+            if self.informe.fusible_bd() {
+                break;
+            }
             let Some(ausencia) = datos_ausencias::listada(&self.bd, aviso.ausencia_id()).await?
             else {
                 continue;
@@ -408,7 +450,12 @@ impl Pasada {
             };
             let clave = aviso.clave();
             for d in destinatarios.iter().filter(|d| armado.para.contains(&d.id)) {
-                self.aviso_de_ausencia(d, &clave, &armado).await?;
+                if self.informe.fusible_bd() {
+                    return Ok(());
+                }
+                if let Err(error) = self.aviso_de_ausencia(d, &clave, &armado).await {
+                    self.error_bd(&error);
+                }
             }
         }
         Ok(())
@@ -445,12 +492,14 @@ impl Pasada {
     /// El aviso antes de cada actividad con hora de hoy (y de mañana, si el previo más largo
     /// ya cruza la medianoche).
     async fn previos(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
-        self.seccion = Seccion::Previos;
         let hoy = self.ahora.date();
         let manana = previo_cruza_medianoche(self.ahora)
             .then(|| hoy.succ_opt())
             .flatten();
         for d in destinatarios {
+            if self.informe.fusible_bd() {
+                break;
+            }
             let por_push = self.push.is_some() && d.preferencias.por_notificacion().previo_activo;
             for (fecha, es_manana) in std::iter::once((hoy, false)).chain(manana.map(|m| (m, true)))
             {
@@ -458,7 +507,10 @@ impl Pasada {
                 if !por_correo && !por_push {
                     break;
                 }
-                self.previos_del_dia(d, fecha, es_manana).await?;
+                if let Err(error) = self.previos_del_dia(d, fecha, es_manana).await {
+                    self.error_bd(&error);
+                    break;
+                }
             }
         }
         Ok(())
@@ -548,8 +600,9 @@ impl Pasada {
             };
             self.enviar_push(d, &envio, &equipos).await;
             // El correo se detuvo y no hay notificación que mandar: lo que queda no envía nada.
-            if self.detenida
-                && (self.push.is_none() || self.push_suspendido || !p_push.previo_activo)
+            if self.informe.fusible_bd()
+                || (self.detenida
+                    && (self.push.is_none() || self.push_suspendido || !p_push.previo_activo))
             {
                 break;
             }
@@ -559,63 +612,67 @@ impl Pasada {
 
     /// El resumen del día, dentro de su ventana; si no hay nada que contar, no se envía.
     async fn resumenes(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
-        self.seccion = Seccion::Resumenes;
-        let hoy = self.ahora.date();
         for d in destinatarios {
-            let clave_correo = toca_resumen(&d.preferencias, self.ahora).filter(|_| !self.detenida);
-            let clave_push = toca_resumen(&d.preferencias.por_notificacion(), self.ahora);
-            // Los dos canales comparten la hora del resumen, y con ella la clave (la fecha).
-            let Some(clave) = clave_correo.clone().or_else(|| clave_push.clone()) else {
-                continue;
-            };
-            let por_correo = clave_correo.is_some()
-                && !registro::ya_reclamado(
-                    &self.bd,
-                    d.id,
-                    TipoAviso::Resumen,
-                    &clave,
-                    &self.ahora_iso,
-                )
-                .await?;
-            let equipos = if clave_push.is_some() {
-                self.equipos_por_notificar(d, TipoAviso::Resumen, &clave)
-                    .await
-            } else {
-                Vec::new()
-            };
-            if !por_correo && equipos.is_empty() {
-                continue;
+            if self.informe.fusible_bd() {
+                break;
             }
-            let carga = series::del_alcance_presente(
-                &self.bd,
-                Alcance::Persona(d.id),
-                desde_ventana(hoy),
-                hoy,
-                None,
-            )
-            .await?;
-            let vista = self.vista(&carga.cargado(), d, hoy);
-            // A quien está ausente hoy no se le manda: lo atrasado de antes lo verá al volver.
-            if vista.ausente_hasta.is_some() {
-                continue;
+            if let Err(error) = self.resumen_a(d).await {
+                self.error_bd(&error);
             }
-            let Some(resumen) = resumen_dia(&vista) else {
-                continue;
-            };
-            if por_correo {
-                let correo = correo::resumen(&resumen, d.preferencias.resumen_hora, &self.base);
-                self.enviar(d, TipoAviso::Resumen, &clave, &correo).await?;
-            }
-            let notificacion = mensajes::resumen(&resumen, &self.base);
-            let envio = EnvioPush {
-                tipo: TipoAviso::Resumen,
-                clave: &clave,
-                notificacion: &notificacion,
-                ttl_s: TTL_RESUMEN_S,
-                urgente: false,
-            };
-            self.enviar_push(d, &envio, &equipos).await;
         }
+        Ok(())
+    }
+
+    /// El resumen del día a una persona, por cada canal al que le toca.
+    async fn resumen_a(&mut self, d: &Destinatario) -> Resultado<()> {
+        let hoy = self.ahora.date();
+        let clave_correo = toca_resumen(&d.preferencias, self.ahora).filter(|_| !self.detenida);
+        let clave_push = toca_resumen(&d.preferencias.por_notificacion(), self.ahora);
+        // Los dos canales comparten la hora del resumen, y con ella la clave (la fecha).
+        let Some(clave) = clave_correo.clone().or_else(|| clave_push.clone()) else {
+            return Ok(());
+        };
+        let por_correo = clave_correo.is_some()
+            && !registro::ya_reclamado(&self.bd, d.id, TipoAviso::Resumen, &clave, &self.ahora_iso)
+                .await?;
+        let equipos = if clave_push.is_some() {
+            self.equipos_por_notificar(d, TipoAviso::Resumen, &clave)
+                .await
+        } else {
+            Vec::new()
+        };
+        if !por_correo && equipos.is_empty() {
+            return Ok(());
+        }
+        let carga = series::del_alcance_presente(
+            &self.bd,
+            Alcance::Persona(d.id),
+            desde_ventana(hoy),
+            hoy,
+            None,
+        )
+        .await?;
+        let vista = self.vista(&carga.cargado(), d, hoy);
+        // A quien está ausente hoy no se le manda: lo atrasado de antes lo verá al volver.
+        if vista.ausente_hasta.is_some() {
+            return Ok(());
+        }
+        let Some(resumen) = resumen_dia(&vista) else {
+            return Ok(());
+        };
+        if por_correo {
+            let correo = correo::resumen(&resumen, d.preferencias.resumen_hora, &self.base);
+            self.enviar(d, TipoAviso::Resumen, &clave, &correo).await?;
+        }
+        let notificacion = mensajes::resumen(&resumen, &self.base);
+        let envio = EnvioPush {
+            tipo: TipoAviso::Resumen,
+            clave: &clave,
+            notificacion: &notificacion,
+            ttl_s: TTL_RESUMEN_S,
+            urgente: false,
+        };
+        self.enviar_push(d, &envio, &equipos).await;
         Ok(())
     }
 
@@ -624,112 +681,116 @@ impl Pasada {
     /// no recibe nada. Los equipos sin nada que contar no van; si no queda ninguno, el aviso se
     /// reclama sin enviarse, para no calcularlo otra vez en cada pasada del lunes.
     async fn semanales(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
-        self.seccion = Seccion::Semanales;
-        let mut nombres: Option<Vec<(i64, String)>> = None;
-        let mut con_personas: Option<BTreeSet<i64>> = None;
-        let mut calculados: HashMap<i64, SemanalEquipo> = HashMap::new();
+        let mut cache = CacheSemanal::default();
         for d in destinatarios {
-            let toca_correo = toca_semanal(&d.preferencias, self.ahora).filter(|_| !self.detenida);
-            let toca_push = toca_semanal(&d.preferencias.por_notificacion(), self.ahora);
-            // Los dos canales revisan la misma semana: la clave y el rango son los mismos.
-            let Some((clave, lunes, domingo)) = toca_correo.clone().or_else(|| toca_push.clone())
+            if self.informe.fusible_bd() {
+                break;
+            }
+            if let Err(error) = self.semanal_a(d, &mut cache).await {
+                self.error_bd(&error);
+            }
+        }
+        Ok(())
+    }
+
+    /// El semanal a una persona, por cada canal al que le toca.
+    async fn semanal_a(&mut self, d: &Destinatario, cache: &mut CacheSemanal) -> Resultado<()> {
+        let toca_correo = toca_semanal(&d.preferencias, self.ahora).filter(|_| !self.detenida);
+        let toca_push = toca_semanal(&d.preferencias.por_notificacion(), self.ahora);
+        // Los dos canales revisan la misma semana: la clave y el rango son los mismos.
+        let Some((clave, lunes, domingo)) = toca_correo.clone().or_else(|| toca_push.clone())
+        else {
+            return Ok(());
+        };
+        let por_correo = toca_correo.is_some()
+            && !registro::ya_reclamado(&self.bd, d.id, TipoAviso::Semanal, &clave, &self.ahora_iso)
+                .await?;
+        let equipos_push = if toca_push.is_some() {
+            self.equipos_por_notificar(d, TipoAviso::Semanal, &clave)
+                .await
+        } else {
+            Vec::new()
+        };
+        if !por_correo && equipos_push.is_empty() {
+            return Ok(());
+        }
+        if cache.nombres.is_none() {
+            let todos = equipos::listar(&self.bd).await?;
+            cache.nombres = Some(todos.into_iter().map(|e| (e.id, e.nombre)).collect());
+        }
+        let ids: Vec<i64> = match d.rol {
+            Rol::Jefe => d.equipo_id.into_iter().collect(),
+            Rol::Admin => {
+                if cache.con_personas.is_none() {
+                    let activas = personas::activas(&self.bd, None).await?;
+                    cache.con_personas = Some(activas.iter().filter_map(|p| p.equipo_id).collect());
+                }
+                let con = cache.con_personas.as_ref();
+                cache
+                    .nombres
+                    .iter()
+                    .flatten()
+                    .map(|(id, _)| *id)
+                    .filter(|id| con.is_some_and(|c| c.contains(id)))
+                    .collect()
+            }
+            Rol::Miembro => Vec::new(),
+        };
+        let mut lista = Vec::with_capacity(ids.len());
+        // Equipos calculados, con o sin algo que contar.
+        let mut revisados = 0_usize;
+        for id in ids {
+            let Some(nombre) = cache
+                .nombres
+                .iter()
+                .flatten()
+                .find(|(e, _)| *e == id)
+                .map(|(_, n)| n.clone())
             else {
                 continue;
             };
-            let por_correo = toca_correo.is_some()
-                && !registro::ya_reclamado(
-                    &self.bd,
-                    d.id,
-                    TipoAviso::Semanal,
-                    &clave,
-                    &self.ahora_iso,
-                )
-                .await?;
-            let equipos_push = if toca_push.is_some() {
-                self.equipos_por_notificar(d, TipoAviso::Semanal, &clave)
-                    .await
-            } else {
-                Vec::new()
+            // El jefe y la administración comparten el cálculo de cada equipo.
+            let semanal = match cache.calculados.get(&id) {
+                Some(hecho) => hecho.clone(),
+                None => {
+                    let nuevo = self.semanal_de(id, &nombre, lunes, domingo).await?;
+                    cache.calculados.insert(id, nuevo.clone());
+                    nuevo
+                }
             };
-            if !por_correo && equipos_push.is_empty() {
-                continue;
+            if !semanal.sin_nada_que_contar() {
+                lista.push(semanal);
             }
-            if nombres.is_none() {
-                let todos = equipos::listar(&self.bd).await?;
-                nombres = Some(todos.into_iter().map(|e| (e.id, e.nombre)).collect());
-            }
-            let ids: Vec<i64> = match d.rol {
-                Rol::Jefe => d.equipo_id.into_iter().collect(),
-                Rol::Admin => {
-                    if con_personas.is_none() {
-                        let activas = personas::activas(&self.bd, None).await?;
-                        con_personas = Some(activas.iter().filter_map(|p| p.equipo_id).collect());
-                    }
-                    let con = con_personas.as_ref();
-                    nombres
-                        .iter()
-                        .flatten()
-                        .map(|(id, _)| *id)
-                        .filter(|id| con.is_some_and(|c| c.contains(id)))
-                        .collect()
-                }
-                Rol::Miembro => Vec::new(),
-            };
-            let mut lista = Vec::with_capacity(ids.len());
-            // Equipos calculados, con o sin algo que contar.
-            let mut revisados = 0_usize;
-            for id in ids {
-                let Some(nombre) = nombres
-                    .iter()
-                    .flatten()
-                    .find(|(e, _)| *e == id)
-                    .map(|(_, n)| n.clone())
-                else {
-                    continue;
-                };
-                // El jefe y la administración comparten el cálculo de cada equipo.
-                let semanal = match calculados.get(&id) {
-                    Some(hecho) => hecho.clone(),
-                    None => {
-                        let nuevo = self.semanal_de(id, &nombre, lunes, domingo).await?;
-                        calculados.insert(id, nuevo.clone());
-                        nuevo
-                    }
-                };
-                if !semanal.sin_nada_que_contar() {
-                    lista.push(semanal);
-                }
-                revisados += 1;
-            }
-            if revisados == 0 {
-                continue;
-            }
-            if lista.is_empty() {
-                if por_correo {
-                    registro::reclamar(&self.bd, d.id, TipoAviso::Semanal, &clave, &self.ahora_iso)
-                        .await?;
-                }
-                if !equipos_push.is_empty() {
-                    self.reclamar_sin_enviar(d.id, TipoAviso::Semanal.en_push(), &clave)
-                        .await;
-                }
-                continue;
-            }
-            if por_correo {
-                let correo = correo::semanal(&lista, &self.base);
-                self.enviar(d, TipoAviso::Semanal, &clave, &correo).await?;
-            }
-            // UNA notificación con los mismos equipos que el correo.
-            let notificacion = mensajes::semanal(&lista, &self.base);
-            let envio = EnvioPush {
-                tipo: TipoAviso::Semanal,
-                clave: &clave,
-                notificacion: &notificacion,
-                ttl_s: TTL_SEMANAL_S,
-                urgente: false,
-            };
-            self.enviar_push(d, &envio, &equipos_push).await;
+            revisados += 1;
         }
+        if revisados == 0 {
+            return Ok(());
+        }
+        if lista.is_empty() {
+            if por_correo {
+                registro::reclamar(&self.bd, d.id, TipoAviso::Semanal, &clave, &self.ahora_iso)
+                    .await?;
+            }
+            if !equipos_push.is_empty() {
+                self.reclamar_sin_enviar(d.id, TipoAviso::Semanal.en_push(), &clave)
+                    .await;
+            }
+            return Ok(());
+        }
+        if por_correo {
+            let correo = correo::semanal(&lista, &self.base);
+            self.enviar(d, TipoAviso::Semanal, &clave, &correo).await?;
+        }
+        // UNA notificación con los mismos equipos que el correo.
+        let notificacion = mensajes::semanal(&lista, &self.base);
+        let envio = EnvioPush {
+            tipo: TipoAviso::Semanal,
+            clave: &clave,
+            notificacion: &notificacion,
+            ttl_s: TTL_SEMANAL_S,
+            urgente: false,
+        };
+        self.enviar_push(d, &envio, &equipos_push).await;
         Ok(())
     }
 
@@ -859,6 +920,7 @@ impl Pasada {
                 self.tope
             );
             self.informe.por_tope = true;
+            self.informe.anotar_problema(Problema::TopeDiario);
             self.detenida = true;
             return Ok(());
         }
@@ -1015,7 +1077,7 @@ impl Pasada {
         let Some(config) = &self.push else {
             return;
         };
-        if equipos.is_empty() || self.push_suspendido {
+        if equipos.is_empty() || self.push_suspendido || self.informe.fusible_bd() {
             return;
         }
         let tipo = envio.tipo.en_push();

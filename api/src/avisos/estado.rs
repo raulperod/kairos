@@ -18,7 +18,8 @@ pub enum Seccion {
 }
 
 impl Seccion {
-    const TODAS: [Seccion; 5] = [
+    /// En el orden en que las recorre el revisor.
+    pub const TODAS: [Seccion; 5] = [
         Seccion::Asignaciones,
         Seccion::Ausencias,
         Seccion::Previos,
@@ -249,6 +250,12 @@ mod pruebas {
 
     fn alerta_hoy(ultima: Option<&str>, filas: &[FilaEstado]) -> Option<Alerta> {
         alerta(true, ms(AHORA), dia("2026-12-25"), ultima, filas)
+    }
+
+    #[test]
+    fn secciones_en_orden() {
+        // El revisor las recorre en este orden.
+        assert_eq!(Seccion::TODAS, SECCIONES);
     }
 
     #[test]
