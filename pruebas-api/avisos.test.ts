@@ -788,6 +788,96 @@ describe("apartados que vencen", () => {
   }, LENTA);
 });
 
+describe("lecturas que fallan", () => {
+  // Un blob donde se espera texto: la fila ya no se puede deserializar y el error no es pasajero.
+  // La base es compartida: cada prueba deja la fila como estaba.
+
+  it("asignacion_ilegible_cuenta_un_error_y_las_demas_secciones_siguen", async () => {
+    const T = local("2026-11-17", "07:00");
+    const equipo = sembrarEquipo(`Equipo Ilegible ${SUFIJO}`);
+    const [jefa, uno, dos, tres, aparte] = sembrar([
+      { nombre: "Irma Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Ilse Primera", rol: "miembro", equipoId: equipo },
+      { nombre: "Iván Segundo", rol: "miembro", equipoId: equipo },
+      { nombre: "Inés Tercera", rol: "miembro", equipoId: equipo },
+      { nombre: "Rosa Resumen" },
+    ]);
+    sql([uno, dos, tres].map((u) => sqlPreferencias(u.id, { asignacion: true })).join("; "));
+    sql(`${sqlPreferencias(aparte.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: aparte.id, titulo: "Sigue saliendo", desde: "2026-11-17" })}`);
+    const j = await conSesion(jefa, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      titulo: "Serie ilegible", regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-11-18",
+      a_cargo: { equipo },
+    }, T), 201);
+    sql(`UPDATE series SET titulo = X'41' WHERE id = ${lit(serie.id)}`);
+    try {
+      expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({
+        enviados: 1, errores_bd: 1, problema: "base_de_datos:asignaciones",
+      });
+      expect(correosDe(aparte.correo)).toHaveLength(1);
+    } finally {
+      sql(`UPDATE series SET titulo = 'Serie ilegible' WHERE id = ${lit(serie.id)}`);
+    }
+  }, LENTA);
+
+  it("ausencia_ilegible_no_corta_las_demas", async () => {
+    const T = local("2026-11-17", "10:00");
+    const equipo = sembrarEquipo(`Equipo Ausencia Ilegible ${SUFIJO}`);
+    const [jefa, uno, dos] = sembrar([
+      { nombre: "Julia Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Nadia Ilegible", equipoId: equipo },
+      { nombre: "Noé Legible", equipoId: equipo },
+    ]);
+    sql(sqlPreferencias(jefa.id, { asignacion: true }));
+    const ids: number[] = [];
+    for (const quien of [uno, dos]) {
+      const s = await conSesion(quien, T);
+      const creada = await exigir<{ id: number }>(await api(s, "POST", "/api/ausencias", {
+        usuario_id: quien.id, desde: "2026-11-23", hasta: "2026-11-27",
+      }, T), 201);
+      ids.push(creada.id);
+    }
+    sql(`UPDATE ausencias SET nota = X'41' WHERE id = ${lit(ids[0])}`);
+    try {
+      expect(await pasada(T + 5 * 60_000)).toMatchObject({
+        enviados: 1, errores_bd: 1, problema: "base_de_datos:ausencias",
+      });
+      expect(correosDe(jefa.correo).map((c) => c.cuerpo.subject))
+        .toEqual(["Kairos · Noé Legible pidió ausencia del 23 al 27 de noviembre"]);
+    } finally {
+      sql(`UPDATE ausencias SET nota = NULL WHERE id = ${lit(ids[0])}`);
+    }
+  }, LENTA);
+
+  it("semanal_de_un_equipo_ilegible_cuenta_un_solo_error", async () => {
+    // Una semana anterior a las series de las demás pruebas del semanal.
+    const roto = sembrarEquipo(`Equipo Roto ${SUFIJO}`);
+    const sano = sembrarEquipo(`Equipo Sano ${SUFIJO}`);
+    const [jefeRoto, adminUno, adminDos, jefeSano] = sembrar([
+      { nombre: "Ramiro Roto", rol: "jefe", equipoId: roto },
+      { nombre: "Ada Admin", rol: "admin" },
+      { nombre: "Abel Admin", rol: "admin" },
+      { nombre: "Sandra Sana", rol: "jefe", equipoId: sano },
+    ]);
+    sql([jefeRoto, adminUno, adminDos, jefeSano].map((u) => sqlPreferencias(u.id, { semanal: true })).join("; "));
+    sql(`${sqlSerie({ responsable: jefeRoto.id, titulo: "Semana ilegible", desde: "2025-03-03" })};
+         ${sqlSerie({ responsable: jefeSano.id, titulo: "Semana legible", desde: "2025-03-03" })}`);
+    sql(`UPDATE series SET titulo = X'41' WHERE responsable_id = ${lit(jefeRoto.id)}`);
+    try {
+      expect(await pasada(local("2025-03-10", "07:30"))).toMatchObject({
+        enviados: 1, errores_bd: 1, problema: "base_de_datos:semanales",
+      });
+      expect(correosDe(jefeSano.correo)).toHaveLength(1);
+      // Quien necesita el equipo que falló no recibe nada a medias: se intenta en otra pasada.
+      expect(sql(`SELECT id FROM avisos_enviados
+                  WHERE usuario_id IN (${lit(jefeRoto.id)}, ${lit(adminUno.id)}, ${lit(adminDos.id)})`)).toEqual([]);
+    } finally {
+      sql(`UPDATE series SET titulo = 'Semana ilegible' WHERE responsable_id = ${lit(jefeRoto.id)}`);
+    }
+  }, LENTA);
+});
+
 describe("estado de los avisos", () => {
   /** Instante ISO sin milisegundos, como el de la API. */
   const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");

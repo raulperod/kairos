@@ -99,7 +99,8 @@ struct CacheSemanal {
     nombres: Option<Vec<(i64, String)>>,
     /// Equipos con personas activas.
     con_personas: Option<BTreeSet<i64>>,
-    calculados: HashMap<i64, SemanalEquipo>,
+    /// Cada equipo ya leído; `None` si la lectura falló (el error ya se anotó).
+    calculados: HashMap<i64, Option<SemanalEquipo>>,
 }
 
 /// Lo que comparte una pasada: configuración, el "ahora" y el informe que se va llenando.
@@ -356,13 +357,18 @@ impl Pasada {
 
     /// El aviso de una asignación a una persona, por cada canal encendido. `leida` guarda
     /// [`aviso_de_asignacion`](Self::aviso_de_asignacion) entre los destinatarios de `a`: se
-    /// llena con el primero que lo necesita.
+    /// llena con el primero que lo necesita. Si la lectura falla queda en `Some(None)`: el
+    /// error se devuelve una sola vez y los demás destinatarios se saltan.
     async fn asignacion(
         &mut self,
         a: &Asignacion,
         d: &Destinatario,
         leida: &mut Option<Option<AvisoAsignacion>>,
     ) -> Resultado<()> {
+        // Ya se leyó y no hay nada que avisar (o falló).
+        if matches!(leida, Some(None)) {
+            return Ok(());
+        }
         let clave = a.auditoria_id.to_string();
         let por_correo = !self.detenida && d.preferencias.asignacion_activo;
         let equipos = if d.preferencias.por_notificacion().asignacion_activo {
@@ -375,7 +381,13 @@ impl Pasada {
             return Ok(());
         }
         if leida.is_none() {
-            *leida = Some(self.aviso_de_asignacion(a).await?);
+            match self.aviso_de_asignacion(a).await {
+                Ok(aviso) => *leida = Some(aviso),
+                Err(error) => {
+                    *leida = Some(None);
+                    return Err(error);
+                }
+            }
         }
         let Some(Some(leida)) = leida.as_ref() else {
             return Ok(());
@@ -466,13 +478,23 @@ impl Pasada {
             if self.informe.fusible_bd() {
                 break;
             }
-            let Some(ausencia) = datos_ausencias::listada(&self.bd, aviso.ausencia_id()).await?
-            else {
-                continue;
+            let ausencia = match datos_ausencias::listada(&self.bd, aviso.ausencia_id()).await {
+                Ok(Some(ausencia)) => ausencia,
+                Ok(None) => continue,
+                Err(error) => {
+                    self.error_bd(&error);
+                    continue;
+                }
             };
             // Los tramos solo hacen falta para saber qué cubre ahora cada suplente.
             let tramos = if matches!(aviso, AvisoAusencia::Suplencia { .. }) {
-                datos_ausencias::tramos_de_varias(&self.bd, &[ausencia.id]).await?
+                match datos_ausencias::tramos_de_varias(&self.bd, &[ausencia.id]).await {
+                    Ok(tramos) => tramos,
+                    Err(error) => {
+                        self.error_bd(&error);
+                        continue;
+                    }
+                }
             } else {
                 Vec::new()
             };
@@ -787,12 +809,19 @@ impl Pasada {
             };
             // El jefe y la administración comparten el cálculo de cada equipo.
             let semanal = match cache.calculados.get(&id) {
-                Some(hecho) => hecho.clone(),
-                None => {
-                    let nuevo = self.semanal_de(id, &nombre, lunes, domingo).await?;
-                    cache.calculados.insert(id, nuevo.clone());
-                    nuevo
-                }
+                Some(Some(hecho)) => hecho.clone(),
+                // Ese equipo ya falló: nada a medias para esta persona; otra pasada lo intenta.
+                Some(None) => return Ok(()),
+                None => match self.semanal_de(id, &nombre, lunes, domingo).await {
+                    Ok(nuevo) => {
+                        cache.calculados.insert(id, Some(nuevo.clone()));
+                        nuevo
+                    }
+                    Err(error) => {
+                        cache.calculados.insert(id, None);
+                        return Err(error);
+                    }
+                },
             };
             if !semanal.sin_nada_que_contar() {
                 lista.push(semanal);
