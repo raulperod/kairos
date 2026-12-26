@@ -44,7 +44,8 @@ evidencia de cumplimiento.
 - **Respaldo de la base.** La administración baja una copia completa en un archivo `.sql` que
   carga tal cual una D1 nueva o SQLite. Ver [Respaldo y mudanza](#respaldo-y-mudanza).
 - **Avisos** por correo (resumen del día, asignaciones, recordatorio previo, resumen semanal
-  para jefes) y por notificaciones push del navegador.
+  para jefes) y por notificaciones push del navegador. La administración ve si están corriendo
+  en **Administración > Avisos** (`/administracion#avisos`) y, si algo falla, una franja en Hoy.
 - **Conexión con una IA por MCP.** Un servidor MCP remoto con OAuth 2.1 deja que Claude u
   otro cliente lea y, si lo permites, escriba tus pendientes. Ver [docs/mcp/LEEME.md](docs/mcp/LEEME.md).
 - **PWA instalable**, con tema claro y oscuro. Necesita conexión: no funciona sin internet.
@@ -206,8 +207,8 @@ activa, el código. El archivo se llama
 - los datos de acceso tal como están en la base: los hashes de las contraseñas y de los códigos
   de recuperación, los secretos TOTP cifrados y las suscripciones push.
 
-No trae las filas de `sesiones`, `solicitudes_mcp`, `limites_mcp` ni `avisos_enviados`, que
-caducan solas: sus tablas llegan vacías. Tampoco trae el KV del servidor MCP.
+No trae las filas de `sesiones`, `solicitudes_mcp`, `limites_mcp`, `avisos_enviados` ni
+`estado_avisos`, que caducan solas: sus tablas llegan vacías. Tampoco trae el KV del servidor MCP.
 
 Cada descarga queda en la bitácora con su tamaño y su número de filas. Si pasan 30 días sin que
 nadie baje uno, la administración ve un recordatorio en Hoy.
