@@ -140,7 +140,13 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
   // Si entre las próximas está la que cae en el fin, es la última: se sabe hasta qué día toca. Las
   // próximas solas no bastan: lo que deja en pausa una ausencia no sale en ellas.
   const ultima = detalle.proximas_detalle.find((p) => p.original === serie.fecha_fin);
-  const ultimoDesde = ultima?.fecha ?? (serie.fecha_fin && seMueve ? sumarDias(serie.fecha_fin, TOPE_MOVIMIENTO_DIAS) : (serie.fecha_fin ?? undefined));
+  // Si se adelantó, el fin queda después del día en que toca y la API también lo admite.
+  const ultimoDesde =
+    ultima && serie.fecha_fin
+      ? [ultima.fecha, serie.fecha_fin].sort()[1]
+      : serie.fecha_fin && seMueve
+        ? sumarDias(serie.fecha_fin, TOPE_MOVIMIENTO_DIAS)
+        : (serie.fecha_fin ?? undefined);
   const desdeUrl = parametros.get("desde");
   // Siempre se pregunta primero qué se cambia, sin modo elegido (también con `?desde=`).
   const [paso, setPaso] = useState<"elegir" | "editar">("elegir");
@@ -253,11 +259,14 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
 
   /**
    * Con la misma regla, la API pasa a la serie nueva las fechas que tocan en `desde` o después,
-   * aunque su original sea anterior: la vista previa empieza en la primera de esas.
+   * aunque su original sea anterior: la vista previa empieza en la primera de esas. No cuenta la
+   * que se queda porque otra posterior a ella toca antes de `desde` (viernes festivo que pasa al
+   * lunes, con el sábado en su día): empezar ahí listaría fechas anteriores a `desde`.
    */
   const inicioDeVista = (regla: Valores["regla"]) => {
     if (JSON.stringify(camposRegla(regla)) !== JSON.stringify(camposRegla(estadoDeSerie(serie)))) return undefined;
-    const originales = detalle.proximas_detalle.filter((p) => p.original < desde && p.fecha >= desde).map((p) => p.original);
+    const seQueda = (original: string) => detalle.proximas_detalle.some((o) => o.original > original && o.fecha < desde);
+    const originales = detalle.proximas_detalle.filter((p) => p.original < desde && p.fecha >= desde && !seQueda(p.original)).map((p) => p.original);
     return originales.sort()[0];
   };
 

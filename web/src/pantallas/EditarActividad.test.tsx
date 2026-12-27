@@ -536,13 +536,13 @@ describe("EditarActividad", () => {
       ],
     });
 
-    async function abrirCorte() {
+    async function abrirCorte(detalle = movida, dia = 17) {
       vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(new Date(2027, 4, 17, 9, 30));
+      vi.setSystemTime(new Date(2027, 4, dia, 9, 30));
       const api = simularApi({
         "GET /api/yo": { estado: 200, cuerpo: YO_JEFE },
         "GET /api/personas": PERSONAS_JEFE,
-        "GET /api/series/1": { estado: 200, cuerpo: movida },
+        "GET /api/series/1": { estado: 200, cuerpo: detalle },
         "GET /api/categorias?equipo=1": { estado: 200, cuerpo: [COMPRAS] },
         "POST /api/series/vista-previa": PREVIA,
         "POST /api/series/1/cortar": { estado: 201, cuerpo: { ...serie, id: 8, subtareas: [] } },
@@ -563,6 +563,22 @@ describe("EditarActividad", () => {
       expect(corte(llamadas)[0]).toMatchObject({ desde: "2027-05-17" });
     });
 
+    it("viernes y sábado: no empieza en el viernes festivo si el sábado, posterior a él, se queda antes del corte", async () => {
+      const semanal = serieDetalle({ titulo: "Cerrar caja", creador_id: YO_JEFE.id, regla_tipo: "semanal", regla_dias_semana: 48, si_no_habil: "siguiente", fecha_inicio: "2027-01-01" });
+      // Hoy lun 10 may; el vie 14 es festivo y pasa al lun 17, que es donde se corta.
+      const detalle = detalleSerie({
+        serie: semanal,
+        proximas: ["2027-05-15", "2027-05-17", "2027-05-21"],
+        proximas_detalle: [
+          { fecha: "2027-05-15", original: "2027-05-15", movida_por: null },
+          { fecha: "2027-05-17", original: "2027-05-14", movida_por: "Día de prueba" },
+          { fecha: "2027-05-21", original: "2027-05-21", movida_por: null },
+        ],
+      });
+      const { inicios } = await abrirCorte(detalle, 10);
+      await vi.waitFor(() => expect(inicios()).toEqual(["2027-05-17"]));
+    });
+
     it("al cambiar además la repetición vuelve a la fecha elegida", async () => {
       const { usuario, llamadas, inicios } = await abrirCorte();
       await vi.waitFor(() => expect(inicios()).toEqual(["2027-05-15"]));
@@ -581,6 +597,8 @@ describe("EditarActividad", () => {
       ["2026-11-15", "2026-11-15"],
       // Se movió: hasta el día en que toca.
       ["2026-11-16", "2026-11-16"],
+      // Se adelantó: el fin de la regla se sigue pudiendo elegir (la API lo acepta).
+      ["2026-11-14", "2026-11-15"],
     ])("si la última toca el %s, el máximo es %s", async (toca, maximo) => {
       const detalle = detalleSerie({ serie, proximas: [toca], proximas_detalle: [{ fecha: toca, original: "2026-11-15", movida_por: null }] });
       const { usuario } = abrir("/actividad/1/editar", {}, detalle);
