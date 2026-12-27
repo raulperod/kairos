@@ -5,7 +5,9 @@ use super::edicion::*;
 use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
 use crate::error::ErrorApi;
 use crate::recurrencia::util_pruebas::{de_apoyo, fechas, festivos};
-use crate::recurrencia::{DiasSemana, Festivos, Pausa, Posicion, Regla, Serie, SiNoHabil};
+use crate::recurrencia::{
+    DiasSemana, Festivos, Pausa, Posicion, Regla, Serie, SiNoHabil, saltadas,
+};
 use chrono::{Datelike, NaiveDate, Weekday};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -964,13 +966,74 @@ fn las_pausas_de_la_nueva_empiezan_en_desde() {
     );
 }
 
+/// Semanal de lunes, viernes y sábado con `anterior`: el lunes 15 de marzo es festivo, iba al viernes
+/// 12 y chocó. Ninguna fecha cruza al cortar desde el sábado 13.
+fn con_una_que_choca() -> FilaSerie {
+    let dias = DiasSemana::de(&[Weekday::Mon, Weekday::Fri, Weekday::Sat]);
+    con_regla(&Regla::Semanal { intervalo: 1, dias }, SiNoHabil::Anterior)
+}
+
+#[test]
+fn la_que_choca_no_retiene_lo_que_toca_desde_el_corte() {
+    // Con otra regla, el sábado 13 sale una sola vez.
+    let saltar = json!({ "desde": "2027-03-13", "si_no_habil": "saltar" });
+    let partes = partir(&con_una_que_choca(), &de_apoyo(), saltar).unwrap();
+    assert_eq!(
+        juntas(&partes, "2027-03-12", "2027-03-19"),
+        ["2027-03-12", "2027-03-13", "2027-03-19"].map(f)
+    );
+    // Si solo cambia la persona, es de la nueva.
+    let persona = json!({ "desde": "2027-03-13", "responsable_id": 8 });
+    let (_, cortada) = partir(&con_una_que_choca(), &de_apoyo(), persona).unwrap();
+    assert_eq!(cortada.fin_anterior, Some(f("2027-03-12")));
+    assert_eq!(
+        fechas(&cortada.serie, f("2027-03-13"), f("2027-03-13")),
+        [f("2027-03-13")]
+    );
+}
+
+#[test]
+fn con_la_del_dia_del_corte_completada_es_422_aunque_otra_choque() {
+    let planeada = super::edicion::planear_corte(
+        &con_una_que_choca(),
+        &[],
+        &de_apoyo(),
+        &corte(json!({ "desde": "2027-03-13", "responsable_id": 8 })),
+        Some(f("2027-03-13")),
+    );
+    let (campo, mensaje) = campo_de(planeada);
+    assert_eq!(campo.as_deref(), Some("desde"));
+    assert!(
+        mensaje.starts_with("Ya hay fechas resueltas desde ese día"),
+        "{mensaje}"
+    );
+}
+
+#[test]
+fn el_fin_pedido_antes_del_inicio_de_la_nueva_es_422_en_fecha_fin() {
+    // La del 15 de marzo tocó el 12: la nueva empieza el 15 de abril.
+    let planear = |fin: &str| {
+        let cuerpo = json!({ "desde": "2027-03-15", "fecha_fin": fin });
+        partir(&del_15(SiNoHabil::Anterior), &de_apoyo(), cuerpo)
+    };
+    // El mismo error que un fin anterior a `desde`.
+    let previo = campo_de(planear("2027-03-14"));
+    assert_eq!(previo.0.as_deref(), Some("fecha_fin"));
+    assert_eq!(campo_de(planear("2027-03-31")), previo);
+    assert!(planear("2027-04-15").is_ok());
+}
+
 /// Sin cambiar la regla, las dos series juntas dan las fechas que daba la original, cada una una
 /// sola vez.
 ///
-/// El caso raro que se acepta (una semanal que incluye el sábado o el domingo, que no se mueven):
+/// Se aceptan dos excepciones. La primera (una semanal que incluye el sábado o el domingo, que no se mueven):
 /// si una fecha pasa por encima de ese día, el corte no puede separarlas y las dos se quedan en la
 /// anterior, aunque una toque en `desde` o después. No se pierde ni se repite ninguna: solo cambia
 /// de qué lado queda.
+///
+/// La segunda, con `anterior` y también con sábado o domingo: una fecha que se adelantaba a un día
+/// que ya es de la anterior chocaba y no salía. Si ningún inicio de la nueva lo evita, sale de más
+/// el día hábil siguiente.
 #[test]
 fn sin_cambiar_la_regla_no_se_pierde_ni_se_repite_ninguna() {
     use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
@@ -1016,7 +1079,7 @@ fn sin_cambiar_la_regla_no_se_pierde_ni_se_repite_ninguna() {
         SiNoHabil::Siguiente,
         SiNoHabil::Anterior,
     ];
-    let (mut cruzaron, mut raros) = (0, 0);
+    let (mut cruzaron, mut raros, mut revividas) = (0, 0, 0);
     for regla in &reglas {
         let campos = regla.a_campos();
         let con_fin_de_semana = campos
@@ -1025,7 +1088,8 @@ fn sin_cambiar_la_regla_no_se_pierde_ni_se_repite_ninguna() {
         for si in todos {
             for lista in &listas {
                 let fila = con_regla(regla, si);
-                let antes = del_anio(&fila.serie(&[], lista).unwrap());
+                let original = fila.serie(&[], lista).unwrap();
+                let antes = del_anio(&original);
                 for desde in f("2027-04-25").iter_days().take(42) {
                     // Con intervalo, un corte en un día que no es de la serie cuenta desde ahí
                     // (`intervalo_de_la_nueva_cuenta_desde_desde`): se corta en los que tocan.
@@ -1039,6 +1103,14 @@ fn sin_cambiar_la_regla_no_se_pierde_ni_se_repite_ninguna() {
                     let sigue = del_anio(&cortada.serie);
                     let mut union = [conserva.clone(), sigue.clone()].concat();
                     union.sort();
+                    let de_mas = union.iter().find(|dia| !antes.contains(dia)).copied();
+                    if let Some(de_mas) = de_mas {
+                        assert!(si == SiNoHabil::Anterior && con_fin_de_semana, "{caso}");
+                        // Es la que chocaba: una original de `desde` en adelante que no salía.
+                        assert!(!saltadas(&original, desde, de_mas).is_empty(), "{caso}");
+                        union.retain(|dia| *dia != de_mas);
+                        revividas += 1;
+                    }
                     assert_eq!(union, antes, "{caso}");
                     assert!(sigue.iter().all(|dia| *dia >= desde), "{caso}");
                     if conserva.iter().any(|dia| *dia >= desde) {
@@ -1054,7 +1126,10 @@ fn sin_cambiar_la_regla_no_se_pierde_ni_se_repite_ninguna() {
             }
         }
     }
-    assert!(cruzaron > 0 && raros > 0, "{cruzaron} {raros}");
+    assert!(
+        cruzaron > 0 && raros > 0 && revividas > 0,
+        "{cruzaron} {raros} {revividas}"
+    );
     assert_eq!(f("2027-05-15").weekday(), Sat);
 }
 

@@ -33,7 +33,8 @@ pub struct LimitesDeCorte {
 /// con ella aunque toquen después (una semanal con viernes y sábado, si el viernes pasa al lunes).
 ///
 /// Una que se adelanta y choca no toca, pero una serie que empieza después del día al que iba ya
-/// no la ve chocar y puede generarla. Si ningún inicio lo evita, también se queda en la anterior.
+/// no la ve chocar y puede generarla: por eso también se busca con qué inicio no pasa. Si ninguno lo
+/// evita, se acepta que salga de más el día hábil siguiente.
 pub fn limites_de_corte(serie: &Serie, desde: NaiveDate) -> LimitesDeCorte {
     let vispera = restar(desde, 1);
     let sin_cruzar = LimitesDeCorte {
@@ -60,48 +61,35 @@ pub fn limites_de_corte(serie: &Serie, desde: NaiveDate) -> LimitesDeCorte {
     if !cruza && !choca && !se_adelanta_a_desde {
         return sin_cruzar;
     }
-    let con_fin = |fin_anterior| {
-        let (primera_siguiente, sigue_igual) = inicio_de_la_nueva(serie, desde, fin_anterior);
-        let limites = LimitesDeCorte {
-            fin_anterior,
-            primera_siguiente,
-        };
-        (limites, sigue_igual)
-    };
-    let (limites, sigue_igual) = con_fin(if cruza {
+    let fin_anterior = if cruza {
         buscar_atras(serie, hasta, toca_antes)
     } else {
         Some(vispera)
-    });
-    if choca && !sigue_igual {
-        let (con_la_que_choca, sigue_igual) = con_fin(buscar_atras(serie, hasta, |r| {
-            toca_antes(r) || choca_antes(r)
-        }));
-        if sigue_igual {
-            return con_la_que_choca;
-        }
+    };
+    LimitesDeCorte {
+        fin_anterior,
+        primera_siguiente: inicio_de_la_nueva(serie, desde, fin_anterior),
     }
-    limites
 }
 
-/// Un inicio con el que la serie da las mismas fechas que daba después de `fin_anterior`, y si de
-/// verdad las da.
+/// Un inicio con el que la serie da las mismas fechas que daba después de `fin_anterior`.
 ///
 /// `fecha_inicio` hace dos cosas: marca desde dónde se cuenta el intervalo y no deja que nada se
 /// adelante a antes de ella. Por eso se prueban varios: `desde`; la primera original que sigue; el
 /// día en que toca, si se adelantó; y el siguiente a la última original conservada, que cuenta el
-/// intervalo desde el periodo anterior. Si ninguno sirve (una diaria cada varios días cuya primera
-/// fecha se adelantó), se empieza en la primera original: conserva el ritmo, y esa fecha pasa al
-/// día hábil siguiente en vez de al anterior.
+/// intervalo desde el periodo anterior. Si ninguno sirve, se empieza en la primera original, que
+/// conserva el ritmo. Pasa en dos casos: si revive una que chocaba ([`limites_de_corte`]) y, con un
+/// intervalo mayor que 1 (cada varios días o cada varias semanas), si la primera se adelantó: esa
+/// pasa al día hábil siguiente en vez de al anterior.
 fn inicio_de_la_nueva(
     serie: &Serie,
     desde: NaiveDate,
     fin_anterior: Option<NaiveDate>,
-) -> (NaiveDate, bool) {
+) -> NaiveDate {
     let resto = fin_anterior.map_or(serie.fecha_inicio, |fin| sumar(fin, 1));
     let Some(primera) = buscar_adelante(serie, resto, |r| r.toca.is_some_and(|t| t >= desde))
     else {
-        return (desde.max(resto), true);
+        return desde.max(resto);
     };
     let hasta = sumar(primera.max(desde), VENTANA_DIAS);
     let que_tocan = |serie: &Serie, desde: NaiveDate| -> Vec<(NaiveDate, NaiveDate)> {
@@ -128,7 +116,7 @@ fn inicio_de_la_nueva(
         };
         que_tocan(&nueva, *inicio) == esperadas
     })
-    .map_or((primera, false), |inicio| (inicio, true))
+    .unwrap_or(primera)
 }
 
 /// La última original hasta `hasta` que cumple `cumple`.
@@ -312,14 +300,23 @@ mod pruebas {
     }
 
     #[test]
-    fn si_ningun_inicio_evita_que_reviva_se_queda_en_la_anterior() {
-        // Igual, pero con el sábado 13, que no se mueve y debe seguir a la del viernes.
+    fn la_que_choca_no_mueve_el_fin_de_la_anterior() {
+        // Igual, pero con el sábado 13, que no se mueve y toca desde el día del corte: es de la nueva.
         let s = semanal(1, &[Weekday::Mon, Weekday::Fri, Weekday::Sat], de_apoyo());
         assert_eq!(
             limites_de_corte(&s, f("2027-03-13")),
-            limites("2027-03-15", "2027-03-19")
+            limites("2027-03-12", "2027-03-13")
         );
-        // Una diaria no lo necesita: el martes 16 ya es suyo y el lunes vuelve a chocar.
+        // La excepción que se acepta: ningún inicio evita que la del lunes 15 reviva el martes 16.
+        let nueva = Serie {
+            fecha_inicio: f("2027-03-13"),
+            ..s
+        };
+        assert_eq!(
+            fechas(&nueva, f("2027-03-01"), f("2027-03-21")),
+            ["2027-03-13", "2027-03-16", "2027-03-19", "2027-03-20"].map(f)
+        );
+        // En una diaria no revive: el martes 16 ya es suyo y el lunes vuelve a chocar.
         let diaria = serie(Regla::Diaria { intervalo: 1 }, "2027-01-01")
             .con_habiles(SiNoHabil::Anterior, de_apoyo());
         assert_eq!(

@@ -414,7 +414,8 @@ pub fn planear_corte(
     // Como en el alta, `unica` no usa `fecha_fin`.
     let fin = if regla == Regla::Unica { None } else { fin };
     // La nueva empezaría después de su fin: todo lo que quedaba ya tocó antes de `desde`.
-    if fin.is_some_and(|fin| (desde..inicio).contains(&fin)) {
+    // Si ese fin viene en el pedido, el error es suyo: lo da `Serie::nueva` en `fecha_fin`.
+    if pedido.fecha_fin.is_none() && fin.is_some_and(|fin| (desde..inicio).contains(&fin)) {
         return Err(validacion(MENSAJE_SIN_FECHAS, "desde"));
     }
     // Las pausas siguen a la fecha que toca: se recortan a `desde`, no al inicio de la nueva.
