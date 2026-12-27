@@ -323,14 +323,14 @@ describe("ConstructorRegla", () => {
       expect(screen.getByLabelText("Si cae en festivo")).toHaveValue("saltar");
     });
 
-    const MOVIDAS = previa(["2027-05-17", "2027-09-15"], {
+    const MOVIDAS = previa(["2027-05-17", "2027-10-15"], {
       detalle: [
         { fecha: "2027-05-17", original: "2027-05-15", movida_por: "sábado" },
-        { fecha: "2027-09-15", original: "2027-09-15", movida_por: null },
+        { fecha: "2027-10-15", original: "2027-10-15", movida_por: null },
       ],
       saltadas: [{ fecha: "2027-09-16", motivo: "Día de la Independencia" }],
     });
-    const ESPERADAS = ["lun 17 may · pasa del sáb 15", "mié 15 sep 2027", "jue 16 sep · no toca: Día de la Independencia"];
+    const ESPERADAS = ["lun 17 may · pasa del sáb 15", "jue 16 sep · no toca: Día de la Independencia", "vie 15 oct 2027"];
     const textos = () => within(screen.getByRole("list", { name: "Próximas fechas" })).getAllByRole("listitem").map((li) => li.textContent);
 
     it("la vista previa dice de dónde pasa y cuál no toca, en orden de fecha y también para el lector", async () => {
@@ -357,5 +357,16 @@ describe("ConstructorRegla", () => {
       expect(screen.queryByText("Esta regla no genera fechas a partir de hoy")).not.toBeInTheDocument();
       expect(document.querySelector("[aria-live]")).toHaveTextContent("Ninguna fecha toca: las que quedan caen en día no hábil. jue 16 sep · no toca: Día de la Independencia");
     });
+  });
+
+  it("de «Cada día hábil» a «Cada semana» conserva marcados de lunes a viernes", async () => {
+    simularApi({ [PREVIA]: FECHAS_OK });
+    const { usuario, ultimo } = montar();
+    await usuario.selectOptions(tipo(), "Cada día hábil");
+    await usuario.selectOptions(tipo(), "Cada semana");
+    for (const dia of ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]) expect(screen.getByRole("checkbox", { name: dia })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Sábado" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Domingo" })).not.toBeChecked();
+    expect(ultimo()).toStrictEqual({ regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 31 });
   });
 });

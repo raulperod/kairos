@@ -10,6 +10,7 @@ import { fechaTecleada } from "../componentes/DialogoPosponer";
 import { Cargando, Fallo } from "../componentes/EstadoVista";
 import { FormularioActividad, type GrupoFormulario } from "../componentes/FormularioActividad";
 import { Icono } from "../componentes/Icono";
+import { camposRegla, estadoDeSerie } from "../componentes/regla";
 import { Nota } from "../componentes/Nota";
 import { useFoco } from "../componentes/useFoco";
 import { unirNombres } from "../componentes/aCargo";
@@ -136,7 +137,10 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
   const unica = serie.regla_tipo === "unica";
   // La última fecha puede tocar después del fin, y desde ese día todavía se puede cortar.
   const seMueve = serie.si_no_habil === "siguiente" || serie.si_no_habil === "anterior";
-  const ultimoDesde = serie.fecha_fin && seMueve ? sumarDias(serie.fecha_fin, TOPE_MOVIMIENTO_DIAS) : (serie.fecha_fin ?? undefined);
+  // Si entre las próximas está la que cae en el fin, es la última: se sabe hasta qué día toca. Las
+  // próximas solas no bastan: lo que deja en pausa una ausencia no sale en ellas.
+  const ultima = detalle.proximas_detalle.find((p) => p.original === serie.fecha_fin);
+  const ultimoDesde = ultima?.fecha ?? (serie.fecha_fin && seMueve ? sumarDias(serie.fecha_fin, TOPE_MOVIMIENTO_DIAS) : (serie.fecha_fin ?? undefined));
   const desdeUrl = parametros.get("desde");
   // Siempre se pregunta primero qué se cambia, sin modo elegido (también con `?desde=`).
   const [paso, setPaso] = useState<"elegir" | "editar">("elegir");
@@ -246,6 +250,16 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
       throw causa;
     }
   }
+
+  /**
+   * Con la misma regla, la API pasa a la serie nueva las fechas que tocan en `desde` o después,
+   * aunque su original sea anterior: la vista previa empieza en la primera de esas.
+   */
+  const inicioDeVista = (regla: Valores["regla"]) => {
+    if (JSON.stringify(camposRegla(regla)) !== JSON.stringify(camposRegla(estadoDeSerie(serie)))) return undefined;
+    const originales = detalle.proximas_detalle.filter((p) => p.original < desde && p.fecha >= desde).map((p) => p.original);
+    return originales.sort()[0];
+  };
 
   const campoDesde = (
     <Campo
@@ -391,6 +405,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
         aCargoGuardado={serie.a_cargo.tipo === "personas" ? serie.a_cargo.personas : undefined}
         inicioFijo={modo === "desde" ? desde : undefined}
         finGuardado={modo === "desde" ? serie.fecha_fin : undefined}
+        inicioDeVista={modo === "desde" ? inicioDeVista : undefined}
         notaACargo={(v) => {
           if (modo !== "desde" || !desde) return null;
           const nota = notaCorteACargo(serie, v, desde, yo?.id ?? 0, personas);

@@ -3,10 +3,10 @@
 import type { CamposRegla, Serie, SiNoHabil, TipoRegla } from "../api/actividades";
 import { diaDeLaSemana, diaYMes, NOMBRES_MESES } from "../fechas";
 
-/** Lo que muestran los controles. Los números van como texto, tal como se escriben. */
 /** Lo que ofrece "Se repite". "habil" es una semanal de lunes a viernes que se salta los festivos. */
 export type TipoVisible = TipoRegla | "habil";
 
+/** Lo que muestran los controles. Los números van como texto, tal como se escriben. */
 export interface EstadoRegla {
   tipo: TipoVisible;
   siNoHabil: SiNoHabil;
@@ -67,7 +67,7 @@ export function siNoHabilPorDefecto(tipo: TipoVisible): SiNoHabil {
 }
 
 /** Lunes a viernes. */
-const DIAS_HABILES = 31;
+export const DIAS_HABILES = 31;
 
 /** Bit del día de la semana de una fecha (`diaDeLaSemana`: 0 = domingo). */
 function bitDe(fecha: string): number {

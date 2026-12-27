@@ -523,4 +523,69 @@ describe("EditarActividad", () => {
       await vi.waitFor(() => expect(llamadas.filter((l) => l.ruta.startsWith("/api/series/8")).map((l) => l.ruta)).toEqual([ruta]));
     });
   });
+
+  describe("la vista previa al cortar junto a una fecha movida", () => {
+    // Cada día 15 con «siguiente»; hoy lun 17 may 2027 toca la del sáb 15.
+    const serie = serieDetalle({ titulo: "Conciliar pagos", creador_id: YO_JEFE.id, regla_tipo: "mensual_dia", regla_dia_mes: 15, fecha_inicio: "2027-01-15" });
+    const movida = detalleSerie({
+      serie,
+      proximas: ["2027-05-17", "2027-06-15"],
+      proximas_detalle: [
+        { fecha: "2027-05-17", original: "2027-05-15", movida_por: "sábado" },
+        { fecha: "2027-06-15", original: "2027-06-15", movida_por: null },
+      ],
+    });
+
+    async function abrirCorte() {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2027, 4, 17, 9, 30));
+      const api = simularApi({
+        "GET /api/yo": { estado: 200, cuerpo: YO_JEFE },
+        "GET /api/personas": PERSONAS_JEFE,
+        "GET /api/series/1": { estado: 200, cuerpo: movida },
+        "GET /api/categorias?equipo=1": { estado: 200, cuerpo: [COMPRAS] },
+        "POST /api/series/vista-previa": PREVIA,
+        "POST /api/series/1/cortar": { estado: 201, cuerpo: { ...serie, id: 8, subtareas: [] } },
+      });
+      const app = renderizarApp("/actividad/1/editar?desde=2027-05-17");
+      await elegir(app.usuario, "Desde una fecha en adelante");
+      await app.usuario.click(await screen.findByRole("checkbox", { name: `Tú (${YO_JEFE.nombre})` }));
+      const inicios = () => api.llamadas.filter((l) => l.ruta === "/api/series/vista-previa").map((l) => (l.cuerpo as { fecha_inicio: string }).fecha_inicio);
+      return { ...api, ...app, inicios };
+    }
+
+    it("sin cambiar la regla empieza en la original de la movida, y se guarda con la fecha elegida", async () => {
+      const { usuario, llamadas, inicios } = await abrirCorte();
+      await vi.waitFor(() => expect(inicios()).toEqual(["2027-05-15"]));
+      expect(screen.getByLabelText("Desde")).toHaveValue("2027-05-17");
+      await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+      await vi.waitFor(() => expect(corte(llamadas)).toHaveLength(1));
+      expect(corte(llamadas)[0]).toMatchObject({ desde: "2027-05-17" });
+    });
+
+    it("al cambiar además la repetición vuelve a la fecha elegida", async () => {
+      const { usuario, llamadas, inicios } = await abrirCorte();
+      await vi.waitFor(() => expect(inicios()).toEqual(["2027-05-15"]));
+      fireEvent.change(screen.getByLabelText("Repetir cada"), { target: { value: "2" } });
+      await vi.waitFor(() => expect(inicios()).toEqual(["2027-05-15", "2027-05-17"]));
+      await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+      await vi.waitFor(() => expect(corte(llamadas)).toHaveLength(1));
+      expect(corte(llamadas)[0]).toMatchObject({ desde: "2027-05-17", regla_intervalo: 2 });
+    });
+  });
+
+  describe("máximo de «Desde» cuando se sabe cuál es la última fecha", () => {
+    const serie = serieDetalle({ regla_tipo: "mensual_dia", regla_dia_mes: 15, fecha_inicio: "2026-09-15", fecha_fin: "2026-11-15" });
+    it.each([
+      // La última de la regla cae en el fin y no se movió.
+      ["2026-11-15", "2026-11-15"],
+      // Se movió: hasta el día en que toca.
+      ["2026-11-16", "2026-11-16"],
+    ])("si la última toca el %s, el máximo es %s", async (toca, maximo) => {
+      const detalle = detalleSerie({ serie, proximas: [toca], proximas_detalle: [{ fecha: toca, original: "2026-11-15", movida_por: null }] });
+      const { usuario } = abrir("/actividad/1/editar", {}, detalle);
+      await usuario.click(await screen.findByRole("radio", { name: "Desde una fecha en adelante" }));
+      expect(screen.getByLabelText("Desde")).toHaveAttribute("max", maximo);
+    });
+  });
 });

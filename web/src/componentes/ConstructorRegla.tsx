@@ -2,7 +2,7 @@ import { type ReactNode, useState } from "react";
 import type { PedidoVistaPrevia } from "../api/actividades";
 import { Campo, CampoSeleccion } from "./Campo";
 import { type CampoRegla, CamposRegla } from "./CamposRegla";
-import { camposRegla, cambiarTipo, type EstadoRegla, faltante, TIPOS, type TipoVisible } from "./regla";
+import { camposRegla, cambiarTipo, DIAS_HABILES, type EstadoRegla, faltante, TIPOS, type TipoVisible } from "./regla";
 import { type ErrorVista, VistaPreviaRegla } from "./VistaPreviaRegla";
 
 /** Fechas de vigencia como las escribe la persona (`""` = sin fecha). */
@@ -32,6 +32,8 @@ interface Props {
    * que se movió la última) y no se cambió, la vista previa empieza en el fin.
    */
   finGuardado?: string | null;
+  /** Al cortar, desde dónde pregunta la vista previa si no es desde el inicio (solo ella). */
+  inicioDeVista?: string;
   /** Días para terminar cada fecha, para mostrarlo en la vista previa. */
   plazo?: number;
   /** El plazo máximo de la regla según la vista previa (`null` mientras no se sabe). */
@@ -53,7 +55,7 @@ export function pedidoVistaPrevia(regla: EstadoRegla, fechas: Fechas): PedidoVis
  * y la vista previa de las próximas fechas. Un error (del envío o de la vista previa) se pinta
  * junto al control del campo que indica la API.
  */
-export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFechas, deCampo, alTocar, refs, junto, conInicio = true, trasFechas, finGuardado, plazo, alPlazoMaximo }: Props) {
+export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFechas, deCampo, alTocar, refs, junto, conInicio = true, trasFechas, finGuardado, inicioDeVista, plazo, alPlazoMaximo }: Props) {
   const [errorVista, setErrorVista] = useState<ErrorVista | null>(null);
 
   const descripcion = (campo: CampoRegla): Descripcion => {
@@ -69,7 +71,9 @@ export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFecha
 
   const cambiarDeTipo = (tipo: TipoVisible) => {
     alTocar("regla_tipo");
-    alCambiarRegla(cambiarTipo(tipo, fechas.inicio));
+    const nueva = cambiarTipo(tipo, fechas.inicio);
+    // "Cada día hábil" ya era semanal de lunes a viernes: al pasar a "Cada semana" no se desmarcan.
+    alCambiarRegla(regla.tipo === "habil" && tipo === "semanal" ? { ...nueva, dias: DIAS_HABILES } : nueva);
     // "Una sola vez" no tiene fecha de fin: se limpia para que no se envíe oculta.
     if (tipo === "unica" && fechas.fin) alCambiarFechas({ ...fechas, fin: "" });
   };
@@ -79,7 +83,8 @@ export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFecha
     alCambiarFechas({ ...fechas, ...parcial });
   };
 
-  const fechasDeVista = rebasaElFinGuardado(fechas, finGuardado) ? { ...fechas, inicio: fechas.fin } : fechas;
+  const inicioVisto = inicioDeVista ?? (rebasaElFinGuardado(fechas, finGuardado) ? fechas.fin : fechas.inicio);
+  const fechasDeVista = { ...fechas, inicio: inicioVisto };
 
   const tipo = (
     <CampoSeleccion

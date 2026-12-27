@@ -18,7 +18,7 @@ import { Cargando } from "./EstadoVista";
 import { Icono } from "./Icono";
 import { claseCategoria } from "./Jinete";
 import { Nota } from "./Nota";
-import { arrastrePorDefecto, reglaInicial, siNoHabilPorDefecto } from "./regla";
+import { arrastrePorDefecto, type EstadoRegla, reglaInicial, siNoHabilPorDefecto } from "./regla";
 import { AYUDA_SENSIBLE } from "./textos";
 import { useCategoriasEquipo } from "./useCategoriasEquipo";
 import { useErroresDeCampo } from "./useErroresDeCampo";
@@ -80,6 +80,8 @@ interface Props {
   inicioFijo?: string;
   /** Al cortar, el fin que ya tiene la serie (el inicio fijo puede rebasarlo). */
   finGuardado?: string | null;
+  /** Al cortar, desde dónde pregunta la vista previa con esa regla, si no es desde el inicio. */
+  inicioDeVista?(regla: EstadoRegla): string | undefined;
   /** Aviso bajo el editor de subtareas. */
   avisoSubtareas?: string;
   /** Avisa de lo que hay escrito cada vez que cambia (p. ej. para saber si hay cambios sin guardar). */
@@ -160,7 +162,7 @@ function cuentaDe(texto: string, maximo: number): string | undefined {
  * Formulario de una actividad: datos, responsable, categoría, prioridad, horario, repetición y
  * subtareas. No sabe a dónde se envía: la pantalla que lo usa recibe los valores en `alEnviar`.
  */
-export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBoton, alEnviar, alCancelar, cabecera, inicioFijo, finGuardado, avisoSubtareas, alCambiarValores, categoriaGuardada = null, notaACargo, aCargoGuardado, notaAcciones, valoresRecuperados, borrador }: Props) {
+export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBoton, alEnviar, alCancelar, cabecera, inicioFijo, finGuardado, inicioDeVista, avisoSubtareas, alCambiarValores, categoriaGuardada = null, notaACargo, aCargoGuardado, notaAcciones, valoresRecuperados, borrador }: Props) {
   const { yo } = useSesion();
   const { personas, cargaPersonas, reintentarPersonas } = useAlcance();
   const [recuperado] = useState(() => leerBorrador(borrador, valoresIniciales));
@@ -405,6 +407,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
               alCambiarFechas={(nuevas) => poner({ fechas: { ...nuevas, inicio: inicioFijo === undefined ? nuevas.inicio : v.fechas.inicio } })}
               conInicio={inicioFijo === undefined}
               finGuardado={finGuardado}
+              inicioDeVista={inicioDeVista?.(v.regla)}
               deCampo={(campo) => deCampo(campo as NombreCampo)}
               alTocar={(campo) => alCambiar(campo as NombreCampo)}
               refs={(nombre) => refs(nombre as NombreCampo)}

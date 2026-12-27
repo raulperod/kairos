@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { item, previa, SERIE_CREADA, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Simulada, simularApi, validacion, YO } from "../pruebas/api";
@@ -846,5 +846,31 @@ describe("NuevaActividad", () => {
       await usuario.click(guardar());
       await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
     });
+  });
+
+  it("un borrador guardado sin «si_no_habil» toma el de su repetición", async () => {
+    sessionStorage.setItem(
+      "kairos-borrador-nueva-7",
+      JSON.stringify({ titulo: "Cerrar el mes", regla: { tipo: "mensual_dia", intervalo: "1", dias: 0, diaMes: "15", posicion: "3", diaPosicion: 1, mes: "11" } }),
+    );
+    abrir();
+    expect(await screen.findByLabelText("Si cae en fin de semana o festivo")).toHaveValue("siguiente");
+    expect(screen.getByLabelText("Título")).toHaveValue("Cerrar el mes");
+  });
+
+  it("la respuesta tardía del festivo de otra fecha no pisa la de la actual", async () => {
+    const tardia = diferida<Simulada>();
+    const { llamadas } = abrir({
+      "GET /api/festivos?desde=2026-12-25&hasta=2026-12-25": () => tardia.promesa,
+      "GET /api/festivos?desde=2027-01-01&hasta=2027-01-01": { estado: 200, cuerpo: [{ fecha: "2027-01-01", nombre: "Año Nuevo" }] },
+    });
+    const inicio = await screen.findByLabelText("Fecha de inicio");
+    fireEvent.change(inicio, { target: { value: "2026-12-25" } });
+    await vi.waitFor(() => expect(llamadas.some((l) => l.ruta.includes("2026-12-25&"))).toBe(true));
+    fireEvent.change(inicio, { target: { value: "2027-01-01" } });
+    expect(await screen.findByText("Ese día es festivo: Año Nuevo")).toBeInTheDocument();
+    await act(async () => tardia.resolver({ estado: 200, cuerpo: [{ fecha: "2026-12-25", nombre: "Navidad" }] }));
+    expect(screen.getByText("Ese día es festivo: Año Nuevo")).toBeInTheDocument();
+    expect(screen.queryByText(/Navidad/)).not.toBeInTheDocument();
   });
 });
