@@ -28,7 +28,7 @@ Dieciséis herramientas. Solo `eliminar_subtarea` quita algo (una subtarea); no 
 | `crear_pendiente` | escribir | Crea una actividad **personal**, con subtareas si se indican |
 | `editar_pendiente` | escribir | Edita una actividad **personal** |
 | `completar_pendiente` | escribir | Completa la ocurrencia de una fecha; con `comentario`, **reemplaza** el que haya |
-| `reabrir_pendiente` | escribir | Deshace ese completar o un omitir; una pospuesta sin resolver regresa a su fecha original |
+| `reabrir_pendiente` | escribir | Deshace ese completar o un omitir; una pospuesta sin resolver regresa a la fecha que le toca |
 | `posponer_pendiente` | escribir | Mueve una fecha (`actividad_id`, `fecha`, `fecha_nueva`, `motivo`) |
 | `omitir_pendiente` | escribir | Marca que una fecha no se hará (`actividad_id`, `fecha`, `motivo`) |
 | `comentar_pendiente` | escribir | Guarda el comentario de una fecha (`actividad_id`, `fecha`, `comentario`) y **reemplaza** el anterior |
@@ -75,7 +75,7 @@ ocurrencia, también después de posponerla.
   vacío o de puros espacios se ignora: completa y deja el que había.
 - **`posponer_pendiente`:** `fecha_nueva` va de hoy a 366 días y debe ser distinta de la vigente.
   El motivo es obligatorio (1 a 500 caracteres). No se pospone algo completado u omitido; para
-  volver a la fecha original se usa `reabrir_pendiente`. Repetirla igual responde con error, así
+  volver a la fecha que le toca se usa `reabrir_pendiente`. Repetirla igual responde con error, así
   que no se anuncia como idempotente (tampoco `omitir_pendiente`).
 - **`omitir_pendiente`:** el motivo es obligatorio (1 a 500 caracteres). No se omite algo
   completado ni algo ya omitido.
@@ -83,6 +83,12 @@ ocurrencia, también después de posponerla.
   comentario: el nuevo reemplaza al anterior y la respuesta lo devuelve en `comentario_anterior`
   (o `null`). La IA no puede borrar un comentario. En una actividad del equipo, la fecha y su
   comentario son los mismos para todos sus integrantes.
+
+Una fecha que no toca en su día por un festivo o un fin de semana no está pospuesta: las lecturas
+traen en `fecha` la original, en `pasa_a` el día en que toca y en `movida_por` el nombre del
+festivo, «sábado» o «domingo». Las tres herramientas piden `fecha`, no `pasa_a`. Al crear,
+`recurrencia.si_no_habil` dice qué hacer en día no hábil (`igual`, `saltar`, `siguiente` o
+`anterior`; en `unica` solo `igual`). La IA no administra la lista de festivos.
 
 Para que la IA no pise lo que no conoce, los pendientes de las listas traen `pospuesta_a` (si se
 movió), `motivo` (si está pospuesta u omitida) y `tiene_comentario`; el texto del comentario va en

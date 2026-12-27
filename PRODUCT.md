@@ -104,7 +104,14 @@ restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
   bitácora y muestra el último respaldo; si pasan 30 días sin uno, la administración ve un
   recordatorio en Hoy. Restaurar no se hace desde la app: se documenta con comandos en el README.
   Time Travel de D1 sigue cubriendo los errores del día a día.
-- Fuera de alcance: días hábiles y festivos, ausencias de medio día, tipos de ausencia y saldos
+- Días hábiles y festivos: la administración lleva la lista de días en que la oficina no abre
+  (y puede agregar los descansos obligatorios de México que Kairos le propone). Las actividades
+  diarias y semanales se saltan esa fecha y las mensuales y anuales pasan al día hábil siguiente;
+  se puede cambiar en cada actividad, y existe "Cada día hábil". Una fecha movida dice por qué y
+  no cuenta como pospuesta; lo ya resuelto no se mueve. Se calcula al vuelo. La semana hábil es de
+  lunes a viernes y la lista es la misma para todos los equipos.
+- Fuera de alcance: el plazo contado en días hábiles (sigue en días naturales), festivos por
+  equipo o por persona, ausencias de medio día, tipos de ausencia y saldos
   de días, uso sin conexión (el service worker solo
   muestra notificaciones), recuperación de contraseña por correo (la restablece la
   administración) y adjuntos.

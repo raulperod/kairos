@@ -29,6 +29,9 @@ evidencia de cumplimiento.
 - **Actividades recurrentes.** Series con regla de recurrencia, hora y duración; se edita
   toda la serie o desde una fecha en adelante, se pausan y se eliminan sin perder el historial.
 - **Calendario** con vistas de Día, Semana y Mes.
+- **Días hábiles y festivos.** La administración lleva los días en que la oficina no abre; las
+  actividades se saltan esa fecha o pasan a un día hábil. Ver
+  [Días hábiles y festivos](#días-hábiles-y-festivos).
 - **Equipos y roles.** Administrador, jefe de equipo y miembro. Un jefe asigna y ve el
   cumplimiento de su gente, pero no completa por ella; nadie ve lo de otro equipo. Una
   actividad puede quedar a cargo de varias personas o del equipo entero.
@@ -57,6 +60,78 @@ evidencia de cumplimiento.
 - Bloqueo temporal tras varios intentos fallidos y navegadores de confianza.
 - El secreto TOTP se guarda cifrado con AES-256 en la base de datos.
 - Política de seguridad de contenido estricta; las fuentes se sirven desde el dominio propio.
+
+## Días hábiles y festivos
+
+Un día hábil es de lunes a viernes y no festivo. La lista de festivos es una sola para toda la
+oficina.
+
+### La sección Festivos
+
+En **Administración > Festivos** (`/administracion#festivos`, solo el rol admin):
+
+- **Agregar** un festivo con su fecha y su nombre (hasta 80 caracteres), de hoy a dos años
+  después. No se admiten fechas pasadas.
+- **Agregar descansos obligatorios** propone los del artículo 74 de la Ley Federal del Trabajo de
+  este año y el siguiente que falten, todos marcados; nada se agrega sin confirmar. No incluye las
+  jornadas electorales.
+- **Cambiar nombre**, en cualquier momento. La fecha no se edita.
+- **Quitar**, solo los posteriores a hoy, y no si ya pasó el día hábil al que ese festivo
+  adelantaba las actividades.
+
+La lista empieza vacía: después de instalar esta versión hay que entrar y confirmar los descansos.
+
+### Qué pasa con cada actividad
+
+El formulario pregunta **Si cae en festivo** (en «Cada mes, un día fijo» y «Cada año», **Si cae en
+fin de semana o festivo**):
+
+| Opción | `si_no_habil` | Qué hace |
+|---|---|---|
+| No toca esa vez | `saltar` | La fecha no se genera: no cuenta como esperada ni omitida, y no rompe la racha |
+| Pasa al día hábil siguiente | `siguiente` | Se mueve al primer día hábil posterior |
+| Pasa al día hábil anterior | `anterior` | Se mueve al último día hábil anterior; si ese ya pasó al agregar el festivo, o es anterior al inicio, pasa al siguiente |
+| Se hace ese día | `igual` | No cambia nada |
+
+| Cómo se repite | Valor por omisión | A qué reacciona |
+|---|---|---|
+| Cada día, cada semana | No toca esa vez | Festivos |
+| Cada mes, por posición | Pasa al siguiente | Festivos |
+| Cada mes, un día fijo; cada año | Pasa al siguiente | Festivos, sábados y domingos |
+| Una sola vez | Se hace ese día | Nada: el formulario solo avisa que la fecha es festivo |
+
+**Cada día hábil** es una opción de «Se repite»: de lunes a viernes, saltando los festivos. Por
+dentro es una semanal con esos cinco días, así que una semanal de lunes a viernes que ya existía
+se ve como «Cada día hábil».
+
+Las actividades **diarias y semanales que ya existían pasan a saltarse los festivos**. Las
+mensuales y anuales que ya existían siguen haciéndose ese día hasta que alguien las edite
+(«Desde una fecha en adelante»).
+
+Una fecha movida dice por qué («Pasó del 15 de mayo por ser sábado»), sigue identificándose por su
+fecha original y no cuenta como pospuesta. El vencimiento, el atraso y el plazo (en días
+naturales) se miden desde el día al que pasó. Las pausas y las ausencias también se comparan con
+ese día. Lo ya completado u omitido no se mueve si la lista cambia. El calendario muestra el
+nombre del festivo en su día.
+
+### Rutas
+
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/festivos?desde=&hasta=` | cualquier sesión | `[{fecha, nombre}]`, hasta 800 días |
+| `GET /api/administracion/festivos` | admin | La lista completa y los descansos obligatorios que faltan |
+| `POST /api/administracion/festivos` | admin | `{festivos: [{fecha, nombre}]}`, de 1 a 50; se guardan todos o ninguno |
+| `PATCH /api/administracion/festivos/:fecha` | admin | `{nombre}` |
+| `DELETE /api/administracion/festivos/:fecha` | admin | Quita el festivo; 422 con el motivo si ya no se puede |
+
+El alta, el corte y la vista previa de las actividades aceptan `si_no_habil`.
+
+### En el MCP
+
+`crear_pendiente` acepta `si_no_habil` dentro de `recurrencia`, con los mismos valores y
+omisiones. Las lecturas de una fecha movida traen `fecha` (la original, la que piden las demás
+herramientas), `pasa_a` (el día en que toca) y `movida_por` (el festivo, «sábado» o «domingo»). El
+MCP no administra festivos.
 
 ## Arquitectura
 
