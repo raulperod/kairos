@@ -178,11 +178,13 @@ pub async fn actividades(_req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     suplentes.sort_unstable();
     suplentes.dedup();
     let (_, aprobadas) = datos_ausencias::candidatas(&bd, &suplentes).await?;
-    let (series, pausas) = datos_ausencias::series_solas(&bd, &[actual.usuario_id]).await?;
+    let (series, pausas, festivos) =
+        datos_ausencias::series_solas(&bd, &[actual.usuario_id]).await?;
     let (lista, _) = resumen::actividades(
         &ausencia,
         &series,
         &pausas,
+        &festivos,
         &tramos,
         &aprobadas,
         contexto.hoy,
@@ -554,11 +556,13 @@ async fn actividades_de(
     ausencia: &Ausencia,
     hoy: NaiveDate,
 ) -> Resultado<(Actividades, Vec<i64>)> {
-    let (series, pausas) = datos_ausencias::series_solas(bd, &[ausencia.usuario_id]).await?;
+    let (series, pausas, festivos) =
+        datos_ausencias::series_solas(bd, &[ausencia.usuario_id]).await?;
     Ok(resumen::actividades(
         ausencia,
         &series,
         &pausas,
+        &festivos,
         &[],
         &[],
         hoy,
@@ -647,14 +651,14 @@ async fn con_resumen(
     personas.sort_unstable();
     personas.dedup();
     let ids: Vec<i64> = lista.iter().map(|a| a.id).collect();
-    let (series, pausas) = datos_ausencias::series_solas(bd, &personas).await?;
+    let (series, pausas, festivos) = datos_ausencias::series_solas(bd, &personas).await?;
     let tramos = datos_ausencias::tramos_de_varias(bd, &ids).await?;
     lista
         .iter()
         .map(|fila| {
             let ausencia = fila.ausencia()?;
             let (actividades, _) =
-                resumen::actividades(&ausencia, &series, &pausas, &tramos, &[], hoy);
+                resumen::actividades(&ausencia, &series, &pausas, &festivos, &tramos, &[], hoy);
             Ok(json_de(fila, actividades.resumen()))
         })
         .collect()

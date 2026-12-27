@@ -9,6 +9,7 @@
 
 use super::auditoria::{self, Registro};
 use super::ausencias::{self, DeSeries};
+use super::festivos;
 use super::{
     entero, entero_o_nulo, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo,
 };
@@ -18,16 +19,20 @@ use crate::actividades::{
     NuevaSerie, SALTOS_MAXIMOS_ORIGEN, SerieCortada, desde_ventana, llenar_a_cargo, periodos_de,
     recortar, solo_equipos_actuales,
 };
+use crate::ausencias::cobertura::cubre_alguna;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
+use crate::recurrencia::Festivos;
 use crate::reloj::instante_iso;
 use chrono::NaiveDate;
+use std::collections::HashSet;
+use std::sync::Arc;
 use worker::wasm_bindgen::JsValue;
 use worker::{D1Database, D1PreparedStatement, D1Result};
 
 /// Columnas de [`FilaOcurrencia`], con quién la completó (el nombre por subconsulta, como en
 /// `datos::ocurrencias`).
-const COLUMNAS_OCURRENCIA: &str = "id, serie_id, fecha_original, estado, fecha_nueva, motivo, \
+const COLUMNAS_OCURRENCIA: &str = "id, serie_id, fecha_original, estado, fecha_nueva, fecha_tocaba, motivo, \
      comentario, completada_en, version, completada_por, \
      (SELECT nombre FROM usuarios WHERE usuarios.id = ocurrencias.completada_por) \
      AS completada_por_nombre";
@@ -53,8 +58,8 @@ macro_rules! cadena {
 /// detrás de otras que luego se filtran).
 const HISTORIAL: &str = concat!(
     cadena!(),
-    " SELECT o.serie_id, o.fecha_original, o.estado, o.fecha_nueva, o.motivo, o.comentario, \
-       o.completada_en, u.nombre AS completada_por_nombre \
+    " SELECT o.serie_id, o.fecha_original, o.estado, o.fecha_nueva, o.fecha_tocaba, o.motivo, \
+       o.comentario, o.completada_en, u.nombre AS completada_por_nombre \
      FROM ocurrencias o LEFT JOIN usuarios u ON u.id = o.completada_por \
      WHERE o.serie_id IN (SELECT id FROM cadena)"
 );
@@ -82,7 +87,8 @@ const PAUSAS_ANTECESORAS: &str = concat!(
 /// Columnas de [`FilaSerie`] sin prefijo (para `RETURNING`).
 const COLUMNAS: &str = "id, titulo, descripcion, prioridad, hora, duracion_min, regla_tipo, \
      regla_intervalo, regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes, \
-     fecha_inicio, fecha_fin, arrastrar, creador_id, equipo_id, creado_en, para_equipo, plazo_dias";
+     fecha_inicio, fecha_fin, arrastrar, creador_id, equipo_id, creado_en, para_equipo, plazo_dias, \
+     si_no_habil";
 
 /// Columnas de [`FilaSerie`] para las vistas: además, el nombre del equipo de la serie, la
 /// categoría, el nombre del creador, la eliminación y el origen (requiere [`DESDE_VISTAS`]).
@@ -90,7 +96,7 @@ const COLUMNAS: &str = "id, titulo, descripcion, prioridad, hora, duracion_min, 
 pub(super) const COLUMNAS_VISTAS: &str = "s.id, s.titulo, s.descripcion, s.prioridad, s.hora, \
      s.duracion_min, s.regla_tipo, s.regla_intervalo, s.regla_dias_semana, s.regla_dia_mes, \
      s.regla_posicion, s.regla_mes, s.fecha_inicio, s.fecha_fin, s.arrastrar, s.creador_id, \
-     s.equipo_id, s.creado_en, s.para_equipo, s.plazo_dias, eq.nombre AS equipo_nombre, \
+     s.equipo_id, s.creado_en, s.para_equipo, s.plazo_dias, s.si_no_habil, eq.nombre AS equipo_nombre, \
      s.categoria_id, c.nombre AS categoria_nombre, c.color AS categoria_color, \
      cr.nombre AS creador_nombre, s.eliminada_en, s.serie_origen_id";
 
@@ -99,31 +105,76 @@ pub(super) const DESDE_VISTAS: &str = "FROM series s \
      JOIN usuarios cr ON cr.id = s.creador_id LEFT JOIN categorias c ON c.id = s.categoria_id \
      LEFT JOIN equipos eq ON eq.id = s.equipo_id";
 
-/// Series que la persona `?1` cubre como suplente (parámetros entre corchetes): en un tramo de
-/// una ausencia aprobada que se cruza con [`$inicio`, `$fin`], o con una ocurrencia cuya fecha
-/// original cae en uno de sus tramos aprobados y cuya fecha nueva cae en [`$nueva_desde`,
-/// `$nueva_hasta`]: todo sigue a la fecha original, también una cubierta pospuesta mucho
-/// después del fin de la ausencia.
-macro_rules! cubre {
-    ($fin:literal, $inicio:literal, $nueva_desde:literal, $nueva_hasta:literal) => {
+/// `$dia` 31 días antes: lo más que puede haberse movido una fecha por un día no hábil
+/// (`recurrencia::habiles::TOPE_DIAS`). SQL compara fechas originales con el rango así ampliado; las
+/// filas de más las quita el motor, que sabe en qué día toca cada una.
+macro_rules! antes {
+    ($dia:literal) => {
+        concat!("date(", $dia, ", '-31 days')")
+    };
+}
+
+/// `$dia` 31 días después (ver [`antes`]). Al final del calendario `date` da `NULL`.
+macro_rules! despues {
+    ($dia:literal) => {
+        concat!("COALESCE(date(", $dia, ", '+31 days'), '9999-12-31')")
+    };
+}
+
+/// Ocurrencias (alias `$o`) que pueden caer en [`?2`, `?3`]: por su fecha original, movida o no,
+/// por la nueva o por la que tocaba al resolverla.
+macro_rules! en_rango {
+    ($o:literal) => {
         concat!(
-            "(s.id IN (SELECT su.serie_id FROM suplencias su \
+            "(",
+            $o,
+            ".fecha_original BETWEEN ",
+            antes!("?2"),
+            " AND ",
+            despues!("?3"),
+            " OR ",
+            $o,
+            ".fecha_nueva BETWEEN ?2 AND ?3 OR ",
+            $o,
+            ".fecha_tocaba BETWEEN ?2 AND ?3)"
+        )
+    };
+}
+
+/// Series que la persona `?1` cubre como suplente en un tramo de una ausencia aprobada que se
+/// cruza con [`$inicio`, `$fin`] (parámetros entre corchetes). El tramo se compara con el día en
+/// que toca cada fecha, así que no se amplía.
+macro_rules! cubre_en_tramo {
+    ($fin:literal, $inicio:literal) => {
+        concat!(
+            "s.id IN (SELECT su.serie_id FROM suplencias su \
                JOIN ausencias t ON t.id = su.ausencia_id \
                WHERE t.estado = 'aprobada' AND su.suplente_id = ?1 \
                  AND su.desde <= ",
             $fin,
             " AND su.hasta >= ",
             $inicio,
-            ") OR s.id IN (SELECT su.serie_id FROM suplencias su \
+            ")"
+        )
+    };
+}
+
+/// Series con una ocurrencia que `?1` puede cubrir y cuya fecha nueva cae en [`?2`, `?3`]: todo
+/// sigue al día en que tocaba, también una cubierta pospuesta mucho después del fin de la ausencia.
+/// SQL solo conoce la original, así que la compara con el tramo ampliado: puede traer series de más
+/// (quien la use las quita con el motor).
+macro_rules! cubre_pospuesta {
+    () => {
+        concat!(
+            "s.id IN (SELECT su.serie_id FROM suplencias su \
                JOIN ausencias t ON t.id = su.ausencia_id \
                JOIN ocurrencias po ON po.serie_id = su.serie_id \
                WHERE t.estado = 'aprobada' AND su.suplente_id = ?1 \
-                 AND po.fecha_original BETWEEN su.desde AND su.hasta \
-                 AND po.fecha_nueva BETWEEN ",
-            $nueva_desde,
+                 AND po.fecha_original BETWEEN ",
+            antes!("su.desde"),
             " AND ",
-            $nueva_hasta,
-            "))"
+            despues!("su.hasta"),
+            " AND po.fecha_nueva BETWEEN ?2 AND ?3)"
         )
     };
 }
@@ -137,22 +188,27 @@ const DE_PERSONA: &str = concat!(
     "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) \
      OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1)) \
      OR ",
-    cubre!("?3", "?4", "?2", "?3"),
+    cubre_en_tramo!("?3", "?4"),
+    " OR ",
+    cubre_pospuesta!(),
     ")"
 );
 
 /// Como [`DE_PERSONA`], pero las del equipo entero solo del equipo ACTUAL (la pertenencia
 /// abierta): la lista de series de una persona no muestra las de equipos anteriores, que
 /// `VerSerie` ya no le deja abrir. Las que cubre, con un tramo que se cruza con [`?2`, `?3`]
-/// (desde el inicio de la ventana de arrastre hasta hoy) o con una fecha cubierta pospuesta a
-/// ese periodo.
+/// (desde el inicio de la ventana de arrastre hasta hoy). Faltan las de
+/// [`cubre_pospuesta`], que [`vigentes_del_alcance`] comprueba con el motor.
 const DE_PERSONA_ACTUAL: &str = concat!(
     "((s.para_equipo = 0 AND s.id IN (SELECT serie_id FROM responsables_serie WHERE usuario_id = ?1)) \
      OR (s.para_equipo = 1 AND s.equipo_id IN (SELECT equipo_id FROM pertenencias WHERE usuario_id = ?1 AND hasta IS NULL)) \
      OR ",
-    cubre!("?3", "?2", "?2", "?3"),
+    cubre_en_tramo!("?3", "?2"),
     ")"
 );
+
+/// Con una fecha que `?1` quizá cubre, pospuesta a [`?2`, `?3`].
+const CUBRE_POSPUESTA: &str = cubre_pospuesta!();
 
 /// Alcance de un equipo (`?1`): las series con algún responsable activo cuyo equipo ACTUAL es
 /// `?1`, más las del equipo entero de `?1`. El `IN` no repite series.
@@ -163,16 +219,20 @@ const PERTENENCIAS: &str = "SELECT p.usuario_id, u.nombre, p.equipo_id, p.desde,
      u.activo, u.equipo_id AS equipo_actual \
      FROM pertenencias p JOIN usuarios u ON u.id = p.usuario_id WHERE";
 
-/// Vigentes en [`?2`, `?3`]: empezadas antes de que termine el rango y sin terminar antes de
-/// que empiece, o con una ocurrencia (original o nueva) dentro del rango: también una serie
-/// que empieza después del rango con una fecha adelantada a él. Va entre paréntesis porque se
-/// une con `AND` al filtro del alcance.
-const VIGENTES: &str = "((s.fecha_inicio <= ?3 AND (s.fecha_fin IS NULL OR s.fecha_fin >= ?2)) \
-     OR EXISTS (SELECT 1 FROM ocurrencias v WHERE v.serie_id = s.id \
-       AND (v.fecha_original BETWEEN ?2 AND ?3 OR v.fecha_nueva BETWEEN ?2 AND ?3)))";
+/// Que pueden tener algo en [`?2`, `?3`]: empezadas antes de que termine el rango y sin terminar
+/// más de 31 días antes de que empiece (la última fecha puede tocar después del fin), o con una
+/// ocurrencia que puede caer en él: también una serie que empieza después del rango con una fecha
+/// adelantada a él. Va entre paréntesis porque se une con `AND` al filtro del alcance.
+const VIGENTES: &str = concat!(
+    "((s.fecha_inicio <= ?3 AND (s.fecha_fin IS NULL OR s.fecha_fin >= ",
+    antes!("?2"),
+    ")) OR EXISTS (SELECT 1 FROM ocurrencias v WHERE v.serie_id = s.id AND ",
+    en_rango!("v"),
+    "))"
+);
 
-/// Ocurrencias (alias `o`) con su fecha original o la nueva dentro de [`?2`, `?3`].
-const EN_RANGO: &str = "(o.fecha_original BETWEEN ?2 AND ?3 OR o.fecha_nueva BETWEEN ?2 AND ?3)";
+/// [`en_rango`] con el alias `o`.
+const EN_RANGO: &str = en_rango!("o");
 
 /// Lo cargado de D1 para un alcance y un rango (ver [`del_alcance`]).
 pub struct CargaAlcance {
@@ -197,6 +257,8 @@ pub struct CargaAlcance {
     pub tramos: Vec<Tramo>,
     /// Nombre de cada suplente de esos tramos (id y nombre).
     pub suplentes: Vec<(i64, String)>,
+    /// La lista de festivos.
+    pub festivos: Arc<Festivos>,
 }
 
 impl CargaAlcance {
@@ -213,6 +275,7 @@ impl CargaAlcance {
             tramos: &self.tramos,
             suplentes: &self.suplentes,
             alcance: Some(self.alcance),
+            festivos: &self.festivos,
         }
     }
 }
@@ -315,7 +378,8 @@ pub async fn crear(
 /// a la más vieja; sus responsables van en el mismo lote. Sin recorte por pertenencia: es la
 /// lista de series, no de fechas. Para una persona, las del equipo entero solo de su equipo
 /// actual ([`DE_PERSONA_ACTUAL`]), más las que cubre como suplente desde el inicio de la
-/// ventana de arrastre de `hoy` hasta `hoy`.
+/// ventana de arrastre de `hoy` hasta `hoy`, también por una fecha cubierta pospuesta a ese periodo
+/// (si toca en su tramo: `ausencias::cobertura::cubre_alguna`).
 pub async fn vigentes_del_alcance(
     bd: &D1Database,
     alcance: Alcance,
@@ -323,17 +387,17 @@ pub async fn vigentes_del_alcance(
 ) -> Resultado<Vec<FilaSerie>> {
     let (quien, valores) = match alcance {
         Alcance::Persona(id) => (
-            DE_PERSONA_ACTUAL,
+            format!("({DE_PERSONA_ACTUAL} OR {CUBRE_POSPUESTA})"),
             vec![
                 entero(id),
                 texto(&desde_ventana(hoy).to_string()),
                 texto(&hoy.to_string()),
             ],
         ),
-        Alcance::Equipo(id) => (DE_EQUIPO, vec![entero(id)]),
+        Alcance::Equipo(id) => (DE_EQUIPO.to_string(), vec![entero(id)]),
     };
     let filtro = format!("{quien} AND s.eliminada_en IS NULL");
-    let sentencias = vec![
+    let mut sentencias = vec![
         sentencia(
             bd,
             &format!(
@@ -348,13 +412,42 @@ pub async fn vigentes_del_alcance(
             &valores,
         )?,
     ];
+    if let Alcance::Persona(id) = alcance {
+        let suyos = ausencias::TRAMOS_APROBADOS;
+        sentencias.push(sentencia(
+            bd,
+            &format!("SELECT s.id FROM series s WHERE {DE_PERSONA_ACTUAL}"),
+            &valores,
+        )?);
+        sentencias.push(sentencia(
+            bd,
+            &format!(
+                "SELECT {COLUMNAS_OCURRENCIA} FROM ocurrencias \
+                 WHERE fecha_nueva BETWEEN ?2 AND ?3 \
+                   AND serie_id IN (SELECT su.serie_id {suyos} AND su.suplente_id = ?1)"
+            ),
+            &valores,
+        )?);
+        sentencias.push(ausencias::sentencia_de_suplente(bd, id)?);
+        sentencias.push(festivos::sentencia(bd)?);
+    }
     let resultados = lote(bd, sentencias).await?;
-    let [series, responsables] = resultados.as_slice() else {
+    let [series, responsables, resto @ ..] = resultados.as_slice() else {
         return Err(ErrorApi::Interno(
             "lote de las series incompleto".to_string(),
         ));
     };
     let mut series: Vec<FilaSerie> = series.results().map_err(error_bd)?;
+    if let [directas, pospuestas, tramos, festivos] = resto {
+        let directas: Vec<Id> = directas.results().map_err(error_bd)?;
+        let directas: HashSet<i64> = directas.into_iter().map(|d| d.id).collect();
+        let pospuestas: Vec<FilaOcurrencia> = pospuestas.results().map_err(error_bd)?;
+        let tramos = ausencias::leer_de_suplente(tramos)?;
+        let festivos = festivos::leer(festivos)?;
+        series.retain(|serie| {
+            directas.contains(&serie.id) || cubre_alguna(serie, &pospuestas, &tramos, &festivos)
+        });
+    }
     let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
     llenar_a_cargo(&mut series, &responsables);
     Ok(series)
@@ -379,6 +472,8 @@ pub struct CargaSerie {
     pub tramos: Vec<Tramo>,
     /// Nombre de cada suplente de esos tramos (id y nombre).
     pub suplentes: Vec<(i64, String)>,
+    /// La lista de festivos.
+    pub festivos: Arc<Festivos>,
 }
 
 impl CargaSerie {
@@ -397,6 +492,7 @@ impl CargaSerie {
             ausencias: &self.ausencias,
             tramos: &self.tramos,
             suplentes: &self.suplentes,
+            festivos: &self.festivos,
         }
     }
 }
@@ -411,10 +507,12 @@ pub struct CargaFecha {
     /// La fila de la fecha (ninguna o una).
     pub ocurrencias: Vec<FilaOcurrencia>,
     pub hechas: Vec<FilaHecha>,
+    /// La lista de festivos.
+    pub festivos: Arc<Festivos>,
 }
 
 /// Cuántas sentencias tiene la carga de [`sentencias_de_la_fecha`].
-pub(super) const SENTENCIAS_DE_LA_FECHA: usize = 6;
+pub(super) const SENTENCIAS_DE_LA_FECHA: usize = 7;
 
 /// Las [`SENTENCIAS_DE_LA_FECHA`] sentencias de una [`CargaFecha`] de la serie `id`, para
 /// meterlas al principio de un lote y leerlas con [`leer_de_la_fecha`]. Sin `fecha`,
@@ -428,7 +526,7 @@ pub(super) fn sentencias_de_la_fecha(
     let de_la_serie = [entero(id)];
     let de_la_fecha = [entero(id), texto_o_nulo(fecha.as_deref())];
     let la_fecha = "FROM ocurrencias WHERE serie_id = ?1 AND fecha_original = ?2";
-    let consultas: [(String, &[JsValue]); SENTENCIAS_DE_LA_FECHA] = [
+    let consultas: [(String, &[JsValue]); SENTENCIAS_DE_LA_FECHA - 1] = [
         (
             format!("SELECT {COLUMNAS_VISTAS} {DESDE_VISTAS} WHERE s.id = ?1"),
             &de_la_serie,
@@ -457,6 +555,7 @@ pub(super) fn sentencias_de_la_fecha(
     consultas
         .iter()
         .map(|(sql, valores)| sentencia(bd, sql, valores))
+        .chain([festivos::sentencia(bd)])
         .collect()
 }
 
@@ -470,6 +569,7 @@ pub(super) fn leer_de_la_fecha(resultados: &[D1Result]) -> Resultado<Option<Carg
         ocurrencias,
         hechas,
         responsables,
+        festivos,
         ..,
     ] = resultados
     else {
@@ -487,6 +587,7 @@ pub(super) fn leer_de_la_fecha(resultados: &[D1Result]) -> Resultado<Option<Carg
         subtareas: subtareas.results().map_err(error_bd)?,
         ocurrencias: ocurrencias.results().map_err(error_bd)?,
         hechas: hechas.results().map_err(error_bd)?,
+        festivos: festivos::leer(festivos)?,
     }))
 }
 
@@ -554,6 +655,7 @@ pub async fn detalle(
         ausencias,
         tramos,
         suplentes,
+        festivos: carga.festivos,
     }))
 }
 
@@ -1155,10 +1257,12 @@ fn filtro_de(alcance: Alcance) -> (&'static str, i64) {
 /// traen el nombre de quien las completó, si lo hay. Pausas,
 /// subtareas, ocurrencias y marcas se filtran con una subconsulta sobre las mismas series:
 /// el SQL se arma solo con fragmentos constantes y los valores van en `?1` (persona o
-/// equipo), `?2` (desde) y `?3` (hasta).
+/// equipo), `?2` (desde) y `?3` (hasta). Las fechas originales y el fin de las series se comparan
+/// con el rango ampliado 31 días por lado, porque una fecha puede tocar en otro día: vienen filas de
+/// más, que las vistas quitan. La lista de festivos va en el mismo lote.
 ///
 /// Con `ventana` (el inicio de la ventana de arrastre), trae además las filas de esas series
-/// con `fecha_original` desde ahí (en `ventana`, `?4`): las vistas que muestran un rango las
+/// con `fecha_original` desde 31 días antes (en `ventana`, `?4`): las vistas que muestran un rango las
 /// necesitan para la racha, que puede cortarse fuera del rango.
 ///
 /// En el mismo lote van los responsables de esas series (se vuelcan en `a_cargo`) y las
@@ -1167,7 +1271,7 @@ fn filtro_de(alcance: Alcance) -> (&'static str, i64) {
 /// También van, sin límite de fechas, las ausencias aprobadas de los responsables de esas
 /// series, de las suplentes de sus tramos y, en `Alcance::Persona`, de la persona aunque no
 /// lleve ninguna serie (para `ausente_hasta`), con todos los tramos de las series de ausencias
-/// aprobadas (`datos::ausencias::sentencias_de_series`). Todo sigue a la fecha original: una
+/// aprobadas (`datos::ausencias::sentencias_de_series`). Todo sigue al día en que toca: una
 /// fecha cubierta atrasada después del fin de la ausencia, o pospuesta mucho después, sigue
 /// siendo de la suplente, igual que al resolverla.
 ///
@@ -1230,8 +1334,8 @@ async fn cargar_alcance(
         format!("SELECT {COLUMNAS_VISTAS} {DESDE_VISTAS} WHERE {filtro}"),
         format!("SELECT id, serie_id, desde, hasta FROM pausas WHERE serie_id IN ({ids})"),
         format!(
-            "SELECT o.id, o.serie_id, o.fecha_original, o.estado, o.fecha_nueva, o.motivo, \
-               o.comentario, o.completada_en, o.version, o.completada_por, \
+            "SELECT o.id, o.serie_id, o.fecha_original, o.estado, o.fecha_nueva, o.fecha_tocaba, \
+               o.motivo, o.comentario, o.completada_en, o.version, o.completada_por, \
                cp.nombre AS completada_por_nombre \
              FROM ocurrencias o LEFT JOIN usuarios cp ON cp.id = o.completada_por \
              WHERE o.serie_id IN ({ids}) AND {EN_RANGO}"
@@ -1267,12 +1371,14 @@ async fn cargar_alcance(
     };
     // Sin rango: los mismos parámetros que el filtro.
     sentencias.extend(ausencias::sentencias_de_series(bd, &del_periodo, valores)?);
+    sentencias.push(festivos::sentencia(bd)?);
     if ventana.is_some() {
         sentencias.push(sentencia(
             bd,
             &format!(
                 "SELECT {COLUMNAS_OCURRENCIA} FROM ocurrencias \
-                 WHERE serie_id IN ({ids}) AND fecha_original >= ?4"
+                 WHERE serie_id IN ({ids}) AND fecha_original >= {}",
+                antes!("?4")
             ),
             &con_inicio,
         )?);
@@ -1288,6 +1394,7 @@ async fn cargar_alcance(
         pertenencias,
         filas_ausencias,
         filas_tramos,
+        filas_festivos,
         resto @ ..,
     ] = resultados.as_slice()
     else {
@@ -1310,6 +1417,7 @@ async fn cargar_alcance(
         ausencias,
         tramos,
         suplentes,
+        festivos: festivos::leer(filas_festivos)?,
     };
     llenar_a_cargo(&mut carga.series, &carga.responsables);
     if let Alcance::Persona(persona) = alcance {
@@ -1324,6 +1432,7 @@ async fn cargar_alcance(
             &mut carga.hechas,
             &mut carga.ventana,
             &periodos,
+            &carga.festivos,
         );
     }
     Ok(carga)

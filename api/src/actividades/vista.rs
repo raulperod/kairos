@@ -3,15 +3,16 @@
 
 use super::a_cargo::ACargo;
 use super::alcance::Alcance;
-use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea};
+use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea, toca_de};
 use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::avisos::estado::Alerta;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, DatosSerie};
 use crate::recurrencia::{
-    Ocurrencia, Pausa, Registro, Regla, Serie, SiNoHabil, Situacion, VENTANA_ARRASTRE_DIAS,
-    ocurrencias, para_hoy, racha_actual,
+    Festivos, Ocurrencia, Pausa, Registro, Regla, Serie, SiNoHabil, Situacion,
+    VENTANA_ARRASTRE_DIAS, la_que_toca, motivo, ocurrencias, para_hoy, racha_actual,
+    toca_sin_pausas,
 };
 use crate::reloj;
 use crate::respaldo::Atraso;
@@ -95,6 +96,9 @@ pub struct Item {
     /// Solo si está completada; `null` en otro caso.
     pub a_tiempo: Option<bool>,
     pub pospuesta: bool,
+    /// Por qué toca en otro día que el de la regla: el nombre del festivo, `"sábado"` o
+    /// `"domingo"`. `null` si toca en su día o si alguien la pospuso.
+    pub movida_por: Option<String>,
     pub comentario: Option<String>,
     /// Hora local `HH:MM` (en `ZONA_HORARIA`) en que se completó; `null` si no está completada.
     pub completada_hora: Option<String>,
@@ -173,6 +177,8 @@ pub struct Cargado<'a> {
     /// suyo (lo que lleva sin cubrir, o lo que cubre como suplente). `None` en las cargas de una
     /// sola serie (detalle, resolver una fecha), donde se ve todo.
     pub alcance: Option<Alcance>,
+    /// La lista de festivos.
+    pub festivos: &'a Arc<Festivos>,
 }
 
 /// Si una fecha pasada sin resolver de una serie sigue pidiendo atención, igual que en "Hoy".
@@ -230,6 +236,52 @@ impl Atencion {
             SituacionItem::SinResolver
         }
     }
+}
+
+/// Por qué la ocurrencia toca en otro día que el de la regla ([`motivo`]); `None` si toca en su
+/// día o si alguien la pospuso.
+pub(super) fn movida_por(festivos: &Festivos, ocurrencia: &Ocurrencia) -> Option<String> {
+    if ocurrencia.pospuesta || ocurrencia.toca == ocurrencia.fecha_original {
+        return None;
+    }
+    motivo(festivos, ocurrencia.fecha_original)
+}
+
+/// La ocurrencia de una fecha suelta, sin su regla: como si la serie fuera única en el día en que
+/// `toca`. `registro` es el de esa fecha, si lo tiene.
+pub(super) fn suelta(
+    fecha_original: NaiveDate,
+    registro: Option<&Registro>,
+    toca: NaiveDate,
+    plazo_dias: u32,
+    hoy: NaiveDate,
+) -> Option<Ocurrencia> {
+    let unica = Serie {
+        regla: Regla::Unica,
+        fecha_inicio: toca,
+        fecha_fin: None,
+        pausas: Vec::new(),
+        arrastrar: false,
+        plazo_dias,
+        si_no_habil: SiNoHabil::Igual,
+        festivos: Arc::default(),
+    };
+    let en_su_dia: Vec<Registro> = registro
+        .map(|r| Registro {
+            fecha_original: toca,
+            ..r.clone()
+        })
+        .into_iter()
+        .collect();
+    let efectiva = registro.and_then(|r| r.fecha_nueva).unwrap_or(toca);
+    ocurrencias(&unica, &en_su_dia, efectiva, efectiva, hoy)
+        .into_iter()
+        .find(|o| o.fecha_original == toca)
+        .map(|o| Ocurrencia {
+            fecha_original,
+            toca,
+            ..o
+        })
 }
 
 /// Situación del motor en JSON y, si está completada, si fue a tiempo. Lo pasado sin resolver
@@ -301,7 +353,7 @@ pub fn ordenar_del_dia(items: &mut [Item]) {
     items.sort_by(orden_del_dia);
 }
 
-/// De quién son las fechas de una serie, por su fecha original, cuando una ausencia la afecta.
+/// De quién son las fechas de una serie, por el día en que tocan, cuando una ausencia la afecta.
 /// Cada parte se calcula como si fuera una serie aparte (sus fechas, su racha, su fila de hoy),
 /// para que lo de la titular y lo de cada suplente no se mezclen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -315,12 +367,13 @@ pub(super) enum Parte {
 }
 
 impl Parte {
-    /// La parte de la fecha original `fecha` de la serie.
-    pub(super) fn de(cobertura: &Cobertura, serie_id: i64, fecha: NaiveDate) -> Parte {
+    /// La parte de la fecha de la serie que `toca` ese día (sin mirar las pausas: las ausencias
+    /// lo son).
+    pub(super) fn de(cobertura: &Cobertura, serie_id: i64, toca: NaiveDate) -> Parte {
         if cobertura.titular(serie_id).is_none() {
             return Parte::Toda;
         }
-        match cobertura.suplente(serie_id, fecha) {
+        match cobertura.suplente(serie_id, toca) {
             Some(suplente) => Parte::Suplente(suplente),
             None => Parte::Titular,
         }
@@ -340,9 +393,36 @@ impl Parte {
         partes
     }
 
-    /// Si la fecha original `fecha` de la serie es de esta parte (`Toda`: todas).
-    pub(super) fn tiene(self, cobertura: &Cobertura, serie_id: i64, fecha: NaiveDate) -> bool {
-        self == Parte::Toda || Parte::de(cobertura, serie_id, fecha) == self
+    /// Los `registros` de la serie que son de esta parte (`Toda`: todos).
+    ///
+    /// Una fecha ya resuelta se queda en el día en que tocaba entonces, aunque ahora la regla la
+    /// mande a un día de otra parte: ahí no se genera de nuevo (ese día queda en pausa en `serie`).
+    pub(super) fn repartir(
+        self,
+        serie: &mut Serie,
+        cobertura: &Cobertura,
+        serie_id: i64,
+        mut registros: Vec<Registro>,
+    ) -> Vec<Registro> {
+        if self == Parte::Toda {
+            return registros;
+        }
+        registros.retain(|registro| {
+            let toca = la_que_toca(serie, registro);
+            let suya = Parte::de(cobertura, serie_id, toca) == self;
+            if !suya
+                && let Some(dia) =
+                    toca_sin_pausas(serie, registro.fecha_original).filter(|dia| *dia != toca)
+            {
+                // Un día lo ocupa una sola fecha de la serie: la pausa no esconde ninguna otra.
+                serie.pausas.push(Pausa {
+                    desde: dia,
+                    hasta: Some(dia),
+                });
+            }
+            suya
+        });
+        registros
     }
 
     /// `serie` solo con las fechas de esta parte: las de las demás quedan en pausa.
@@ -447,6 +527,7 @@ pub(super) struct Indice<'a> {
     pub(super) cobertura: Cobertura,
     /// Nombre de cada suplente (`Cargado::suplentes`).
     suplentes: &'a [(i64, String)],
+    festivos: &'a Arc<Festivos>,
     /// Las pausas que solo existen en memoria (`Cobertura::pausas_virtuales`), por serie.
     virtuales: HashMap<i64, Vec<FilaPausa>>,
 }
@@ -501,6 +582,7 @@ impl<'a> Indice<'a> {
             hechas,
             cobertura,
             suplentes: cargado.suplentes,
+            festivos: cargado.festivos,
             virtuales,
         }
     }
@@ -579,27 +661,28 @@ impl<'a> Preparada<'a> {
         let cobertura = &indice.cobertura;
         let mut pausas: Vec<&FilaPausa> = de_la_serie(&indice.pausas, fila.id).to_vec();
         pausas.extend(de_la_serie(&indice.virtuales, fila.id));
-        let mut serie = fila.serie(&pausas)?;
+        let mut serie = fila.serie(&pausas, indice.festivos)?;
         parte.recortar(&mut serie, cobertura, fila.id);
         let mut registros = Vec::new();
         let mut por_fecha: HashMap<NaiveDate, &FilaOcurrencia> = HashMap::new();
         for guardada in de_la_serie(&indice.ocurrencias, fila.id) {
             let registro = guardada.registro(zona)?;
-            if parte.tiene(cobertura, fila.id, registro.fecha_original) {
-                por_fecha.insert(registro.fecha_original, guardada);
-                registros.push(registro);
-            }
+            por_fecha.insert(registro.fecha_original, guardada);
+            registros.push(registro);
         }
+        let registros = parte.repartir(&mut serie, cobertura, fila.id, registros);
+        let suyas: HashSet<NaiveDate> = registros.iter().map(|r| r.fecha_original).collect();
+        por_fecha.retain(|fecha, _| suyas.contains(fecha));
         // La racha, con las filas de la ventana que el rango no trajo.
-        let mut para_racha = registros.clone();
+        let mut de_la_ventana = Vec::new();
         for fila_ventana in de_la_serie(&indice.ventana, fila.id) {
             let registro = fila_ventana.registro(zona)?;
-            if !por_fecha.contains_key(&registro.fecha_original)
-                && parte.tiene(cobertura, fila.id, registro.fecha_original)
-            {
-                para_racha.push(registro);
+            if !por_fecha.contains_key(&registro.fecha_original) {
+                de_la_ventana.push(registro);
             }
         }
+        let mut para_racha = parte.repartir(&mut serie, cobertura, fila.id, de_la_ventana);
+        para_racha.extend(registros.iter().cloned());
         let atencion = Atencion::de(&serie, &para_racha, fila.eliminada(), hoy);
         Ok(Preparada {
             fila,
@@ -668,8 +751,8 @@ impl<'a> Preparada<'a> {
                 hecha: guardada.is_some_and(|o| self.hechas.contains(&(o.id, s.id))),
             })
             .collect();
-        // La fecha original decide quién la cubre; la suplente la resuelve, la titular no.
-        let cubierta_por = self.cobertura.suplente(fila.id, ocurrencia.fecha_original);
+        // El día en que toca decide quién la cubre; la suplente la resuelve, la titular no.
+        let cubierta_por = self.cobertura.suplente(fila.id, ocurrencia.toca);
         let puede_resolver = match (cubierta_por, &self.permiso) {
             (None, _) => self.puede_resolver,
             (Some(suplente), Some((actor, datos))) => {
@@ -690,6 +773,7 @@ impl<'a> Preparada<'a> {
             situacion,
             a_tiempo,
             pospuesta: ocurrencia.pospuesta,
+            movida_por: movida_por(&self.serie.festivos, ocurrencia),
             comentario: guardada.and_then(|o| o.comentario.clone()),
             completada_hora,
             completada_por,
@@ -800,10 +884,10 @@ pub fn armar_hoy(cargado: &Cargado, actor: &Actor, hoy: NaiveDate, zona: &str) -
 
 /// `Item` de la ocurrencia `fecha_original` de la serie `serie_id` de lo cargado. Una serie que
 /// no está en lo cargado es `Interno`. Si una ausencia afecta la serie, se calcula con la parte
-/// de esa fecha (ver [`Parte`]).
+/// del día en que toca (ver [`Parte`]).
 ///
 /// Una fila pendiente de una fecha que la regla ya no genera (el motor la ignora) se calcula
-/// como si la serie fuera única en esa fecha, con el plazo de la serie.
+/// como si la serie fuera única en el día en que toca, con el plazo de la serie.
 ///
 /// La racha sale de las filas de `cargado`: si no trae todas las de la serie, puede salir
 /// `Atrasada` una fecha que con todas saldría `SinResolver` (nunca al revés). Al escribir una
@@ -823,36 +907,41 @@ pub fn item_de(
         .find(|s| s.id == serie_id)
         .ok_or_else(|| ErrorApi::Interno(format!("serie {serie_id} no cargada")))?;
     let indice = Indice::de(cargado);
-    let parte = Parte::de(&indice.cobertura, serie_id, fecha_original);
+    let guardada = cargado
+        .ocurrencias
+        .iter()
+        .rev()
+        .find(|o| o.serie_id == serie_id && o.fecha_original == fecha_original.to_string());
+    let toca = toca_de(
+        &fila.serie(&[], cargado.festivos)?,
+        fecha_original,
+        guardada,
+    )?;
+    let parte = Parte::de(&indice.cobertura, serie_id, toca);
     let preparada = Preparada::nueva(fila, &indice, parte, actor, hoy, zona)?;
-    let efectiva = preparada
+    let registro = preparada
         .registros
         .iter()
         .rev()
-        .find(|r| r.fecha_original == fecha_original)
-        .and_then(|r| r.fecha_nueva)
-        .unwrap_or(fecha_original);
-    let buscar = |serie: &Serie| {
-        ocurrencias(serie, &preparada.registros, efectiva, efectiva, hoy)
-            .into_iter()
-            .find(|o| o.fecha_original == fecha_original)
-    };
-    let unica = Serie {
-        regla: Regla::Unica,
-        fecha_inicio: fecha_original,
-        fecha_fin: None,
-        pausas: Vec::new(),
-        arrastrar: preparada.serie.arrastrar,
-        plazo_dias: preparada.serie.plazo_dias,
-        si_no_habil: SiNoHabil::Igual,
-        festivos: Arc::default(),
-    };
-    buscar(&preparada.serie)
-        .or_else(|| buscar(&unica))
-        .ok_or_else(|| {
-            ErrorApi::Interno(format!(
-                "ocurrencia {fecha_original} de la serie {serie_id} sin calcular"
-            ))
-        })
-        .and_then(|o| preparada.item(&o, zona))
+        .find(|r| r.fecha_original == fecha_original);
+    let efectiva = registro.and_then(|r| r.fecha_nueva).unwrap_or(toca);
+    ocurrencias(
+        &preparada.serie,
+        &preparada.registros,
+        efectiva,
+        efectiva,
+        hoy,
+    )
+    .into_iter()
+    .find(|o| o.fecha_original == fecha_original)
+    .or_else(|| {
+        let plazo_dias = preparada.serie.plazo_dias;
+        suelta(fecha_original, registro, toca, plazo_dias, hoy)
+    })
+    .ok_or_else(|| {
+        ErrorApi::Interno(format!(
+            "ocurrencia {fecha_original} de la serie {serie_id} sin calcular"
+        ))
+    })
+    .and_then(|o| preparada.item(&o, zona))
 }

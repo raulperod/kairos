@@ -15,7 +15,7 @@ use crate::datos::{self, series};
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, DatosSerie, Persona};
-use crate::recurrencia::plazo_maximo;
+use crate::recurrencia::{Serie, plazo_maximo};
 use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext, console_log};
 
@@ -344,7 +344,7 @@ pub async fn eliminar(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<R
     let escrita = match plan {
         Eliminacion::Borrar => series::borrar(&bd, id, !definitivo, &registro).await?,
         Eliminacion::Terminar => {
-            let actual = cargada.serie.serie(&[])?;
+            let actual = Serie::try_from(&cargada.serie)?;
             let fin =
                 actividades::fin_al_terminar(actual.fecha_inicio, actual.fecha_fin, contexto.hoy);
             series::terminar(&bd, &cargada.serie, fin, contexto.ahora_ms, &registro).await?

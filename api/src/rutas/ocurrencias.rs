@@ -8,7 +8,7 @@
 use super::guardia::{Contexto, zona_horaria};
 use super::series::{a_json, exigir_a_cargo_mcp, fue_suplente_si_decide, param, registro};
 use super::{DatosRuta, contexto, json_ok, leer_cuerpo};
-use crate::actividades::{self, FilaHecha, FilaOcurrencia, FilaPausa};
+use crate::actividades::{self, FilaHecha, FilaOcurrencia};
 use crate::auth::mcp;
 use crate::datos;
 use crate::datos::ocurrencias::{self, Destino, ParaResolver};
@@ -16,7 +16,6 @@ use crate::datos::subtareas;
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos;
-use crate::recurrencia::Serie;
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext};
@@ -54,12 +53,13 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     let pedido = actividades::pedido_ocurrencia(&cuerpo)?;
     actividades::decidir(
         &pedido,
-        &serie_de(&cargada)?,
+        &cargada.motor()?,
         fecha,
         cargada.ocurrencia.as_ref(),
         contexto.hoy,
     )?;
-    let cambio = actividades::cambio(&pedido, cargada.ocurrencia.as_ref());
+    let toca = cargada.toca(fecha)?;
+    let cambio = actividades::cambio(&pedido, cargada.ocurrencia.as_ref(), toca);
     // Sin el comentario ni el motivo: pueden traer datos sensibles.
     let detalle = mcp::con_via_mcp(
         &json!({ "serie_id": id, "fecha_original": fecha.to_string() }).to_string(),
@@ -141,7 +141,7 @@ async fn marcar(
     }
     actividades::decidir_subtarea(
         pedido.version,
-        &serie_de(&cargada)?,
+        &cargada.motor()?,
         fecha,
         cargada.ocurrencia.as_ref(),
     )?;
@@ -203,8 +203,8 @@ fn fecha_de_ruta(ctx: &RouteContext<DatosRuta>) -> Resultado<NaiveDate> {
 /// Carga la serie (de cualquier responsable) con lo de la fecha y autoriza: si no existe o el
 /// actor no puede verla (`VerSerie`, o haber sido suplente en ella), 404 (no se revela que
 /// existe); en modo MCP, si no la tiene a cargo ni cubre esa fecha, también 404; si la ve pero
-/// no puede resolver esa fecha (`permisos::puede_resolver_fecha`: una fecha cubierta solo la
-/// resuelve su suplente), 403; si está eliminada, 409 (no admite escrituras).
+/// no puede resolver esa fecha (`permisos::puede_resolver_fecha`: una fecha que toca en un
+/// día cubierto solo la resuelve su suplente), 403; si está eliminada, 409 (no admite escrituras).
 async fn cargar_autorizada(
     bd: &D1Database,
     contexto: &Contexto,
@@ -220,7 +220,7 @@ async fn cargar_autorizada(
     if !permisos::puede_ver_serie(actor, &datos_permiso, fue_suplente) {
         return Err(ErrorApi::NoEncontrado);
     }
-    let suplente = cargada.suplente(fecha);
+    let suplente = cargada.suplente(cargada.toca(fecha)?);
     if suplente != Some(actor.id) {
         exigir_a_cargo_mcp(contexto, &cargada.serie)?;
     }
@@ -231,12 +231,6 @@ async fn cargar_autorizada(
         return Err(ErrorApi::Conflicto);
     }
     Ok(cargada)
-}
-
-/// La serie del motor con sus pausas.
-fn serie_de(cargada: &ParaResolver) -> Resultado<Serie> {
-    let pausas: Vec<&FilaPausa> = cargada.pausas.iter().collect();
-    cargada.serie.serie(&pausas)
 }
 
 /// Lo que se escribe, con la `fecha_fin` leída al cargar: la escritura exige que la serie siga

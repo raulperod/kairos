@@ -37,6 +37,8 @@ pub struct FilaSeguimiento {
     pub situacion: SituacionItem,
     pub a_tiempo: Option<bool>,
     pub pospuesta: bool,
+    /// Por qué toca en otro día que el de la regla (la del `Item`).
+    pub movida_por: Option<String>,
     /// Personas o equipo a cargo (el Contrato).
     pub a_cargo: ACargo,
     pub equipo_nombre: Option<String>,
@@ -345,6 +347,7 @@ fn fila_de(
         situacion: item.situacion,
         a_tiempo: item.a_tiempo,
         pospuesta: item.pospuesta,
+        movida_por: item.movida_por.clone(),
         a_cargo: item.a_cargo.clone(),
         equipo_nombre: serie.equipo_nombre.clone(),
         categoria: item.categoria.clone(),

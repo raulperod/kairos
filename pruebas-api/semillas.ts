@@ -270,6 +270,8 @@ export interface OpcionesOcurrencia {
   comentario?: string | null;
   completadaEn?: string | null;
   completadaPor?: number | null;
+  /** La fecha que tocaba al resolverla (null: la original). */
+  fechaTocaba?: string | null;
   version?: number;
 }
 
@@ -277,11 +279,65 @@ export interface OpcionesOcurrencia {
 export function sembrarOcurrencia(o: OpcionesOcurrencia): number {
   const filas = sql(
     `INSERT INTO ocurrencias (serie_id, fecha_original, estado, fecha_nueva, motivo, comentario,
-                              completada_en, completada_por, version, actualizado_en)
+                              completada_en, completada_por, version, actualizado_en,
+                              fecha_tocaba)
      VALUES (${lit(o.serieId)}, ${lit(o.fechaOriginal)}, ${lit(o.estado)}, ${lit(o.fechaNueva)},
              ${lit(o.motivo)}, ${lit(o.comentario)}, ${lit(o.completadaEn)}, ${lit(o.completadaPor)},
-             ${lit(o.version ?? 1)}, ${lit(INSTANTE_SIEMBRA)})
+             ${lit(o.version ?? 1)}, ${lit(INSTANTE_SIEMBRA)}, ${lit(o.fechaTocaba)})
      RETURNING id`,
   );
   return Number(filas[0].id);
+}
+
+/** Agrega un festivo (con la primera cuenta como autora); quítalo con `quitarFestivo` al terminar. */
+export function sembrarFestivo(fecha: string, nombre: string, agregadoEl = "2026-01-01"): void {
+  sql(
+    `INSERT INTO festivos (fecha, nombre, agregado_el, agregado_por)
+     VALUES (${lit(fecha)}, ${lit(nombre)}, ${lit(agregadoEl)}, (SELECT min(id) FROM usuarios))`,
+  );
+}
+
+/** Quita un festivo: la base es la misma para todos los archivos de pruebas. */
+export function quitarFestivo(fecha: string): void {
+  sql(`DELETE FROM festivos WHERE fecha = ${lit(fecha)}`);
+}
+
+export interface OpcionesSerie {
+  titulo: string;
+  /** Quien la crea y la lleva sola. */
+  usuarioId: number;
+  equipoId?: number | null;
+  reglaTipo: "unica" | "diaria" | "semanal" | "mensual_dia" | "mensual_posicion" | "anual";
+  intervalo?: number | null;
+  diasSemana?: number | null;
+  diaMes?: number | null;
+  posicion?: number | null;
+  mes?: number | null;
+  fechaInicio: string;
+  fechaFin?: string | null;
+  arrastrar?: boolean;
+  /** Es del equipo entero (`equipoId`). */
+  paraEquipo?: boolean;
+  /** Qué hace en día no hábil (por omisión, `igual`). */
+  siNoHabil?: "igual" | "saltar" | "siguiente" | "anterior";
+}
+
+/** Crea una serie directamente en la base y devuelve su id. */
+export function sembrarSerie(s: OpcionesSerie): number {
+  const filas = sql(
+    `INSERT INTO series (equipo_id, creador_id, responsable_id, titulo, prioridad, regla_tipo,
+                         regla_intervalo, regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes,
+                         fecha_inicio, fecha_fin, arrastrar, creado_en, para_equipo, si_no_habil)
+     VALUES (${lit(s.equipoId)}, ${lit(s.usuarioId)}, ${lit(s.usuarioId)}, ${lit(s.titulo)}, 'media',
+             ${lit(s.reglaTipo)}, ${lit(s.intervalo === undefined ? 1 : s.intervalo)}, ${lit(s.diasSemana)},
+             ${lit(s.diaMes)}, ${lit(s.posicion)}, ${lit(s.mes)}, ${lit(s.fechaInicio)}, ${lit(s.fechaFin)},
+             ${lit(s.arrastrar ?? false)}, ${lit(INSTANTE_SIEMBRA)}, ${lit(s.paraEquipo ?? false)},
+             ${lit(s.siNoHabil ?? "igual")})
+     RETURNING id`,
+  );
+  const id = Number(filas[0].id);
+  if (!s.paraEquipo) {
+    sql(`INSERT INTO responsables_serie (serie_id, usuario_id) VALUES (${lit(id)}, ${lit(s.usuarioId)})`);
+  }
+  return id;
 }

@@ -4,8 +4,9 @@
 use super::cobertura::titular_de;
 use super::filas::{Ausencia, Tramo};
 use crate::actividades::filas::{FilaPausa, FilaSerie};
-use crate::recurrencia::{Regla, generadas};
+use crate::recurrencia::{Festivos, Regla, Serie, generadas};
 use chrono::NaiveDate;
+use std::sync::Arc;
 
 /// Una serie de la persona con fechas en el periodo de la ausencia.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,6 +63,7 @@ pub fn actividades(
     ausencia: &Ausencia,
     series: &[FilaSerie],
     pausas: &[FilaPausa],
+    festivos: &Arc<Festivos>,
     tramos: &[Tramo],
     aprobadas: &[Ausencia],
     hoy: NaiveDate,
@@ -78,11 +80,12 @@ pub fn actividades(
             continue;
         }
         let propias: Vec<&FilaPausa> = pausas.iter().filter(|p| p.serie_id == serie.id).collect();
-        let Ok(motor) = serie.serie(&propias) else {
+        let Ok(motor) = serie.serie(&propias, festivos) else {
             continue;
         };
         let vigente = motor.fecha_inicio <= ausencia.hasta
-            && motor.fecha_fin.is_none_or(|fin| fin >= ausencia.desde)
+            && (motor.fecha_fin.is_none_or(|fin| fin >= ausencia.desde)
+                || toca_despues_del_fin(&motor, ausencia))
             && !(motor.regla == Regla::Unica && motor.fecha_inicio < ausencia.desde);
         if !vigente {
             continue;
@@ -123,6 +126,15 @@ pub fn actividades(
         },
         afectadas,
     )
+}
+
+/// Si alguna fecha de una serie ya terminada pasó a un día de la ausencia (sin mirar sus pausas).
+fn toca_despues_del_fin(serie: &Serie, ausencia: &Ausencia) -> bool {
+    let sin_pausas = Serie {
+        pausas: Vec::new(),
+        ..serie.clone()
+    };
+    !generadas(&sin_pausas, ausencia.desde, ausencia.hasta).is_empty()
 }
 
 #[cfg(test)]
@@ -177,6 +189,7 @@ mod pruebas {
             &ausencia("2026-12-07", "2026-12-11"),
             &[semanal, de_ana(1), de_ivan],
             &[],
+            &Arc::default(),
             &tramos,
             &[],
             f("2026-12-09"),
@@ -216,6 +229,7 @@ mod pruebas {
                 &ausencia(desde, "2026-12-11"),
                 &[de_ana(1)],
                 &[],
+                &Arc::default(),
                 &tramos,
                 &[],
                 f(hoy),
@@ -259,6 +273,7 @@ mod pruebas {
             &ausencia("2026-12-07", "2026-12-11"),
             &[de_ana(1), terminada, unica_vieja, eliminada, de_equipo],
             &[pausa],
+            &Arc::default(),
             &[],
             &[],
             f("2026-12-01"),
@@ -267,6 +282,48 @@ mod pruebas {
         assert_eq!(lista.sin_fechas, 1);
         assert!(lista.con_fechas.is_empty());
         assert_eq!(lista.resumen(), (0, 0));
+    }
+
+    #[test]
+    fn la_ultima_puede_tocar_despues_del_fin() {
+        // Termina el sábado 15 de mayo de 2027, pero esa fecha toca el lunes 17.
+        let serie = |fin: &str| FilaSerie {
+            regla_tipo: "mensual_dia".to_string(),
+            regla_dia_mes: Some(15),
+            fecha_inicio: "2027-01-01".to_string(),
+            fecha_fin: Some(fin.to_string()),
+            si_no_habil: "siguiente".to_string(),
+            ..de_ana(1)
+        };
+        let caso = |fin: &str, pausas: &[FilaPausa]| {
+            actividades(
+                &ausencia("2027-05-17", "2027-05-21"),
+                &[serie(fin)],
+                pausas,
+                &Arc::default(),
+                &[],
+                &[],
+                f("2027-05-10"),
+            )
+        };
+        let (lista, afectadas) = caso("2027-05-15", &[]);
+        assert_eq!(afectadas, vec![1]);
+        assert_eq!(lista.con_fechas.len(), 1);
+        assert_eq!(lista.con_fechas[0].fechas, 1);
+        // Una que terminó antes de esa fecha no cuenta.
+        let (lista, afectadas) = caso("2027-05-14", &[]);
+        assert!(afectadas.is_empty());
+        assert_eq!((lista.con_fechas.len(), lista.sin_fechas), (0, 0));
+        // Con ese lunes en pausa sigue vigente, sin fechas.
+        let pausa = FilaPausa {
+            id: 5,
+            serie_id: 1,
+            desde: "2027-05-17".to_string(),
+            hasta: Some("2027-05-17".to_string()),
+        };
+        let (lista, afectadas) = caso("2027-05-15", &[pausa]);
+        assert_eq!(afectadas, vec![1]);
+        assert_eq!(lista.sin_fechas, 1);
     }
 
     #[test]
@@ -283,6 +340,7 @@ mod pruebas {
                 &ausencia("2026-12-07", "2026-12-11"),
                 &[de_ana(1)],
                 &[],
+                &Arc::default(),
                 &tramos,
                 aprobadas,
                 f(hoy),
@@ -300,6 +358,7 @@ mod pruebas {
             &ausencia("2026-12-07", "2026-12-11"),
             &[de_ana(1)],
             &[],
+            &Arc::default(),
             &tramos,
             &[],
             f("2026-12-12"),

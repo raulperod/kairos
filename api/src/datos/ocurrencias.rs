@@ -10,21 +10,22 @@ use super::{
 };
 use crate::actividades::{
     Cambio, Campo, Cargado, FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea,
-    desde_ventana,
+    desde_ventana, toca_de,
 };
 use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
-use crate::recurrencia::Estado;
+use crate::recurrencia::{Estado, Festivos, Serie};
 use crate::reloj::instante_iso;
 use chrono::NaiveDate;
+use std::sync::Arc;
 use worker::wasm_bindgen::JsValue;
 use worker::{D1Database, D1Result};
 
 /// Columnas de [`FilaOcurrencia`], con quién la completó (id y nombre). El nombre va en una
 /// subconsulta, no en un JOIN, para servir también en los `RETURNING`.
-const COLUMNAS: &str = "id, serie_id, fecha_original, estado, fecha_nueva, motivo, comentario, \
-     completada_en, version, completada_por, \
+const COLUMNAS: &str = "id, serie_id, fecha_original, estado, fecha_nueva, fecha_tocaba, motivo, \
+     comentario, completada_en, version, completada_por, \
      (SELECT nombre FROM usuarios WHERE usuarios.id = ocurrencias.completada_por) \
      AS completada_por_nombre";
 
@@ -37,7 +38,8 @@ pub struct ParaResolver {
     pub subtareas: Vec<FilaSubtarea>,
     pub ocurrencia: Option<FilaOcurrencia>,
     pub hechas: Vec<FilaHecha>,
-    /// Las demás filas con `fecha_original` desde el inicio de la ventana de arrastre: con ellas
+    /// Las demás filas con `fecha_original` desde 31 días antes de la ventana de arrastre (una
+    /// fecha puede tocar después de su original): con ellas
     /// `actividades::item_de` calcula la racha igual que "Hoy" (todo lo que la corta cae ahí).
     pub de_la_ventana: Vec<FilaOcurrencia>,
     /// Ausencias aprobadas de los responsables de la serie y de las suplentes de sus tramos.
@@ -46,6 +48,8 @@ pub struct ParaResolver {
     pub tramos: Vec<Tramo>,
     /// Nombre de cada suplente de esos tramos (id y nombre).
     pub suplentes: Vec<(i64, String)>,
+    /// La lista de festivos.
+    pub festivos: Arc<Festivos>,
 }
 
 impl ParaResolver {
@@ -68,23 +72,35 @@ impl ParaResolver {
             tramos: &self.tramos,
             suplentes: &self.suplentes,
             alcance: None,
+            festivos: &self.festivos,
         }
     }
 
-    /// Quién cubre la fecha original `fecha` de la serie, si la cubre una suplente: la misma
+    /// La serie del motor con sus pausas guardadas (sin lo que dejan en pausa las ausencias).
+    pub fn motor(&self) -> Resultado<Serie> {
+        let pausas: Vec<&FilaPausa> = self.pausas.iter().collect();
+        self.serie.serie(&pausas, &self.festivos)
+    }
+
+    /// El día en que toca `fecha_original`, la de la carga (`actividades::toca_de`).
+    pub fn toca(&self, fecha_original: NaiveDate) -> Resultado<NaiveDate> {
+        toca_de(&self.motor()?, fecha_original, self.ocurrencia.as_ref())
+    }
+
+    /// Quién cubre la fecha de la serie que `toca` ese día, si la cubre una suplente: la misma
     /// cobertura que "Hoy" y el detalle.
-    pub fn suplente(&self, fecha: NaiveDate) -> Option<i64> {
+    pub fn suplente(&self, toca: NaiveDate) -> Option<i64> {
         Cobertura::calcular(
             std::slice::from_ref(&self.serie),
             &self.ausencias,
             &self.tramos,
         )
-        .suplente(self.serie.id, fecha)
+        .suplente(self.serie.id, toca)
     }
 }
 
 /// La serie `serie_id` con lo de `fecha_original` (la misma carga que el detalle,
-/// `series::sentencias_de_la_fecha`), sus demás filas desde `desde_ventana(hoy)` y sus
+/// `series::sentencias_de_la_fecha`), sus demás filas de la ventana de arrastre y sus
 /// ausencias y tramos (`datos::ausencias::sentencias_de_series`, sin límite de fechas), en un
 /// solo lote. `None` si la serie no existe. No filtra por responsable: quien llama decide con
 /// `permisos` antes de revelar nada.
@@ -101,7 +117,8 @@ pub async fn cargar(
         bd,
         &format!(
             "SELECT {COLUMNAS} FROM ocurrencias \
-             WHERE serie_id = ?1 AND fecha_original >= ?2 AND fecha_original <> ?3"
+             WHERE serie_id = ?1 AND fecha_original >= date(?2, '-31 days') \
+               AND fecha_original <> ?3"
         ),
         &[entero(serie_id), texto(&desde), texto(&fecha)],
     )?);
@@ -138,6 +155,7 @@ pub async fn cargar(
         ausencias,
         tramos,
         suplentes,
+        festivos: carga.festivos,
     }))
 }
 
@@ -199,6 +217,7 @@ pub async fn escribir(
     let ahora = instante_iso(ahora_ms);
     let permite_insertar = entero(i64::from(cambio.permite_insertar));
     let fecha_nueva = cambio.fecha_nueva.valor().map(|f| f.to_string());
+    let fecha_tocaba = cambio.fecha_tocaba.valor().map(|f| f.to_string());
     let completada = cambio.completada.valor().is_some();
     // Completar lo ya completado (guardar el comentario) conserva cuándo y quién la completó.
     const SIGUE_COMPLETADA: &str =
@@ -235,8 +254,8 @@ pub async fn escribir(
         bd,
         &format!(
             "INSERT INTO ocurrencias (serie_id, fecha_original, estado, comentario, fecha_nueva, \
-               motivo, completada_en, completada_por, version, actualizado_en) \
-             SELECT ?1, ?2, ?3, ?5, ?7, ?9, ?11, ?12, 1, ?14 \
+               motivo, completada_en, completada_por, version, actualizado_en, fecha_tocaba) \
+             SELECT ?1, ?2, ?3, ?5, ?7, ?9, ?11, ?12, 1, ?14, ?18 \
              WHERE ((?15 = 0 AND ?16 = 1) \
                 OR EXISTS (SELECT 1 FROM ocurrencias WHERE serie_id = ?1 AND fecha_original = ?2)) \
                AND {serie_igual} \
@@ -246,6 +265,8 @@ pub async fn escribir(
                  THEN ocurrencias.comentario ELSE excluded.comentario END, \
                fecha_nueva = CASE WHEN ?8 = 1 \
                  THEN ocurrencias.fecha_nueva ELSE excluded.fecha_nueva END, \
+               fecha_tocaba = CASE WHEN ?19 = 1 \
+                 THEN ocurrencias.fecha_tocaba ELSE excluded.fecha_tocaba END, \
                motivo = CASE WHEN ?10 = 1 THEN ocurrencias.motivo ELSE excluded.motivo END, \
                completada_en = CASE WHEN ?13 = 1 OR ({SIGUE_COMPLETADA}) \
                  THEN ocurrencias.completada_en ELSE excluded.completada_en END, \
@@ -273,6 +294,8 @@ pub async fn escribir(
             entero(version),
             permite_insertar,
             texto_o_nulo(fin_leido),
+            texto_o_nulo(fecha_tocaba.as_deref()),
+            conserva(&cambio.fecha_tocaba),
         ],
     )?;
     let resultados = lote(bd, vec![auditoria, escritura]).await?;

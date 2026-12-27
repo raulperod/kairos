@@ -23,6 +23,7 @@ fn fila(titulo: &str) -> FilaSeguimiento {
         situacion: SituacionItem::Pendiente,
         a_tiempo: None,
         pospuesta: false,
+        movida_por: None,
         a_cargo: ACargo::Personas(vec![ResponsableSerie {
             id: 7,
             nombre: "Ana".to_string(),

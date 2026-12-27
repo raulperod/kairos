@@ -129,6 +129,8 @@ export interface Item {
   situacion: "pendiente" | "atrasada" | "sin_resolver" | "completada" | "omitida";
   a_tiempo: boolean | null;
   pospuesta: boolean;
+  /** Por qué toca en otro día que el de la regla; `null` si toca en su día o la pospusieron. */
+  movida_por: string | null;
   comentario: string | null;
   completada_hora: string | null;
   /** Quién la completó; `null` si no está completada. */
@@ -173,6 +175,7 @@ export const CLAVES_SERIE = [
   "arrastrar", "creado_en", "creador_id", "descripcion", "duracion_min", "equipo_id",
   "fecha_fin", "fecha_inicio", "hora", "id", "prioridad", "regla_dia_mes", "regla_dias_semana",
   "regla_intervalo", "regla_mes", "regla_posicion", "regla_tipo", "a_cargo", "titulo", "plazo_dias",
+  "si_no_habil",
 ].sort();
 
 /** Claves exactas de un `Item`. */
@@ -181,5 +184,5 @@ export const CLAVES_ITEM = [
   "cubierta_por_nombre", "cubierta_por_mi",
   "duracion_min", "fecha_efectiva", "fecha_original", "hora", "motivo", "pospuesta", "prioridad",
   "puede_editar", "puede_resolver", "a_cargo", "serie_id",
-  "situacion", "subtareas", "titulo", "version", "vence", "plazo_dias",
+  "situacion", "subtareas", "titulo", "version", "vence", "plazo_dias", "movida_por",
 ].sort();

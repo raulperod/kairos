@@ -55,7 +55,7 @@ pub fn fecha_que_toca(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> {
 }
 
 /// Como [`fecha_que_toca`], pero sin mirar las pausas.
-pub(super) fn toca_sin_pausas(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> {
+pub fn toca_sin_pausas(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> {
     if original > ultima_original(serie) || originales(serie, original, original).is_empty() {
         return None;
     }

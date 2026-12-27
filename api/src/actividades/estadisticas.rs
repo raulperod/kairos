@@ -311,7 +311,7 @@ pub fn estadisticas(
 /// alcance; `resumen` es el de toda `lista`.
 ///
 /// - A cargo de personas: el resumen entero a cada responsable que esté en el alcance.
-/// - Del equipo entero: a cada persona, el de las ocurrencias cuya fecha original cae en sus
+/// - Del equipo entero: a cada persona, el de las ocurrencias que tocan en sus
 ///   periodos en ese equipo; si no le queda ninguna, nada.
 fn de_cada_persona<'a>(
     a_cargo: &ACargo,
@@ -332,7 +332,7 @@ fn de_cada_persona<'a>(
                 let periodos = p.periodos_por_equipo.get(equipo)?;
                 let suyas: Vec<Ocurrencia> = lista
                     .iter()
-                    .filter(|o| contiene(periodos, o.fecha_original))
+                    .filter(|o| contiene(periodos, o.toca))
                     .cloned()
                     .collect();
                 (!suyas.is_empty()).then(|| (p, Resumen::de(&suyas, hoy)))

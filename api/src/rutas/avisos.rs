@@ -47,6 +47,7 @@ use crate::push::envio::{
 };
 use crate::push::mensajes::{self, Notificacion};
 use crate::push::vapid;
+use crate::recurrencia::Serie;
 use crate::reloj;
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 use serde_json::{Value, json};
@@ -1364,7 +1365,7 @@ struct EnvioPush<'a> {
 
 /// "Diaria", "Semanal"… de la serie; `None` (y a la bitácora) si su regla no se puede leer.
 fn repeticion_de(fila: &FilaSerie) -> Option<&'static str> {
-    match fila.serie(&[]) {
+    match Serie::try_from(fila) {
         Ok(serie) => Some(repeticion(&serie.regla)),
         Err(error) => {
             console_error!("avisos: se omitió la serie {}: {error:?}", fila.id);

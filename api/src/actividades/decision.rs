@@ -2,7 +2,7 @@
 //! en su fila (`cambio`).
 
 use super::cuerpo_ocurrencia::{Accion, PedidoOcurrencia};
-use super::filas::FilaOcurrencia;
+use super::filas::{FilaOcurrencia, toca_de};
 use crate::entrada::validacion;
 use crate::error::{ErrorApi, Resultado};
 use crate::recurrencia::{Estado, Serie, fecha_que_toca};
@@ -43,6 +43,8 @@ pub struct Cambio<'a> {
     pub estado: Option<&'static str>,
     pub comentario: Campo<&'a str>,
     pub fecha_nueva: Campo<NaiveDate>,
+    /// La fecha que toca al completar u omitir: desde ahí ya no se recalcula.
+    pub fecha_tocaba: Campo<NaiveDate>,
     pub motivo: Campo<&'a str>,
     /// Poner: llena `completada_en` y `completada_por`; Borrar: los deja en NULL.
     pub completada: Campo<()>,
@@ -57,7 +59,7 @@ pub struct Cambio<'a> {
 /// antes de mirar el estado: otro dispositivo cambió la fila); la acción debe valer desde el
 /// estado actual (si no, 422 en `accion`); y al posponer, la fecha nueva debe ir de hoy a
 /// [`DIAS_MAXIMOS_POSPONER`] días después, ser distinta de la fecha efectiva actual y, en una
-/// pospuesta, de su fecha original (eso es reabrir) (si no, 422 en `fecha_nueva`). Completar por adelantado se permite. Un estado o una `fecha_nueva`
+/// pospuesta, del día en que toca (eso es reabrir) (si no, 422 en `fecha_nueva`). Completar por adelantado se permite. Un estado o una `fecha_nueva`
 /// guardados que no se pueden leer son `Interno`.
 pub fn decidir(
     pedido: &PedidoOcurrencia,
@@ -84,10 +86,11 @@ pub fn decidir(
             error("Reabre la actividad antes de posponerla")
         }
         (Accion::Posponer { fecha_nueva, .. }, _) => {
-            let efectiva = fecha_efectiva(existente, fecha_original)?;
+            let toca = toca_de(serie, fecha_original, existente)?;
+            let efectiva = fecha_efectiva(existente, toca)?;
             validar_fecha_nueva(*fecha_nueva, efectiva, hoy)?;
-            // Una pospuesta vuelve a su fecha original con "reabrir", no con otro posponer.
-            if efectiva != fecha_original && *fecha_nueva == fecha_original {
+            // Una pospuesta vuelve al día en que toca con "reabrir", no con otro posponer.
+            if efectiva != toca && *fecha_nueva == toca {
                 return Err(validacion(
                     "Para volver a su fecha original, deshaz el posponer",
                     "fecha_nueva",
@@ -131,13 +134,10 @@ fn fecha_y_version(
     Ok(())
 }
 
-/// `fecha_nueva` de la fila si la tiene; si no, `fecha_original`.
-fn fecha_efectiva(
-    existente: Option<&FilaOcurrencia>,
-    fecha_original: NaiveDate,
-) -> Resultado<NaiveDate> {
+/// `fecha_nueva` de la fila si la tiene; si no, el día en que `toca`.
+fn fecha_efectiva(existente: Option<&FilaOcurrencia>, toca: NaiveDate) -> Resultado<NaiveDate> {
     match existente.and_then(|o| o.fecha_nueva.as_deref().map(|t| (o, t))) {
-        None => Ok(fecha_original),
+        None => Ok(toca),
         Some((fila, texto)) => {
             super::cuerpo::fecha_estricta(texto).ok_or_else(|| corrupta(fila, "fecha_nueva"))
         }
@@ -197,7 +197,14 @@ impl Campo<String> {
 /// Al completar, un comentario ausente conserva el de la fila (una nota dejada antes con
 /// `comentar` no se pierde al marcar) y uno vacío lo borra. Al comentar, ausente o vacío lo
 /// borra.
-pub fn cambio<'a>(pedido: &'a PedidoOcurrencia, existente: Option<&FilaOcurrencia>) -> Cambio<'a> {
+///
+/// Completar u omitir guarda en `fecha_tocaba` el día en que `toca` (sin mirar las pausas):
+/// desde ahí ya no se recalcula. Reabrir la borra.
+pub fn cambio<'a>(
+    pedido: &'a PedidoOcurrencia,
+    existente: Option<&FilaOcurrencia>,
+    toca: NaiveDate,
+) -> Cambio<'a> {
     let estado = existente.and_then(|o| Estado::desde_texto(&o.estado));
     let comentario = pedido.comentario.como_str();
     // Lo que no cambia ninguna acción por omisión.
@@ -205,6 +212,7 @@ pub fn cambio<'a>(pedido: &'a PedidoOcurrencia, existente: Option<&FilaOcurrenci
         estado: None,
         comentario: Campo::Conservar,
         fecha_nueva: Campo::Conservar,
+        fecha_tocaba: Campo::Conservar,
         motivo: Campo::Conservar,
         completada: Campo::Conservar,
         permite_insertar: true,
@@ -215,6 +223,11 @@ pub fn cambio<'a>(pedido: &'a PedidoOcurrencia, existente: Option<&FilaOcurrenci
             estado: Some(Estado::Completada.como_texto()),
             comentario,
             completada: Campo::Poner(()),
+            fecha_tocaba: if estado == Some(Estado::Completada) {
+                Campo::Conservar
+            } else {
+                Campo::Poner(toca)
+            },
             accion_auditoria: if estado == Some(Estado::Completada) {
                 "ocurrencia.comentar"
             } else {
@@ -227,6 +240,7 @@ pub fn cambio<'a>(pedido: &'a PedidoOcurrencia, existente: Option<&FilaOcurrenci
             estado: Some(Estado::Pendiente.como_texto()),
             comentario: Campo::Conservar,
             fecha_nueva: Campo::Borrar,
+            fecha_tocaba: Campo::Borrar,
             motivo: Campo::Borrar,
             completada: Campo::Borrar,
             permite_insertar: false,
@@ -248,6 +262,7 @@ pub fn cambio<'a>(pedido: &'a PedidoOcurrencia, existente: Option<&FilaOcurrenci
                 } else {
                     Campo::Conservar
                 },
+                fecha_tocaba: Campo::Borrar,
                 completada: Campo::Borrar,
                 permite_insertar: false,
                 accion_auditoria: "ocurrencia.reabrir",
@@ -269,6 +284,7 @@ pub fn cambio<'a>(pedido: &'a PedidoOcurrencia, existente: Option<&FilaOcurrenci
         },
         (Accion::Omitir { motivo }, _) => Cambio {
             estado: Some(Estado::Omitida.como_texto()),
+            fecha_tocaba: Campo::Poner(toca),
             motivo: Campo::Poner(motivo),
             accion_auditoria: "ocurrencia.omitir",
             ..base

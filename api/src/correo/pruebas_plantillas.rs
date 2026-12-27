@@ -766,6 +766,7 @@ fn item_con_secretos(serie_id: i64, fecha: &str, situacion: SituacionItem) -> It
         situacion,
         a_tiempo: None,
         pospuesta: false,
+        movida_por: None,
         comentario: Some("COMENTARIO-PRIVADO".to_string()),
         completada_hora: None,
         completada_por: None,
@@ -892,10 +893,7 @@ fn enlaces_absolutos_con_la_base() {
             c.html
                 .contains("href=\"https://kairos.example.com/cuenta#avisos\"")
         );
-        assert!(
-            c.texto
-                .contains("https://kairos.example.com/cuenta#avisos")
-        );
+        assert!(c.texto.contains("https://kairos.example.com/cuenta#avisos"));
     }
     assert!(
         correos[0]

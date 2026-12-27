@@ -56,6 +56,10 @@ Para las pruebas que necesitan una sesión. Cada prueba siembra sus propios usua
 - `sembrarUsuario({ correo?, nombre?, rol?, equipoId?, debeCambiarContrasena?, activo?, hash? })
   → { id, correo }`: por omisión, miembro activo sin equipo con `CONTRASENA_PRUEBA`.
 - `sembrarUsuarios([opciones, ...]) → [{ id, correo }, ...]`: varios con una sola llamada a `sql`.
+- `sembrarSerie({ titulo, usuarioId, reglaTipo, fechaInicio, siNoHabil?, ... }) → id`: directamente en
+  la base (`siNoHabil`, por omisión `igual`).
+- `sembrarFestivo(fecha, nombre, agregadoEl?)` y `quitarFestivo(fecha)`: la base es la misma para
+  todos los archivos, así que quita al terminar los que agregues.
 - `pedir(metodo, ruta, { correo?, cookie?, cuerpo?, ahora?, origen? }) → Response`: pone
   `X-Dev-Correo`, `Cookie`, `X-Dev-Ahora`, el cuerpo como JSON y `Origin: ORIGEN` en los
   métodos que modifican (`origen: null` lo omite; otro texto lo reemplaza).

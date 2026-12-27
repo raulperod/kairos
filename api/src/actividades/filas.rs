@@ -6,12 +6,16 @@ use super::cuerpo::fecha_estricta;
 use super::vista::CategoriaItem;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::DatosSerie;
-use crate::recurrencia::{CamposRegla, Estado, Pausa, Registro, Regla, Serie};
+use crate::recurrencia::{
+    CamposRegla, Estado, Festivos, Pausa, Registro, Regla, Serie, SiNoHabil, la_que_toca,
+    toca_sin_pausas,
+};
 use crate::reloj;
 use chrono::NaiveDate;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Fila de `series` (booleanos como 0/1). Quién está a cargo no viene en la fila: lo llena
 /// [`llenar_a_cargo`] con las filas de `responsables_serie` (o el equipo de la serie).
@@ -59,6 +63,8 @@ pub struct FilaSerie {
     pub para_equipo: i64,
     /// Días naturales para terminar cada ocurrencia (1–31, cuenta el de inicio).
     pub plazo_dias: i64,
+    /// Qué pasa con una fecha que cae en día no hábil ([`SiNoHabil`]).
+    pub si_no_habil: String,
     /// Personas o equipo a cargo; no viene de la fila: lo llena [`llenar_a_cargo`] al cargar.
     /// `None` si no se cargó o los datos no alcanzan (ver [`FilaSerie::a_cargo`]).
     #[serde(skip)]
@@ -156,6 +162,9 @@ pub struct FilaOcurrencia {
     pub fecha_original: String,
     pub estado: String,
     pub fecha_nueva: Option<String>,
+    /// La fecha que tocaba al completarla u omitirla; `None`, la original.
+    #[serde(default)]
+    pub fecha_tocaba: Option<String>,
     /// `None` mientras las consultas no lo carguen.
     #[serde(default)]
     pub motivo: Option<String>,
@@ -191,6 +200,7 @@ impl FilaSerie {
             "fecha_fin": self.fecha_fin,
             "arrastrar": self.arrastrar == 1,
             "plazo_dias": self.plazo_dias,
+            "si_no_habil": self.si_no_habil,
             "creador_id": self.creador_id,
             "a_cargo": self.a_cargo()?.json(),
             "equipo_id": self.equipo_id,
@@ -292,8 +302,8 @@ impl FilaSerie {
         })
     }
 
-    /// La serie del motor con sus pausas.
-    pub fn serie(&self, pausas: &[&FilaPausa]) -> Resultado<Serie> {
+    /// La serie del motor con sus pausas y la lista de festivos.
+    pub fn serie(&self, pausas: &[&FilaPausa], festivos: &Arc<Festivos>) -> Resultado<Serie> {
         let sin_pausas = Serie::try_from(self)?;
         let pausas = pausas
             .iter()
@@ -309,13 +319,14 @@ impl FilaSerie {
         .map_err(|e| ErrorApi::Interno(format!("pausas de la serie {}: {e:?}", self.id)))?
         .con_plazo(sin_pausas.plazo_dias)
         .map_err(|e| ErrorApi::Interno(format!("plazo de la serie {}: {e:?}", self.id)))
+        .map(|serie| serie.con_habiles(sin_pausas.si_no_habil, Arc::clone(festivos)))
     }
 }
 
 impl TryFrom<&FilaSerie> for Serie {
     type Error = ErrorApi;
 
-    /// La serie del motor, sin pausas.
+    /// La serie del motor, sin pausas ni festivos.
     fn try_from(fila: &FilaSerie) -> Resultado<Serie> {
         let corrupta = |que: &str| ErrorApi::Interno(format!("serie {}: {que}", fila.id));
         let regla = Regla::desde_campos(&CamposRegla {
@@ -339,10 +350,13 @@ impl TryFrom<&FilaSerie> for Serie {
             _ => return Err(corrupta("arrastrar")),
         };
         let plazo = u32::try_from(fila.plazo_dias).map_err(|_| corrupta("plazo_dias"))?;
-        Serie::nueva(regla, inicio, fin, Vec::new(), arrastrar)
+        let si_no_habil =
+            SiNoHabil::desde_texto(&fila.si_no_habil).ok_or_else(|| corrupta("si_no_habil"))?;
+        Ok(Serie::nueva(regla, inicio, fin, Vec::new(), arrastrar)
             .map_err(|e| corrupta(&format!("fechas ({e:?})")))?
             .con_plazo(plazo)
-            .map_err(|_| corrupta("plazo_dias"))
+            .map_err(|_| corrupta("plazo_dias"))?
+            .con_habiles(si_no_habil, Arc::default()))
     }
 }
 
@@ -365,6 +379,24 @@ impl TryFrom<&FilaPausa> for Pausa {
 impl FilaOcurrencia {
     /// El registro del motor; `completada_el` es la fecha local (en `zona`) de `completada_en`.
     pub fn registro(&self, zona: &str) -> Resultado<Registro> {
+        Ok(Registro {
+            completada_el: self
+                .completada_en
+                .as_deref()
+                .map(|t| reloj::fecha_local(t, zona))
+                .transpose()?,
+            ..self.sin_cierre()?
+        })
+    }
+
+    /// El día en que toca en `serie`, sin mirar las pausas ([`la_que_toca`]): el que decide quién
+    /// la cubre y si es de quien pertenece al equipo.
+    pub fn toca(&self, serie: &Serie) -> Resultado<NaiveDate> {
+        Ok(la_que_toca(serie, &self.sin_cierre()?))
+    }
+
+    /// El registro sin `completada_el`, que es lo único que necesita la zona.
+    fn sin_cierre(&self) -> Resultado<Registro> {
         let corrupta = |que: &str| {
             ErrorApi::Interno(format!(
                 "ocurrencia {} de la serie {}: {que}",
@@ -380,13 +412,26 @@ impl FilaOcurrencia {
                 .as_deref()
                 .map(|t| fecha_de_bd(t).ok_or_else(|| corrupta("fecha_nueva")))
                 .transpose()?,
-            completada_el: self
-                .completada_en
+            completada_el: None,
+            tocaba: self
+                .fecha_tocaba
                 .as_deref()
-                .map(|t| reloj::fecha_local(t, zona))
+                .map(|t| fecha_de_bd(t).ok_or_else(|| corrupta("fecha_tocaba")))
                 .transpose()?,
-            tocaba: None,
         })
+    }
+}
+
+/// El día en que toca `fecha_original` en `serie`, con su fila si la tiene ([`FilaOcurrencia::toca`]).
+/// No mira las pausas; la original, si la serie no la genera.
+pub fn toca_de(
+    serie: &Serie,
+    fecha_original: NaiveDate,
+    existente: Option<&FilaOcurrencia>,
+) -> Resultado<NaiveDate> {
+    match existente {
+        Some(fila) => fila.toca(serie),
+        None => Ok(toca_sin_pausas(serie, fecha_original).unwrap_or(fecha_original)),
     }
 }
 
@@ -449,7 +494,10 @@ mod pruebas {
             ..fila(1)
         };
         assert_eq!(Serie::try_from(&diaria_de_3).unwrap().plazo_dias, 3);
-        assert_eq!(diaria_de_3.serie(&[]).unwrap().plazo_dias, 3);
+        assert_eq!(
+            diaria_de_3.serie(&[], &Arc::default()).unwrap().plazo_dias,
+            3
+        );
         assert_eq!(diaria_de_3.json().unwrap()["plazo_dias"], 3);
     }
 
@@ -461,7 +509,10 @@ mod pruebas {
                 ..fila(1)
             };
             assert!(es_interno(Serie::try_from(&mala)), "plazo {plazo}");
-            assert!(es_interno(mala.serie(&[])), "plazo {plazo}");
+            assert!(
+                es_interno(mala.serie(&[], &Arc::default())),
+                "plazo {plazo}"
+            );
         }
     }
 

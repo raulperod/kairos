@@ -57,7 +57,7 @@ pub use estadisticas::{
 };
 pub use filas::{
     FilaHecha, FilaOcurrencia, FilaPausa, FilaPertenencia, FilaResponsable, FilaSerie,
-    FilaSubtarea, llenar_a_cargo,
+    FilaSubtarea, llenar_a_cargo, toca_de,
 };
 pub use filtros::{
     DIAS_MAXIMOS_SEGUIMIENTO, FiltroCategoria, FiltroEstado, Filtros, TEXTO_BUSQUEDA_MAXIMO,
@@ -100,6 +100,8 @@ mod pruebas_detalle;
 mod pruebas_edicion;
 #[cfg(test)]
 mod pruebas_estadisticas;
+#[cfg(test)]
+mod pruebas_festivos;
 #[cfg(test)]
 mod pruebas_libro;
 #[cfg(test)]

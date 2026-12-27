@@ -5,11 +5,12 @@
 
 use super::cuerpo_ocurrencia::{Accion, PedidoOcurrencia};
 use super::decision::*;
-use super::filas::FilaOcurrencia;
+use super::filas::{FilaOcurrencia, FilaSerie};
 use super::pruebas_vista::{completada, f, hoy, lunes, ocurrencia};
 use crate::error::{ErrorApi, Resultado};
 use crate::recurrencia::{Pausa, Serie};
 use chrono::Days;
+use std::sync::Arc;
 
 const FECHA: &str = "2026-11-16";
 
@@ -26,7 +27,7 @@ fn con_version(accion: Accion, version: i64) -> PedidoOcurrencia {
 }
 
 fn semanal() -> Serie {
-    lunes(5).serie(&[]).unwrap()
+    lunes(5).serie(&[], &Arc::default()).unwrap()
 }
 
 fn posponer(fecha: &str) -> Accion {
@@ -76,6 +77,14 @@ fn decide(accion: Accion, existente: Option<&FilaOcurrencia>) -> Resultado<()> {
         existente,
         hoy(),
     )
+}
+
+/// `cambio` de una ocurrencia que toca en su fecha original.
+fn cambio_en_su_dia<'a>(
+    pedido: &'a PedidoOcurrencia,
+    existente: Option<&FilaOcurrencia>,
+) -> Cambio<'a> {
+    cambio(pedido, existente, f(FECHA))
 }
 
 fn validacion(mensaje: &str, campo: &str) -> ErrorApi {
@@ -272,15 +281,16 @@ fn completar_pone_completada_y_si_ya_lo_estaba_solo_el_comentario() {
         estado: Some("completada"),
         comentario: Campo::Poner("Listo"),
         fecha_nueva: Campo::Conservar,
+        fecha_tocaba: Campo::Poner(f(FECHA)),
         motivo: Campo::Conservar,
         completada: Campo::Poner(()),
         permite_insertar: true,
         accion_auditoria: "ocurrencia.completar",
     };
-    assert_eq!(cambio(&completar, None), esperado);
-    assert_eq!(cambio(&completar, Some(&pendiente())), esperado);
+    assert_eq!(cambio_en_su_dia(&completar, None), esperado);
+    assert_eq!(cambio_en_su_dia(&completar, Some(&pendiente())), esperado);
     // Una pospuesta conserva su fecha nueva y su motivo.
-    assert_eq!(cambio(&completar, Some(&pospuesta())), esperado);
+    assert_eq!(cambio_en_su_dia(&completar, Some(&pospuesta())), esperado);
     // Sin comentario (ausente o `null`), conserva el de la fila: una nota dejada antes con
     // `comentar` no se pierde al marcar. Al insertar, `Conservar` deja `NULL`.
     let sin_comentario = PedidoOcurrencia {
@@ -289,7 +299,7 @@ fn completar_pone_completada_y_si_ya_lo_estaba_solo_el_comentario() {
     };
     for fila in [None, Some(pendiente()), Some(pospuesta()), Some(hecha())] {
         assert_eq!(
-            cambio(&sin_comentario, fila.as_ref()).comentario,
+            cambio_en_su_dia(&sin_comentario, fila.as_ref()).comentario,
             Campo::Conservar,
             "{fila:?}"
         );
@@ -301,7 +311,7 @@ fn completar_pone_completada_y_si_ya_lo_estaba_solo_el_comentario() {
     };
     for fila in [None, Some(pendiente()), Some(hecha())] {
         assert_eq!(
-            cambio(&vacio, fila.as_ref()).comentario,
+            cambio_en_su_dia(&vacio, fila.as_ref()).comentario,
             Campo::Borrar,
             "{fila:?}"
         );
@@ -313,11 +323,12 @@ fn completar_lo_ya_completado_es_comentar() {
     // La interfaz guarda el comentario reenviando `completar`: se audita como comentario y
     // la escritura conserva cuándo y quién la completó (`datos::ocurrencias::escribir`).
     assert_eq!(
-        cambio(&pedido(Accion::Completar), Some(&hecha())),
+        cambio_en_su_dia(&pedido(Accion::Completar), Some(&hecha())),
         Cambio {
             estado: Some("completada"),
             comentario: Campo::Poner("Listo"),
             fecha_nueva: Campo::Conservar,
+            fecha_tocaba: Campo::Conservar,
             motivo: Campo::Conservar,
             completada: Campo::Poner(()),
             permite_insertar: true,
@@ -358,15 +369,16 @@ fn reabrir_completada_u_omitida_vuelve_a_pendiente_borra_lo_suyo_y_conserva_el_c
         estado: Some("pendiente"),
         comentario: Campo::Conservar,
         fecha_nueva: Campo::Conservar,
+        fecha_tocaba: Campo::Borrar,
         motivo: Campo::Conservar,
         completada: Campo::Borrar,
         permite_insertar: false,
         accion_auditoria: "ocurrencia.reabrir",
     };
-    assert_eq!(cambio(&reabrir, Some(&hecha())), base);
+    assert_eq!(cambio_en_su_dia(&reabrir, Some(&hecha())), base);
     // Al venir de omitida también borra el motivo.
     assert_eq!(
-        cambio(&reabrir, Some(&omitida())),
+        cambio_en_su_dia(&reabrir, Some(&omitida())),
         Cambio {
             motivo: Campo::Borrar,
             ..base
@@ -382,11 +394,12 @@ fn reabrir_omitida_que_estaba_pospuesta_vuelve_a_pospuesta_con_su_motivo() {
         ..omitida()
     };
     assert_eq!(
-        cambio(&pedido(Accion::Reabrir), Some(&omitida_pospuesta)),
+        cambio_en_su_dia(&pedido(Accion::Reabrir), Some(&omitida_pospuesta)),
         Cambio {
             estado: Some("pospuesta"),
             comentario: Campo::Conservar,
             fecha_nueva: Campo::Conservar,
+            fecha_tocaba: Campo::Borrar,
             motivo: Campo::Conservar,
             completada: Campo::Borrar,
             permite_insertar: false,
@@ -404,11 +417,12 @@ fn reabrir_completada_que_estaba_pospuesta_vuelve_a_pospuesta() {
     };
     assert_eq!(decide(Accion::Reabrir, Some(&hecha_pospuesta)), Ok(()));
     assert_eq!(
-        cambio(&pedido(Accion::Reabrir), Some(&hecha_pospuesta)),
+        cambio_en_su_dia(&pedido(Accion::Reabrir), Some(&hecha_pospuesta)),
         Cambio {
             estado: Some("pospuesta"),
             comentario: Campo::Conservar,
             fecha_nueva: Campo::Conservar,
+            fecha_tocaba: Campo::Borrar,
             motivo: Campo::Conservar,
             completada: Campo::Borrar,
             permite_insertar: false,
@@ -420,11 +434,12 @@ fn reabrir_completada_que_estaba_pospuesta_vuelve_a_pospuesta() {
 #[test]
 fn reabrir_pospuesta_borra_fecha_nueva_y_motivo_y_conserva_el_comentario() {
     assert_eq!(
-        cambio(&pedido(Accion::Reabrir), Some(&pospuesta())),
+        cambio_en_su_dia(&pedido(Accion::Reabrir), Some(&pospuesta())),
         Cambio {
             estado: Some("pendiente"),
             comentario: Campo::Conservar,
             fecha_nueva: Campo::Borrar,
+            fecha_tocaba: Campo::Borrar,
             motivo: Campo::Borrar,
             completada: Campo::Borrar,
             permite_insertar: false,
@@ -460,13 +475,14 @@ fn posponer_pone_pospuesta_fecha_nueva_y_motivo_e_inserta() {
         estado: Some("pospuesta"),
         comentario: Campo::Conservar,
         fecha_nueva: Campo::Poner(f("2026-11-20")),
+        fecha_tocaba: Campo::Conservar,
         motivo: Campo::Poner("Sin acceso"),
         completada: Campo::Conservar,
         permite_insertar: true,
         accion_auditoria: "ocurrencia.posponer",
     };
-    assert_eq!(cambio(&pedido, None), esperado);
-    assert_eq!(cambio(&pedido, Some(&pendiente())), esperado);
+    assert_eq!(cambio_en_su_dia(&pedido, None), esperado);
+    assert_eq!(cambio_en_su_dia(&pedido, Some(&pendiente())), esperado);
 }
 
 #[test]
@@ -555,7 +571,7 @@ fn posponer_otra_vez_conserva_la_fecha_original() {
     let fila = pospuesta();
     assert_eq!(decide(posponer("2026-11-20"), Some(&fila)), Ok(()));
     let pedido = con_version(posponer("2026-11-20"), fila.version);
-    let escrito = cambio(&pedido, Some(&fila));
+    let escrito = cambio_en_su_dia(&pedido, Some(&fila));
     assert_eq!(escrito.estado, Some("pospuesta"));
     assert_eq!(escrito.fecha_nueva, Campo::Poner(f("2026-11-20")));
     assert_eq!(escrito.motivo, Campo::Poner("Sin acceso"));
@@ -590,11 +606,12 @@ fn omitir_vale_sin_fila_pendiente_y_pospuesta() {
 #[test]
 fn omitir_pone_omitida_y_motivo_e_inserta() {
     assert_eq!(
-        cambio(&pedido(omitir()), None),
+        cambio_en_su_dia(&pedido(omitir()), None),
         Cambio {
             estado: Some("omitida"),
             comentario: Campo::Conservar,
             fecha_nueva: Campo::Conservar,
+            fecha_tocaba: Campo::Poner(f(FECHA)),
             motivo: Campo::Poner("Feriado"),
             completada: Campo::Conservar,
             permite_insertar: true,
@@ -607,7 +624,7 @@ fn omitir_pone_omitida_y_motivo_e_inserta() {
 fn omitir_una_pospuesta_conserva_fecha_nueva() {
     let fila = pospuesta();
     let pedido = con_version(omitir(), fila.version);
-    let escrito = cambio(&pedido, Some(&fila));
+    let escrito = cambio_en_su_dia(&pedido, Some(&fila));
     assert_eq!(escrito.estado, Some("omitida"));
     assert_eq!(escrito.fecha_nueva, Campo::Conservar);
     assert_eq!(escrito.motivo, Campo::Poner("Feriado"));
@@ -647,6 +664,7 @@ fn comentar_conserva_el_estado_y_pone_el_comentario() {
         estado: None,
         comentario: Campo::Poner("Listo"),
         fecha_nueva: Campo::Conservar,
+        fecha_tocaba: Campo::Conservar,
         motivo: Campo::Conservar,
         completada: Campo::Conservar,
         permite_insertar: true,
@@ -654,7 +672,7 @@ fn comentar_conserva_el_estado_y_pone_el_comentario() {
     };
     for fila in [pendiente(), pospuesta(), hecha(), omitida()] {
         assert_eq!(
-            cambio(&pedido(Accion::Comentar), Some(&fila)),
+            cambio_en_su_dia(&pedido(Accion::Comentar), Some(&fila)),
             esperado,
             "{}",
             fila.estado
@@ -666,7 +684,7 @@ fn comentar_conserva_el_estado_y_pone_el_comentario() {
 fn comentar_sin_fila_inserta_pendiente() {
     // `estado: None` al insertar es `pendiente`.
     let comentar = pedido(Accion::Comentar);
-    let escrito = cambio(&comentar, None);
+    let escrito = cambio_en_su_dia(&comentar, None);
     assert_eq!(escrito.estado, None);
     assert!(escrito.permite_insertar);
     assert_eq!(escrito.comentario, Campo::Poner("Listo"));
@@ -678,13 +696,19 @@ fn comentar_vacio_borra_el_comentario() {
         comentario: Campo::Borrar,
         ..pedido(Accion::Comentar)
     };
-    assert_eq!(cambio(&vacio, Some(&hecha())).comentario, Campo::Borrar);
+    assert_eq!(
+        cambio_en_su_dia(&vacio, Some(&hecha())).comentario,
+        Campo::Borrar
+    );
     // Comentar sin comentario también lo borra (como hasta ahora).
     let ausente = PedidoOcurrencia {
         comentario: Campo::Conservar,
         ..pedido(Accion::Comentar)
     };
-    assert_eq!(cambio(&ausente, Some(&hecha())).comentario, Campo::Borrar);
+    assert_eq!(
+        cambio_en_su_dia(&ausente, Some(&hecha())).comentario,
+        Campo::Borrar
+    );
 }
 
 // --- Campo: lo que se escribe en SQL ---
@@ -725,4 +749,100 @@ fn subtarea_exige_fecha_generada_o_con_fila_y_la_version() {
     // Una fila de una fecha que la regla no genera también vale.
     let fuera = ocurrencia(5, "2026-11-10", "pendiente");
     assert_eq!(marcar(fuera.version, "2026-11-10", Some(&fuera)), Ok(()));
+}
+
+// --- La fecha que tocaba ---
+
+/// Del 15 de cada mes, con `siguiente`: la del sábado 15 de mayo de 2027 toca el lunes 17.
+fn del_15() -> Serie {
+    FilaSerie {
+        regla_tipo: "mensual_dia".to_string(),
+        regla_dia_mes: Some(15),
+        fecha_inicio: "2027-01-01".to_string(),
+        si_no_habil: "siguiente".to_string(),
+        ..lunes(5)
+    }
+    .serie(&[], &Arc::default())
+    .unwrap()
+}
+
+#[test]
+fn completar_y_omitir_guardan_la_fecha_que_tocaba() {
+    for accion in [Accion::Completar, omitir()] {
+        for fila in [None, Some(pendiente()), Some(pospuesta())] {
+            assert_eq!(
+                cambio(&pedido(accion.clone()), fila.as_ref(), f("2026-11-17")).fecha_tocaba,
+                Campo::Poner(f("2026-11-17")),
+                "{accion:?} {fila:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn completar_lo_ya_completado_conserva_la_fecha_que_tocaba() {
+    assert_eq!(
+        cambio(&pedido(Accion::Completar), Some(&hecha()), f("2026-11-17")).fecha_tocaba,
+        Campo::Conservar
+    );
+}
+
+#[test]
+fn reabrir_borra_la_fecha_que_tocaba() {
+    for fila in [hecha(), omitida(), pospuesta()] {
+        assert_eq!(
+            cambio(&pedido(Accion::Reabrir), Some(&fila), f("2026-11-17")).fecha_tocaba,
+            Campo::Borrar,
+            "{}",
+            fila.estado
+        );
+    }
+}
+
+#[test]
+fn posponer_y_comentar_conservan_la_fecha_que_tocaba() {
+    for accion in [posponer("2026-11-20"), Accion::Comentar] {
+        for fila in [None, Some(pendiente()), Some(pospuesta())] {
+            assert_eq!(
+                cambio(&pedido(accion.clone()), fila.as_ref(), f("2026-11-17")).fecha_tocaba,
+                Campo::Conservar,
+                "{accion:?} {fila:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn posponer_una_movida_se_compara_con_la_que_toca() {
+    let decide = |a: &str, fila: Option<&FilaOcurrencia>| {
+        decidir(
+            &con_version(posponer(a), fila.map_or(0, |o| o.version)),
+            &del_15(),
+            f("2027-05-15"),
+            fila,
+            f("2027-05-10"),
+        )
+    };
+    let misma = validacion(
+        "La nueva fecha debe ser distinta de la fecha actual de la actividad",
+        "fecha_nueva",
+    );
+    assert_eq!(decide("2027-05-17", None), Err(misma.clone()));
+    let con_nota = ocurrencia(5, "2027-05-15", "pendiente");
+    assert_eq!(decide("2027-05-17", Some(&con_nota)), Err(misma));
+    // Hacerla el sábado es una decisión de la persona: gana.
+    assert_eq!(decide("2027-05-15", None), Ok(()));
+    let pospuesta = FilaOcurrencia {
+        fecha_nueva: Some("2027-05-20".to_string()),
+        ..ocurrencia(5, "2027-05-15", "pospuesta")
+    };
+    assert_eq!(decide("2027-05-15", Some(&pospuesta)), Ok(()));
+    // Volver al día en que toca es deshacer el posponer.
+    assert_eq!(
+        decide("2027-05-17", Some(&pospuesta)),
+        Err(validacion(
+            "Para volver a su fecha original, deshaz el posponer",
+            "fecha_nueva",
+        ))
+    );
 }

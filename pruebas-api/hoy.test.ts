@@ -210,7 +210,7 @@ describe("PUT /api/series/:id/ocurrencias/:fecha", () => {
       serie_id: s.id, titulo: "Ciclo", hora: null, duracion_min: null, prioridad: "media",
       fecha_original: "2026-11-10", fecha_efectiva: "2026-11-10", vence: "2026-11-10", plazo_dias: 1,
       situacion: "completada",
-      a_tiempo: true, pospuesta: false, comentario: "Evidencia", completada_hora: "12:00", version: 1,
+      a_tiempo: true, pospuesta: false, movida_por: null, comentario: "Evidencia", completada_hora: "12:00", version: 1,
       completada_por: { id: p.id, nombre: "Persona de prueba" },
       // El mismo `Item` completo que en GET /api/hoy.
       a_cargo: aCargoDe([p.id, "Persona de prueba"]), asignada: false, creador_nombre: null,

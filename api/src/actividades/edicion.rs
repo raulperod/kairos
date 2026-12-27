@@ -18,6 +18,7 @@ use crate::error::{ErrorApi, Resultado};
 use crate::recurrencia::{Pausa, Regla, Serie, cortar};
 use chrono::NaiveDate;
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
 
 const CAMPOS_EDICION: [&str; 6] = [
     "titulo",
@@ -166,7 +167,10 @@ pub fn edicion_serie(cuerpo: &Value) -> Resultado<EdicionSerie> {
 /// El plazo editado debe caber en la regla guardada de `fila` ([`Serie::con_plazo`]); si no,
 /// 422 en `plazo_dias`.
 pub fn plazo_editado(fila: &FilaSerie, pausas: &[&FilaPausa], plazo_dias: u32) -> Resultado<u32> {
-    Ok(fila.serie(pausas)?.con_plazo(plazo_dias)?.plazo_dias)
+    Ok(fila
+        .serie(pausas, &Arc::default())?
+        .con_plazo(plazo_dias)?
+        .plazo_dias)
 }
 
 /// Lista `[{id?, titulo}]`; más de 20, un elemento inválido o un `id` repetido es 422.
@@ -324,7 +328,7 @@ pub fn planear_corte(
     if solo_el_mismo_responsable {
         return Err(validacion(MENSAJE_SIN_CAMBIOS_CORTE, "desde"));
     }
-    let actual = fila.serie(pausas)?;
+    let actual = fila.serie(pausas, &Arc::default())?;
     let desde = pedido.desde;
     if desde < actual.fecha_inicio {
         return Err(validacion(

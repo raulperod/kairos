@@ -7,6 +7,7 @@
 //! alcance, del detalle o para resolver una fecha) y [`leer`] las convierte.
 
 use super::auditoria::{self, Registro};
+use super::festivos;
 use super::series::{COLUMNAS_VISTAS, DESDE_VISTAS};
 use super::{
     entero, entero_o_nulo, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo,
@@ -19,7 +20,9 @@ use crate::ausencias::filas::{
 use crate::ausencias::reglas::Candidata;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{Actor, Persona, Rol};
+use crate::recurrencia::Festivos;
 use chrono::NaiveDate;
+use std::sync::Arc;
 use worker::wasm_bindgen::JsValue;
 use worker::{D1Database, D1PreparedStatement, D1Result};
 
@@ -33,7 +36,7 @@ const COLUMNAS_TRAMO: &str =
     "su.id, su.ausencia_id, su.serie_id, su.suplente_id, su.desde, su.hasta";
 
 /// Tramos (alias `su`) de una ausencia aprobada (alias `t`); siguen más condiciones con `AND`.
-const TRAMOS_APROBADOS: &str =
+pub(super) const TRAMOS_APROBADOS: &str =
     "FROM suplencias su JOIN ausencias t ON t.id = su.ausencia_id WHERE t.estado = 'aprobada'";
 
 /// Desde qué consulta se piden las ausencias de unas series: el prefijo (`WITH …` o vacío) y la
@@ -46,8 +49,8 @@ pub(super) struct DeSeries<'a> {
     pub persona: Option<&'a str>,
 }
 
-/// Las dos sentencias de [`DeSeries`], en este orden y sin límite de fechas (todo sigue a la
-/// fecha original, que puede quedar lejos del rango que se muestra si se pospuso):
+/// Las dos sentencias de [`DeSeries`], en este orden y sin límite de fechas (todo sigue al día en
+/// que toca, que puede quedar lejos del rango que se muestra si se pospuso):
 ///
 /// 1. Las ausencias `aprobada` de los responsables de las series, de las suplentes de sus
 ///    tramos y, con `persona`, de esa persona.
@@ -106,6 +109,25 @@ pub(super) fn leer(ausencias: &D1Result, tramos: &D1Result) -> Resultado<ParaElC
         }
     }
     Ok((ausencias, tramos, suplentes))
+}
+
+/// Los tramos de ausencias `aprobada` que cubre `suplente_id`, para leerlos con
+/// [`leer_de_suplente`].
+pub(super) fn sentencia_de_suplente(
+    bd: &D1Database,
+    suplente_id: i64,
+) -> Resultado<D1PreparedStatement> {
+    sentencia(
+        bd,
+        &format!("SELECT {COLUMNAS_TRAMO} {TRAMOS_APROBADOS} AND su.suplente_id = ?1"),
+        &[entero(suplente_id)],
+    )
+}
+
+/// Lee el resultado de [`sentencia_de_suplente`].
+pub(super) fn leer_de_suplente(resultado: &D1Result) -> Resultado<Vec<Tramo>> {
+    let filas: Vec<FilaSuplencia> = resultado.results().map_err(error_bd)?;
+    filas.iter().map(Tramo::try_from).collect()
 }
 
 /// Resultado de un `count(*) AS n`.
@@ -308,14 +330,14 @@ pub async fn persona(bd: &D1Database, id: i64) -> Resultado<Option<PersonaAusent
 }
 
 /// Las series (con su `a_cargo`) que llevan solas las personas `ids`: no eliminadas, sin
-/// `para_equipo` y con un solo responsable, y sus pausas reales. El cálculo (`ausencias::
+/// `para_equipo` y con un solo responsable, sus pausas reales y la lista de festivos. El cálculo (`ausencias::
 /// resumen`) decide cuáles son de cada ausencia.
 pub async fn series_solas(
     bd: &D1Database,
     ids: &[i64],
-) -> Resultado<(Vec<FilaSerie>, Vec<FilaPausa>)> {
+) -> Resultado<(Vec<FilaSerie>, Vec<FilaPausa>, Arc<Festivos>)> {
     if ids.is_empty() {
-        return Ok((Vec::new(), Vec::new()));
+        return Ok((Vec::new(), Vec::new(), Arc::default()));
     }
     let lista = serde_json::to_string(ids).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))?;
     let de = "SELECT s.id FROM series s WHERE s.para_equipo = 0 AND s.eliminada_en IS NULL \
@@ -342,9 +364,10 @@ pub async fn series_solas(
             ),
             &valores,
         )?,
+        festivos::sentencia(bd)?,
     ];
     let resultados = lote(bd, sentencias).await?;
-    let [series, pausas, responsables] = resultados.as_slice() else {
+    let [series, pausas, responsables, filas_festivos] = resultados.as_slice() else {
         return Err(ErrorApi::Interno(
             "lote de series solas incompleto".to_string(),
         ));
@@ -352,7 +375,11 @@ pub async fn series_solas(
     let mut series: Vec<FilaSerie> = series.results().map_err(error_bd)?;
     let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
     llenar_a_cargo(&mut series, &responsables);
-    Ok((series, pausas.results().map_err(error_bd)?))
+    Ok((
+        series,
+        pausas.results().map_err(error_bd)?,
+        festivos::leer(filas_festivos)?,
+    ))
 }
 
 /// Los tramos de las ausencias `ids` (en cualquier estado de ellas).

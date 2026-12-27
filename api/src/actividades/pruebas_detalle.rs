@@ -11,8 +11,10 @@ use super::vista::SituacionItem;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::ErrorApi;
 use crate::permisos::{ACargoPermiso, Actor, DatosSerie, Persona, Rol};
+use crate::recurrencia::Festivos;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Jefa 5 del equipo 4 (el de Ana).
 fn jefa() -> Actor {
@@ -60,6 +62,7 @@ fn registro(serie_id: i64, fecha: &str, estado: &str) -> FilaHistorial {
         fecha_original: fecha.to_string(),
         estado: estado.to_string(),
         fecha_nueva: None,
+        fecha_tocaba: None,
         motivo: None,
         comentario: None,
         completada_en: None,
@@ -268,7 +271,7 @@ fn historial_por_fecha_efectiva_y_luego_original_descendentes_con_el_motor() {
         serde_json::to_value(&historial[1]).expect("JSON"),
         json!({
             "fecha_original": "2026-11-09", "fecha_efectiva": "2026-11-09",
-            "vence": "2026-11-09", "plazo_dias": 1, "situacion": "completada", "a_tiempo": true, "pospuesta": false, "motivo": null,
+            "vence": "2026-11-09", "plazo_dias": 1, "situacion": "completada", "a_tiempo": true, "pospuesta": false, "movida_por": null, "motivo": null,
             "comentario": "Listo", "completada_hora": "13:30", "completada_el": "2026-11-09",
             "completada_por_nombre": "Ana", "cubre_a": null, "cubierta_por_nombre": null,
             "cubierta_por_mi": false,
@@ -380,6 +383,7 @@ struct Datos {
     ausencias: Vec<Ausencia>,
     tramos: Vec<Tramo>,
     suplentes: Vec<(i64, String)>,
+    festivos: Arc<Festivos>,
 }
 
 impl Datos {
@@ -424,6 +428,7 @@ impl Datos {
             ausencias: Vec::new(),
             tramos: Vec::new(),
             suplentes: vec![(7, "Ana".to_string())],
+            festivos: Arc::default(),
         }
     }
 
@@ -441,6 +446,7 @@ impl Datos {
             ausencias: &self.ausencias,
             tramos: &self.tramos,
             suplentes: &self.suplentes,
+            festivos: &self.festivos,
         }
     }
 

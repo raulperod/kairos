@@ -1,10 +1,11 @@
 //! La cobertura al vuelo: qué queda pausado y qué cubre una suplente.
 
-use super::cobertura::Cobertura;
+use super::cobertura::{Cobertura, cubre_alguna};
 use super::filas::{Ausencia, Tramo};
 use crate::actividades::a_cargo::{ACargo, ResponsableSerie};
-use crate::actividades::filas::{FilaPausa, FilaSerie};
-use crate::actividades::pruebas_vista::{a_cargo_de_una, f, fila};
+use crate::actividades::filas::{FilaOcurrencia, FilaPausa, FilaSerie};
+use crate::actividades::pruebas_vista::{a_cargo_de_una, f, fila, ocurrencia};
+use std::sync::Arc;
 
 const ANA: i64 = 7;
 const IVAN: i64 = 8;
@@ -244,4 +245,35 @@ fn cobertura_titular_cambia_de_equipo() {
         assert_eq!(cobertura.pausas_virtuales(1), vec![pausa(5, 9)]);
         assert_eq!(cobertura.suplente(1, dic(12)), Some(IVAN));
     }
+}
+
+#[test]
+fn cubre_alguna_por_el_dia_en_que_toca() {
+    // El 15 de mayo de 2027 es sábado: toca el lunes 17.
+    let serie = FilaSerie {
+        regla_tipo: "mensual_dia".to_string(),
+        regla_dia_mes: Some(15),
+        fecha_inicio: "2027-01-01".to_string(),
+        si_no_habil: "siguiente".to_string(),
+        ..fila(1)
+    };
+    let pospuesta = |serie_id| FilaOcurrencia {
+        fecha_nueva: Some("2027-08-02".to_string()),
+        ..ocurrencia(serie_id, "2027-05-15", "pospuesta")
+    };
+    let caso = |filas: &[FilaOcurrencia], desde: &str, hasta: &str| {
+        let tramos = [Tramo {
+            ausencia_id: 1,
+            serie_id: 1,
+            suplente_id: IVAN,
+            desde: f(desde),
+            hasta: f(hasta),
+        }];
+        cubre_alguna(&serie, filas, &tramos, &Arc::default())
+    };
+    assert!(caso(&[pospuesta(1)], "2027-05-17", "2027-05-21"));
+    // El tramo del sábado no la cubre, aunque contenga su fecha original.
+    assert!(!caso(&[pospuesta(1)], "2027-05-13", "2027-05-16"));
+    assert!(!caso(&[pospuesta(2)], "2027-05-17", "2027-05-21"));
+    assert!(!caso(&[], "2027-05-17", "2027-05-21"));
 }

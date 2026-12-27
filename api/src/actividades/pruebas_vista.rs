@@ -11,9 +11,10 @@ use super::vista::*;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::ErrorApi;
 use crate::permisos::{ACargoPermiso, Actor, DatosSerie, Persona, Rol};
-use crate::recurrencia::{DiasSemana, Estado, Pausa, Posicion, Regla};
+use crate::recurrencia::{DiasSemana, Estado, Festivos, Pausa, Posicion, Regla};
 use chrono::{NaiveDate, Weekday};
 use serde_json::json;
+use std::sync::Arc;
 
 pub(super) const ZONA: &str = "America/Hermosillo";
 
@@ -43,8 +44,13 @@ pub(super) fn cargado<'a>(
         tramos: &[],
         suplentes: &[],
         alcance: None,
+        festivos: &SIN_FESTIVOS,
     }
 }
+
+/// La lista de festivos vacía.
+pub(super) static SIN_FESTIVOS: std::sync::LazyLock<Arc<Festivos>> =
+    std::sync::LazyLock::new(Arc::default);
 
 /// Los nombres de las suplentes de los tramos de prueba: Ana (7), la de [`cubre_ana`].
 pub(super) static SUPLENTES: std::sync::LazyLock<Vec<(i64, String)>> =
@@ -88,6 +94,7 @@ pub(crate) fn fila(id: i64) -> FilaSerie {
         serie_origen_id: None,
         para_equipo: 0,
         plazo_dias: 1,
+        si_no_habil: "igual".to_string(),
         a_cargo: a_cargo_de_una(7, "Ana", Some(4)),
     }
 }
@@ -112,13 +119,14 @@ pub(super) fn lunes(id: i64) -> FilaSerie {
     }
 }
 
-pub(super) fn ocurrencia(serie_id: i64, fecha: &str, estado: &str) -> FilaOcurrencia {
+pub(crate) fn ocurrencia(serie_id: i64, fecha: &str, estado: &str) -> FilaOcurrencia {
     FilaOcurrencia {
         id: 1,
         serie_id,
         fecha_original: fecha.to_string(),
         estado: estado.to_string(),
         fecha_nueva: None,
+        fecha_tocaba: None,
         motivo: None,
         comentario: None,
         completada_en: None,
@@ -220,7 +228,7 @@ fn fila_a_serie_para_los_seis_tipos() {
         ),
     ];
     for (fila, regla) in casos {
-        let serie = fila.serie(&[]).unwrap();
+        let serie = fila.serie(&[], &Arc::default()).unwrap();
         assert_eq!(serie.regla, regla);
         assert_eq!(serie.fecha_inicio, f("2026-11-01"));
         assert!(!serie.arrastrar);
@@ -248,7 +256,9 @@ fn fila_con_fin_arrastre_y_pausas() {
             hasta: None,
         },
     ];
-    let serie = fila.serie(&pausas.iter().collect::<Vec<_>>()).unwrap();
+    let serie = fila
+        .serie(&pausas.iter().collect::<Vec<_>>(), &Arc::default())
+        .unwrap();
     assert_eq!(serie.fecha_fin, Some(f("2026-11-30")));
     assert!(serie.arrastrar);
     assert_eq!(
@@ -295,7 +305,7 @@ fn fila_corrupta_es_interno() {
         },
     ];
     for fila in corruptas {
-        assert!(es_interno(fila.serie(&[])), "{fila:?}");
+        assert!(es_interno(fila.serie(&[], &Arc::default())), "{fila:?}");
     }
     let pausa_mala = FilaPausa {
         id: 1,
@@ -303,7 +313,7 @@ fn fila_corrupta_es_interno() {
         desde: "2026-11-5".to_string(),
         hasta: None,
     };
-    assert!(es_interno(fila(1).serie(&[&pausa_mala])));
+    assert!(es_interno(fila(1).serie(&[&pausa_mala], &Arc::default())));
     assert!(es_interno(Pausa::try_from(&pausa_mala)));
     let invertida = FilaPausa {
         id: 1,
@@ -311,7 +321,7 @@ fn fila_corrupta_es_interno() {
         desde: "2026-11-06".to_string(),
         hasta: Some("2026-11-05".to_string()),
     };
-    assert!(es_interno(fila(1).serie(&[&invertida])));
+    assert!(es_interno(fila(1).serie(&[&invertida], &Arc::default())));
 }
 
 #[test]
@@ -362,6 +372,7 @@ fn json_de_la_serie_y_datos_para_permisos() {
             "prioridad": "media", "regla_tipo": "diaria", "regla_intervalo": 1,
             "regla_dias_semana": null, "regla_dia_mes": null, "regla_posicion": null,
             "regla_mes": null, "fecha_inicio": "2026-11-01", "fecha_fin": null, "arrastrar": true, "plazo_dias": 1,
+            "si_no_habil": "igual",
             "creador_id": 7, "equipo_id": 3,
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] },
             "creado_en": "2026-11-01T15:00:00Z",
@@ -417,6 +428,7 @@ fn item(serie_id: i64, hora: Option<&str>, prioridad: &str, titulo: &str, efecti
         situacion: SituacionItem::Pendiente,
         a_tiempo: None,
         pospuesta: false,
+        movida_por: None,
         comentario: None,
         completada_hora: None,
         completada_por: None,
@@ -551,7 +563,7 @@ fn item_de_cada_situacion() {
         json!({
             "serie_id": 5, "titulo": "Serie 5", "hora": null, "duracion_min": null,
             "prioridad": "media", "fecha_original": "2026-11-16", "fecha_efectiva": "2026-11-16",
-            "vence": "2026-11-16", "plazo_dias": 1, "situacion": "pendiente", "a_tiempo": null, "pospuesta": false, "comentario": null,
+            "vence": "2026-11-16", "plazo_dias": 1, "situacion": "pendiente", "a_tiempo": null, "pospuesta": false, "movida_por": null, "comentario": null,
             "completada_hora": null, "completada_por": null, "version": 0,
             "a_cargo": { "tipo": "personas", "personas": [{ "id": 7, "nombre": "Ana" }] }, "asignada": false,
             "creador_nombre": null, "categoria": null, "subtareas": [], "motivo": null, "atraso": null,

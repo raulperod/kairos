@@ -78,7 +78,7 @@ fn resuelta(registro: &Registro) -> bool {
 /// El día en que toca la fecha de un registro, sin mirar las pausas; la original, si se salta,
 /// choca o no es de la serie. Una ya resuelta no se recalcula: es la que tocaba entonces y, sin
 /// ese dato, la original.
-pub(super) fn la_que_toca(serie: &Serie, registro: &Registro) -> NaiveDate {
+pub fn la_que_toca(serie: &Serie, registro: &Registro) -> NaiveDate {
     let original = registro.fecha_original;
     if resuelta(registro) {
         return registro.tocaba.unwrap_or(original);

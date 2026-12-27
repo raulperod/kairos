@@ -7,6 +7,7 @@ pub mod categorias;
 pub mod cuentas;
 pub mod equipos;
 pub mod estado_avisos;
+pub mod festivos;
 pub mod mcp;
 pub mod notificaciones;
 pub mod ocurrencias;

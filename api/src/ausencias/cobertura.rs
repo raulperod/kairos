@@ -6,9 +6,11 @@
 
 use super::filas::{Ausencia, Tramo};
 use crate::actividades::a_cargo::ACargo;
-use crate::actividades::filas::{FilaPausa, FilaSerie};
+use crate::actividades::filas::{FilaOcurrencia, FilaPausa, FilaSerie};
+use crate::recurrencia::Festivos;
 use chrono::NaiveDate;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
 /// Las fechas de una serie afectada que caen en ausencias de su titular.
 #[derive(Debug)]
@@ -69,9 +71,9 @@ impl Cobertura {
             .collect()
     }
 
-    /// Quién cubre la ocurrencia de esa fecha original.
-    pub fn suplente(&self, serie_id: i64, fecha: NaiveDate) -> Option<i64> {
-        self.series.get(&serie_id)?.cubiertos.get(&fecha).copied()
+    /// Quién cubre la ocurrencia que `toca` ese día (sin mirar las pausas).
+    pub fn suplente(&self, serie_id: i64, toca: NaiveDate) -> Option<i64> {
+        self.series.get(&serie_id)?.cubiertos.get(&toca).copied()
     }
 
     /// Las fechas cubiertas de la serie, en orden, con su suplente.
@@ -91,6 +93,28 @@ impl Cobertura {
     pub fn ausente_hasta(&self, usuario_id: i64, hoy: NaiveDate) -> Option<NaiveDate> {
         ausencia_en(&self.ausencias, usuario_id, hoy).map(|a| a.hasta)
     }
+}
+
+/// Si alguna de `filas` de la serie toca en uno de los `tramos` (los de una suplente). Con un dato
+/// que no se puede convertir, no.
+pub fn cubre_alguna(
+    serie: &FilaSerie,
+    filas: &[FilaOcurrencia],
+    tramos: &[Tramo],
+    festivos: &Arc<Festivos>,
+) -> bool {
+    let Ok(motor) = serie.serie(&[], festivos) else {
+        return false;
+    };
+    filas
+        .iter()
+        .filter(|fila| fila.serie_id == serie.id)
+        .filter_map(|fila| fila.toca(&motor).ok())
+        .any(|toca| {
+            tramos
+                .iter()
+                .any(|t| t.serie_id == serie.id && t.desde <= toca && toca <= t.hasta)
+        })
 }
 
 /// La persona que lleva sola una serie vigente y que no es de equipo.
