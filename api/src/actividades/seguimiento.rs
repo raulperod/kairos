@@ -160,11 +160,14 @@ pub fn armar_reporte(
 
 /// Filtros de la lista para el encabezado del reporte, en este orden: "Texto: …" (`texto` es el
 /// parámetro tal como llegó, recortado), "Categoría: …" (el nombre que trae alguna serie de
-/// `periodo`, "Sin categoría" o "n.º {id}" si ninguna lo trae) y "Estado: …".
+/// `periodo` que ve quien pide, según [`las_que_ve`]; "Sin categoría", o "n.º {id}" si ninguna lo
+/// trae) y "Estado: …".
 pub fn filtros_del_encabezado(
     filtros: &Filtros,
     texto: Option<&str>,
     periodo: &Cargado,
+    hoy: NaiveDate,
+    zona: &str,
 ) -> Vec<String> {
     let mut lista = Vec::new();
     if let Some(texto) = texto.map(str::trim).filter(|t| !t.is_empty()) {
@@ -174,10 +177,8 @@ pub fn filtros_del_encabezado(
         None => {}
         Some(FiltroCategoria::Ninguna) => lista.push("Categoría: Sin categoría".to_string()),
         Some(FiltroCategoria::Una(id)) => {
-            let nombre = periodo
-                .series
-                .iter()
-                .filter(|serie| serie.categoria_id == Some(id))
+            let nombre = las_que_ve(periodo, filtros, hoy, zona)
+                .into_iter()
                 .find_map(|serie| serie.categoria_nombre.clone())
                 .unwrap_or_else(|| format!("n.º {id}"));
             lista.push(format!("Categoría: {nombre}"));
@@ -197,6 +198,69 @@ pub fn filtros_del_encabezado(
         lista.push(format!("Estado: {nombre}"));
     }
     lista
+}
+
+/// Las series de la categoría de `filtros` que ve el alcance de lo cargado en algún día de
+/// `[desde, hasta]`, aunque ese día no tenga filas. La carga trae de más: series que una persona
+/// cubrió o que eran de su equipo solo en otras fechas.
+///
+/// Quien lleva una serie la ve siempre; una suplente, los días que cubre; quien es o fue del
+/// equipo, los de su pertenencia. También cuenta una fecha suya pospuesta al periodo.
+fn las_que_ve<'a>(
+    cargado: &Cargado<'a>,
+    filtros: &Filtros,
+    hoy: NaiveDate,
+    zona: &str,
+) -> Vec<&'a FilaSerie> {
+    let sin_estado = Filtros {
+        texto: None,
+        estado: None,
+        ..filtros.clone()
+    };
+    let (con_filas, _) = recorrer(cargado, &sin_estado, hoy, zona, |serie, _, _, lista| {
+        Ok(lista.first().map(|_| serie.id).into_iter().collect())
+    });
+    let con_filas: HashSet<i64> = con_filas.into_iter().collect();
+    let cobertura = Indice::de(cargado).cobertura;
+    let en_periodo = |dia: NaiveDate| (filtros.desde..=filtros.hasta).contains(&dia);
+    let ve_un_dia = |serie: &FilaSerie| {
+        Parte::todas(&cobertura, serie.id)
+            .into_iter()
+            .filter(|parte| parte.la_ve(cargado.alcance, serie))
+            .any(|parte| match parte {
+                Parte::Suplente(suplente) => cobertura
+                    .cubiertas(serie.id)
+                    .any(|(dia, quien)| quien == suplente && en_periodo(dia)),
+                Parte::Toda | Parte::Titular => dentro_un_dia(cargado, serie.id, filtros),
+            })
+    };
+    cargado
+        .series
+        .iter()
+        .filter(|serie| pasa_categoria(serie, filtros.categoria))
+        .filter(|serie| con_filas.contains(&serie.id) || ve_un_dia(serie))
+        .collect()
+}
+
+/// Si algún día del periodo queda dentro de la pertenencia al equipo de la serie: fuera de las
+/// pausas que agrega `pertenencia::recortar` (las de `id` 0). Una serie personal no las tiene.
+fn dentro_un_dia(cargado: &Cargado, serie_id: i64, filtros: &Filtros) -> bool {
+    let fuera: Vec<_> = cargado
+        .pausas
+        .iter()
+        .filter(|p| p.id == 0 && p.serie_id == serie_id)
+        .collect();
+    // Las fechas en texto `AAAA-MM-DD` se comparan como fechas.
+    filtros
+        .desde
+        .iter_days()
+        .take_while(|dia| *dia <= filtros.hasta)
+        .map(|dia| dia.to_string())
+        .any(|dia| {
+            !fuera
+                .iter()
+                .any(|p| p.desde <= dia && p.hasta.as_ref().is_none_or(|hasta| dia <= *hasta))
+        })
 }
 
 /// Todas las filas del periodo que pasan los filtros, en orden cronológico

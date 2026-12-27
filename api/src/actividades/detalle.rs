@@ -3,7 +3,7 @@
 //!
 //! La autorización para VER la decide la ruta antes de llamar a esto (404 si no alcanza).
 
-use super::cuerpo::fechas_vista_previa;
+use super::cuerpo::{FechaMovible, proximas_movibles};
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea, toca_de};
 use super::vista::{
     Atencion, Cargado, Item, Parte, SituacionItem, item_de, movida_por, nombre_de_la_titular,
@@ -101,7 +101,10 @@ pub struct Detalle {
     pub serie: Value,
     pub subtareas: Vec<SubtareaDetalle>,
     pub pausas: Vec<PausaDetalle>,
+    /// Los días en que tocan las próximas fechas.
     pub proximas: Vec<NaiveDate>,
+    /// Las de `proximas`, en el mismo orden, con su fecha original: la que se pide en `?fecha=`.
+    pub proximas_detalle: Vec<FechaMovible>,
     /// Las de `proximas` que cubre una suplente, en el mismo orden ("La cubre Ana").
     pub proximas_cubiertas: Vec<ProximaCubierta>,
     /// El `Item` de `?fecha=`; `null` sin ella o si esa fecha no tiene nada (ver
@@ -117,7 +120,9 @@ pub struct Detalle {
 /// Una fecha de `proximas` que cubre una suplente.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ProximaCubierta {
-    pub fecha: NaiveDate,
+    /// La fecha, su original y por qué se movió.
+    #[serde(flatten)]
+    pub proxima: FechaMovible,
     /// La titular (la persona ausente); `null` si la serie no la lleva una sola persona.
     pub cubre_a: Option<String>,
     /// La suplente; `null` si su cuenta ya no existe.
@@ -201,14 +206,19 @@ impl Cubiertas {
         nombre_de_suplente(&self.suplentes, self.cobertura.suplente(serie_id, toca)?)
     }
 
-    /// Las de `fechas` (días en que toca) de la serie que cubre una suplente, vistas por `actor`.
-    fn proximas(&self, serie_id: i64, fechas: &[NaiveDate], actor: &Actor) -> Vec<ProximaCubierta> {
-        fechas
+    /// Las `proximas` de la serie que cubre una suplente, vistas por `actor`.
+    fn proximas(
+        &self,
+        serie_id: i64,
+        proximas: &[FechaMovible],
+        actor: &Actor,
+    ) -> Vec<ProximaCubierta> {
+        proximas
             .iter()
-            .filter_map(|&fecha| {
-                let suplente = self.cobertura.suplente(serie_id, fecha)?;
+            .filter_map(|proxima| {
+                let suplente = self.cobertura.suplente(serie_id, proxima.fecha)?;
                 Some(ProximaCubierta {
-                    fecha,
+                    proxima: proxima.clone(),
                     cubre_a: self.titulares.get(&serie_id).cloned(),
                     cubierta_por_nombre: nombre_de_suplente(&self.suplentes, suplente),
                     cubierta_por_mi: suplente == actor.id,
@@ -285,12 +295,12 @@ pub fn armar_detalle(
         por_serie.insert(antecesora.id, antecesora.datos_permiso()?);
     }
     // Lo que deja en pausa una ausencia sin suplente no sale (la serie ya trae esas pausas).
-    let proximas = if vigente {
-        fechas_vista_previa(&serie, hoy)
+    let proximas_detalle = if vigente {
+        proximas_movibles(&serie, hoy)
     } else {
         Vec::new()
     };
-    let proximas_cubiertas = cubiertas.proximas(fila.id, &proximas, actor);
+    let proximas_cubiertas = cubiertas.proximas(fila.id, &proximas_detalle, actor);
     let mut pausas = pausas;
     pausas.sort_by(|a, b| a.desde.cmp(&b.desde).then(a.id.cmp(&b.id)));
     Ok(Detalle {
@@ -304,7 +314,8 @@ pub fn armar_detalle(
                 hasta: p.hasta.clone(),
             })
             .collect(),
-        proximas,
+        proximas: proximas_detalle.iter().map(|p| p.fecha).collect(),
+        proximas_detalle,
         proximas_cubiertas,
         ocurrencia,
         historial: armar_historial(

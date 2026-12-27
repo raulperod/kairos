@@ -9,18 +9,20 @@ use super::calendario::armar_calendario;
 use super::detalle::{CargaDetalle, Detalle, FilaHistorial, armar_detalle};
 use super::estadisticas::{PersonaPeriodos, estadisticas};
 use super::filas::{FilaOcurrencia, FilaPausa, FilaSerie};
-use super::filtros::Filtros;
+use super::filtros::{FiltroCategoria, Filtros};
 use super::pertenencia::{Periodo, recortar};
 use super::pruebas_vista::{
     ZONA, ana, ausencia_de_laura, cargado, completada, con_ausencias, cubre_ana, de_laura, f, fila,
     laura, ocurrencia,
 };
+use super::seguimiento::filtros_del_encabezado;
 use super::vista::{Cargado, Item, SituacionItem, armar_hoy, item_de};
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::ErrorApi;
 use crate::permisos::Actor;
 use crate::recurrencia::{Festivo, Festivos};
 use chrono::NaiveDate;
+use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -274,7 +276,20 @@ fn detalle(
     tramos: &[Tramo],
     actor: &Actor,
 ) -> Detalle {
-    let serie = mensual(15, de_laura(1));
+    detalle_en(15, filas, ausencias, tramos, actor, QUINCE, LUNES)
+}
+
+/// El de una mensual del día `dia`, en `fecha` y visto en `hoy`.
+fn detalle_en(
+    dia: i64,
+    filas: &[FilaOcurrencia],
+    ausencias: &[Ausencia],
+    tramos: &[Tramo],
+    actor: &Actor,
+    fecha: &str,
+    hoy: &str,
+) -> Detalle {
+    let serie = mensual(dia, de_laura(1));
     let historial: Vec<FilaHistorial> = filas
         .iter()
         .map(|o| FilaHistorial {
@@ -305,7 +320,57 @@ fn detalle(
         suplentes: &[(7, "Ana".to_string())],
         festivos: &festivos,
     };
-    armar_detalle(&carga, actor, Some(f(QUINCE)), f(LUNES), ZONA).unwrap()
+    armar_detalle(&carga, actor, Some(f(fecha)), f(hoy), ZONA).unwrap()
+}
+
+#[test]
+fn proximas_dicen_su_fecha_original() {
+    let ausencias = [ausencia_de_laura(LUNES, "2027-05-21")];
+    let tramos = [cubre_ana(1, LUNES, "2027-05-21")];
+    let hoy = "2027-05-10";
+    let d = detalle_en(15, &[], &ausencias, &tramos, &ana(), QUINCE, hoy);
+    let valor = serde_json::to_value(&d).unwrap();
+    // El 15 de agosto de 2027 es domingo.
+    let proximas = json!([
+        LUNES,
+        "2027-06-15",
+        "2027-07-15",
+        "2027-08-16",
+        "2027-09-15"
+    ]);
+    assert_eq!(valor["proximas"], proximas);
+    assert_eq!(
+        valor["proximas_detalle"],
+        json!([
+            { "fecha": LUNES, "original": QUINCE, "movida_por": "sábado" },
+            { "fecha": "2027-06-15", "original": "2027-06-15", "movida_por": null },
+            { "fecha": "2027-07-15", "original": "2027-07-15", "movida_por": null },
+            { "fecha": "2027-08-16", "original": "2027-08-15", "movida_por": "domingo" },
+            { "fecha": "2027-09-15", "original": "2027-09-15", "movida_por": null },
+        ])
+    );
+    assert_eq!(
+        valor["proximas_cubiertas"],
+        json!([{
+            "fecha": LUNES, "original": QUINCE, "movida_por": "sábado", "cubre_a": "Laura",
+            "cubierta_por_nombre": "Ana", "cubierta_por_mi": true,
+        }])
+    );
+    // Cada original, pedida como `fecha`, da la ocurrencia de ese día.
+    for proxima in valor["proximas_detalle"].as_array().unwrap() {
+        let original = proxima["original"].as_str().unwrap();
+        let d = detalle_en(15, &[], &ausencias, &tramos, &ana(), original, hoy);
+        let item = serde_json::to_value(d.ocurrencia.expect(original)).unwrap();
+        assert_eq!(item["fecha_efectiva"], proxima["fecha"]);
+        assert_eq!(item["movida_por"], proxima["movida_por"]);
+    }
+    // Por un festivo, su nombre.
+    let d = detalle_en(1, &[], &[], &[], &laura(), "2027-05-01", "2027-04-20");
+    let valor = serde_json::to_value(&d).unwrap();
+    assert_eq!(
+        valor["proximas_detalle"][0],
+        json!({ "fecha": "2027-05-03", "original": "2027-05-01", "movida_por": "Día del Trabajo" })
+    );
 }
 
 #[test]
@@ -423,4 +488,75 @@ fn estadisticas_por_persona_siguen_la_que_toca() {
     let ids: Vec<_> = e.por_persona.iter().map(|p| p.id).collect();
     assert_eq!(ids, vec![Some(1)]);
     assert_eq!(e.por_persona[0].resumen.esperadas, 1);
+}
+
+#[test]
+fn la_categoria_del_encabezado_es_de_una_serie_que_ve() {
+    let con_categoria = |serie| FilaSerie {
+        categoria_id: Some(7),
+        categoria_nombre: Some("Nómina".to_string()),
+        ..serie
+    };
+    let encabezado = |c: &Cargado, desde: &str, hasta: &str| {
+        let filtros = Filtros {
+            desde: f(desde),
+            hasta: f(hasta),
+            texto: None,
+            categoria: Some(FiltroCategoria::Una(7)),
+            estado: None,
+        };
+        filtros_del_encabezado(&filtros, None, c, f(LUNES), ZONA).remove(0)
+    };
+    let (nombre, numero) = ("Categoría: Nómina", "Categoría: n.º 7");
+
+    // Ana cubrió a Laura del 13 al 16 de mayo; la del 15 toca el 17, pospuesta a septiembre.
+    let series = [con_categoria(mensual(15, de_laura(1)))];
+    let filas = [pospuesta_a("2027-09-20")];
+    let ausencias = [ausencia_de_laura("2027-05-13", "2027-05-16")];
+    let tramos = [cubre_ana(1, "2027-05-13", "2027-05-16")];
+    let de = |alcance| de_laura_con(&series, &filas, &ausencias, &tramos, alcance);
+    let ana = de(Alcance::Persona(7));
+    assert_eq!(encabezado(&ana, "2027-09-01", "2027-09-30"), numero);
+    // En los días que cubrió, sí, aunque no haya filas.
+    assert_eq!(encabezado(&ana, "2027-05-16", "2027-05-31"), nombre);
+    // Quien la lleva y su equipo ven el nombre, también en un periodo sin filas.
+    for alcance in [Alcance::Persona(8), Alcance::Equipo(4)] {
+        for (desde, hasta) in [("2027-09-01", "2027-09-30"), ("2027-06-01", "2027-06-02")] {
+            assert_eq!(
+                encabezado(&de(alcance), desde, hasta),
+                nombre,
+                "{alcance:?}"
+            );
+        }
+    }
+    // Si la pospuesta sí la cubría, la ve en septiembre.
+    let ausencias = [ausencia_de_laura("2027-05-13", LUNES)];
+    let tramos = [cubre_ana(1, "2027-05-13", LUNES)];
+    let ana = de_laura_con(&series, &filas, &ausencias, &tramos, Alcance::Persona(7));
+    assert_eq!(encabezado(&ana, "2027-09-01", "2027-09-30"), nombre);
+
+    // Quien salió del equipo el 16 de mayo no ve sus series en junio.
+    let mut series = vec![con_categoria(del_equipo_4(mensual(15, fila(1))))];
+    let mut pausas = vec![];
+    recortar(
+        &mut series,
+        &mut pausas,
+        &mut vec![],
+        &mut vec![],
+        &mut vec![],
+        &HashMap::from([(
+            4,
+            vec![Periodo {
+                desde: f("2027-01-01"),
+                hasta: Some(f("2027-05-16")),
+            }],
+        )]),
+        &festivos(),
+    );
+    let c = Cargado {
+        alcance: Some(Alcance::Persona(7)),
+        ..cargado(&series, &pausas, &[])
+    };
+    assert_eq!(encabezado(&c, "2027-06-01", "2027-06-30"), numero);
+    assert_eq!(encabezado(&c, "2027-05-16", "2027-06-30"), nombre);
 }

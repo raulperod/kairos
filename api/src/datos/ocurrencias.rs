@@ -10,7 +10,7 @@ use super::{
 };
 use crate::actividades::{
     Cambio, Campo, Cargado, FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea,
-    desde_ventana, toca_de,
+    desde_ventana,
 };
 use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
@@ -80,11 +80,6 @@ impl ParaResolver {
     pub fn motor(&self) -> Resultado<Serie> {
         let pausas: Vec<&FilaPausa> = self.pausas.iter().collect();
         self.serie.serie(&pausas, &self.festivos)
-    }
-
-    /// El día en que toca `fecha_original`, la de la carga (`actividades::toca_de`).
-    pub fn toca(&self, fecha_original: NaiveDate) -> Resultado<NaiveDate> {
-        toca_de(&self.motor()?, fecha_original, self.ocurrencia.as_ref())
     }
 
     /// Quién cubre la fecha de la serie que `toca` ese día, si la cubre una suplente: la misma

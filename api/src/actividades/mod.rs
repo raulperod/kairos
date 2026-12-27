@@ -33,9 +33,9 @@ pub use avisos::{
 };
 pub use calendario::{Calendario, armar_calendario};
 pub use cuerpo::{
-    NuevaSerie, PRIORIDADES, SUBTAREAS_MAXIMAS, categoria_del_equipo, cuantas_caben,
+    FechaMovible, NuevaSerie, PRIORIDADES, SUBTAREAS_MAXIMAS, categoria_del_equipo, cuantas_caben,
     fecha_estricta, fechas_vista_previa, nueva_serie, pedido_agregar_subtareas, pedido_orden,
-    pedido_titulo_subtarea, serie_de_vista_previa,
+    pedido_titulo_subtarea, proximas_movibles, serie_de_vista_previa,
 };
 pub use cuerpo_ocurrencia::{
     Accion, COMENTARIO_MAXIMO, MOTIVO_MAXIMO, PedidoOcurrencia, PedidoSubtarea, pedido_ocurrencia,

@@ -16,6 +16,7 @@ use crate::datos::subtareas;
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos;
+use crate::recurrencia::Serie;
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext};
@@ -33,7 +34,11 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     let contexto = contexto(&ctx)?;
     let (id, fecha) = serie_y_fecha(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
-    let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
+    let Autorizada {
+        cargada,
+        motor,
+        toca,
+    } = cargar_autorizada(&bd, contexto, id, fecha).await?;
     let mut cuerpo = leer_cuerpo(&mut req).await?;
     if let Some(contexto_mcp) = &contexto.mcp {
         if let Err(mensaje) = mcp::accion_admitida(&contexto_mcp.herramienta, &cuerpo) {
@@ -53,12 +58,11 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     let pedido = actividades::pedido_ocurrencia(&cuerpo)?;
     actividades::decidir(
         &pedido,
-        &cargada.motor()?,
+        &motor,
         fecha,
         cargada.ocurrencia.as_ref(),
         contexto.hoy,
     )?;
-    let toca = cargada.toca(fecha)?;
     let cambio = actividades::cambio(&pedido, cargada.ocurrencia.as_ref(), toca);
     // Sin el comentario ni el motivo: pueden traer datos sensibles.
     let detalle = mcp::con_via_mcp(
@@ -127,7 +131,7 @@ async fn marcar(
 ) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
-    let cargada = cargar_autorizada(&bd, contexto, id, fecha).await?;
+    let Autorizada { cargada, motor, .. } = cargar_autorizada(&bd, contexto, id, fecha).await?;
     let mut cuerpo = leer_cuerpo(&mut req).await?;
     if contexto.mcp.is_some() {
         // Un comentario en blanco nunca borra el que hay: se trata como ausente.
@@ -139,12 +143,7 @@ async fn marcar(
     if !cargada.subtareas.iter().any(|s| s.id == subtarea_id) {
         return Err(ErrorApi::NoEncontrado);
     }
-    actividades::decidir_subtarea(
-        pedido.version,
-        &cargada.motor()?,
-        fecha,
-        cargada.ocurrencia.as_ref(),
-    )?;
+    actividades::decidir_subtarea(pedido.version, &motor, fecha, cargada.ocurrencia.as_ref())?;
     let detalle = mcp::con_via_mcp(
         &json!({
             "serie_id": id,
@@ -200,6 +199,15 @@ fn fecha_de_ruta(ctx: &RouteContext<DatosRuta>) -> Resultado<NaiveDate> {
     })
 }
 
+/// Lo que da [`cargar_autorizada`].
+struct Autorizada {
+    cargada: ParaResolver,
+    /// `ParaResolver::motor`.
+    motor: Serie,
+    /// El día en que toca la fecha pedida (`actividades::toca_de`).
+    toca: NaiveDate,
+}
+
 /// Carga la serie (de cualquier responsable) con lo de la fecha y autoriza: si no existe o el
 /// actor no puede verla (`VerSerie`, o haber sido suplente en ella), 404 (no se revela que
 /// existe); en modo MCP, si no la tiene a cargo ni cubre esa fecha, también 404; si la ve pero
@@ -210,7 +218,7 @@ async fn cargar_autorizada(
     contexto: &Contexto,
     id: i64,
     fecha: NaiveDate,
-) -> Resultado<ParaResolver> {
+) -> Resultado<Autorizada> {
     let actor = &contexto.actor;
     let cargada = ocurrencias::cargar(bd, id, fecha, contexto.hoy)
         .await?
@@ -220,7 +228,9 @@ async fn cargar_autorizada(
     if !permisos::puede_ver_serie(actor, &datos_permiso, fue_suplente) {
         return Err(ErrorApi::NoEncontrado);
     }
-    let suplente = cargada.suplente(cargada.toca(fecha)?);
+    let motor = cargada.motor()?;
+    let toca = actividades::toca_de(&motor, fecha, cargada.ocurrencia.as_ref())?;
+    let suplente = cargada.suplente(toca);
     if suplente != Some(actor.id) {
         exigir_a_cargo_mcp(contexto, &cargada.serie)?;
     }
@@ -230,7 +240,11 @@ async fn cargar_autorizada(
     if cargada.serie.eliminada() {
         return Err(ErrorApi::Conflicto);
     }
-    Ok(cargada)
+    Ok(Autorizada {
+        cargada,
+        motor,
+        toca,
+    })
 }
 
 /// Lo que se escribe, con la `fecha_fin` leída al cargar: la escritura exige que la serie siga

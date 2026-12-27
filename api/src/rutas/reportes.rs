@@ -95,7 +95,13 @@ async fn armar(req: &Request, ctx: &RouteContext<DatosRuta>) -> Resultado<Report
         de_quien,
         desde: filtros.desde,
         hasta: filtros.hasta,
-        filtros: filtros_del_encabezado(&filtros, texto.as_deref(), &periodo.cargado()),
+        filtros: filtros_del_encabezado(
+            &filtros,
+            texto.as_deref(),
+            &periodo.cargado(),
+            contexto.hoy,
+            &zona,
+        ),
         // "13/11/2026 13:45"
         generado: format!(
             "{:02}/{:02}/{:04} {}",

@@ -438,7 +438,12 @@ pub async fn vigentes_del_alcance(
         ));
     };
     let mut series: Vec<FilaSerie> = series.results().map_err(error_bd)?;
-    if let [directas, pospuestas, tramos, festivos] = resto {
+    if let Alcance::Persona(_) = alcance {
+        let [directas, pospuestas, tramos, festivos] = resto else {
+            return Err(ErrorApi::Interno(
+                "lote de las series de una persona incompleto".to_string(),
+            ));
+        };
         let directas: Vec<Id> = directas.results().map_err(error_bd)?;
         let directas: HashSet<i64> = directas.into_iter().map(|d| d.id).collect();
         let pospuestas: Vec<FilaOcurrencia> = pospuestas.results().map_err(error_bd)?;

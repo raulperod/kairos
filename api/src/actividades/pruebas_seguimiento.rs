@@ -611,9 +611,9 @@ fn filtros_del_encabezado_en_orden_y_legibles() {
     }];
     let c = cargado(&series, &[], &[]);
     let base = periodo("2026-11-01", "2026-11-30");
-    assert!(filtros_del_encabezado(&base, None, &c).is_empty());
+    assert!(filtros_del_encabezado(&base, None, &c, hoy(), ZONA).is_empty());
     // El texto sale como se escribió (recortado), no normalizado; vacío no cuenta.
-    assert!(filtros_del_encabezado(&base, Some("   "), &c).is_empty());
+    assert!(filtros_del_encabezado(&base, Some("   "), &c, hoy(), ZONA).is_empty());
     let todos = Filtros {
         texto: Some("revision".to_string()),
         categoria: Some(FiltroCategoria::Una(7)),
@@ -621,7 +621,7 @@ fn filtros_del_encabezado_en_orden_y_legibles() {
         ..base.clone()
     };
     assert_eq!(
-        filtros_del_encabezado(&todos, Some("  Revisión "), &c),
+        filtros_del_encabezado(&todos, Some("  Revisión "), &c, hoy(), ZONA),
         vec!["Texto: Revisión", "Categoría: Limpieza", "Estado: a tiempo"]
     );
     let sin_categoria = Filtros {
@@ -630,7 +630,7 @@ fn filtros_del_encabezado_en_orden_y_legibles() {
         ..base.clone()
     };
     assert_eq!(
-        filtros_del_encabezado(&sin_categoria, None, &c),
+        filtros_del_encabezado(&sin_categoria, None, &c, hoy(), ZONA),
         vec!["Categoría: Sin categoría", "Estado: tarde"]
     );
     // Una categoría que no aparece en lo cargado se nombra por número.
@@ -639,7 +639,7 @@ fn filtros_del_encabezado_en_orden_y_legibles() {
         ..base
     };
     assert_eq!(
-        filtros_del_encabezado(&otra, None, &c),
+        filtros_del_encabezado(&otra, None, &c, hoy(), ZONA),
         vec!["Categoría: n.º 9"]
     );
     let estados = [
@@ -653,7 +653,7 @@ fn filtros_del_encabezado_en_orden_y_legibles() {
     for (estado, texto) in estados {
         let filtros = con_estado(periodo("2026-11-01", "2026-11-30"), estado);
         assert_eq!(
-            filtros_del_encabezado(&filtros, None, &c),
+            filtros_del_encabezado(&filtros, None, &c, hoy(), ZONA),
             vec![format!("Estado: {texto}")]
         );
     }

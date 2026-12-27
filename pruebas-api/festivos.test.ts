@@ -117,6 +117,24 @@ describe("fecha movida", () => {
     expect(fechaTocaba(s, SABADO)).toBe(LUNES);
   }, LENTA);
 
+  it("proximas_dicen_su_original", async () => {
+    const s = mensual("Próximas del 15", 15);
+    type Proximas = {
+      proximas: string[];
+      proximas_detalle: { fecha: string; original: string; movida_por: string | null }[];
+      ocurrencia: Item | null;
+    };
+    const detalle = async (consulta = "") =>
+      exigir<Proximas>(await como(laura, "GET", `/api/series/${s}${consulta}`));
+    const d = await detalle();
+    expect(d.proximas_detalle[0]).toEqual({ fecha: LUNES, original: SABADO, movida_por: "sábado" });
+    expect(d.proximas_detalle.map((p) => p.fecha)).toEqual(d.proximas);
+    // La original da la ocurrencia; el día en que toca no es una fecha de la regla.
+    const { ocurrencia } = await detalle(`?fecha=${d.proximas_detalle[0].original}`);
+    expect(ocurrencia).toMatchObject({ fecha_original: SABADO, fecha_efectiva: LUNES, movida_por: "sábado" });
+    expect((await detalle(`?fecha=${LUNES}`)).ocurrencia).toBeNull();
+  }, LENTA);
+
   it("resuelta_se_queda_al_agregar_el_festivo", async () => {
     const hecha = mensual("Hecha antes del festivo", 16);
     const pendiente = mensual("Pendiente en el festivo", 16);

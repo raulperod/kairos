@@ -14,9 +14,10 @@ use crate::entrada::{
 };
 use crate::error::Resultado;
 use crate::recurrencia::{
-    CamposRegla, ErrorPlazo, ErrorRegla, PLAZO_MAXIMO, Regla, Serie, proximas,
+    CamposRegla, ErrorPlazo, ErrorRegla, PLAZO_MAXIMO, Regla, Serie, motivo, proximas,
 };
 use chrono::NaiveDate;
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 /// Longitud máxima del título, en caracteres.
@@ -121,9 +122,35 @@ pub fn serie_de_vista_previa(cuerpo: &Value) -> Resultado<Serie> {
 
 /// Hasta [`FECHAS_VISTA_PREVIA`] fechas desde `max(hoy, fecha_inicio)`.
 pub fn fechas_vista_previa(serie: &Serie, hoy: NaiveDate) -> Vec<NaiveDate> {
+    proximas_movibles(serie, hoy)
+        .into_iter()
+        .map(|proxima| proxima.fecha)
+        .collect()
+}
+
+/// Una fecha próxima de la serie, con la de la regla que la identifica.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FechaMovible {
+    /// El día en que toca.
+    pub fecha: NaiveDate,
+    /// La de la regla: con ella se pide su ocurrencia o se resuelve.
+    pub original: NaiveDate,
+    /// Por qué toca en otro día: el nombre del festivo, `"sábado"` o `"domingo"`. `null` si toca
+    /// en su día.
+    pub movida_por: Option<String>,
+}
+
+/// Las de [`fechas_vista_previa`], en el mismo orden, con su fecha original.
+pub fn proximas_movibles(serie: &Serie, hoy: NaiveDate) -> Vec<FechaMovible> {
     proximas(serie, hoy.max(serie.fecha_inicio), FECHAS_VISTA_PREVIA)
         .into_iter()
-        .map(|g| g.toca)
+        .map(|g| FechaMovible {
+            fecha: g.toca,
+            original: g.original,
+            movida_por: (g.toca != g.original)
+                .then(|| motivo(&serie.festivos, g.original))
+                .flatten(),
+        })
         .collect()
 }
 

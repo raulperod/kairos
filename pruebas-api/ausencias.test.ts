@@ -228,7 +228,7 @@ describe("pedir, aprobar y resolver", () => {
     // Las próximas fechas cubiertas dicen quién las cubre; `cubierta_por_mi` solo para Ana.
     type Proximas = {
       proximas: string[];
-      proximas_cubiertas: { fecha: string; cubre_a: string | null; cubierta_por_nombre: string | null; cubierta_por_mi: boolean }[];
+      proximas_cubiertas: { fecha: string; original: string; movida_por: string | null; cubre_a: string | null; cubierta_por_nombre: string | null; cubierta_por_mi: boolean }[];
     };
     for (const [quien, mia] of [[e.laura, false], [e.jefa, false], [e.ana, true]] as const) {
       const d = await exigir<Proximas>(await como(quien, "GET", `/api/series/${s.id}`), 200);
@@ -237,7 +237,7 @@ describe("pedir, aprobar y resolver", () => {
       expect(cubiertas.length).toBeGreaterThan(0);
       expect(d.proximas.length).toBeGreaterThan(cubiertas.length);
       expect(d.proximas_cubiertas).toEqual(
-        cubiertas.map((fecha) => ({ fecha, cubre_a: "Laura Titular", cubierta_por_nombre: "Ana Suplente", cubierta_por_mi: mia })));
+        cubiertas.map((fecha) => ({ fecha, original: fecha, movida_por: null, cubre_a: "Laura Titular", cubierta_por_nombre: "Ana Suplente", cubierta_por_mi: mia })));
     }
     const [fila] = sql(`SELECT completada_por FROM ocurrencias WHERE serie_id = ${lit(s.id)} AND fecha_original = ${lit(HOY)}`);
     expect(fila.completada_por).toBe(e.ana.id);
