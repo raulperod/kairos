@@ -26,6 +26,7 @@ async function comoAdmin(rutas: Record<string, Manejador | Manejador[]> = {}, yo
     "GET /api/equipos": { estado: 200, cuerpo: [] },
     "GET /api/usuarios": { estado: 200, cuerpo: [] },
     "GET /api/respaldo": { estado: 200, cuerpo: { ultimo: null } },
+    "GET /api/administracion/avisos/estado": { estado: 200, cuerpo: { activos: false, ultima_pasada_en: null, alerta: null, dias: [] } },
     ...rutas,
   });
   const app = renderizarApp(ruta);

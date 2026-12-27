@@ -35,6 +35,7 @@ async function comoAdmin(rutas: Record<string, Manejador | Manejador[]> = {}) {
     "GET /api/hoy": HOY_VACIO,
     "GET /api/equipos": { estado: 200, cuerpo: [SOPORTE, VENTAS] },
     "GET /api/usuarios": { estado: 200, cuerpo: [] },
+    "GET /api/administracion/avisos/estado": { estado: 200, cuerpo: { activos: false, ultima_pasada_en: null, alerta: null, dias: [] } },
     [`GET /api/categorias?equipo=${SOPORTE.id}`]: { estado: 200, cuerpo: [categoria({ id: 21, equipo_id: SOPORTE.id, nombre: "Incidentes", color: "ladrillo" })] },
     [`GET /api/categorias?equipo=${VENTAS.id}`]: { estado: 200, cuerpo: [categoria({ id: 31, equipo_id: VENTAS.id, nombre: "Cotizaciones", color: "verde" })] },
     ...rutas,

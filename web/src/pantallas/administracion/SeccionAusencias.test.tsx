@@ -409,6 +409,7 @@ describe("Administración > Ausencias", () => {
         "GET /api/hoy": HOY_DE_HOY,
         "GET /api/equipos": { estado: 200, cuerpo: [SOPORTE, VENTAS] },
         "GET /api/usuarios": { estado: 200, cuerpo: [] },
+        "GET /api/administracion/avisos/estado": { estado: 200, cuerpo: { activos: false, ultima_pasada_en: null, alerta: null, dias: [] } },
         "GET /api/personas": { estado: 200, cuerpo: [MARTA_VENTAS, PAOLA] },
         [`GET /api/categorias?equipo=${SOPORTE.id}`]: { estado: 200, cuerpo: [] },
         [`GET /api/categorias?equipo=${VENTAS.id}`]: { estado: 200, cuerpo: [] },

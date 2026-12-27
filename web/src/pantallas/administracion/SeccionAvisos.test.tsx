@@ -141,6 +141,16 @@ describe("Administración > Avisos", () => {
     expect(within(seccion).getByRole("region", { name: "Avisos de los últimos 7 días" })).toHaveAttribute("tabindex", "0");
   });
 
+  it("de noche en Hermosillo la tabla empieza en el hoy local, no en el día UTC", async () => {
+    // Las 03:00 UTC del 26 son las 20:00 del 25 en la oficina.
+    vi.setSystemTime(new Date("2026-12-26T03:00:00Z"));
+    const { seccion } = await abrir();
+    await within(seccion).findByRole("table");
+    const fechas = renglones(seccion).map((f) => celdas(f)[0]);
+    expect(fechas[0]).toBe("vie 25 dic");
+    expect(fechas.at(-1)).toBe("sáb 19 dic");
+  });
+
   it("error_de_carga: el error con «Reintentar», que vuelve a pedir", async () => {
     const { seccion, usuario, llamadas } = await abrir(["red", estado()]);
     const fallo = await within(seccion).findByRole("alert");
