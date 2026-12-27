@@ -9,6 +9,9 @@ import { diferida, type Llamada, type Simulada, simularApi, YO } from "../../pru
 import { renderizarApp } from "../../pruebas/aplicacion";
 import { PERSONAS_JEFE, YO_JEFE } from "../../pruebas/cuentas";
 import type { Yo } from "../../sesion/ProveedorSesion";
+// La pestaña se carga con `lazy()`. Importarla aquí evita que la primera prueba del archivo pague la
+// transformación del módulo dentro del segundo que espera `findBy…` (fallaba con la máquina cargada).
+import "./Estadisticas";
 
 const echarts = vi.hoisted(() => ({ init: vi.fn(), setOption: vi.fn(), dispose: vi.fn(), resize: vi.fn() }));
 vi.mock("./bibliotecas", () => ({

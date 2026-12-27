@@ -123,7 +123,8 @@ describe("Administración > Ausencias", () => {
     within(form).getByLabelText("Hasta").focus();
     await usuario.keyboard("{Escape}");
     await usuario.click(within(await screen.findByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Salir sin guardar" }));
-    expect(within(seccion).queryByRole("form")).not.toBeInTheDocument();
+    // El formulario se cierra al resolverse la confirmación, no en el mismo clic.
+    await waitFor(() => expect(within(seccion).queryByRole("form")).not.toBeInTheDocument());
   });
 
   it("rechazar desde la lista con el alta escrita pregunta antes de cerrarla", async () => {
@@ -356,7 +357,8 @@ describe("Administración > Ausencias", () => {
       const hasta = within(formulario).getByLabelText("Hasta");
       await waitFor(() => expect(hasta).toHaveAccessibleDescription(/solo se puede acortar/));
       expect(hasta).toHaveAttribute("aria-invalid", "true");
-      expect(hasta).toHaveFocus();
+      // El foco lo mueve un efecto, después del render que pinta el error.
+      await waitFor(() => expect(hasta).toHaveFocus());
     });
 
     it("con «Hasta» después del fin actual no llama a la API", async () => {

@@ -9,6 +9,9 @@ import { simularApi, YO } from "../../pruebas/api";
 import { esperarHoy, renderizarApp } from "../../pruebas/aplicacion";
 import { cuenta, CUENTA_ADMIN, YO_ADMIN, YO_JEFE } from "../../pruebas/cuentas";
 import type { Yo } from "../../sesion/ProveedorSesion";
+// La pantalla se carga con `lazy()`. Importarla aquí evita que la primera prueba del archivo pague la
+// transformación del módulo dentro del segundo que espera `findBy…` (fallaba con la máquina cargada).
+import "./Bitacora";
 
 const HOY = "2026-11-17";
 const DESDE_7 = "2026-11-11";

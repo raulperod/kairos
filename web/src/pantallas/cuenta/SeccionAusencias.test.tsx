@@ -1,11 +1,20 @@
 // "Mis ausencias" de Mi cuenta: la lista de las propias, pedir una y retirar una solicitada.
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { sumarDias } from "../../fechas";
 import { CONFLICTO_VERSION, type Manejador, simularApi, YO } from "../../pruebas/api";
 import { renderizarApp } from "../../pruebas/aplicacion";
 import { ausencia, HOY, HOY_DE_HOY } from "../../pruebas/ausencias";
 import { periodoAusencia } from "../../api/ausencias";
+// «Avisos», arriba de esta sección, se carga con `lazy()`: importarla aquí evita que la primera prueba
+// pague la transformación del módulo mientras usa la pantalla.
+import "./SeccionAvisos";
+
+/**
+ * La región viva de Mi cuenta, donde se anuncia lo hecho. No sirve `getByRole("status")` en toda la
+ * página: las secciones que aún cargan («Avisos», «Apps conectadas») también tienen ese rol.
+ */
+const anuncio = () => document.querySelector(".cuenta > [role='status']");
 
 /** Lo de Ana (la de la sesión). */
 const mia = (parcial: Parameters<typeof ausencia>[0] = {}) => ausencia({ usuario_id: YO.id, nombre: YO.nombre, creada_por: YO.id, creada_por_nombre: YO.nombre, ...parcial });
@@ -53,7 +62,7 @@ describe("Mi cuenta: Mis ausencias", () => {
     const fila = filaDe(seccion, periodoAusencia(desde, hasta));
     expect(within(fila).getByText("Solicitada")).toBeInTheDocument();
     expect(fila).toHaveTextContent("Nota: Curso de capacitación");
-    expect(screen.getByRole("status")).toHaveTextContent("Pediste una ausencia");
+    expect(anuncio()).toHaveTextContent("Pediste una ausencia");
 
     await usuario.click(within(fila).getByRole("button", { name: `Retirar la solicitud del ${periodoAusencia(desde, hasta)}` }));
     const confirmacion = await screen.findByRole("alertdialog");
@@ -102,7 +111,8 @@ describe("Mi cuenta: Mis ausencias", () => {
   it("al llegar con #ausencias (el enlace de los avisos), el foco va al título de la sección", async () => {
     const { seccion } = await enCuenta({ "GET /api/ausencias": { estado: 200, cuerpo: [] } }, "/cuenta#ausencias");
     expect(seccion).toHaveAttribute("id", "ausencias");
-    expect(within(seccion).getByRole("heading", { level: 2, name: "Mis ausencias" })).toHaveFocus();
+    // El foco lo pone un efecto, que puede correr después de que la sección ya se ve.
+    await waitFor(() => expect(within(seccion).getByRole("heading", { level: 2, name: "Mis ausencias" })).toHaveFocus());
   });
 
   it("valida las fechas antes de pedir", async () => {
