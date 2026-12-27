@@ -1,6 +1,5 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { fechaDeHoy } from "../../api/actividades";
 import { aErrorApi, type ErrorApi } from "../../api/cliente";
 import { agregarFestivos, type Festivo, type FestivoAdmin, festivosAdmin, type ListaFestivos, quitarFestivo, renombrarFestivo } from "../../api/festivos";
 import { Alerta } from "../../componentes/Alerta";
@@ -13,7 +12,8 @@ import { Cargando, Fallo, motivoDelFallo, Vacio } from "../../componentes/Estado
 import { Icono } from "../../componentes/Icono";
 import { useErroresDeCampo } from "../../componentes/useErroresDeCampo";
 import { useFoco } from "../../componentes/useFoco";
-import { diaDeLaSemana, fechaLargaConAnio, fechaValida } from "../../fechas";
+import { diaDeLaSemana, fechaLargaConAnio, fechaValida, hoyEnOficina } from "../../fechas";
+import { fechasEnTexto } from "../detalle/fechasEnTexto";
 import { type Sucio, useCancelar, useEnLinea, useMarcarSucio } from "./enLinea";
 
 /** El ancla de la sección (`/administracion#festivos`). */
@@ -44,6 +44,12 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
   const [abierto, setAbierto] = useState<Abierto>(null);
   const [fallo, setFallo] = useState<string | null>(null);
+  /** La lista a la vista no se pudo volver a pedir. */
+  const [sinActualizar, setSinActualizar] = useState<ErrorApi | null>(null);
+  /** El alta de uno tiene su propio «sin guardar»: está a la vista junto a lo que se abra. */
+  const deAlta = useEnLinea();
+  /** Cambia al descartar lo escrito en el alta: se monta vacía. */
+  const [vueltaAlta, setVueltaAlta] = useState(0);
   const { aviso, mostrar: anunciar } = useAvisoAccion();
   const enLinea = useEnLinea();
   const { confirmar, dialogo } = useConfirmacion();
@@ -52,17 +58,27 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
   const ultima = useRef(0);
   const enVuelo = useRef(false);
 
-  /** Pide la lista; la que ya está a la vista se queda mientras llega la nueva. */
-  const cargar = useCallback(async () => {
+  /**
+   * Pide la lista; la que ya está a la vista se queda mientras llega la nueva y si no llega.
+   * Devuelve la que se puso, o `null`.
+   */
+  const cargar = useCallback(async (): Promise<ListaFestivos | null> => {
     const pedida = ++ultima.current;
     setCarga((actual) => (actual.estado === "lista" ? actual : { estado: "cargando" }));
     try {
       const lista = await festivosAdmin();
-      if (pedida === ultima.current) setCarga({ estado: "lista", ...lista });
+      if (pedida !== ultima.current) return null;
+      setCarga({ estado: "lista", ...lista });
+      setSinActualizar(null);
+      // Sin nada que proponer no queda lista abierta que reaparezca (y robe el foco) después.
+      if (lista.propuestos.length === 0) setAbierto((actual) => (actual === "descansos" ? null : actual));
+      return lista;
     } catch (causa) {
       const error = aErrorApi(causa);
-      if (pedida !== ultima.current || error.estado === 401) return;
-      setCarga({ estado: "error", error });
+      if (pedida !== ultima.current || error.estado === 401) return null;
+      setCarga((actual) => (actual.estado === "lista" ? actual : { estado: "error", error }));
+      setSinActualizar(error);
+      return null;
     }
   }, []);
 
@@ -89,13 +105,29 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
     enfocar(foco);
   }
 
+  /** Abre otro formulario; con algo sin guardar en el abierto o en el alta, pregunta antes. */
+  function abrir(que: Abierto) {
+    enLinea.salir(() =>
+      deAlta.salir(() => {
+        if (deAlta.sucio.current) setVueltaAlta((n) => n + 1);
+        setAbierto(que);
+      }),
+    );
+  }
+
+  async function reintentar() {
+    if (await cargar()) enfocar("titulo");
+  }
+
   async function quitar(festivo: FestivoAdmin) {
     const dia = diaDeLaSemana(festivo.fecha);
-    // Las de día fijo del mes y las anuales tampoco caen en fin de semana: esas no regresan.
-    const finDeSemana = dia === 0 || dia === 6 ? ` Como cae en ${dia === 0 ? "domingo" : "sábado"}, las de día fijo del mes y las anuales se siguen pasando a un día hábil.` : "";
+    const queda =
+      dia === 0 || dia === 6
+        ? "Las actividades regresan a su día, salvo las que ya se mueven o se saltan por caer en fin de semana."
+        : "Las actividades que se saltaban o se movían por este festivo regresan a su día.";
     const si = await confirmar({
       titulo: `¿Quitar el festivo ${festivo.nombre}?`,
-      texto: `${fechaLargaConAnio(festivo.fecha)} deja de ser festivo. Las actividades que se saltaban o se movían por este festivo regresan a su día.${finDeSemana}`,
+      texto: `${fechaLargaConAnio(festivo.fecha)} deja de ser festivo. ${queda}`,
       confirmar: "Quitar festivo",
     });
     if (!si || enVuelo.current) return;
@@ -110,16 +142,20 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
     } catch (causa) {
       const error = aErrorApi(causa);
       if (error.estado === 401) return;
-      setFallo(motivoDelFallo(error));
-      // Ya no está o ya no se puede quitar: la lista a la vista quedó vieja.
-      if (error.estado === 404 || error.estado === 422) void cargar();
+      const yaNoEsta = error.estado === 404;
+      setFallo(yaNoEsta ? yaLoQuitaron(festivo.nombre) : motivoDelFallo(error));
+      // Ya no está o ya no se puede quitar: la lista a la vista quedó vieja y, con ella, el botón
+      // que tenía el foco.
+      if (yaNoEsta) enfocar("titulo");
+      else if (error.estado === 422) enfocar("aviso");
+      if (yaNoEsta || error.estado === 422) void cargar();
     } finally {
       enVuelo.current = false;
     }
   }
 
   const botonDescansos = (
-    <Boton variante="secundario" ref={refs("descansos")} disabled={abierto === "descansos"} onClick={() => enLinea.salir(() => setAbierto("descansos"))}>
+    <Boton variante="secundario" ref={refs("descansos")} disabled={abierto === "descansos"} onClick={() => abrir("descansos")}>
       <Icono nombre="mas" />
       Agregar descansos obligatorios
     </Boton>
@@ -135,13 +171,14 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
             setCarga((actual) =>
               actual.estado === "lista" ? { ...actual, festivos: actual.festivos.map((f) => (f.fecha === nuevo.fecha ? { ...f, nombre: nuevo.nombre } : f)) } : actual,
             );
+            setFallo(null);
             anunciar(`Festivo renombrado a «${nuevo.nombre}».`);
             cerrar(`cambiar-${festivo.fecha}`);
             void cargar();
           }}
           alCancelar={() => cerrar(`cambiar-${festivo.fecha}`)}
           alNoExiste={() => {
-            setFallo(`Otra persona ya había quitado el festivo «${festivo.nombre}».`);
+            setFallo(yaLoQuitaron(festivo.nombre));
             cerrar("titulo");
             void cargar();
           }}
@@ -158,7 +195,7 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
             variante="texto"
             ref={refs(`cambiar-${festivo.fecha}`)}
             aria-label={`Cambiar nombre de ${festivo.nombre}`}
-            onClick={() => enLinea.salir(() => setAbierto({ fecha: festivo.fecha }))}
+            onClick={() => abrir({ fecha: festivo.fecha })}
           >
             Cambiar nombre
           </Boton>
@@ -171,7 +208,7 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
       </li>
     );
 
-  const hoy = fechaDeHoy();
+  const hoy = hoyEnOficina();
   const festivos = carga.estado === "lista" ? carga.festivos : [];
   const proximos = festivos.filter((f) => f.fecha >= hoy);
   const pasados = festivos.filter((f) => f.fecha < hoy).reverse();
@@ -218,9 +255,25 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
                 void cargar();
               }}
               alCancelar={() => cerrar("descansos")}
+              alRepetido={async (mensaje) => {
+                const lista = await cargar();
+                // Se cerró porque ya no queda nada que proponer: el mensaje pasa a la sección.
+                if (lista?.propuestos.length === 0) {
+                  setFallo(mensaje);
+                  enfocar("aviso");
+                }
+              }}
             />
           )}
-          {fallo && <Alerta id="festivos-aviso" titulo={fallo} />}
+          {sinActualizar && (
+            <Alerta id="festivos-sin-actualizar" titulo="No se pudo actualizar la lista de festivos." texto={motivoDelFallo(sinActualizar)}>
+              <Boton variante="texto" onClick={() => void reintentar()}>
+                <Icono nombre="reintentar" />
+                Reintentar
+              </Boton>
+            </Alerta>
+          )}
+          {fallo && <Alerta id="festivos-aviso" ref={refs("aviso")} titulo={fallo} />}
           {festivos.length > 0 && (
             <div className="admin__grupo">
               <h3 className="seccion__subtitulo" id="festivos-proximos">
@@ -248,6 +301,9 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
             </details>
           )}
           <AltaFestivo
+            key={vueltaAlta}
+            sucio={deAlta.sucio}
+            alRepetido={() => void cargar()}
             alAgregar={(nuevo) => {
               setFallo(null);
               anunciar(`Festivo «${nuevo.nombre}» agregado.`);
@@ -257,6 +313,7 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
         </>
       )}
       {enLinea.dialogo}
+      {deAlta.dialogo}
       {dialogo}
     </section>
   );
@@ -264,14 +321,24 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
 
 type CampoAlta = "fecha" | "nombre";
 
+const yaLoQuitaron = (nombre: string) => `Otra persona ya había quitado el festivo «${nombre}».`;
+
+interface PropsAlta {
+  sucio: Sucio;
+  alAgregar(festivo: Festivo): void;
+  /** La API rechazó la fecha (p. ej. ya es festivo): la lista a la vista puede estar vieja. */
+  alRepetido(): void;
+}
+
 /** El alta de un festivo: fecha y nombre, siempre a la vista. */
-function AltaFestivo({ alAgregar }: { alAgregar(festivo: Festivo): void }) {
+function AltaFestivo({ sucio, alAgregar, alRepetido }: PropsAlta) {
   const [fecha, setFecha] = useState("");
   const [nombre, setNombre] = useState("");
   const [enviando, setEnviando] = useState(false);
   const enVuelo = useRef(false);
   const errores = useErroresDeCampo<CampoAlta>("festivo-nuevo-aviso");
   const { refs, enfocar } = useFoco<CampoAlta | "aviso">();
+  useMarcarSucio(sucio, fecha !== "" || nombre !== "");
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
@@ -297,8 +364,9 @@ function AltaFestivo({ alAgregar }: { alAgregar(festivo: Festivo): void }) {
       const error = aErrorApi(causa);
       if (error.estado === 401) return;
       if (error.estado === 422 && (error.campo === "fecha" || error.campo === "nombre")) {
-        errores.mostrarErrores({ [error.campo]: error.mensaje });
+        errores.mostrarErrores({ [error.campo]: fechasEnTexto(error.mensaje, hoyEnOficina()) });
         enfocar(error.campo);
+        if (error.campo === "fecha") alRepetido();
       } else {
         errores.mostrarAviso({ titulo: motivoDelFallo(error) });
         enfocar("aviso");
@@ -317,7 +385,7 @@ function AltaFestivo({ alAgregar }: { alAgregar(festivo: Festivo): void }) {
         ref={refs("fecha")}
         etiqueta="Fecha"
         type="date"
-        min={fechaDeHoy()}
+        min={hoyEnOficina()}
         value={fecha}
         onChange={(e) => {
           setFecha(e.target.value);
@@ -350,15 +418,17 @@ interface PropsDescansos {
   sucio: Sucio;
   alAgregar(cuantos: number): void;
   alCancelar(): void;
+  /** La API rechazó una fecha (ya es festivo): hay que volver a pedir la lista. */
+  alRepetido(mensaje: string): void;
 }
 
 /** Los descansos obligatorios que faltan, todos marcados, para confirmar cuáles se agregan. */
-function DescansosObligatorios({ propuestos, sucio, alAgregar, alCancelar }: PropsDescansos) {
+function DescansosObligatorios({ propuestos, sucio, alAgregar, alCancelar, alRepetido }: PropsDescansos) {
   const [quitados, setQuitados] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const enVuelo = useRef(false);
-  useMarcarSucio(sucio, quitados.size > 0);
+  useMarcarSucio(sucio, propuestos.some((p) => quitados.has(p.fecha)));
   const salida = useCancelar(sucio, alCancelar, enviando);
 
   function marcar(fecha: string, marcado: boolean) {
@@ -383,7 +453,10 @@ function DescansosObligatorios({ propuestos, sucio, alAgregar, alCancelar }: Pro
     } catch (causa) {
       const fallo = aErrorApi(causa);
       // La API no dice de qué fila es: el mensaje (que trae la fecha) va junto a la lista.
-      if (fallo.estado !== 401) setError(motivoDelFallo(fallo));
+      if (fallo.estado === 401) return;
+      const mensaje = fechasEnTexto(motivoDelFallo(fallo), hoyEnOficina());
+      setError(mensaje);
+      if (fallo.estado === 422 && fallo.campo === "fecha") alRepetido(mensaje);
     } finally {
       enVuelo.current = false;
       setEnviando(false);

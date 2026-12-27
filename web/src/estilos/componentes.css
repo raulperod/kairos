@@ -274,6 +274,7 @@
 }
 
 .alerta__titulo {
+  overflow-wrap: anywhere;
   font-weight: var(--peso-fuerte);
   line-height: var(--interlinea-fila);
 }
@@ -658,6 +659,7 @@
 }
 
 .dialogo__titulo {
+  overflow-wrap: anywhere;
   font-size: var(--t-encabezado);
   font-weight: var(--peso-fuerte);
   line-height: var(--interlinea-justa);

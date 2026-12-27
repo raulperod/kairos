@@ -1,14 +1,18 @@
 import { screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { fechaDeHoy } from "../../api/actividades";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FestivoAdmin, ListaFestivos } from "../../api/festivos";
-import { fechaLargaConAnio } from "../../fechas";
+import { fechaLargaConAnio, hoyEnOficina } from "../../fechas";
 import { HOY_VACIO } from "../../pruebas/actividades";
 import { diferida, type Manejador, type Simulada, simularApi, validacion } from "../../pruebas/api";
 import { renderizarApp } from "../../pruebas/aplicacion";
 import { YO_ADMIN, YO_JEFE } from "../../pruebas/cuentas";
 
 const RUTA = "/api/administracion/festivos";
+const FALLO: Simulada = { estado: 500, cuerpo: { error: { codigo: "error_interno", mensaje: "Algo falló" } } };
+const NO_ENCONTRADO: Simulada = { estado: 404, cuerpo: { error: { codigo: "no_encontrado", mensaje: "No se encontró lo que buscas" } } };
+// Sin @types/node: lo único que se usa de `process` es `env`.
+const entorno = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+const TZ_ORIGINAL = entorno.TZ;
 
 function festivo(parcial: Partial<FestivoAdmin> = {}): FestivoAdmin {
   return { fecha: "2099-12-25", nombre: "Navidad", agregado_por_nombre: "Raúl Pérez", se_puede_quitar: true, ...parcial };
@@ -44,6 +48,17 @@ const fila = async (s: HTMLElement, nombre: string) => (await within(s).findByTe
 const botonDescansos = (s: HTMLElement) => within(s).findByRole("button", { name: "Agregar descansos obligatorios" });
 const campoFecha = (s: HTMLElement) => within(s).getByLabelText("Fecha");
 const campoNombre = (s: HTMLElement) => within(s).getByLabelText("Nombre del festivo");
+
+async function confirmarQuitar(usuario: Awaited<ReturnType<typeof comoAdmin>>["usuario"], s: HTMLElement, nombre: string) {
+  await usuario.click(await within(s).findByRole("button", { name: `Quitar el festivo ${nombre}` }));
+  await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Quitar festivo" }));
+}
+
+async function agregarUno(usuario: Awaited<ReturnType<typeof comoAdmin>>["usuario"], s: HTMLElement, fecha: string, nombre: string) {
+  await usuario.type(campoFecha(s), fecha);
+  await usuario.type(campoNombre(s), nombre);
+  await usuario.click(within(s).getByRole("button", { name: "Agregar festivo" }));
+}
 
 describe("Administración > Festivos", () => {
   it("va entre Categorías y Respaldo, con su salto, y solo la ve la administración", async () => {
@@ -85,7 +100,7 @@ describe("Administración > Festivos", () => {
   });
 
   it("los próximos van con fecha larga y nombre (hoy incluido); los pasados, plegados", async () => {
-    const hoy = festivo({ fecha: fechaDeHoy(), nombre: "El de hoy", se_puede_quitar: false });
+    const hoy = festivo({ fecha: hoyEnOficina(), nombre: "El de hoy", se_puede_quitar: false });
     const { seccion } = await comoAdmin({ [`GET ${RUTA}`]: lista([VIEJO, hoy, NAVIDAD]) });
     const proximos = await within(seccion).findByRole("list", { name: "Próximos" });
     expect(within(proximos).getAllByRole("listitem")).toHaveLength(2);
@@ -133,7 +148,7 @@ describe("Administración > Festivos", () => {
     });
 
     it.each([
-      ["fecha", "El 2099-12-25 ya es festivo", campoFecha],
+      ["fecha", "No se puede agregar un festivo pasado", campoFecha],
       ["nombre", "El nombre no puede tener más de 80 caracteres", campoNombre],
     ])("el 422 de %s sale en su campo, con el foco", async (campo, mensaje, control) => {
       const { usuario, seccion } = await comoAdmin({ [`POST ${RUTA}`]: validacion(mensaje, campo) });
@@ -179,7 +194,7 @@ describe("Administración > Festivos", () => {
       expect(de(`POST ${RUTA}`)).toHaveLength(0);
       await usuario.click(casilla);
       await usuario.click(within(formulario).getByRole("button", { name: "Agregar los marcados" }));
-      expect(await within(formulario).findByText("El 2099-05-01 ya es festivo")).toBeInTheDocument();
+      expect(await within(formulario).findByText("El vie 1 may 2099 ya es festivo")).toBeInTheDocument();
       expect(campoFecha(seccion)).not.toHaveAttribute("aria-invalid");
     });
 
@@ -233,6 +248,28 @@ describe("Administración > Festivos", () => {
       expect(await within(seccion).findByRole("alert")).toHaveTextContent(mensaje);
       await waitFor(() => expect(within(seccion).queryByRole("button", { name: "Quitar el festivo Puente" })).not.toBeInTheDocument());
       expect(de(`GET ${RUTA}`)).toHaveLength(2);
+      expect(within(seccion).getByRole("alert")).toHaveFocus();
+    });
+
+    it("un 404 dice que otra persona ya lo quitó, recarga y lleva el foco al encabezado", async () => {
+      const { usuario, seccion } = await comoAdmin({
+        [`GET ${RUTA}`]: [lista([PUENTE]), lista([])],
+        [`DELETE ${RUTA}/2099-11-02`]: NO_ENCONTRADO,
+      });
+      await confirmarQuitar(usuario, seccion, "Puente");
+      expect(await within(seccion).findByRole("alert")).toHaveTextContent("Otra persona ya había quitado el festivo «Puente».");
+      expect(await within(seccion).findByText("Aún no hay festivos.")).toBeInTheDocument();
+      expect(encabezado(seccion)).toHaveFocus();
+    });
+
+    it.each([
+      ["2099-12-26", "Las actividades regresan a su día, salvo las que ya se mueven o se saltan por caer en fin de semana."],
+      ["2099-12-27", "Las actividades regresan a su día, salvo las que ya se mueven o se saltan por caer en fin de semana."],
+      ["2099-12-25", "Las actividades que se saltaban o se movían por este festivo regresan a su día."],
+    ])("la confirmación del %s dice lo que pasa", async (fecha, texto) => {
+      const { usuario, seccion } = await comoAdmin({ [`GET ${RUTA}`]: lista([festivo({ fecha })]) });
+      await usuario.click(await within(seccion).findByRole("button", { name: "Quitar el festivo Navidad" }));
+      expect(screen.getByRole("alertdialog")).toHaveTextContent(`${fechaLargaConAnio(fecha)} deja de ser festivo. ${texto}`);
     });
   });
 
@@ -263,6 +300,146 @@ describe("Administración > Festivos", () => {
       await waitFor(() => expect(campo).toHaveAccessibleDescription("El nombre es obligatorio"));
       await usuario.type(campo, "Puente{Escape}");
       expect(within(seccion).queryByLabelText("Nuevo nombre para Puente")).not.toBeInTheDocument();
+    });
+
+    it("un 404 dice que otra persona ya lo quitó y recarga", async () => {
+      const { usuario, seccion } = await comoAdmin({
+        [`GET ${RUTA}`]: [lista([PUENTE]), lista([])],
+        [`PATCH ${RUTA}/2099-11-02`]: NO_ENCONTRADO,
+      });
+      await usuario.click(await within(seccion).findByRole("button", { name: "Cambiar nombre de Puente" }));
+      await usuario.type(within(seccion).getByLabelText("Nuevo nombre para Puente"), " largo{Enter}");
+      expect(await within(seccion).findByRole("alert")).toHaveTextContent("Otra persona ya había quitado el festivo «Puente».");
+      expect(await within(seccion).findByText("Aún no hay festivos.")).toBeInTheDocument();
+    });
+
+    it("al renombrar con éxito se quita el fallo anterior", async () => {
+      const { usuario, seccion } = await comoAdmin({
+        [`DELETE ${RUTA}/2099-11-02`]: FALLO,
+        [`PATCH ${RUTA}/2099-11-02`]: { estado: 200, cuerpo: { fecha: "2099-11-02", nombre: "Puente largo" } },
+      });
+      await confirmarQuitar(usuario, seccion, "Puente");
+      expect(await within(seccion).findByRole("alert")).toHaveTextContent("Algo falló");
+      await usuario.click(within(seccion).getByRole("button", { name: "Cambiar nombre de Puente" }));
+      await usuario.type(within(seccion).getByLabelText("Nuevo nombre para Puente"), " largo{Enter}");
+      await within(seccion).findByText("Festivo renombrado a «Puente largo».");
+      expect(within(seccion).queryByRole("alert")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("si la recarga falla", () => {
+    it("conserva la lista y lo escrito, lo dice y «Reintentar» la trae", async () => {
+      const { usuario, seccion } = await comoAdmin({
+        [`GET ${RUTA}`]: [lista([PUENTE, NAVIDAD]), FALLO, lista([PUENTE])],
+        [`DELETE ${RUTA}/2099-12-25`]: { estado: 200, cuerpo: { ok: true } },
+      });
+      await within(seccion).findByText("Puente");
+      await usuario.type(campoNombre(seccion), "A medias");
+      await confirmarQuitar(usuario, seccion, "Navidad");
+      const alerta = await within(seccion).findByRole("alert");
+      expect(alerta).toHaveTextContent("No se pudo actualizar la lista de festivos.");
+      expect(within(seccion).getByText("Puente")).toBeInTheDocument();
+      expect(campoNombre(seccion)).toHaveValue("A medias");
+      await usuario.click(within(alerta).getByRole("button", { name: "Reintentar" }));
+      await waitFor(() => expect(within(seccion).queryByRole("alert")).not.toBeInTheDocument());
+      expect(encabezado(seccion)).toHaveFocus();
+    });
+  });
+
+  describe("festivo repetido (422)", () => {
+    const repetido = validacion("El 2099-05-01 ya es festivo", "fecha");
+    const DEL_TRABAJO = festivo({ ...PROPUESTOS[0] });
+
+    it("en el alta de uno recarga la lista y la fecha sale como en el resto de la web", async () => {
+      const { usuario, seccion } = await comoAdmin({ [`GET ${RUTA}`]: [lista([PUENTE]), lista([DEL_TRABAJO, PUENTE])], [`POST ${RUTA}`]: repetido });
+      await within(seccion).findByText("Puente");
+      await agregarUno(usuario, seccion, "2099-05-01", "Trabajo");
+      expect(await within(seccion).findByText("Día del Trabajo")).toBeInTheDocument();
+      expect(campoFecha(seccion)).toHaveAccessibleDescription("El vie 1 may 2099 ya es festivo");
+    });
+
+    it("en el lote deja de proponerse y conserva las marcas de los demás", async () => {
+      const tercero = { fecha: "2099-12-25", nombre: "Navidad" };
+      const { usuario, seccion } = await comoAdmin({
+        [`GET ${RUTA}`]: [lista([], [...PROPUESTOS, tercero]), lista([DEL_TRABAJO], [PROPUESTOS[1], tercero])],
+        [`POST ${RUTA}`]: repetido,
+      });
+      await usuario.click(await botonDescansos(seccion));
+      const formulario = within(seccion).getByRole("form", { name: "Descansos obligatorios" });
+      await usuario.click(within(formulario).getByRole("checkbox", { name: /Navidad/ }));
+      await usuario.click(within(formulario).getByRole("button", { name: "Agregar los marcados" }));
+      expect(await within(seccion).findByRole("list", { name: "Próximos" })).toHaveTextContent("Día del Trabajo");
+      await waitFor(() => expect(within(formulario).getAllByRole("checkbox")).toHaveLength(2));
+      expect(within(formulario).getByRole("checkbox", { name: /Navidad/ })).not.toBeChecked();
+      expect(within(formulario).getByRole("checkbox", { name: /Independencia/ })).toBeChecked();
+      expect(formulario).toHaveTextContent("El vie 1 may 2099 ya es festivo");
+    });
+
+    it("si ya no queda nada que proponer, la lista se cierra, lo dice y no se vuelve a abrir sola", async () => {
+      const { usuario, seccion } = await comoAdmin({
+        [`GET ${RUTA}`]: [lista([], [PROPUESTOS[0]]), lista([DEL_TRABAJO]), lista([], [PROPUESTOS[0]])],
+        [`POST ${RUTA}`]: repetido,
+        [`DELETE ${RUTA}/2099-05-01`]: { estado: 200, cuerpo: { ok: true } },
+      });
+      await usuario.click(await botonDescansos(seccion));
+      await usuario.click(within(seccion).getByRole("button", { name: "Agregar los marcados" }));
+      const alerta = await within(seccion).findByRole("alert");
+      expect(alerta).toHaveTextContent("El vie 1 may 2099 ya es festivo");
+      await waitFor(() => expect(alerta).toHaveFocus());
+      expect(within(seccion).queryByRole("form", { name: "Descansos obligatorios" })).not.toBeInTheDocument();
+      await confirmarQuitar(usuario, seccion, "Día del Trabajo");
+      expect(await botonDescansos(seccion)).toBeEnabled();
+      expect(within(seccion).queryByRole("form", { name: "Descansos obligatorios" })).not.toBeInTheDocument();
+      expect(encabezado(seccion)).toHaveFocus();
+    });
+  });
+
+  describe("«¿Salir sin guardar?»", () => {
+    it("con algo en el alta, «Cambiar nombre» pregunta; al salir se vacía", async () => {
+      const { usuario, seccion } = await comoAdmin();
+      await within(seccion).findByText("Puente");
+      await usuario.type(campoNombre(seccion), "A medias");
+      await usuario.click(within(seccion).getByRole("button", { name: "Cambiar nombre de Puente" }));
+      await usuario.click(within(screen.getByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Seguir aquí" }));
+      expect(campoNombre(seccion)).toHaveValue("A medias");
+      expect(within(seccion).queryByLabelText("Nuevo nombre para Puente")).not.toBeInTheDocument();
+      await usuario.click(within(seccion).getByRole("button", { name: "Cambiar nombre de Puente" }));
+      await usuario.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Salir sin guardar" }));
+      expect(within(seccion).getByLabelText("Nuevo nombre para Puente")).toBeInTheDocument();
+      expect(campoNombre(seccion)).toHaveValue("");
+    });
+
+    it("con un nombre a medio cambiar, abrir otro pregunta", async () => {
+      const { usuario, seccion } = await comoAdmin();
+      await usuario.click(await within(seccion).findByRole("button", { name: "Cambiar nombre de Puente" }));
+      await usuario.type(within(seccion).getByLabelText("Nuevo nombre para Puente"), " largo");
+      await usuario.click(within(seccion).getByRole("button", { name: "Cambiar nombre de Navidad" }));
+      expect(screen.getByRole("alertdialog", { name: "¿Salir sin guardar?" })).toBeInTheDocument();
+    });
+  });
+
+  it("los pasados van del más reciente al más antiguo", async () => {
+    const { seccion } = await comoAdmin({
+      [`GET ${RUTA}`]: lista([VIEJO, festivo({ fecha: "2021-01-01", nombre: "El de 2021" }), festivo({ fecha: "2022-01-01", nombre: "El de 2022" })]),
+    });
+    const pasados = await within(seccion).findByRole("list", { name: "Pasados", hidden: true });
+    expect([...pasados.querySelectorAll(".lista__nombre")].map((n) => n.textContent)).toEqual(["El de 2022", "El de 2021", "Año Nuevo"]);
+  });
+
+  describe("«hoy» es el de la oficina", () => {
+    afterEach(() => {
+      entorno.TZ = TZ_ORIGINAL;
+      vi.useRealTimers();
+    });
+
+    it("en Tokio, donde ya es 1 de enero, el 31 de diciembre de Hermosillo sigue siendo próximo y la fecha mínima", async () => {
+      entorno.TZ = "Asia/Tokyo";
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2027-01-01T03:00:00Z"));
+      expect(new Date().getDate()).toBe(1);
+      const { seccion } = await comoAdmin({ [`GET ${RUTA}`]: lista([festivo({ fecha: "2026-12-31", nombre: "Fin de año" })]) });
+      expect(await within(seccion).findByRole("list", { name: "Próximos" })).toHaveTextContent("Fin de año");
+      expect(campoFecha(seccion)).toHaveAttribute("min", "2026-12-31");
     });
   });
 });
