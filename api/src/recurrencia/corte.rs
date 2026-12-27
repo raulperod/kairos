@@ -30,10 +30,10 @@ pub struct LimitesDeCorte {
 /// Una fecha cruza si su original y el día en que toca quedan a lados distintos de `desde`. Si
 /// ninguna cruza, la anterior llega a la víspera y la nueva empieza en `desde`. Si alguna cruza,
 /// `fin_anterior` es la mayor original que toca antes de `desde`; las anteriores a esa se quedan
-/// con ella aunque toquen en `desde` o después. Pasa en una semanal con sábado o domingo, que no se
-/// mueven: con viernes y sábado, si el viernes pasa al lunes; o con lunes y sábado, si el lunes se
-/// adelanta al viernes. Con otra regla, la nueva empieza después de ellas
-/// ([`inicio_con_otra_regla`]).
+/// con ella aunque toquen en `desde` o después. Pasa en las series que caen en sábado o domingo sin
+/// moverse (semanal, diaria cada varios días o mensual por posición): con viernes y sábado, si el
+/// viernes pasa al lunes; o con lunes y sábado, si el lunes se adelanta al viernes. Con otra regla,
+/// la nueva empieza después de ellas ([`inicio_con_otra_regla`]).
 ///
 /// Una que se adelanta y choca no toca, pero una serie que empieza después del día al que iba ya
 /// no la ve chocar y puede generarla: por eso también se busca con qué inicio no pasa. Si ninguno lo
