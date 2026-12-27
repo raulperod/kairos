@@ -110,9 +110,16 @@ pub fn toca_previo(p: &Preferencias, momento: NaiveDateTime, ahora: NaiveDateTim
         && ahora < momento
 }
 
-/// Clave del previo de una ocurrencia ("12:2026-11-17").
-pub fn clave_previo(serie_id: i64, fecha: NaiveDate) -> String {
-    format!("{serie_id}:{}", clave_fecha(fecha))
+/// Clave del previo de una ocurrencia: la serie, la fecha de la regla y, solo si toca otro día
+/// (movida o pospuesta), ese día ("12:2026-11-17" o "12:2026-11-17:2026-11-18"). Así, la que se
+/// mueve después de su aviso vuelve a avisar el día nuevo.
+pub fn clave_previo(serie_id: i64, original: NaiveDate, toca: NaiveDate) -> String {
+    let clave = format!("{serie_id}:{}", clave_fecha(original));
+    if toca == original {
+        clave
+    } else {
+        format!("{clave}:{}", clave_fecha(toca))
+    }
 }
 
 /// Compuerta del Cron Trigger: solo `AVISOS_ACTIVOS = "si"` (exacto) enciende los avisos.
@@ -288,7 +295,7 @@ mod pruebas {
             clave_idempotencia(
                 12,
                 TipoAviso::Previo,
-                &clave_previo(40, fecha(2026, 11, 18))
+                &clave_previo(40, fecha(2026, 11, 18), fecha(2026, 11, 18))
             ),
             "kairos-12-previo-40:2026-11-18"
         );
@@ -326,7 +333,12 @@ mod pruebas {
         assert_eq!(TipoAviso::Asignacion.como_texto(), "asignacion");
         assert_eq!(TipoAviso::Prueba.como_texto(), "prueba");
         let f = NaiveDate::from_ymd_opt(2026, 11, 17).expect("fecha válida");
-        assert_eq!(clave_previo(12, f), "12:2026-11-17");
+        assert_eq!(clave_previo(12, f, f), "12:2026-11-17");
+        // Si toca otro día (movida o pospuesta), la clave lo lleva: ese día tiene su aviso.
+        assert_eq!(
+            clave_previo(12, f, fecha(2026, 11, 18)),
+            "12:2026-11-17:2026-11-18"
+        );
     }
 
     #[test]

@@ -94,13 +94,17 @@ pub fn asignacion(a: &AvisoActividad, asignada_por: &str, base: &str) -> Notific
         &format!("{asignada_por} te asignó una actividad"),
         &format!("{} · empieza el {cuando}", a.titulo),
         format!("{base}/actividad/{}?fecha={}", a.serie_id, iso(a.original)),
-        format!("kairos-asignacion-{}", clave_previo(a.serie_id, a.original)),
+        format!(
+            "kairos-asignacion-{}",
+            clave_previo(a.serie_id, a.original, a.original)
+        ),
     )
 }
 
 /// Aviso `minutos` antes de una actividad con hora; `es_manana` si es del día siguiente. La
-/// etiqueta es la clave del reclamo (`clave_previo` con `fecha_original`): una ocurrencia
-/// pospuesta a la fecha de otra no la reemplaza en el equipo.
+/// etiqueta es la clave del reclamo (`clave_previo` con `fecha_original` y `a.fecha`): una
+/// ocurrencia pospuesta a la fecha de otra no la reemplaza en el equipo, y la que se movió
+/// después de su aviso vuelve a sonar.
 pub fn previo(
     a: &AvisoActividad,
     fecha_original: NaiveDate,
@@ -122,7 +126,10 @@ pub fn previo(
         &titulo,
         &a.titulo,
         format!("{base}/"),
-        format!("kairos-previo-{}", clave_previo(a.serie_id, fecha_original)),
+        format!(
+            "kairos-previo-{}",
+            clave_previo(a.serie_id, fecha_original, a.fecha)
+        ),
     )
 }
 
@@ -523,16 +530,19 @@ mod pruebas {
     }
 
     #[test]
-    fn el_tag_del_previo_usa_la_fecha_original_como_el_reclamo() {
+    fn el_tag_del_previo_es_la_clave_del_reclamo() {
         // Una ocurrencia del 20 pospuesta al 23 (fecha efectiva): su etiqueta es la de su clave
-        // de reclamo, `clave_previo(serie, fecha_original)`, y no choca con la del 23.
+        // de reclamo, con las dos fechas, y no choca con la del 23.
         let pospuesta = aviso("Verificar respaldo nocturno", Some("08:00"));
         let original = fecha(2026, 11, 20);
         let n = previo(&pospuesta, original, 15, false, BASE);
-        assert_eq!(n.tag, "kairos-previo-7:2026-11-20");
+        assert_eq!(n.tag, "kairos-previo-7:2026-11-20:2026-11-23");
         assert_eq!(
             n.tag,
-            format!("kairos-previo-{}", clave_previo(7, original))
+            format!(
+                "kairos-previo-{}",
+                clave_previo(7, original, pospuesta.fecha)
+            )
         );
         assert_ne!(
             n.tag,

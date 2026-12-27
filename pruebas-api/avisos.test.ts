@@ -439,12 +439,56 @@ describe("festivos", () => {
       expect(await pasada(local("2026-11-18", "07:50"))).toMatchObject({ enviados: 0 });
       const correos = correosDe(m.correo);
       expect(correos).toHaveLength(2);
-      // La clave lleva la fecha de la regla: es la misma ocurrencia aunque toque otro día.
-      expect(correos[1].cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-previo-${serie.id}:2026-11-17`);
+      // La clave lleva la fecha de la regla y, como toca otro día, también ese.
+      expect(correos[1].cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-previo-${serie.id}:2026-11-17:2026-11-18`);
       expect(correos[1].cuerpo.subject).toBe("Kairos · A las 08:00: Reporte del 17");
     } finally {
       quitarFestivo("2026-11-17");
     }
+  }, LENTA);
+
+  /** Las claves de idempotencia de los correos a `correo`, en el orden en que salieron. */
+  const claves = (correo: string) => correosDe(correo).map((c) => c.cabeceras["idempotency-key"]);
+
+  it("el_festivo_agregado_despues_del_previo_da_otro_el_dia_nuevo", async () => {
+    const [m] = sembrar([{ nombre: "Dora Después" }]);
+    sql(`${sqlPreferencias(m.id, { previo: 15 })};
+         ${sqlSerie({ responsable: m.id, titulo: "Corte del 17", hora: "08:00", desde: "2026-11-01" })};
+         UPDATE series SET regla_tipo = 'mensual_dia', regla_dia_mes = 17, si_no_habil = 'siguiente'
+         WHERE responsable_id = ${lit(m.id)}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(m.id)}`);
+    const original = `kairos-${m.id}-previo-${serie.id}:2026-11-17`;
+    expect(await pasada(local("2026-11-17", "07:45"))).toMatchObject({ enviados: 1 });
+    sembrarFestivo("2026-11-17", "Festivo de los avisos");
+    try {
+      expect(await pasada(local("2026-11-17", "07:50"))).toMatchObject({ enviados: 0 });
+      expect(await pasada(local("2026-11-18", "07:45"))).toMatchObject({ enviados: 1 });
+      expect(await pasada(local("2026-11-18", "07:50"))).toMatchObject({ enviados: 0 });
+      expect(claves(m.correo)).toEqual([original, `${original}:2026-11-18`]);
+    } finally {
+      quitarFestivo("2026-11-17");
+    }
+  }, LENTA);
+
+  it("la_pospuesta_despues_de_su_previo_avisa_otra_vez_y_la_que_no_se_mueve_no", async () => {
+    const [m, quieta] = sembrar([{ nombre: "Pilar Pospuesta" }, { nombre: "Quirino Quieto" }]);
+    sql(`${sqlPreferencias(m.id, { previo: 15 })};
+         ${sqlPreferencias(quieta.id, { previo: 15 })};
+         ${sqlSerie({ responsable: m.id, titulo: "Que se pospone", hora: "08:00", desde: "2026-11-17" })};
+         UPDATE series SET regla_tipo = 'mensual_dia', regla_dia_mes = 17 WHERE responsable_id = ${lit(m.id)};
+         ${sqlSerie({ responsable: quieta.id, titulo: "Que no se mueve", hora: "08:00", desde: "2026-11-17" })};
+         UPDATE series SET regla_tipo = 'mensual_dia', regla_dia_mes = 17 WHERE responsable_id = ${lit(quieta.id)}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(m.id)}`);
+    const [otra] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(quieta.id)}`);
+    const original = `kairos-${m.id}-previo-${serie.id}:2026-11-17`;
+    expect(await pasada(local("2026-11-17", "07:45"))).toMatchObject({ enviados: 2 });
+    sql(`INSERT INTO ocurrencias (serie_id, fecha_original, estado, fecha_nueva, motivo, version, actualizado_en)
+         VALUES (${lit(Number(serie.id))}, '2026-11-17', 'pospuesta', '2026-11-18', 'Mañana', 1, '2026-11-17T14:46:00Z')`);
+    expect(await pasada(local("2026-11-17", "07:50"))).toMatchObject({ enviados: 0 });
+    expect(await pasada(local("2026-11-18", "07:45"))).toMatchObject({ enviados: 1 });
+    expect(await pasada(local("2026-11-18", "07:50"))).toMatchObject({ enviados: 0 });
+    expect(claves(m.correo)).toEqual([original, `${original}:2026-11-18`]);
+    expect(claves(quieta.correo)).toEqual([`kairos-${quieta.id}-previo-${otra.id}:2026-11-17`]);
   }, LENTA);
 });
 
@@ -1182,12 +1226,12 @@ describe("contenido y ruta", () => {
          VALUES (${lit(serie.id)}, '2026-11-15', 'pendiente', NULL, NULL, ${lit(secretos.comentario)}, 1, '2026-11-15T20:00:00Z'),
                 (${lit(serie.id)}, '2026-11-16', 'pospuesta', '2026-11-17', ${lit(secretos.motivo)},
                  ${lit(secretos.comentario)}, 1, '2026-11-16T20:00:00Z')`);
-    // Dos previos: la ocurrencia de hoy y la del 16 pospuesta a hoy (la clave usa la fecha original).
+    // Dos previos: la ocurrencia de hoy y la del 16 pospuesta a hoy (su clave lleva las dos fechas).
     expect(await pasada(local("2026-11-17", "07:30"))).toMatchObject({ enviados: 4 });
     const correos = correosDe(miembro.correo);
     expect(correos.map((c) => c.cabeceras["idempotency-key"]).sort()).toEqual([
       expect.stringMatching(new RegExp(`^kairos-${miembro.id}-asignacion-\\d+$`)),
-      `kairos-${miembro.id}-previo-${serie.id}:2026-11-16`,
+      `kairos-${miembro.id}-previo-${serie.id}:2026-11-16:2026-11-17`,
       `kairos-${miembro.id}-previo-${serie.id}:2026-11-17`,
       `kairos-${miembro.id}-resumen-2026-11-17`,
     ]);

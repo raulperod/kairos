@@ -923,14 +923,14 @@ describe("contenido", () => {
                 (${lit(serie.id)}, '2026-12-02', 'pospuesta', '2026-12-03', ${lit(secretos.motivo)},
                  ${lit(secretos.comentario)}, 1, '2026-12-02T20:00:00Z')`);
     // Asignación, dos previos (hoy y la del 2 pospuesta a hoy) y el resumen. Los previos se
-    // reclaman con la fecha original, como el correo.
+    // reclaman como el correo: la pospuesta, con su fecha original y el día en que toca.
     expect(await pasada(local("2026-12-03", "07:30"))).toMatchObject({ enviados: 0, push_enviados: 4 });
     const recibidas = notificacionesDe(dispositivo);
     expect(recibidas.map((n) => n.tag).sort()).toEqual([
       `kairos-asignacion-${serie.id}:2026-12-01`,
-      // La etiqueta es la clave del reclamo (la fecha original): la pospuesta a hoy no
-      // reemplaza a la de hoy en el equipo.
-      `kairos-previo-${serie.id}:2026-12-02`,
+      // La etiqueta es la clave del reclamo: la pospuesta a hoy no reemplaza a la de hoy en
+      // el equipo.
+      `kairos-previo-${serie.id}:2026-12-02:2026-12-03`,
       `kairos-previo-${serie.id}:2026-12-03`,
       "kairos-resumen-2026-12-03",
     ]);
@@ -941,7 +941,7 @@ describe("contenido", () => {
     }
     expect(recibidas.some((n) => n.cuerpo.includes("Conciliar caja"))).toBe(true);
     expect(reclamados(miembro.id).filter((r) => r.tipo === "previo_push").map((r) => r.clave)).toEqual([
-      `${serie.id}:2026-12-02`, `${serie.id}:2026-12-03`,
+      `${serie.id}:2026-12-02:2026-12-03`, `${serie.id}:2026-12-03`,
     ]);
   }, LENTA);
 });

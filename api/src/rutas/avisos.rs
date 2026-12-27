@@ -622,8 +622,9 @@ impl Pasada {
                 continue;
             };
             let momento = item.fecha_efectiva.and_time(hora);
-            // La fecha original identifica la ocurrencia (una pospuesta a hoy es otra).
-            let clave = clave_previo(item.serie_id, item.fecha_original);
+            // La fecha original identifica la ocurrencia (una pospuesta a hoy es otra); si toca
+            // otro día, la clave lo lleva para que ese día tenga su aviso.
+            let clave = clave_previo(item.serie_id, item.fecha_original, item.fecha_efectiva);
             let por_correo = !self.detenida
                 && toca_previo(p, momento, self.ahora)
                 && !registro::ya_reclamado(
