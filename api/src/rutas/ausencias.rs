@@ -179,7 +179,7 @@ pub async fn actividades(_req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     suplentes.dedup();
     let (_, aprobadas) = datos_ausencias::candidatas(&bd, &suplentes).await?;
     let (series, pausas, festivos) =
-        datos_ausencias::series_solas(&bd, &[actual.usuario_id]).await?;
+        datos_ausencias::series_solas(&bd, std::slice::from_ref(&ausencia)).await?;
     let (lista, _) = resumen::actividades(
         &ausencia,
         &series,
@@ -358,7 +358,7 @@ pub async fn guardar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
     let titulos = if pausadas_ids.is_empty() {
         Vec::new()
     } else {
-        datos_ausencias::series_solas(&bd, &[vieja.usuario_id])
+        datos_ausencias::series_solas(&bd, std::slice::from_ref(&vieja))
             .await?
             .0
     };
@@ -557,7 +557,7 @@ async fn actividades_de(
     hoy: NaiveDate,
 ) -> Resultado<(Actividades, Vec<i64>)> {
     let (series, pausas, festivos) =
-        datos_ausencias::series_solas(bd, &[ausencia.usuario_id]).await?;
+        datos_ausencias::series_solas(bd, std::slice::from_ref(ausencia)).await?;
     Ok(resumen::actividades(
         ausencia,
         &series,
@@ -647,18 +647,19 @@ async fn con_resumen(
     lista: &[AusenciaListada],
     hoy: NaiveDate,
 ) -> Resultado<Vec<Value>> {
-    let mut personas: Vec<i64> = lista.iter().map(|a| a.usuario_id).collect();
-    personas.sort_unstable();
-    personas.dedup();
+    let ausencias = lista
+        .iter()
+        .map(AusenciaListada::ausencia)
+        .collect::<Resultado<Vec<_>>>()?;
     let ids: Vec<i64> = lista.iter().map(|a| a.id).collect();
-    let (series, pausas, festivos) = datos_ausencias::series_solas(bd, &personas).await?;
+    let (series, pausas, festivos) = datos_ausencias::series_solas(bd, &ausencias).await?;
     let tramos = datos_ausencias::tramos_de_varias(bd, &ids).await?;
     lista
         .iter()
-        .map(|fila| {
-            let ausencia = fila.ausencia()?;
+        .zip(&ausencias)
+        .map(|(fila, ausencia)| {
             let (actividades, _) =
-                resumen::actividades(&ausencia, &series, &pausas, &festivos, &tramos, &[], hoy);
+                resumen::actividades(ausencia, &series, &pausas, &festivos, &tramos, &[], hoy);
             Ok(json_de(fila, actividades.resumen()))
         })
         .collect()

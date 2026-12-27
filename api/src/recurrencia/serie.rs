@@ -4,7 +4,47 @@ use super::generar::proximas;
 use super::habiles::{Festivos, SiNoHabil};
 use super::regla::{ErrorRegla, PLAZO_MAXIMO, Regla, plazo_maximo};
 use chrono::{Days, NaiveDate};
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// Las fechas ya resueltas de una serie: original → el día en que tocaba al resolverla.
+///
+/// Una resuelta no se recalcula: toca en ese día aunque la lista de festivos cambie, y ahí ocupa el
+/// lugar de las que lleguen de otro.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Resueltas {
+    dias: BTreeMap<NaiveDate, NaiveDate>,
+    /// Si alguna tocaba en otro día que el de la regla.
+    movidas: bool,
+}
+
+impl Resueltas {
+    pub fn de(dias: impl IntoIterator<Item = (NaiveDate, NaiveDate)>) -> Resueltas {
+        let dias: BTreeMap<NaiveDate, NaiveDate> = dias.into_iter().collect();
+        let movidas = dias.iter().any(|(original, dia)| original != dia);
+        Resueltas { dias, movidas }
+    }
+
+    /// El día en que tocaba esa original, si ya está resuelta.
+    pub(super) fn dia(&self, original: NaiveDate) -> Option<NaiveDate> {
+        self.dias.get(&original).copied()
+    }
+
+    /// Si alguna tocaba en otro día que el de la regla.
+    pub(super) fn hay_movidas(&self) -> bool {
+        self.movidas
+    }
+
+    /// Si alguna original de [desde, hasta] tocaba en otro día.
+    pub(super) fn movida_entre(&self, desde: NaiveDate, hasta: NaiveDate) -> bool {
+        self.movidas
+            && desde <= hasta
+            && self
+                .dias
+                .range(desde..=hasta)
+                .any(|(original, dia)| original != dia)
+    }
+}
 
 /// Periodo en que la serie no genera fechas; `hasta` en `None` es pausa indefinida.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +67,8 @@ pub struct Serie {
     pub si_no_habil: SiNoHabil,
     /// La lista de festivos, compartida entre las series de una misma carga.
     pub festivos: Arc<Festivos>,
+    /// Las que ya se resolvieron, que no se mueven. Una serie nueva no tiene ninguna.
+    pub resueltas: Arc<Resueltas>,
 }
 
 /// Motivo por el que un plazo no es válido para la serie.
@@ -67,6 +109,7 @@ impl Serie {
             plazo_dias: 1,
             si_no_habil: SiNoHabil::Igual,
             festivos: Arc::default(),
+            resueltas: Arc::default(),
         })
     }
 
@@ -94,6 +137,11 @@ impl Serie {
             festivos,
             ..self
         }
+    }
+
+    /// La misma serie con las fechas que ya se resolvieron.
+    pub fn con_resueltas(self, resueltas: Arc<Resueltas>) -> Serie {
+        Serie { resueltas, ..self }
     }
 
     /// Último día para terminar una ocurrencia con esa fecha efectiva (días naturales).

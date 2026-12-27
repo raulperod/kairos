@@ -275,6 +275,144 @@ describe("ausencias y equipos", () => {
   }, LENTA);
 });
 
+// Jueves y viernes, al día hábil siguiente. El viernes se resuelve en su día y luego los dos se vuelven
+// festivos: la del viernes ya no se mueve y el lunes queda para la del jueves.
+describe("lo ya resuelto no compite ni cambia los cortes", () => {
+  const JUEVES = "2027-07-15";
+  const VIERNES = "2027-07-16";
+  const DESPUES = "2027-07-19";
+  const MARTES = "2027-07-20";
+  const AHORA_DESPUES = Date.UTC(2027, 6, 19, 19);
+  const MOVIDA = [JUEVES, DESPUES, "Puente"];
+  const EN_SU_DIA = [VIERNES, VIERNES, null];
+
+  const puente = () => [JUEVES, VIERNES].forEach((dia) => sembrarFestivo(dia, "Puente"));
+  const quitarPuente = () => [JUEVES, VIERNES].forEach(quitarFestivo);
+  afterEach(quitarPuente);
+
+  const juevesYViernes = (titulo: string, extra: Partial<OpcionesSerie> = {}) =>
+    mensual(titulo, 0, { reglaTipo: "semanal", diasSemana: 8 + 16, diaMes: null, ...extra });
+  const esosDias = (serie: number, quien = laura) => calendario(quien, serie, "2027-07-12", "2027-07-21");
+  const detalle = async (serie: number, fecha: string) => exigir<{ ocurrencia: Item | null }>(
+    await como(laura, "GET", `/api/series/${serie}?fecha=${fecha}`));
+
+  it("la_pendiente_toca_el_lunes_en_todas_partes", async () => {
+    const s = juevesYViernes("Viernes por adelantado");
+    await exigir(await resolver(laura, s, VIERNES, { accion: "completar", version: 0 }));
+    puente();
+    expect(resumidas(await esosDias(s))).toEqual([EN_SU_DIA, MOVIDA]);
+    expect(resumidas([(await detalle(s, JUEVES)).ocurrencia!])).toEqual([MOVIDA]);
+
+    // Reabierta, la del viernes gana el lunes y la del jueves no sale ni se puede completar.
+    const reabierta = await exigir<Item>(await resolver(laura, s, VIERNES, { accion: "reabrir", version: 1 }));
+    expect(resumidas([reabierta])).toEqual([[VIERNES, DESPUES, "Puente"]]);
+    expect(resumidas(await esosDias(s))).toEqual([[VIERNES, DESPUES, "Puente"]]);
+    expect((await detalle(s, JUEVES)).ocurrencia).toBeNull();
+    expect((await resolver(laura, s, JUEVES, { accion: "completar", version: 0 })).status).toBe(404);
+
+    // Omitida en su día, igual que completada.
+    quitarPuente();
+    await exigir(await resolver(laura, s, VIERNES, { accion: "omitir", motivo: "No hace falta", version: 2 }));
+    puente();
+    expect(resumidas(await esosDias(s))).toEqual([EN_SU_DIA, MOVIDA]);
+
+    // Ese lunes sale en Hoy y se completa ahí.
+    laura = await en(laura, AHORA_DESPUES);
+    const hoy = await exigir<VistaHoy>(await como(laura, "GET", "/api/hoy", undefined, AHORA_DESPUES));
+    expect(resumidas(hoy.del_dia.filter((i) => i.serie_id === s))).toEqual([MOVIDA]);
+    const hecha = await exigir<Item>(
+      await resolver(laura, s, JUEVES, { accion: "completar", version: 0 }, AHORA_DESPUES));
+    expect(resumidas([hecha])).toEqual([MOVIDA]);
+    expect(hecha.a_tiempo).toBe(true);
+    expect(fechaTocaba(s, JUEVES)).toBe(DESPUES);
+  }, LENTA);
+
+  it("una_fecha_vieja_ve_a_las_que_compitieron", async () => {
+    // Seis meses después, fuera de la ventana de arrastre.
+    const s = juevesYViernes("Viernes por adelantado, vieja");
+    await exigir(await resolver(laura, s, VIERNES, { accion: "completar", version: 0 }));
+    puente();
+    const enero = Date.UTC(2028, 0, 20, 19);
+    laura = await en(laura, enero);
+    const tarde = await exigir<Item>(await resolver(laura, s, JUEVES, { accion: "completar", version: 0 }, enero));
+    expect(resumidas([tarde])).toEqual([MOVIDA]);
+    expect(tarde.a_tiempo).toBe(false);
+  }, LENTA);
+
+  it("la_pospuesta_lejos_y_la_ausencia_siguen_el_lunes", async () => {
+    const s = juevesYViernes("Viernes por adelantado, cubierta");
+    await exigir(await resolver(laura, s, VIERNES, { accion: "completar", version: 0 }));
+    puente();
+    const ausencia = await exigir<{ id: number }>(await como(jefa, "POST", "/api/ausencias", {
+      usuario_id: laura.id, desde: VIERNES, hasta: DESPUES, suplencias: [{ serie_id: s, suplente_id: ana.id }],
+    }), 201);
+    try {
+      const { actividades } = await exigir<{ actividades: { serie_id: number; fechas: number }[] }>(
+        await como(jefa, "GET", `/api/ausencias/${ausencia.id}/actividades`));
+      // La del viernes, en su día, y la del jueves, el lunes.
+      expect(actividades.find((a) => a.serie_id === s)?.fechas).toBe(2);
+      // Tocaba el lunes, que cubre Ana: pospuesta a octubre sigue siendo suya.
+      await exigir(await resolver(ana, s, JUEVES, {
+        accion: "posponer", fecha_nueva: "2027-10-20", motivo: "Sin acceso", version: 0,
+      }));
+      expect(await calendario(ana, s, "2027-10-20", "2027-10-20")).toHaveLength(1);
+      expect(await calendario(laura, s, "2027-10-20", "2027-10-20")).toEqual([]);
+      const octubre = Date.UTC(2027, 9, 20, 19);
+      const luego = await en(ana, octubre);
+      const series = await exigir<{ id: number }[]>(await como(luego, "GET", "/api/series", undefined, octubre));
+      expect(series.some((x) => x.id === s)).toBe(true);
+      // También en diciembre, cuando ni octubre ni la ventana de arrastre traen lo de julio.
+      const diciembre = Date.UTC(2027, 11, 20, 19);
+      for (const [quien, cuantas] of [[ana, 1], [laura, 0]] as const) {
+        const suyas = await calendario(await en(quien, diciembre), s, "2027-10-20", "2027-10-20", diciembre);
+        expect(suyas).toHaveLength(cuantas);
+      }
+    } finally {
+      sql(`DELETE FROM suplencias WHERE ausencia_id = ${lit(ausencia.id)};
+           DELETE FROM ausencias WHERE id = ${lit(ausencia.id)}`);
+    }
+  }, LENTA);
+
+  it("el_corte_no_se_bloquea_por_una_hecha_en_su_dia", async () => {
+    // Solo viernes: con la lista de hoy, la del 16 tocaría el lunes 19 y bloquearía el corte.
+    const s = juevesYViernes("Viernes, cortada el lunes", { diasSemana: 16 });
+    await exigir(await resolver(laura, s, VIERNES, { accion: "completar", version: 0 }));
+    puente();
+    const nueva = await exigir<{ id: number; fecha_inicio: string }>(
+      await como(laura, "POST", `/api/series/${s}/cortar`, { desde: DESPUES, hora: "09:00" }), 201);
+    expect(nueva.fecha_inicio).toBe(DESPUES);
+    expect(resumidas(await esosDias(s))).toEqual([EN_SU_DIA]);
+    expect(resumidas(await calendario(laura, nueva.id, "2027-07-12", "2027-07-31")))
+      .toEqual([["2027-07-23", "2027-07-23", null], ["2027-07-30", "2027-07-30", null]]);
+  }, LENTA);
+
+  it("la_retenida_no_sale_doble_al_cortar_con_otra_regla", async () => {
+    const s = juevesYViernes("Jueves retenido");
+    await exigir(await resolver(laura, s, VIERNES, { accion: "completar", version: 0 }));
+    puente();
+    const nueva = await exigir<{ id: number; fecha_inicio: string }>(
+      await como(laura, "POST", `/api/series/${s}/cortar`, {
+        desde: DESPUES, regla_tipo: "diaria", regla_intervalo: 1,
+      }), 201);
+    expect(nueva.fecha_inicio).toBe(MARTES);
+    expect(resumidas(await esosDias(s))).toEqual([EN_SU_DIA, MOVIDA]);
+    expect((await esosDias(nueva.id)).map((i) => i.fecha_efectiva)).toEqual([MARTES, "2027-07-21"]);
+  }, LENTA);
+
+  it("la_hecha_el_lunes_sigue_ahi_sin_el_festivo_y_bloquea_su_corte", async () => {
+    const s = juevesYViernes("Hecha el lunes", { diasSemana: 16 });
+    puente();
+    await exigir(await resolver(laura, s, VIERNES, { accion: "completar", version: 0 }));
+    quitarPuente();
+    expect(resumidas(await esosDias(s))).toEqual([[VIERNES, DESPUES, null]]);
+    const cortar = (desde: string) => como(laura, "POST", `/api/series/${s}/cortar`, { desde, hora: "09:00" });
+    const rechazado = await cortar(DESPUES);
+    expect(rechazado.status).toBe(422);
+    expect((await errorDe(rechazado)).mensaje).toContain(MARTES);
+    await exigir(await cortar(MARTES), 201);
+  }, LENTA);
+});
+
 // La lista de festivos y sus rutas. «Hoy» siempre es simulado (`X-Dev-Ahora`): nada depende del día
 // en que corre la suite. Cada prueba quita lo que agregó o sembró: la base es de todos.
 describe("lista de festivos", () => {

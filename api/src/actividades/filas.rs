@@ -7,8 +7,8 @@ use super::vista::CategoriaItem;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::DatosSerie;
 use crate::recurrencia::{
-    CamposRegla, Estado, Festivos, Pausa, Registro, Regla, Serie, SiNoHabil, la_que_toca,
-    toca_sin_pausas,
+    CamposRegla, ErrorRegla, Estado, Festivos, Pausa, Registro, Regla, Resueltas, Serie, SiNoHabil,
+    la_que_toca, toca_sin_pausas,
 };
 use crate::reloj;
 use chrono::NaiveDate;
@@ -69,6 +69,10 @@ pub struct FilaSerie {
     /// `None` si no se cargó o los datos no alcanzan (ver [`FilaSerie::a_cargo`]).
     #[serde(skip)]
     pub a_cargo: Option<ACargo>,
+    /// Sus fechas ya resueltas, que el motor no recalcula; no viene de la fila: lo llena
+    /// [`llenar_resueltas`] al cargar. Con ellas todas las rutas ven las mismas fechas.
+    #[serde(skip)]
+    pub resueltas: Arc<Resueltas>,
 }
 
 /// Un responsable de una serie (`responsables_serie` con JOIN a `usuarios`), con su equipo
@@ -122,6 +126,58 @@ pub fn llenar_a_cargo(series: &mut [FilaSerie], responsables: &[FilaResponsable]
                 .map(|personas| ACargo::Personas(personas.clone())),
             _ => None,
         };
+    }
+}
+
+/// Lo que una fila de `ocurrencias` dice de si la fecha ya se resolvió y en qué día tocaba.
+#[derive(Debug, Clone, Copy)]
+pub struct Resuelta<'a> {
+    pub serie_id: i64,
+    pub fecha_original: &'a str,
+    pub estado: &'a str,
+    pub fecha_tocaba: Option<&'a str>,
+}
+
+impl<'a> From<&'a FilaOcurrencia> for Resuelta<'a> {
+    fn from(fila: &'a FilaOcurrencia) -> Resuelta<'a> {
+        Resuelta {
+            serie_id: fila.serie_id,
+            fecha_original: &fila.fecha_original,
+            estado: &fila.estado,
+            fecha_tocaba: fila.fecha_tocaba.as_deref(),
+        }
+    }
+}
+
+/// Llena `resueltas` de cada serie con las completadas y omitidas de `filas` (las demás se ignoran
+/// y una fila repetida cuenta una vez): el día en que tocaban, como en [`la_que_toca`].
+///
+/// Solo guarda las que importan: las que tocaban en otro día que el original y, si la serie puede
+/// mover o saltarse fechas, todas. Una fila ilegible no se guarda; la vista que la convierta dará el
+/// error.
+pub fn llenar_resueltas<'a, T: Into<Resuelta<'a>>>(
+    series: &mut [FilaSerie],
+    filas: impl IntoIterator<Item = T>,
+    festivos: &Festivos,
+) {
+    let mut por_serie: HashMap<i64, Vec<Resuelta>> = HashMap::new();
+    for fila in filas {
+        let fila = fila.into();
+        if Estado::desde_texto(fila.estado).is_some_and(Estado::resuelta) {
+            por_serie.entry(fila.serie_id).or_default().push(fila);
+        }
+    }
+    for serie in series {
+        let suyas = por_serie.get(&serie.id).map_or(&[][..], Vec::as_slice);
+        let puede_mover = !suyas.is_empty() && serie.puede_mover(festivos);
+        let dias = suyas.iter().filter_map(|r| {
+            let tocaba = r.fecha_tocaba.unwrap_or(r.fecha_original);
+            if !puede_mover && tocaba == r.fecha_original {
+                return None;
+            }
+            Some((fecha_de_bd(r.fecha_original)?, fecha_de_bd(tocaba)?))
+        });
+        serie.resueltas = Arc::new(Resueltas::de(dias));
     }
 }
 
@@ -302,7 +358,25 @@ impl FilaSerie {
         })
     }
 
-    /// La serie del motor con sus pausas y la lista de festivos.
+    fn regla(&self) -> Result<Regla, ErrorRegla> {
+        Regla::desde_campos(&CamposRegla {
+            tipo: self.regla_tipo.clone(),
+            intervalo: self.regla_intervalo,
+            dias_semana: self.regla_dias_semana,
+            dia_mes: self.regla_dia_mes,
+            posicion: self.regla_posicion,
+            mes: self.regla_mes,
+        })
+    }
+
+    /// Si con estos festivos alguna de sus fechas puede saltarse o moverse.
+    fn puede_mover(&self, festivos: &Festivos) -> bool {
+        self.si_no_habil != SiNoHabil::Igual.como_texto()
+            && (*festivos != Festivos::default()
+                || self.regla().is_ok_and(|r| r.le_afecta_fin_de_semana()))
+    }
+
+    /// La serie del motor con sus pausas, la lista de festivos y sus fechas ya resueltas.
     pub fn serie(&self, pausas: &[&FilaPausa], festivos: &Arc<Festivos>) -> Resultado<Serie> {
         let sin_pausas = Serie::try_from(self)?;
         let pausas = pausas
@@ -319,25 +393,23 @@ impl FilaSerie {
         .map_err(|e| ErrorApi::Interno(format!("pausas de la serie {}: {e:?}", self.id)))?
         .con_plazo(sin_pausas.plazo_dias)
         .map_err(|e| ErrorApi::Interno(format!("plazo de la serie {}: {e:?}", self.id)))
-        .map(|serie| serie.con_habiles(sin_pausas.si_no_habil, Arc::clone(festivos)))
+        .map(|serie| {
+            serie
+                .con_habiles(sin_pausas.si_no_habil, Arc::clone(festivos))
+                .con_resueltas(Arc::clone(&self.resueltas))
+        })
     }
 }
 
 impl TryFrom<&FilaSerie> for Serie {
     type Error = ErrorApi;
 
-    /// La serie del motor, sin pausas ni festivos.
+    /// La serie del motor, sin pausas, festivos ni fechas resueltas.
     fn try_from(fila: &FilaSerie) -> Resultado<Serie> {
         let corrupta = |que: &str| ErrorApi::Interno(format!("serie {}: {que}", fila.id));
-        let regla = Regla::desde_campos(&CamposRegla {
-            tipo: fila.regla_tipo.clone(),
-            intervalo: fila.regla_intervalo,
-            dias_semana: fila.regla_dias_semana,
-            dia_mes: fila.regla_dia_mes,
-            posicion: fila.regla_posicion,
-            mes: fila.regla_mes,
-        })
-        .map_err(|e| corrupta(&format!("regla inválida ({e:?})")))?;
+        let regla = fila
+            .regla()
+            .map_err(|e| corrupta(&format!("regla inválida ({e:?})")))?;
         let inicio = fecha_de_bd(&fila.fecha_inicio).ok_or_else(|| corrupta("fecha_inicio"))?;
         let fin = fila
             .fecha_fin

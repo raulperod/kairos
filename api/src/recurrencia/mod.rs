@@ -21,4 +21,4 @@ pub use habiles::{
 pub use hoy::{Atraso, VENTANA_ARRASTRE_DIAS, VistaHoy, para_hoy, racha_actual};
 pub use ocurrencia::{Estado, Ocurrencia, Registro, Situacion, la_que_toca, ocurrencias};
 pub use regla::{CamposRegla, DiasSemana, ErrorRegla, PLAZO_MAXIMO, Posicion, Regla, plazo_maximo};
-pub use serie::{ErrorPlazo, Pausa, Serie};
+pub use serie::{ErrorPlazo, Pausa, Resueltas, Serie};

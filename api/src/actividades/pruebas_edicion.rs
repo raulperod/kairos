@@ -74,6 +74,7 @@ fn fila() -> FilaSerie {
             nombre: String::new(),
             equipo_id: Some(3),
         }])),
+        resueltas: Default::default(),
     }
 }
 

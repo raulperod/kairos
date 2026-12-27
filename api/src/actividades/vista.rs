@@ -12,7 +12,6 @@ use crate::permisos::{self, Accion, Actor, DatosSerie};
 use crate::recurrencia::{
     Festivos, Ocurrencia, Pausa, Registro, Regla, Serie, SiNoHabil, Situacion,
     VENTANA_ARRASTRE_DIAS, la_que_toca, motivo, ocurrencias, para_hoy, racha_actual,
-    toca_sin_pausas,
 };
 use crate::reloj;
 use crate::respaldo::Atraso;
@@ -265,6 +264,7 @@ pub(super) fn suelta(
         plazo_dias,
         si_no_habil: SiNoHabil::Igual,
         festivos: Arc::default(),
+        resueltas: Arc::default(),
     };
     let en_su_dia: Vec<Registro> = registro
         .map(|r| Registro {
@@ -393,13 +393,10 @@ impl Parte {
         partes
     }
 
-    /// Los `registros` de la serie que son de esta parte (`Toda`: todos).
-    ///
-    /// Una fecha ya resuelta se queda en el día en que tocaba entonces, aunque ahora la regla la
-    /// mande a un día de otra parte: ahí no se genera de nuevo (ese día queda en pausa en `serie`).
+    /// Los `registros` de la serie que son de esta parte (`Toda`: todos), por el día en que tocan.
     pub(super) fn repartir(
         self,
-        serie: &mut Serie,
+        serie: &Serie,
         cobertura: &Cobertura,
         serie_id: i64,
         mut registros: Vec<Registro>,
@@ -408,19 +405,7 @@ impl Parte {
             return registros;
         }
         registros.retain(|registro| {
-            let toca = la_que_toca(serie, registro);
-            let suya = Parte::de(cobertura, serie_id, toca) == self;
-            if !suya
-                && let Some(dia) =
-                    toca_sin_pausas(serie, registro.fecha_original).filter(|dia| *dia != toca)
-            {
-                // Un día lo ocupa una sola fecha de la serie: la pausa no esconde ninguna otra.
-                serie.pausas.push(Pausa {
-                    desde: dia,
-                    hasta: Some(dia),
-                });
-            }
-            suya
+            Parte::de(cobertura, serie_id, la_que_toca(serie, registro)) == self
         });
         registros
     }
@@ -670,7 +655,7 @@ impl<'a> Preparada<'a> {
             por_fecha.insert(registro.fecha_original, guardada);
             registros.push(registro);
         }
-        let registros = parte.repartir(&mut serie, cobertura, fila.id, registros);
+        let registros = parte.repartir(&serie, cobertura, fila.id, registros);
         let suyas: HashSet<NaiveDate> = registros.iter().map(|r| r.fecha_original).collect();
         por_fecha.retain(|fecha, _| suyas.contains(fecha));
         // La racha, con las filas de la ventana que el rango no trajo.
@@ -681,7 +666,7 @@ impl<'a> Preparada<'a> {
                 de_la_ventana.push(registro);
             }
         }
-        let mut para_racha = parte.repartir(&mut serie, cobertura, fila.id, de_la_ventana);
+        let mut para_racha = parte.repartir(&serie, cobertura, fila.id, de_la_ventana);
         para_racha.extend(registros.iter().cloned());
         let atencion = Atencion::de(&serie, &para_racha, fila.eliminada(), hoy);
         Ok(Preparada {

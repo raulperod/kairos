@@ -35,7 +35,7 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     let (id, fecha) = serie_y_fecha(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
     let Autorizada {
-        cargada,
+        mut cargada,
         motor,
         toca,
     } = cargar_autorizada(&bd, contexto, id, fecha).await?;
@@ -81,6 +81,7 @@ pub async fn resolver(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resulta
     .await?
     .ok_or(ErrorApi::Conflicto)?;
     // Las marcas de hechas no cambian (una fila nueva no tiene ninguna).
+    cargada.llenar_resueltas(Some(&escrita));
     let mut item = item_json(&ctx, contexto, &cargada, &escrita, &cargada.hechas, fecha)?;
     // Comentar, y completar con comentario, reemplazan: la IA recibe lo que había para poder
     // decirlo (o rehacerlo).
@@ -131,7 +132,9 @@ async fn marcar(
 ) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
-    let Autorizada { cargada, motor, .. } = cargar_autorizada(&bd, contexto, id, fecha).await?;
+    let Autorizada {
+        mut cargada, motor, ..
+    } = cargar_autorizada(&bd, contexto, id, fecha).await?;
     let mut cuerpo = leer_cuerpo(&mut req).await?;
     if contexto.mcp.is_some() {
         // Un comentario en blanco nunca borra el que hay: se trata como ausente.
@@ -178,6 +181,7 @@ async fn marcar(
             subtarea_id,
         });
     }
+    cargada.llenar_resueltas(Some(&escrita));
     json_ok(&item_json(
         &ctx, contexto, &cargada, &escrita, &hechas, fecha,
     )?)

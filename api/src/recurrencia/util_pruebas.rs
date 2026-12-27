@@ -3,7 +3,7 @@
 use super::generar::generadas;
 use super::habiles::{Festivo, Festivos, SiNoHabil};
 use super::regla::Regla;
-use super::serie::Serie;
+use super::serie::{Resueltas, Serie};
 use chrono::NaiveDate;
 use std::sync::Arc;
 
@@ -23,6 +23,7 @@ pub(crate) fn serie(regla: Regla, inicio: &str) -> Serie {
         plazo_dias: 1,
         si_no_habil: SiNoHabil::Igual,
         festivos: Arc::default(),
+        resueltas: Arc::default(),
     }
 }
 
@@ -42,6 +43,11 @@ pub(crate) fn festivos(dias: &[&str]) -> Arc<Festivos> {
         agregado_el: f("2026-12-01"),
     });
     Arc::new(Festivos::de(lista.collect()))
+}
+
+/// Las fechas resueltas de (original, día en que tocaba).
+pub(crate) fn resueltas(dias: &[(&str, &str)]) -> Arc<Resueltas> {
+    Arc::new(Resueltas::de(dias.iter().map(|(o, d)| (f(o), f(d)))))
 }
 
 /// Los de apoyo: lunes 1 de febrero, lunes 15 de marzo, sábado 1 de mayo y jueves 16 de

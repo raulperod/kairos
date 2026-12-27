@@ -10,7 +10,7 @@ use super::{
 };
 use crate::actividades::{
     Cambio, Campo, Cargado, FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea,
-    desde_ventana,
+    desde_ventana, llenar_resueltas,
 };
 use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
@@ -40,7 +40,9 @@ pub struct ParaResolver {
     pub hechas: Vec<FilaHecha>,
     /// Las demás filas con `fecha_original` desde 31 días antes de la ventana de arrastre (una
     /// fecha puede tocar después de su original): con ellas
-    /// `actividades::item_de` calcula la racha igual que "Hoy" (todo lo que la corta cae ahí).
+    /// `actividades::item_de` calcula la racha igual que "Hoy" (todo lo que la corta cae ahí). Si la
+    /// serie pasa fechas a otro día, también las resueltas a 62 días o menos de la pedida: las que
+    /// pueden competir con ella.
     pub de_la_ventana: Vec<FilaOcurrencia>,
     /// Ausencias aprobadas de los responsables de la serie y de las suplentes de sus tramos.
     pub ausencias: Vec<Ausencia>,
@@ -53,6 +55,16 @@ pub struct ParaResolver {
 }
 
 impl ParaResolver {
+    /// Llena las fechas resueltas de la serie con lo cargado y la fila `actual` de la fecha: la
+    /// guardada o, después de escribir, la escrita (al reabrir vuelve a calcularse).
+    pub fn llenar_resueltas(&mut self, actual: Option<&FilaOcurrencia>) {
+        llenar_resueltas(
+            std::slice::from_mut(&mut self.serie),
+            self.de_la_ventana.iter().chain(actual),
+            &self.festivos,
+        );
+    }
+
     /// Lo cargado con `ocurrencia` y `hechas` en lugar de las de la carga (las ya escritas), y
     /// las demás filas de la ventana para la racha, para armar el `Item` con
     /// `actividades::item_de`.
@@ -113,7 +125,15 @@ pub async fn cargar(
         &format!(
             "SELECT {COLUMNAS} FROM ocurrencias \
              WHERE serie_id = ?1 AND fecha_original >= date(?2, '-31 days') \
-               AND fecha_original <> ?3"
+               AND fecha_original <> ?3 \
+             UNION ALL \
+             SELECT {COLUMNAS} FROM ocurrencias \
+             WHERE serie_id = ?1 AND fecha_original >= date(?3, '-62 days') \
+               AND fecha_original <= date(?3, '+62 days') \
+               AND fecha_original < date(?2, '-31 days') AND fecha_original <> ?3 \
+               AND estado IN ('completada', 'omitida') \
+               AND EXISTS (SELECT 1 FROM series s WHERE s.id = ?1 AND {})",
+            series::PASA_FECHAS
         ),
         &[entero(serie_id), texto(&desde), texto(&fecha)],
     )?);
@@ -140,7 +160,7 @@ pub async fn cargar(
     };
     let de_la_ventana = de_la_ventana.results().map_err(error_bd)?;
     let (ausencias, tramos, suplentes) = ausencias::leer(filas_ausencias, filas_tramos)?;
-    Ok(Some(ParaResolver {
+    let mut cargada = ParaResolver {
         serie: carga.serie,
         pausas: carga.pausas,
         subtareas: carga.subtareas,
@@ -151,7 +171,10 @@ pub async fn cargar(
         tramos,
         suplentes,
         festivos: carga.festivos,
-    }))
+    };
+    let guardada = cargada.ocurrencia.clone();
+    cargada.llenar_resueltas(guardada.as_ref());
+    Ok(Some(cargada))
 }
 
 /// Qué ocurrencia se escribe, con qué versión la tiene el cliente y cómo estaba la serie al

@@ -26,6 +26,11 @@ impl Estado {
         }
     }
 
+    /// Si es de una fecha ya resuelta: completada u omitida.
+    pub fn resuelta(self) -> bool {
+        matches!(self, Estado::Completada | Estado::Omitida)
+    }
+
     /// Texto que se guarda en la base.
     pub fn como_texto(&self) -> &'static str {
         match self {
@@ -70,17 +75,12 @@ pub struct Ocurrencia {
     pub pospuesta: bool,
 }
 
-/// Si ya se completó u omitió.
-fn resuelta(registro: &Registro) -> bool {
-    matches!(registro.estado, Estado::Completada | Estado::Omitida)
-}
-
 /// El día en que toca la fecha de un registro, sin mirar las pausas; la original, si se salta,
 /// choca o no es de la serie. Una ya resuelta no se recalcula: es la que tocaba entonces y, sin
 /// ese dato, la original.
 pub fn la_que_toca(serie: &Serie, registro: &Registro) -> NaiveDate {
     let original = registro.fecha_original;
-    if resuelta(registro) {
+    if registro.estado.resuelta() {
         return registro.tocaba.unwrap_or(original);
     }
     // Sin nada que mover toca en la original, se genere o no: se ahorra el cálculo.
@@ -94,7 +94,8 @@ pub fn la_que_toca(serie: &Serie, registro: &Registro) -> NaiveDate {
 /// Vacío si desde > hasta. Con dos registros de la misma fecha original, vale el último.
 ///
 /// La efectiva es la fecha a la que se pospuso; si no, en una ya resuelta, la que tocaba entonces;
-/// si no, la que toca ahora.
+/// si no, la que toca ahora. Para que esa no choque con una ya resuelta en otro día, `serie` debe
+/// traer sus fechas resueltas (`Serie::resueltas`).
 pub fn ocurrencias(
     serie: &Serie,
     registros: &[Registro],
@@ -126,7 +127,7 @@ pub fn ocurrencias(
                 ..
             }) => *nueva,
             // Lo ya resuelto no se mueve.
-            Some(r) if resuelta(r) => la_que_toca(serie, r),
+            Some(r) if r.estado.resuelta() => la_que_toca(serie, r),
             // Pospuesta sin fecha nueva (dato inconsistente): sale aunque no se genere.
             Some(r) if r.estado == Estado::Pospuesta => {
                 en_rango.unwrap_or_else(|| la_que_toca(serie, r))
@@ -150,7 +151,7 @@ pub fn ocurrencias(
         }
         let toca = match registro {
             None => efectiva,
-            Some(r) if resuelta(r) => la_que_toca(serie, r),
+            Some(r) if r.estado.resuelta() => la_que_toca(serie, r),
             // El conjunto del rango ahorra el cálculo.
             Some(r) => en_rango.unwrap_or_else(|| la_que_toca(serie, r)),
         };

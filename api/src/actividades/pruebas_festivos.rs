@@ -6,9 +6,12 @@
 use super::a_cargo::ACargo;
 use super::alcance::Alcance;
 use super::calendario::armar_calendario;
+use super::cuerpo_ocurrencia::{Accion, PedidoOcurrencia};
+use super::decision::decidir;
 use super::detalle::{CargaDetalle, Detalle, FilaHistorial, armar_detalle};
+use super::edicion::{pedido_corte, planear_corte};
 use super::estadisticas::{PersonaPeriodos, estadisticas};
-use super::filas::{FilaOcurrencia, FilaPausa, FilaSerie};
+use super::filas::{FilaOcurrencia, FilaPausa, FilaSerie, llenar_resueltas, toca_de};
 use super::filtros::{FiltroCategoria, Filtros};
 use super::pertenencia::{Periodo, recortar};
 use super::pruebas_vista::{
@@ -18,6 +21,7 @@ use super::pruebas_vista::{
 use super::seguimiento::filtros_del_encabezado;
 use super::vista::{Cargado, Item, SituacionItem, armar_hoy, item_de};
 use crate::ausencias::filas::{Ausencia, Tramo};
+use crate::ausencias::resumen;
 use crate::error::ErrorApi;
 use crate::permisos::Actor;
 use crate::recurrencia::{Festivo, Festivos};
@@ -47,6 +51,17 @@ fn mensual(dia: i64, serie: FilaSerie) -> FilaSerie {
         si_no_habil: "siguiente".to_string(),
         ..serie
     }
+}
+
+/// Las series como salen de la carga: con lo que ya se resolvió en `filas`.
+fn con_resueltas(
+    series: &[FilaSerie],
+    filas: &[FilaOcurrencia],
+    festivos: &Festivos,
+) -> Vec<FilaSerie> {
+    let mut series = series.to_vec();
+    llenar_resueltas(&mut series, filas, festivos);
+    series
 }
 
 fn del_equipo_4(serie: FilaSerie) -> FilaSerie {
@@ -255,6 +270,7 @@ fn lo_resuelto_por_la_titular_no_revive_a_la_suplente() {
         ..mensual(15, de_laura(1))
     }];
     let filas = [hecha_en_su_dia()];
+    let series = con_resueltas(&series, &filas, &festivos());
     let ausencias = [ausencia_de_laura(LUNES, "2027-05-21")];
     let tramos = [cubre_ana(1, LUNES, "2027-05-21")];
     let de = |alcance| de_laura_con(&series, &filas, &ausencias, &tramos, alcance);
@@ -412,7 +428,7 @@ fn detalle_e_historial_siguen_la_que_toca() {
 
 /// El calendario de mayo de quien estuvo en el equipo 4 en `periodo`, con estas filas.
 fn mayo_del_miembro(filas: &[FilaOcurrencia], desde: &str, hasta: Option<&str>) -> Vec<Item> {
-    let mut series = vec![del_equipo_4(mensual(15, fila(1)))];
+    let mut series = con_resueltas(&[del_equipo_4(mensual(15, fila(1)))], filas, &festivos());
     let (mut pausas, mut hechas) = (vec![], vec![]);
     let mut ocurrencias = filas.to_vec();
     let mut ventana = filas.to_vec();
@@ -559,4 +575,199 @@ fn la_categoria_del_encabezado_es_de_una_serie_que_ve() {
     };
     assert_eq!(encabezado(&c, "2027-06-01", "2027-06-30"), numero);
     assert_eq!(encabezado(&c, "2027-05-16", "2027-06-30"), nombre);
+}
+
+const JUEVES: &str = "2027-09-16";
+const VIERNES: &str = "2027-09-17";
+/// El primer día hábil después de los dos.
+const LUNES_20: &str = "2027-09-20";
+
+/// El jueves 16 y el viernes 17 de septiembre de 2027.
+fn puente() -> Arc<Festivos> {
+    Arc::new(Festivos::de(
+        [JUEVES, VIERNES]
+            .into_iter()
+            .map(|dia| Festivo {
+                fecha: f(dia),
+                nombre: "Puente".to_string(),
+                agregado_el: f("2027-09-14"),
+            })
+            .collect(),
+    ))
+}
+
+/// Laura la lleva cada jueves y viernes; si no es hábil, pasa al siguiente.
+fn jueves_y_viernes() -> FilaSerie {
+    FilaSerie {
+        regla_tipo: "semanal".to_string(),
+        regla_intervalo: Some(1),
+        regla_dias_semana: Some(8 + 16),
+        fecha_inicio: "2027-09-01".to_string(),
+        si_no_habil: "siguiente".to_string(),
+        ..de_laura(1)
+    }
+}
+
+/// El viernes, hecho por adelantado el martes 14, cuando todavía tocaba en su día.
+fn viernes_hecho() -> FilaOcurrencia {
+    FilaOcurrencia {
+        fecha_tocaba: Some(VIERNES.to_string()),
+        ..completada(1, VIERNES, "2027-09-14T18:00:00Z")
+    }
+}
+
+#[test]
+fn la_pendiente_sale_igual_en_todas_partes_si_la_que_ganaba_ya_se_hizo() {
+    let festivos = puente();
+    let omitida = FilaOcurrencia {
+        fecha_tocaba: Some(VIERNES.to_string()),
+        ..ocurrencia(1, VIERNES, "omitida")
+    };
+    let reabierta = ocurrencia(1, VIERNES, "pendiente");
+    for (fila_viernes, toca) in [
+        (viernes_hecho(), Some(LUNES_20)),
+        (omitida, Some(LUNES_20)),
+        // Reabierta, vuelve a competir por el lunes y gana.
+        (reabierta, None),
+    ] {
+        let filas = [fila_viernes];
+        let caso = &filas[0].estado;
+        let series = con_resueltas(&[jueves_y_viernes()], &filas, &festivos);
+        let c = Cargado {
+            festivos: &festivos,
+            ..cargado(&series, &[], &filas)
+        };
+        let del_jueves = |items: &[Item]| {
+            items
+                .iter()
+                .find(|i| i.fecha_original == f(JUEVES))
+                .map(|i| i.fecha_efectiva)
+        };
+        let toca = toca.map(f);
+        // Calendario y Hoy.
+        let calendario = armar_calendario(&c, &laura(), f(JUEVES), f(LUNES_20), f(JUEVES), ZONA);
+        assert_eq!(del_jueves(&calendario.items), toca, "{caso}");
+        let hoy = armar_hoy(&c, &laura(), f(LUNES_20), ZONA);
+        assert_eq!(del_jueves(&hoy.del_dia), toca, "{caso}");
+        // Resolver.
+        let motor = series[0].serie(&[], &festivos).unwrap();
+        let completar = PedidoOcurrencia {
+            accion: Accion::Completar,
+            comentario: super::decision::Campo::Conservar,
+            version: 0,
+        };
+        let vale = decidir(&completar, &motor, f(JUEVES), None, f(LUNES_20)).is_ok();
+        assert_eq!(vale, toca.is_some(), "{caso}");
+        if let Some(dia) = toca {
+            assert_eq!(toca_de(&motor, f(JUEVES), None).unwrap(), dia);
+            let item = item_de(&c, &laura(), 1, f(JUEVES), f(LUNES_20), ZONA).unwrap();
+            assert_eq!(item.fecha_efectiva, dia);
+            assert_eq!(item.movida_por.as_deref(), Some("Puente"));
+        }
+        // La ausencia del lunes 20: siempre hay una, la del jueves o la del viernes.
+        let (actividades, _) = resumen::actividades(
+            &ausencia_de_laura(LUNES_20, LUNES_20),
+            &series,
+            &[],
+            &festivos,
+            &[],
+            &[],
+            f(JUEVES),
+        );
+        assert_eq!(actividades.con_fechas[0].fechas, 1, "{caso}");
+        // Y la del viernes 17: solo si se quedó en su día.
+        let (actividades, _) = resumen::actividades(
+            &ausencia_de_laura(VIERNES, VIERNES),
+            &series,
+            &[],
+            &festivos,
+            &[],
+            &[],
+            f(JUEVES),
+        );
+        assert_eq!(
+            actividades.con_fechas.len(),
+            usize::from(toca.is_some()),
+            "{caso}"
+        );
+    }
+}
+
+#[test]
+fn el_corte_usa_el_dia_en_que_tocaba_lo_resuelto() {
+    let festivos = puente();
+    let plan = |filas: &[FilaOcurrencia], ultima: &str, cuerpo: serde_json::Value| {
+        let serie = &con_resueltas(&[jueves_y_viernes()], filas, &festivos)[0];
+        let pedido = pedido_corte(&cuerpo).unwrap();
+        planear_corte(serie, &[], &festivos, &pedido, Some(f(ultima)))
+    };
+    let hora = json!({ "desde": "2027-09-21", "hora": "08:00" });
+    let desde_el_lunes = json!({ "desde": LUNES_20, "hora": "08:00" });
+    // El viernes se hizo en su día: el jueves, que toca el lunes 20, es de la nueva. No se puede
+    // separar del viernes, así que se queda con la anterior, que ya no se bloquea.
+    let corte = plan(&[viernes_hecho()], VIERNES, desde_el_lunes.clone()).unwrap();
+    assert_eq!(corte.fin_anterior, Some(f(VIERNES)));
+    // Con otra regla, la nueva empieza después de esa retenida.
+    let diaria = json!({ "desde": LUNES_20, "regla_tipo": "diaria", "regla_intervalo": 1 });
+    let corte = plan(&[viernes_hecho()], VIERNES, diaria).unwrap();
+    assert_eq!(corte.serie.fecha_inicio, f("2027-09-21"));
+    assert!(corte.serie.resueltas.eq(&Arc::default()));
+    // Hecho el lunes, cuando ya tocaba ese día: el corte del lunes le quitaría algo a la serie.
+    let el_lunes = FilaOcurrencia {
+        fecha_tocaba: Some(LUNES_20.to_string()),
+        ..completada(1, VIERNES, "2027-09-20T18:00:00Z")
+    };
+    let error = plan(std::slice::from_ref(&el_lunes), VIERNES, desde_el_lunes).unwrap_err();
+    let ErrorApi::Validacion { mensaje, .. } = error else {
+        panic!("{error:?}");
+    };
+    assert!(mensaje.ends_with("es el 2027-09-21"), "{mensaje}");
+    assert!(plan(&[el_lunes], VIERNES, hora).is_ok());
+}
+
+#[test]
+fn llenar_resueltas_guarda_solo_las_que_importan() {
+    let movida = FilaOcurrencia {
+        fecha_tocaba: Some(LUNES_20.to_string()),
+        ..completada(1, VIERNES, "2027-09-20T18:00:00Z")
+    };
+    let ilegible = FilaOcurrencia {
+        fecha_tocaba: Some("lunes".to_string()),
+        ..completada(1, JUEVES, "2027-09-16T18:00:00Z")
+    };
+    let dias = |serie: FilaSerie, filas: &[FilaOcurrencia], festivos: &Festivos| {
+        con_resueltas(&[serie], filas, festivos)[0]
+            .resueltas
+            .clone()
+    };
+    let nada = Arc::<crate::recurrencia::Resueltas>::default();
+    let una = |original, dia| Arc::new(crate::recurrencia::Resueltas::de([(f(original), f(dia))]));
+    let sin = Festivos::default();
+    // Sin festivos nada se mueve: solo importa la que ya se había movido.
+    assert_eq!(dias(jueves_y_viernes(), &[viernes_hecho()], &sin), nada);
+    assert_eq!(
+        dias(jueves_y_viernes(), &[movida.clone()], &sin),
+        una(VIERNES, LUNES_20)
+    );
+    assert_eq!(
+        dias(jueves_y_viernes(), &[viernes_hecho()], &puente()),
+        una(VIERNES, VIERNES)
+    );
+    // Una mensual se mueve en fin de semana aunque no haya festivos; con `igual`, nunca.
+    let hecha = [hecha_en_su_dia()];
+    assert_eq!(
+        dias(mensual(15, fila(1)), &hecha, &sin),
+        una(QUINCE, QUINCE)
+    );
+    assert_eq!(dias(fila(1), &hecha, &puente()), nada);
+    // Las de otra serie, las que no están resueltas y las ilegibles no cuentan.
+    let ajena = FilaOcurrencia {
+        serie_id: 2,
+        ..movida
+    };
+    let pendiente = ocurrencia(1, VIERNES, "pendiente");
+    assert_eq!(
+        dias(jueves_y_viernes(), &[ajena, pendiente, ilegible], &puente()),
+        nada
+    );
 }

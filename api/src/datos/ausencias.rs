@@ -8,12 +8,14 @@
 
 use super::auditoria::{self, Registro};
 use super::festivos;
-use super::series::{COLUMNAS_VISTAS, DESDE_VISTAS};
+use super::series::{COLUMNAS_RESUELTA, COLUMNAS_VISTAS, DESDE_VISTAS, ESTA_RESUELTA};
 use super::{
     entero, entero_o_nulo, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo,
 };
 use crate::actividades::cuerpo::fecha_estricta;
-use crate::actividades::{FilaPausa, FilaResponsable, FilaSerie, llenar_a_cargo};
+use crate::actividades::{
+    FilaOcurrencia, FilaPausa, FilaResponsable, FilaSerie, llenar_a_cargo, llenar_resueltas,
+};
 use crate::ausencias::filas::{
     Ausencia, EstadoAusencia, FilaAusencia, FilaSuplencia, Tramo, para_el_calculo,
 };
@@ -22,6 +24,7 @@ use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{Actor, Persona, Rol};
 use crate::recurrencia::Festivos;
 use chrono::NaiveDate;
+use serde_json::json;
 use std::sync::Arc;
 use worker::wasm_bindgen::JsValue;
 use worker::{D1Database, D1PreparedStatement, D1Result};
@@ -329,17 +332,25 @@ pub async fn persona(bd: &D1Database, id: i64) -> Resultado<Option<PersonaAusent
     .next())
 }
 
-/// Las series (con su `a_cargo`) que llevan solas las personas `ids`: no eliminadas, sin
+/// Las series (con su `a_cargo`) que llevan solas las personas de las `ausencias`: no eliminadas, sin
 /// `para_equipo` y con un solo responsable, sus pausas reales y la lista de festivos. El cálculo (`ausencias::
-/// resumen`) decide cuáles son de cada ausencia.
+/// resumen`) decide cuáles son de cada ausencia. De lo ya resuelto traen lo que puede tocar en
+/// alguna de esas ausencias o competir ahí: hasta 31 días por lado.
 pub async fn series_solas(
     bd: &D1Database,
-    ids: &[i64],
+    ausencias: &[Ausencia],
 ) -> Resultado<(Vec<FilaSerie>, Vec<FilaPausa>, Arc<Festivos>)> {
-    if ids.is_empty() {
+    if ausencias.is_empty() {
         return Ok((Vec::new(), Vec::new(), Arc::default()));
     }
-    let lista = serde_json::to_string(ids).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))?;
+    let en_json = |valor: &serde_json::Value| valor.to_string();
+    let lista = en_json(&ausencias.iter().map(|a| a.usuario_id).collect());
+    let periodos = en_json(
+        &ausencias
+            .iter()
+            .map(|a| json!([a.usuario_id, a.desde.to_string(), a.hasta.to_string()]))
+            .collect(),
+    );
     let de = "SELECT s.id FROM series s WHERE s.para_equipo = 0 AND s.eliminada_en IS NULL \
          AND (SELECT count(*) FROM responsables_serie r WHERE r.serie_id = s.id) = 1 \
          AND EXISTS (SELECT 1 FROM responsables_serie r WHERE r.serie_id = s.id \
@@ -365,9 +376,23 @@ pub async fn series_solas(
             &valores,
         )?,
         festivos::sentencia(bd)?,
+        sentencia(
+            bd,
+            &format!(
+                "SELECT DISTINCT {COLUMNAS_RESUELTA} FROM json_each(?2) a \
+                 JOIN responsables_serie rs ON rs.usuario_id = json_extract(a.value, '$[0]') \
+                 JOIN series s ON s.id = rs.serie_id \
+                 JOIN ocurrencias r ON r.serie_id = s.id AND {ESTA_RESUELTA} \
+                   AND r.fecha_original BETWEEN date(json_extract(a.value, '$[1]'), '-31 days') \
+                     AND COALESCE(date(json_extract(a.value, '$[2]'), '+31 days'), '9999-12-31') \
+                 WHERE s.id IN ({de}) AND s.si_no_habil <> 'igual' \
+                   AND (s.si_no_habil <> 'saltar' OR EXISTS (SELECT 1 FROM festivos))"
+            ),
+            &[texto(&lista), texto(&periodos)],
+        )?,
     ];
     let resultados = lote(bd, sentencias).await?;
-    let [series, pausas, responsables, filas_festivos] = resultados.as_slice() else {
+    let [series, pausas, responsables, filas_festivos, resueltas] = resultados.as_slice() else {
         return Err(ErrorApi::Interno(
             "lote de series solas incompleto".to_string(),
         ));
@@ -375,11 +400,10 @@ pub async fn series_solas(
     let mut series: Vec<FilaSerie> = series.results().map_err(error_bd)?;
     let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
     llenar_a_cargo(&mut series, &responsables);
-    Ok((
-        series,
-        pausas.results().map_err(error_bd)?,
-        festivos::leer(filas_festivos)?,
-    ))
+    let festivos = festivos::leer(filas_festivos)?;
+    let resueltas: Vec<FilaOcurrencia> = resueltas.results().map_err(error_bd)?;
+    llenar_resueltas(&mut series, &resueltas, &festivos);
+    Ok((series, pausas.results().map_err(error_bd)?, festivos))
 }
 
 /// Los tramos de las ausencias `ids` (en cualquier estado de ellas).

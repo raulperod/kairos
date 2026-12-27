@@ -4,7 +4,9 @@
 //! La autorización para VER la decide la ruta antes de llamar a esto (404 si no alcanza).
 
 use super::cuerpo::{FechaMovible, proximas_movibles};
-use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea, toca_de};
+use super::filas::{
+    FilaHecha, FilaOcurrencia, FilaPausa, FilaSerie, FilaSubtarea, Resuelta, toca_de,
+};
 use super::vista::{
     Atencion, Cargado, Item, Parte, SituacionItem, item_de, movida_por, nombre_de_la_titular,
     nombre_de_suplente, situacion_item, suelta,
@@ -38,6 +40,17 @@ pub struct FilaHistorial {
     pub comentario: Option<String>,
     pub completada_en: Option<String>,
     pub completada_por_nombre: Option<String>,
+}
+
+impl<'a> From<&'a FilaHistorial> for Resuelta<'a> {
+    fn from(fila: &'a FilaHistorial) -> Resuelta<'a> {
+        Resuelta {
+            serie_id: fila.serie_id,
+            fecha_original: &fila.fecha_original,
+            estado: &fila.estado,
+            fecha_tocaba: fila.fecha_tocaba.as_deref(),
+        }
+    }
 }
 
 /// Una ocurrencia con fila, tal como sale en el historial.
@@ -487,7 +500,7 @@ fn por_parte(
     for parte in Parte::todas(cobertura, fila.id) {
         let mut de_la_parte = serie.clone();
         parte.recortar(&mut de_la_parte, cobertura, fila.id);
-        let suyos = parte.repartir(&mut de_la_parte, cobertura, fila.id, registros.to_vec());
+        let suyos = parte.repartir(&de_la_parte, cobertura, fila.id, registros.to_vec());
         atenciones.insert(
             (fila.id, parte),
             Atencion::de(&de_la_parte, &suyos, fila.eliminada(), hoy),

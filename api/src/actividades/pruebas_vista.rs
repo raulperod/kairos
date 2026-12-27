@@ -96,6 +96,7 @@ pub(crate) fn fila(id: i64) -> FilaSerie {
         plazo_dias: 1,
         si_no_habil: "igual".to_string(),
         a_cargo: a_cargo_de_una(7, "Ana", Some(4)),
+        resueltas: Default::default(),
     }
 }
 

@@ -11,7 +11,7 @@
 
 use super::cuerpo::fecha_estricta;
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaPertenencia, FilaSerie};
-use crate::recurrencia::{Festivos, Serie, toca_sin_pausas};
+use crate::recurrencia::{Festivos, Serie};
 use chrono::{Days, NaiveDate};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -117,8 +117,8 @@ pub fn pausas_fuera(periodos: &[Periodo], serie_id: i64) -> Vec<FilaPausa> {
 /// Recorta lo cargado según la pertenencia de cada equipo. A cada serie con `para_equipo == 1`
 /// le agrega las pausas de [`pausas_fuera`] de su `equipo_id` y le quita de `ocurrencias` y
 /// `ventana` las filas que tocan fuera (por [`FilaOcurrencia::toca`]); las `hechas` se van con su
-/// ocurrencia. Si una quitada ya se resolvió y ahora la regla la mandaría a un día de dentro, ese
-/// día queda en pausa: no se le pide otra vez a quien llegó después. Si el equipo no está en `periodos_por_equipo` (o la serie no tiene equipo), la
+/// ocurrencia. Una quitada que ya se resolvió no se le pide otra vez a quien llegó después: la serie
+/// la conserva en `FilaSerie::resueltas`, en su día, que es de fuera. Si el equipo no está en `periodos_por_equipo` (o la serie no tiene equipo), la
 /// serie se quita entera con todas sus filas. Una `fecha_original` ilegible cuenta como fuera.
 /// Las series personales no se tocan.
 pub fn recortar(
@@ -156,17 +156,7 @@ pub fn recortar(
                 let original = fecha_estricta(&o.fecha_original);
                 // Con otro dato ilegible decide la original: la vista descarta la serie y lo anota.
                 let toca = serie.as_ref().and_then(|s| o.toca(s).ok()).or(original);
-                let dentro = toca.is_some_and(|dia| contiene(periodos, dia));
-                if !dentro && let (Some(serie), Some(original)) = (serie, original) {
-                    let ahora = toca_sin_pausas(serie, original).filter(|d| contiene(periodos, *d));
-                    nuevas.extend(ahora.map(|dia| FilaPausa {
-                        id: 0,
-                        serie_id: o.serie_id,
-                        desde: dia.to_string(),
-                        hasta: Some(dia.to_string()),
-                    }));
-                }
-                dentro
+                toca.is_some_and(|dia| contiene(periodos, dia))
             } else {
                 true
             };

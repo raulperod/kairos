@@ -57,7 +57,7 @@ pub use estadisticas::{
 };
 pub use filas::{
     FilaHecha, FilaOcurrencia, FilaPausa, FilaPertenencia, FilaResponsable, FilaSerie,
-    FilaSubtarea, llenar_a_cargo, toca_de,
+    FilaSubtarea, Resuelta, llenar_a_cargo, llenar_resueltas, toca_de,
 };
 pub use filtros::{
     DIAS_MAXIMOS_SEGUIMIENTO, FiltroCategoria, FiltroEstado, Filtros, TEXTO_BUSQUEDA_MAXIMO,

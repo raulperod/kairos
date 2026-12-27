@@ -19,6 +19,7 @@ pub struct FechaGenerada {
 /// Las que tocan en [desde, hasta], por la fecha que toca: sin las saltadas, las que chocan con
 /// otra ni las que tocan en una pausa. Vacío si desde > hasta. `fecha_inicio` y `fecha_fin` se
 /// comparan con la original (`Unica` ignora el fin), así que la última puede tocar después del fin.
+/// Una ya resuelta (`Serie::resueltas`) sale en el día en que tocaba entonces.
 pub fn generadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<FechaGenerada> {
     if desde > hasta {
         return Vec::new();
@@ -38,8 +39,14 @@ pub fn generadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<Fecha
             .collect()
     } else {
         con_destino(serie, &originales(serie, antes, despues))
-            .filter(|(original, _)| *original <= fin)
-            .filter_map(|(original, toca)| toca.map(|toca| FechaGenerada { original, toca }))
+            .into_iter()
+            .filter(|r| r.original <= fin)
+            .filter_map(|r| {
+                Some(FechaGenerada {
+                    original: r.original,
+                    toca: r.toca?,
+                })
+            })
             .filter(|g| (desde..=hasta).contains(&g.toca))
             .collect()
     };
@@ -69,8 +76,9 @@ pub fn toca_sin_pausas(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> 
         sumar(original, 2 * TOPE_DIAS),
     );
     con_destino(serie, &cercanas)
-        .find(|(dia, _)| *dia == original)
-        .and_then(|(_, toca)| toca)
+        .into_iter()
+        .find(|r| r.original == original)
+        .and_then(|r| r.toca)
 }
 
 /// Las originales de [desde, hasta] que no salen porque se saltan o porque chocan con otra. Las
@@ -84,8 +92,9 @@ pub fn saltadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveD
     let margen = 2 * margen(serie);
     let cercanas = originales(serie, restar(desde, margen), sumar(hasta, margen));
     con_destino(serie, &cercanas)
-        .filter(|(original, toca)| toca.is_none() && (desde..=hasta).contains(original))
-        .map(|(original, _)| original)
+        .into_iter()
+        .filter(|r| r.toca.is_none() && (desde..=hasta).contains(&r.original))
+        .map(|r| r.original)
         .collect()
 }
 
@@ -93,7 +102,8 @@ pub fn saltadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveD
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Recorrida {
     pub original: NaiveDate,
-    /// El día al que va sin mirar los choques; `None` si se salta.
+    /// El día al que va sin mirar los choques; `None` si se salta. En una ya resuelta, el día en que
+    /// tocaba.
     pub destino: Option<NaiveDate>,
     /// El día en que toca; `None` si se salta o choca con otra.
     pub toca: Option<NaiveDate>,
@@ -105,43 +115,32 @@ pub(super) fn recorridas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> V
     // Hasta 31 días a su destino y otros 31 a las que compiten por él.
     let margen = 2 * margen(serie);
     let cercanas = originales(serie, restar(desde, margen), sumar(hasta, margen));
-    con_destino(serie, &cercanas)
-        .filter(|(original, _)| (desde..=hasta).contains(original))
-        .map(|(original, toca)| Recorrida {
-            original,
-            destino: match destino(
-                &serie.regla,
-                serie.si_no_habil,
-                &serie.festivos,
-                serie.fecha_inicio,
-                original,
-            ) {
-                Destino::Queda => Some(original),
-                Destino::Salta => None,
-                Destino::Pasa(dia) => Some(dia),
-            },
-            toca,
-        })
-        .collect()
+    let mut lista = con_destino(serie, &cercanas);
+    lista.retain(|r| (desde..=hasta).contains(&r.original));
+    lista
 }
 
-/// Si la serie puede saltarse o mover alguna fecha.
+/// Si la serie puede saltarse o mover alguna fecha, o ya resolvió alguna en otro día que el de la
+/// regla (que sigue ahí aunque ya no haya festivos).
 pub(super) fn puede_mover(serie: &Serie) -> bool {
-    serie.si_no_habil != SiNoHabil::Igual
-        && serie.regla != Regla::Unica
-        && (serie.regla.le_afecta_fin_de_semana() || *serie.festivos != Festivos::default())
+    serie.resueltas.hay_movidas()
+        || (serie.si_no_habil != SiNoHabil::Igual
+            && serie.regla != Regla::Unica
+            && (serie.regla.le_afecta_fin_de_semana() || *serie.festivos != Festivos::default()))
 }
 
-/// Si ninguna original de [desde, hasta] puede saltarse ni moverse.
+/// Si ninguna original de [desde, hasta] puede saltarse ni tocar en otro día.
 fn nada_que_mover(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> bool {
     !puede_mover(serie)
         || (!serie.regla.le_afecta_fin_de_semana()
-            && serie.festivos.entre(desde, hasta).next().is_none())
+            && serie.festivos.entre(desde, hasta).next().is_none()
+            && !serie.resueltas.movida_entre(desde, hasta))
 }
 
 /// Días que se puede alejar una fecha de su original: 0 si la serie no las mueve.
 fn margen(serie: &Serie) -> u64 {
-    if puede_mover(serie) && serie.si_no_habil != SiNoHabil::Saltar {
+    let solo_salta = serie.si_no_habil == SiNoHabil::Saltar && !serie.resueltas.hay_movidas();
+    if puede_mover(serie) && !solo_salta {
         TOPE_DIAS
     } else {
         0
@@ -168,47 +167,51 @@ pub(super) fn sumar(dia: NaiveDate, dias: u64) -> NaiveDate {
         .unwrap_or(NaiveDate::MAX)
 }
 
-/// Cada una de `originales` (ascendentes) con el día en que toca, o `None` si se salta o choca:
-/// una fecha propia le gana a la que llega de otro día y, entre dos que llegan al mismo, gana la
-/// original más reciente. Solo se ven los choques con las que vienen en `originales`.
-fn con_destino(
-    serie: &Serie,
-    originales: &[NaiveDate],
-) -> impl Iterator<Item = (NaiveDate, Option<NaiveDate>)> {
-    let destinos: Vec<(NaiveDate, Destino)> = originales
+/// Cada una de `originales` (ascendentes) con el día al que va y el día en que toca: una fecha en su
+/// propio día le gana a la que llega de otro y, entre dos que llegan al mismo, gana la original más
+/// reciente. Solo se ven los choques con las que vienen en `originales`.
+///
+/// Una ya resuelta toca en el día en que tocaba entonces: no se recalcula, no compite por el día al
+/// que iría hoy y ocupa el suyo como si fuera propio.
+fn con_destino(serie: &Serie, originales: &[NaiveDate]) -> Vec<Recorrida> {
+    // Cada original con el día al que va y si llega ahí desde otro (si no, el día es suyo).
+    let destinos: Vec<(NaiveDate, Option<NaiveDate>, bool)> = originales
         .iter()
-        .map(|dia| {
-            let destino = destino(
+        .map(|&original| {
+            if let Some(dia) = serie.resueltas.dia(original) {
+                return (original, Some(dia), false);
+            }
+            match destino(
                 &serie.regla,
                 serie.si_no_habil,
                 &serie.festivos,
                 serie.fecha_inicio,
-                *dia,
-            );
-            (*dia, destino)
+                original,
+            ) {
+                Destino::Queda => (original, Some(original), false),
+                Destino::Salta => (original, None, false),
+                Destino::Pasa(dia) => (original, Some(dia), true),
+            }
         })
         .collect();
-    // Quién se queda con cada día: de las que llegan de otro, la última (van ascendentes) y, si
-    // el día tiene fecha propia, esa. El destino siempre es hábil, así que su fecha propia se queda.
+    // Quién se queda con cada día: de las que llegan de otro, la última (van ascendentes) y, si ya
+    // es de alguna, esa.
     let mut gana: HashMap<NaiveDate, NaiveDate> = HashMap::new();
-    for (original, destino) in &destinos {
-        if let Destino::Pasa(dia) = destino {
-            gana.insert(*dia, *original);
+    for de_otro in [true, false] {
+        for (original, destino, llega) in &destinos {
+            if let Some(dia) = destino.filter(|_| *llega == de_otro) {
+                gana.insert(dia, *original);
+            }
         }
     }
-    for (original, destino) in &destinos {
-        if *destino == Destino::Queda {
-            gana.insert(*original, *original);
-        }
-    }
-    destinos.into_iter().map(move |(original, destino)| {
-        let toca = match destino {
-            Destino::Queda => Some(original),
-            Destino::Salta => None,
-            Destino::Pasa(dia) => (gana.get(&dia) == Some(&original)).then_some(dia),
-        };
-        (original, toca)
-    })
+    destinos
+        .into_iter()
+        .map(|(original, destino, llega)| Recorrida {
+            original,
+            destino,
+            toca: destino.filter(|dia| !llega || gana.get(dia) == Some(&original)),
+        })
+        .collect()
 }
 
 /// Fechas de la regla dentro de [desde, hasta], ascendentes, desde `fecha_inicio`. No mira
@@ -1295,6 +1298,143 @@ mod pruebas {
                 g("2027-05-15", "2027-05-14"),
                 g("2027-06-15", "2027-06-15")
             ]
+        );
+    }
+
+    // --- Fechas ya resueltas ---
+
+    use crate::recurrencia::util_pruebas::resueltas;
+
+    /// Jueves y viernes, al hábil siguiente, con el jueves 16 y el viernes 17 de septiembre de 2027
+    /// festivos, y estas ya resueltas.
+    fn jueves_y_viernes(ya: &[(&str, &str)]) -> Serie {
+        let regla = Regla::Semanal {
+            intervalo: 1,
+            dias: DiasSemana::de(&[Weekday::Thu, Weekday::Fri]),
+        };
+        serie(regla, "2027-01-01")
+            .con_habiles(Siguiente, festivos(&["2027-09-16", "2027-09-17"]))
+            .con_resueltas(resueltas(ya))
+    }
+
+    /// (original, toca) del 13 al 22 de septiembre de 2027, y comprueba que `fecha_que_toca` y
+    /// `saltadas` dicen lo mismo de cada original.
+    fn de_esa_semana(s: &Serie) -> Vec<(String, String)> {
+        let (desde, hasta) = (f("2027-09-13"), f("2027-09-22"));
+        let lista = generadas(s, desde, hasta);
+        for original in originales(s, desde, hasta) {
+            let toca = lista
+                .iter()
+                .find(|g| g.original == original)
+                .map(|g| g.toca);
+            assert_eq!(fecha_que_toca(s, original), toca, "{original}");
+            assert_eq!(saltadas(s, original, original).is_empty(), toca.is_some());
+        }
+        lista
+            .iter()
+            .map(|g| (g.original.to_string(), g.toca.to_string()))
+            .collect()
+    }
+
+    fn pares(esperadas: &[(&str, &str)]) -> Vec<(String, String)> {
+        esperadas
+            .iter()
+            .map(|(o, t)| (o.to_string(), t.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn una_resuelta_en_su_dia_no_compite_por_el_que_le_tocaria_hoy() {
+        // Sin resolver, gana la del viernes y la del jueves no sale.
+        assert_eq!(
+            de_esa_semana(&jueves_y_viernes(&[])),
+            pares(&[("2027-09-17", "2027-09-20")])
+        );
+        // El viernes ya se hizo en su día: la del jueves toca el lunes.
+        assert_eq!(
+            de_esa_semana(&jueves_y_viernes(&[("2027-09-17", "2027-09-17")])),
+            pares(&[("2027-09-17", "2027-09-17"), ("2027-09-16", "2027-09-20")])
+        );
+        // Las dos resueltas: cada una en su día.
+        assert_eq!(
+            de_esa_semana(&jueves_y_viernes(&[
+                ("2027-09-16", "2027-09-16"),
+                ("2027-09-17", "2027-09-17"),
+            ])),
+            pares(&[("2027-09-16", "2027-09-16"), ("2027-09-17", "2027-09-17")])
+        );
+    }
+
+    #[test]
+    fn una_resuelta_ocupa_el_dia_en_que_tocaba() {
+        // El viernes se resolvió cuando ya tocaba el lunes: la del jueves sigue sin salir.
+        assert_eq!(
+            de_esa_semana(&jueves_y_viernes(&[("2027-09-17", "2027-09-20")])),
+            pares(&[("2027-09-17", "2027-09-20")])
+        );
+        // También si la resuelta es la más vieja: la del viernes ya no le gana.
+        assert_eq!(
+            de_esa_semana(&jueves_y_viernes(&[("2027-09-16", "2027-09-20")])),
+            pares(&[("2027-09-16", "2027-09-20")])
+        );
+    }
+
+    #[test]
+    fn una_resuelta_que_se_movio_deja_libre_su_original() {
+        // El viernes tocaba el lunes 20 y luego dejó de ser festivo: la del jueves pasa al viernes.
+        let mut s = jueves_y_viernes(&[("2027-09-17", "2027-09-20")]);
+        s.festivos = festivos(&["2027-09-16"]);
+        assert_eq!(
+            de_esa_semana(&s),
+            pares(&[("2027-09-16", "2027-09-17"), ("2027-09-17", "2027-09-20")])
+        );
+        // Sin ningún festivo sigue en el lunes, y los atajos lo ven.
+        s.festivos = Default::default();
+        assert_eq!(
+            de_esa_semana(&s),
+            pares(&[("2027-09-16", "2027-09-16"), ("2027-09-17", "2027-09-20")])
+        );
+        let lunes = f("2027-09-20");
+        assert_eq!(generadas(&s, lunes, lunes).len(), 1);
+        assert!(generadas(&s, f("2027-09-17"), f("2027-09-17")).is_empty());
+    }
+
+    #[test]
+    fn una_resuelta_no_se_salta() {
+        let mut s = serie(Regla::Diaria { intervalo: 1 }, "2027-09-15")
+            .con_habiles(Saltar, festivos(&["2027-09-16", "2027-09-17"]));
+        s.resueltas = resueltas(&[("2027-09-16", "2027-09-16")]);
+        assert_eq!(
+            fechas(&s, f("2027-09-15"), f("2027-09-18")),
+            ["2027-09-15", "2027-09-16", "2027-09-18"].map(f)
+        );
+        assert_eq!(
+            saltadas(&s, f("2027-09-15"), f("2027-09-18")),
+            vec![f("2027-09-17")]
+        );
+    }
+
+    #[test]
+    fn varias_resueltas_dejan_el_dia_a_la_pendiente() {
+        // Miércoles, jueves y viernes festivos: las tres irían al lunes 20.
+        let regla = Regla::Semanal {
+            intervalo: 1,
+            dias: DiasSemana::de(&[Weekday::Wed, Weekday::Thu, Weekday::Fri]),
+        };
+        let dias = festivos(&["2027-09-15", "2027-09-16", "2027-09-17"]);
+        let s = serie(regla, "2027-01-01").con_habiles(Siguiente, dias);
+        assert_eq!(de_esa_semana(&s)[0].0, "2027-09-17");
+        let s = s.con_resueltas(resueltas(&[
+            ("2027-09-15", "2027-09-15"),
+            ("2027-09-17", "2027-09-17"),
+        ]));
+        assert_eq!(
+            de_esa_semana(&s)[..3],
+            pares(&[
+                ("2027-09-15", "2027-09-15"),
+                ("2027-09-17", "2027-09-17"),
+                ("2027-09-16", "2027-09-20"),
+            ])
         );
     }
 }

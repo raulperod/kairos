@@ -5,7 +5,10 @@
 //! equipo, en `responsables_serie`, más las series del equipo entero) en el propio SQL; el
 //! detalle carga la serie de cualquier responsable y la ruta decide con `permisos` antes de
 //! revelar nada. Toda lectura de series carga en el mismo lote sus responsables y llena
-//! `FilaSerie::a_cargo` con `actividades::llenar_a_cargo`.
+//! `FilaSerie::a_cargo` con `actividades::llenar_a_cargo`. La que además calcula fechas llena
+//! `FilaSerie::resueltas` con `actividades::llenar_resueltas`, con las filas que ya trae y las que
+//! pueden competir con una que quedó lejos del rango (hasta 31 días a su destino y otros 31 a las
+//! que compiten por él).
 
 use super::auditoria::{self, Registro};
 use super::ausencias::{self, DeSeries};
@@ -16,8 +19,8 @@ use super::{
 use crate::actividades::{
     ACargoPedido, Alcance, CargaDetalle, Cargado, EdicionSerie, FilaHecha, FilaHistorial,
     FilaOcurrencia, FilaPausa, FilaPertenencia, FilaResponsable, FilaSerie, FilaSubtarea,
-    NuevaSerie, SALTOS_MAXIMOS_ORIGEN, SerieCortada, desde_ventana, llenar_a_cargo, periodos_de,
-    recortar, solo_equipos_actuales,
+    NuevaSerie, SALTOS_MAXIMOS_ORIGEN, SerieCortada, desde_ventana, llenar_a_cargo,
+    llenar_resueltas, periodos_de, recortar, solo_equipos_actuales,
 };
 use crate::ausencias::cobertura::cubre_alguna;
 use crate::ausencias::filas::{Ausencia, Tramo};
@@ -36,6 +39,32 @@ const COLUMNAS_OCURRENCIA: &str = "id, serie_id, fecha_original, estado, fecha_n
      comentario, completada_en, version, completada_por, \
      (SELECT nombre FROM usuarios WHERE usuarios.id = ocurrencias.completada_por) \
      AS completada_por_nombre";
+
+/// Columnas de una [`FilaOcurrencia`] (alias `r`) que solo se carga por si ya está resuelta, para
+/// [`llenar_resueltas`].
+pub(super) const COLUMNAS_RESUELTA: &str = "r.serie_id, r.fecha_original, r.estado, r.fecha_nueva, \
+     r.fecha_tocaba, NULL AS comentario, NULL AS completada_en, r.version";
+
+/// La fila `r` ya está resuelta.
+pub(super) const ESTA_RESUELTA: &str = "r.estado IN ('completada', 'omitida')";
+
+/// La serie `s` puede pasar fechas a otro día: solo ahí compiten dos por el mismo.
+pub(super) const PASA_FECHAS: &str = "s.si_no_habil IN ('siguiente', 'anterior')";
+
+/// Las resueltas que pueden competir con una fecha de las series de `filtro` (alias `s`) pospuesta a
+/// [`?2`, `?3`]. Una pospuesta entra al rango por su fecha nueva: su original, que decide el día en
+/// que tocaba (y con él, de quién es), puede quedar lejos.
+fn resueltas_junto_a_pospuestas(filtro: &str) -> String {
+    format!(
+        "SELECT {COLUMNAS_RESUELTA} FROM series s \
+         JOIN ocurrencias p ON p.serie_id = s.id AND p.estado = 'pospuesta' \
+           AND p.fecha_nueva BETWEEN ?2 AND ?3 \
+         JOIN ocurrencias r ON r.serie_id = s.id AND {ESTA_RESUELTA} \
+           AND r.fecha_original BETWEEN date(p.fecha_original, '-62 days') \
+             AND COALESCE(date(p.fecha_original, '+62 days'), '9999-12-31') \
+         WHERE {PASA_FECHAS} AND {filtro}"
+    )
+}
 
 /// `cadena (id, saltos)`: la serie `?1` y sus antecesoras por `serie_origen_id`, hasta `?2`
 /// saltos (el contador corta también un ciclo).
@@ -431,6 +460,12 @@ pub async fn vigentes_del_alcance(
         )?);
         sentencias.push(ausencias::sentencia_de_suplente(bd, id)?);
         sentencias.push(festivos::sentencia(bd)?);
+        let cubre = format!("s.id IN (SELECT su.serie_id {suyos} AND su.suplente_id = ?1)");
+        sentencias.push(sentencia(
+            bd,
+            &resueltas_junto_a_pospuestas(&cubre),
+            &valores,
+        )?);
     }
     let resultados = lote(bd, sentencias).await?;
     let [series, responsables, resto @ ..] = resultados.as_slice() else {
@@ -440,7 +475,7 @@ pub async fn vigentes_del_alcance(
     };
     let mut series: Vec<FilaSerie> = series.results().map_err(error_bd)?;
     if let Alcance::Persona(_) = alcance {
-        let [directas, pospuestas, tramos, festivos] = resto else {
+        let [directas, pospuestas, tramos, festivos, vecinas] = resto else {
             return Err(ErrorApi::Interno(
                 "lote de las series de una persona incompleto".to_string(),
             ));
@@ -450,6 +485,8 @@ pub async fn vigentes_del_alcance(
         let pospuestas: Vec<FilaOcurrencia> = pospuestas.results().map_err(error_bd)?;
         let tramos = ausencias::leer_de_suplente(tramos)?;
         let festivos = festivos::leer(festivos)?;
+        let vecinas: Vec<FilaOcurrencia> = vecinas.results().map_err(error_bd)?;
+        llenar_resueltas(&mut series, &vecinas, &festivos);
         series.retain(|serie| {
             directas.contains(&serie.id) || cubre_alguna(serie, &pospuestas, &tramos, &festivos)
         });
@@ -643,14 +680,23 @@ pub async fn detalle(
     let mut antecesoras: Vec<FilaSerie> = antecesoras.results().map_err(error_bd)?;
     let responsables: Vec<FilaResponsable> = responsables.results().map_err(error_bd)?;
     llenar_a_cargo(&mut antecesoras, &responsables);
+    // El historial trae todas las filas de la cadena.
+    let historial: Vec<FilaHistorial> = historial.results().map_err(error_bd)?;
+    let mut serie = carga.serie;
+    llenar_resueltas(
+        std::slice::from_mut(&mut serie),
+        &historial,
+        &carga.festivos,
+    );
+    llenar_resueltas(&mut antecesoras, &historial, &carga.festivos);
     let (ausencias, tramos, suplentes) = ausencias::leer(filas_ausencias, filas_tramos)?;
     Ok(Some(CargaSerie {
-        serie: carga.serie,
+        serie,
         pausas: carga.pausas,
         subtareas: carga.subtareas,
         ocurrencias: carga.ocurrencias,
         hechas: carga.hechas,
-        historial: historial.results().map_err(error_bd)?,
+        historial,
         antecesoras,
         pausas_antecesoras: pausas_antecesoras.results().map_err(error_bd)?,
         personas_del_equipo: personas
@@ -678,7 +724,9 @@ struct Cuantas {
 }
 
 /// Una serie (de cualquier responsable, con categoría y nombres) con sus pausas y subtareas, y
-/// la mayor `fecha_original` con fila, y los festivos: lo que necesitan la edición y el corte.
+/// la mayor `fecha_original` con fila, y los festivos: lo que necesitan la edición y el corte. De lo
+/// ya resuelto trae lo de los 186 días anteriores a esa última fecha: antes de ella el corte no se
+/// permite, y desde ella mira, hacia atrás, hasta 31 días más la fecha previa y las que compiten.
 pub struct ParaEditar {
     pub serie: FilaSerie,
     pub pausas: Vec<FilaPausa>,
@@ -703,17 +751,36 @@ pub async fn para_editar(bd: &D1Database, id: i64) -> Resultado<Option<ParaEdita
         "SELECT max(fecha_original) AS ultima FROM ocurrencias WHERE serie_id = ?1",
         &[entero(id)],
     )?);
+    sentencias.push(sentencia(
+        bd,
+        &format!(
+            "SELECT {COLUMNAS_RESUELTA} FROM series s \
+             JOIN ocurrencias r ON r.serie_id = s.id AND {ESTA_RESUELTA} \
+               AND r.fecha_original >= (SELECT date(max(fecha_original), '-186 days') \
+                 FROM ocurrencias WHERE serie_id = ?1) \
+             WHERE s.id = ?1 AND {PASA_FECHAS}"
+        ),
+        &[entero(id)],
+    )?);
     let resultados = lote(bd, sentencias).await?;
     let Some(carga) = leer_de_la_fecha(&resultados)? else {
         return Ok(None);
     };
-    let ultima: Vec<Ultima> = resultados
-        .get(SENTENCIAS_DE_LA_FECHA)
-        .ok_or_else(|| ErrorApi::Interno("lote de la edición incompleto".to_string()))?
-        .results()
-        .map_err(error_bd)?;
+    let [ultima, resueltas] = &resultados[SENTENCIAS_DE_LA_FECHA..] else {
+        return Err(ErrorApi::Interno(
+            "lote de la edición incompleto".to_string(),
+        ));
+    };
+    let ultima: Vec<Ultima> = ultima.results().map_err(error_bd)?;
+    let resueltas: Vec<FilaOcurrencia> = resueltas.results().map_err(error_bd)?;
+    let mut serie = carga.serie;
+    llenar_resueltas(
+        std::slice::from_mut(&mut serie),
+        &resueltas,
+        &carga.festivos,
+    );
     Ok(Some(ParaEditar {
-        serie: carga.serie,
+        serie,
         pausas: carga.pausas,
         subtareas: carga.subtareas,
         ultima_registrada: ultima.into_iter().next().and_then(|u| u.ultima),
@@ -1281,7 +1348,8 @@ fn filtro_de(alcance: Alcance) -> (&'static str, i64) {
 /// el SQL se arma solo con fragmentos constantes y los valores van en `?1` (persona o
 /// equipo), `?2` (desde) y `?3` (hasta). Las fechas originales y el fin de las series se comparan
 /// con el rango ampliado 31 días por lado, porque una fecha puede tocar en otro día: vienen filas de
-/// más, que las vistas quitan. La lista de festivos va en el mismo lote.
+/// más, que las vistas quitan. La lista de festivos va en el mismo lote, y también las resueltas que
+/// compiten con las pospuestas al rango ([`resueltas_junto_a_pospuestas`]).
 ///
 /// Con `ventana` (el inicio de la ventana de arrastre), trae además las filas de esas series
 /// con `fecha_original` desde 31 días antes (en `ventana`, `?4`): las vistas que muestran un rango las
@@ -1394,6 +1462,11 @@ async fn cargar_alcance(
     // Sin rango: los mismos parámetros que el filtro.
     sentencias.extend(ausencias::sentencias_de_series(bd, &del_periodo, valores)?);
     sentencias.push(festivos::sentencia(bd)?);
+    sentencias.push(sentencia(
+        bd,
+        &resueltas_junto_a_pospuestas(&filtro),
+        valores,
+    )?);
     if ventana.is_some() {
         sentencias.push(sentencia(
             bd,
@@ -1417,6 +1490,7 @@ async fn cargar_alcance(
         filas_ausencias,
         filas_tramos,
         filas_festivos,
+        vecinas,
         resto @ ..,
     ] = resultados.as_slice()
     else {
@@ -1442,6 +1516,17 @@ async fn cargar_alcance(
         festivos: festivos::leer(filas_festivos)?,
     };
     llenar_a_cargo(&mut carga.series, &carga.responsables);
+    // Antes del recorte: lo que se le quita a una persona ya se resolvió igual.
+    let vecinas: Vec<FilaOcurrencia> = vecinas.results().map_err(error_bd)?;
+    llenar_resueltas(
+        &mut carga.series,
+        carga
+            .ocurrencias
+            .iter()
+            .chain(&carga.ventana)
+            .chain(&vecinas),
+        &carga.festivos,
+    );
     if let Alcance::Persona(persona) = alcance {
         let mut periodos = periodos_de(&carga.pertenencias, persona);
         if presente {
