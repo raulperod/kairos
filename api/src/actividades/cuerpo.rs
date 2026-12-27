@@ -126,10 +126,9 @@ pub fn fecha_estricta(texto: &str) -> Option<NaiveDate> {
 pub fn serie_de_vista_previa(cuerpo: &Value) -> Resultado<Serie> {
     let campos = objeto(cuerpo)?;
     solo_campos(campos, &CAMPOS_REGLA)?;
-    let serie = serie_de(campos, None)?;
-    let si_no_habil = si_no_habil_de(campos, &serie.regla)?;
-    let festivos = serie.festivos.clone();
-    Ok(serie.con_habiles(si_no_habil, festivos))
+    let mut serie = serie_de(campos, None)?;
+    serie.si_no_habil = si_no_habil_de(campos, &serie.regla)?;
+    Ok(serie)
 }
 
 /// `si_no_habil` del cuerpo; si no viene, el de la regla. Otro valor, o uno distinto de `igual`
@@ -157,7 +156,9 @@ pub struct VistaPrevia {
     pub plazo_maximo: u32,
     /// Las mismas de `fechas`, en el mismo orden, con su fecha original.
     pub detalle: Vec<FechaMovible>,
-    /// Las que no salen hasta la última de `fechas`, [`SALTADAS_VISTA_PREVIA`] como mucho.
+    /// Las que no salen desde `max(hoy, fecha_inicio)` hasta la última de `fechas` o, si son
+    /// menos de [`FECHAS_VISTA_PREVIA`] porque la serie termina, hasta `fecha_fin`.
+    /// [`SALTADAS_VISTA_PREVIA`] como mucho.
     pub saltadas: Vec<FechaSaltada>,
 }
 
@@ -173,8 +174,12 @@ pub struct FechaSaltada {
 pub fn vista_previa(serie: &Serie, hoy: NaiveDate) -> VistaPrevia {
     let detalle = proximas_movibles(serie, hoy);
     let fechas: Vec<NaiveDate> = detalle.iter().map(|proxima| proxima.fecha).collect();
-    let saltadas = fechas.last().map_or_else(Vec::new, |ultima| {
-        saltadas(serie, hoy.max(serie.fecha_inicio), *ultima)
+    let hasta = match serie.fecha_fin {
+        Some(fin) if fechas.len() < FECHAS_VISTA_PREVIA => Some(fin),
+        _ => fechas.last().copied(),
+    };
+    let saltadas = hasta.map_or_else(Vec::new, |hasta| {
+        saltadas(serie, hoy.max(serie.fecha_inicio), hasta)
             .into_iter()
             .filter_map(|fecha| {
                 motivo(&serie.festivos, fecha).map(|motivo| FechaSaltada { fecha, motivo })
@@ -190,15 +195,6 @@ pub fn vista_previa(serie: &Serie, hoy: NaiveDate) -> VistaPrevia {
     }
 }
 
-/// Solo las fechas de [`vista_previa`].
-#[cfg(test)]
-pub fn fechas_vista_previa(serie: &Serie, hoy: NaiveDate) -> Vec<NaiveDate> {
-    proximas_movibles(serie, hoy)
-        .into_iter()
-        .map(|proxima| proxima.fecha)
-        .collect()
-}
-
 /// Una fecha próxima de la serie, con la de la regla que la identifica.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FechaMovible {
@@ -211,7 +207,7 @@ pub struct FechaMovible {
     pub movida_por: Option<String>,
 }
 
-/// Las de [`fechas_vista_previa`], en el mismo orden, con su fecha original.
+/// Hasta [`FECHAS_VISTA_PREVIA`] fechas desde `max(hoy, fecha_inicio)`, con su fecha original.
 pub fn proximas_movibles(serie: &Serie, hoy: NaiveDate) -> Vec<FechaMovible> {
     proximas(serie, hoy.max(serie.fecha_inicio), FECHAS_VISTA_PREVIA)
         .into_iter()
@@ -259,10 +255,8 @@ pub fn nueva_serie(cuerpo: &Value, actor_id: i64) -> Resultado<NuevaSerie> {
     };
     let plazo_dias = presente(campos, "plazo_dias").map(plazo).transpose()?;
     // El plazo se mide con la regla sola: `si_no_habil` se pone después.
-    let serie = serie_de(campos, arrastrar)?.con_plazo(plazo_dias.unwrap_or(1))?;
-    let si_no_habil = si_no_habil_de(campos, &serie.regla)?;
-    let festivos = serie.festivos.clone();
-    let serie = serie.con_habiles(si_no_habil, festivos);
+    let mut serie = serie_de(campos, arrastrar)?.con_plazo(plazo_dias.unwrap_or(1))?;
+    serie.si_no_habil = si_no_habil_de(campos, &serie.regla)?;
     Ok(NuevaSerie {
         titulo,
         descripcion,

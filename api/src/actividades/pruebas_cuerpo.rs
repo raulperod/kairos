@@ -229,7 +229,7 @@ fn vista_previa_ultimo_viernes() {
     });
     let serie = serie_de_vista_previa(&cuerpo).unwrap();
     assert_eq!(
-        fechas_vista_previa(&serie, f("2026-11-10")),
+        vista_previa(&serie, f("2026-11-10")).fechas,
         [
             "2026-11-27",
             "2026-12-25",
@@ -246,7 +246,7 @@ fn vista_previa_parte_de_un_inicio_futuro_y_unica_pasada_es_vacia() {
     let serie =
         serie_de_vista_previa(&con(&diaria(), json!({ "fecha_inicio": "2026-12-30" }))).unwrap();
     assert_eq!(
-        fechas_vista_previa(&serie, f("2026-11-10")),
+        vista_previa(&serie, f("2026-11-10")).fechas,
         [
             "2026-12-30",
             "2026-12-31",
@@ -258,13 +258,13 @@ fn vista_previa_parte_de_un_inicio_futuro_y_unica_pasada_es_vacia() {
     );
     let fin = serie_de_vista_previa(&con(&diaria(), json!({ "fecha_fin": "2026-11-11" }))).unwrap();
     assert_eq!(
-        fechas_vista_previa(&fin, f("2026-11-10")),
+        vista_previa(&fin, f("2026-11-10")).fechas,
         ["2026-11-10", "2026-11-11"].map(f)
     );
     let unica =
         serie_de_vista_previa(&json!({ "regla_tipo": "unica", "fecha_inicio": "2026-11-09" }))
             .unwrap();
-    assert!(fechas_vista_previa(&unica, f("2026-11-10")).is_empty());
+    assert!(vista_previa(&unica, f("2026-11-10")).fechas.is_empty());
 }
 
 #[test]
@@ -1186,4 +1186,45 @@ fn vista_previa_acota_las_saltadas() {
     );
     let despues = vista_previa(&serie, f("2027-03-08"));
     assert!(despues.saltadas.is_empty(), "{:?}", despues.saltadas);
+}
+
+/// Jueves desde el 2027-09-09 hasta `fin`, con ese festivo.
+fn jueves_hasta(fin: &str, festivo: &str) -> Serie {
+    con_festivos(
+        json!({
+            "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 8,
+            "fecha_inicio": "2027-09-09", "fecha_fin": fin,
+        }),
+        &[(festivo, "Festivo")],
+    )
+}
+
+fn saltada_por_festivo(fecha: &str) -> FechaSaltada {
+    FechaSaltada {
+        fecha: f(fecha),
+        motivo: "Festivo".to_string(),
+    }
+}
+
+/// Si la serie termina antes de llenar las fechas, las saltadas llegan hasta `fecha_fin`.
+#[test]
+fn vista_previa_explica_por_que_no_queda_ninguna_fecha() {
+    let previa = vista_previa(&jueves_hasta("2027-09-16", "2027-09-16"), f("2027-09-10"));
+    assert!(previa.fechas.is_empty(), "{:?}", previa.fechas);
+    assert_eq!(previa.saltadas, vec![saltada_por_festivo("2027-09-16")]);
+}
+
+#[test]
+fn vista_previa_dice_la_saltada_entre_la_ultima_fecha_y_el_fin() {
+    let previa = vista_previa(&jueves_hasta("2027-09-16", "2027-09-16"), f("2026-11-10"));
+    assert_eq!(previa.fechas, vec![f("2027-09-09")]);
+    assert_eq!(previa.saltadas, vec![saltada_por_festivo("2027-09-16")]);
+}
+
+/// Con las fechas completas, no se mira más allá de la última.
+#[test]
+fn vista_previa_llena_no_dice_saltadas_posteriores() {
+    let previa = vista_previa(&jueves_hasta("2027-10-28", "2027-10-14"), f("2026-11-10"));
+    assert_eq!(previa.fechas.last(), Some(&f("2027-10-07")));
+    assert!(previa.saltadas.is_empty(), "{:?}", previa.saltadas);
 }
