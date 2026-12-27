@@ -99,8 +99,9 @@ pub fn destino(
     inicio: NaiveDate,
     original: NaiveDate,
 ) -> Destino {
-    let no_habil = festivos.en(original).is_some()
-        || (regla.le_afecta_fin_de_semana() && es_fin_de_semana(original));
+    // Con estas reglas, un sábado o domingo se mueve igual, sea festivo o no.
+    let por_fin_de_semana = regla.le_afecta_fin_de_semana() && es_fin_de_semana(original);
+    let no_habil = por_fin_de_semana || festivos.en(original).is_some();
     if matches!(regla, Regla::Unica) || !no_habil {
         return Destino::Queda;
     }
@@ -108,13 +109,15 @@ pub fn destino(
         SiNoHabil::Igual => return Destino::Queda,
         SiNoHabil::Saltar => return Destino::Salta,
         SiNoHabil::Siguiente => siguiente_habil(festivos, original),
-        SiNoHabil::Anterior => anterior_habil(festivos, original).and_then(|atras| {
-            if atras.dia < inicio || atras.antes_de_agregarlo() {
-                siguiente_habil(festivos, original)
-            } else {
-                Some(atras.dia)
-            }
-        }),
+        SiNoHabil::Anterior => {
+            anterior_habil(festivos, original, !por_fin_de_semana).and_then(|atras| {
+                if atras.dia < inicio || atras.antes_de_agregarlo() {
+                    siguiente_habil(festivos, original)
+                } else {
+                    Some(atras.dia)
+                }
+            })
+        }
     };
     nuevo.map_or(Destino::Queda, Destino::Pasa)
 }
@@ -149,7 +152,8 @@ pub fn se_puede_quitar(
     if fecha <= hoy {
         return Err(MotivoNoQuitar::NoEsFuturo);
     }
-    match anterior_habil(festivos, fecha) {
+    // El de partida cuenta: solo importan las reglas que se mueven por este festivo.
+    match anterior_habil(festivos, fecha, true) {
         Some(atras) if atras.dia < hoy && !atras.antes_de_agregarlo() => {
             Err(MotivoNoQuitar::YaSeAdelanto)
         }
@@ -197,7 +201,8 @@ fn siguiente_habil(festivos: &Festivos, original: NaiveDate) -> Option<NaiveDate
 /// Resultado de buscar hacia atrás un día hábil.
 struct Atras {
     dia: NaiveDate,
-    /// El `agregado_el` más reciente de los festivos recorridos, contando el de partida.
+    /// El `agregado_el` más reciente de los festivos que obligaron a recorrer días
+    /// ([`anterior_habil`]).
     agregado: Option<NaiveDate>,
 }
 
@@ -210,14 +215,23 @@ impl Atras {
 
 /// Último día hábil anterior a `original`, dentro del tope. Lo comparten `destino` y
 /// `se_puede_quitar` para que no puedan discrepar.
-fn anterior_habil(festivos: &Festivos, original: NaiveDate) -> Option<Atras> {
-    let mut agregado = festivos.en(original).map(|f| f.agregado_el);
+///
+/// Un sábado o domingo que se recorre nunca es hábil: que además sea festivo no cambia a dónde se
+/// llega, así que su `agregado_el` no cuenta. El de partida cuenta con `por_festivo`: si la fecha
+/// se mueve por ese festivo y no por caer en fin de semana.
+fn anterior_habil(festivos: &Festivos, original: NaiveDate, por_festivo: bool) -> Option<Atras> {
+    let mut agregado = festivos
+        .en(original)
+        .filter(|_| por_festivo)
+        .map(|f| f.agregado_el);
     for n in 1..=TOPE_DIAS {
         let dia = original.checked_sub_days(Days::new(n))?;
         if festivos.es_habil(dia) {
             return Some(Atras { dia, agregado });
         }
-        agregado = agregado.max(festivos.en(dia).map(|f| f.agregado_el));
+        if !es_fin_de_semana(dia) {
+            agregado = agregado.max(festivos.en(dia).map(|f| f.agregado_el));
+        }
     }
     None
 }
@@ -535,6 +549,110 @@ mod pruebas {
         for hoy in ["2027-03-15", "2027-03-16"] {
             assert_eq!(puede("2026-12-01", hoy), Err(MotivoNoQuitar::NoEsFuturo));
         }
+    }
+
+    /// Lunes 28 de diciembre de 2026 festivo desde hace semanas; el fin de semana anterior, los de
+    /// `otros` (fecha y día en que se agregó).
+    fn lunes_28_y(otros: &[(&str, &str)]) -> Festivos {
+        let mut lista = vec![festivo("2026-12-28", "2026-12-01")];
+        lista.extend(otros.iter().map(|(dia, agregado)| festivo(dia, agregado)));
+        Festivos::de(lista)
+    }
+
+    #[test]
+    fn un_festivo_de_fin_de_semana_recorrido_no_cuenta() {
+        let inicio = f("2026-11-01");
+        let dia_28 = Regla::MensualDia {
+            intervalo: 1,
+            dia: 28,
+        };
+        let hoy = f("2026-12-26");
+        for otros in [
+            &[][..],
+            &[("2026-12-27", "2026-12-26")],
+            &[("2026-12-26", "2026-12-26"), ("2026-12-27", "2026-12-26")],
+        ] {
+            let festivos = lunes_28_y(otros);
+            for regla in [&dia_28, &semanal(Weekday::Mon)] {
+                assert_eq!(
+                    destino(
+                        regla,
+                        SiNoHabil::Anterior,
+                        &festivos,
+                        inicio,
+                        f("2026-12-28")
+                    ),
+                    al("2026-12-25"),
+                    "{otros:?}"
+                );
+            }
+            // Y el lunes ya no se quita: la fecha se vivió el viernes.
+            assert_eq!(
+                se_puede_quitar(&festivos, f("2026-12-28"), hoy),
+                Err(MotivoNoQuitar::YaSeAdelanto),
+                "{otros:?}"
+            );
+        }
+        // Uno entre semana que se recorre sí cuenta.
+        let festivos = Festivos::de(vec![
+            festivo("2026-12-28", "2026-12-01"),
+            festivo("2026-12-25", "2026-12-25"),
+        ]);
+        assert_eq!(
+            destino(
+                &dia_28,
+                SiNoHabil::Anterior,
+                &festivos,
+                inicio,
+                f("2026-12-28")
+            ),
+            al("2026-12-29")
+        );
+        assert_eq!(se_puede_quitar(&festivos, f("2026-12-28"), hoy), Ok(()));
+    }
+
+    #[test]
+    fn el_de_partida_en_fin_de_semana_cuenta_si_es_la_razon() {
+        let inicio = f("2026-11-01");
+        let en = |regla: &Regla, agregado| {
+            let festivos = Festivos::de(vec![festivo("2026-12-27", agregado)]);
+            destino(
+                regla,
+                SiNoHabil::Anterior,
+                &festivos,
+                inicio,
+                f("2026-12-27"),
+            )
+        };
+        // Una mensual o una anual ya se movían por ser domingo.
+        let dia_27 = Regla::MensualDia {
+            intervalo: 1,
+            dia: 27,
+        };
+        for regla in [dia_27, Regla::Anual { mes: 12, dia: 27 }] {
+            assert_eq!(en(&regla, "2026-12-26"), al("2026-12-25"));
+        }
+        // En las demás, el domingo solo se mueve por el festivo.
+        let ultimo_domingo = Regla::MensualPosicion {
+            intervalo: 1,
+            posicion: Posicion::Ultimo,
+            dias: DiasSemana::de(&[Weekday::Sun]),
+        };
+        for regla in [
+            semanal(Weekday::Sun),
+            Regla::Diaria { intervalo: 1 },
+            ultimo_domingo,
+        ] {
+            assert_eq!(en(&regla, "2026-12-26"), al("2026-12-28"));
+            assert_eq!(en(&regla, "2026-12-01"), al("2026-12-25"));
+        }
+        // Se puede quitar mientras no haya adelantado nada.
+        let quitar = |agregado| {
+            let festivos = Festivos::de(vec![festivo("2026-12-27", agregado)]);
+            se_puede_quitar(&festivos, f("2026-12-27"), f("2026-12-26"))
+        };
+        assert_eq!(quitar("2026-12-26"), Ok(()));
+        assert_eq!(quitar("2026-12-01"), Err(MotivoNoQuitar::YaSeAdelanto));
     }
 
     #[test]
