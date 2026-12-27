@@ -108,7 +108,7 @@ function Estado({ datos }: { datos: EstadoAvisos }) {
 
 /** Un día de la tabla; sin registro o sin nada que contar, atenuado. */
 function Renglon({ fecha, dia }: { fecha: string; dia: DiaAvisos | undefined }) {
-  const vacio = !dia || (correos(dia).every((n) => n === 0) && dia.push_enviados === 0 && dia.push_fallidos === 0 && !dia.ultimo_problema_mensaje);
+  const vacio = !dia || (correos(dia).every((n) => n === 0) && dia.push_enviados === 0 && dia.push_fallidos === 0 && dia.errores_bd === 0 && !dia.ultimo_problema_mensaje);
   return (
     <tr className={vacio ? "avisos-dias__vacio" : undefined}>
       <th scope="row">{`${diaSemanaCorto(fecha)} ${fechaSinAnio(fecha)}`}</th>
