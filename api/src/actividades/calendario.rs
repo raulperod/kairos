@@ -4,6 +4,7 @@ use super::alcance::Alcance;
 use super::filas::FilaSerie;
 use super::vista::{Cargado, Indice, Item, Parte, Preparada, orden_del_dia};
 use crate::error::Resultado;
+use crate::festivos::FestivoVisto;
 use crate::permisos::Actor;
 use crate::recurrencia::ocurrencias;
 use chrono::NaiveDate;
@@ -17,6 +18,8 @@ pub struct Calendario {
     pub hasta: NaiveDate,
     pub hoy: NaiveDate,
     pub items: Vec<Item>,
+    /// Los festivos de [desde, hasta], ascendentes.
+    pub festivos: Vec<FestivoVisto>,
     /// Series omitidas por datos que no se pudieron convertir (id y motivo): van a la bitácora.
     #[serde(skip)]
     pub descartadas: Vec<(i64, String)>,
@@ -44,6 +47,11 @@ pub fn armar_calendario(
         hasta,
         hoy,
         items: Vec::new(),
+        festivos: cargado
+            .festivos
+            .entre(desde, hasta)
+            .map(FestivoVisto::from)
+            .collect(),
         descartadas: Vec::new(),
     };
     let mut vistas = HashSet::new();

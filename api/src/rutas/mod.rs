@@ -10,6 +10,7 @@ pub mod categorias;
 pub mod conexiones;
 pub mod estadisticas;
 pub mod estado_avisos;
+pub mod festivos;
 pub mod guardia;
 pub mod hoy;
 pub mod mcp_cumplimiento;
@@ -276,6 +277,19 @@ async fn rutear(req: Request, env: Env, datos: DatosRuta) -> worker::Result<Resp
         .get_async("/api/respaldo", |req, ctx| manejar(respaldo::ver(req, ctx)))
         .post_async("/api/respaldo", |req, ctx| {
             manejar(respaldo::bajar(req, ctx))
+        })
+        .get_async("/api/festivos", |req, ctx| manejar(festivos::ver(req, ctx)))
+        .get_async("/api/administracion/festivos", |req, ctx| {
+            manejar(festivos::listar(req, ctx))
+        })
+        .post_async("/api/administracion/festivos", |req, ctx| {
+            manejar(festivos::agregar(req, ctx))
+        })
+        .patch_async("/api/administracion/festivos/:fecha", |req, ctx| {
+            manejar(festivos::renombrar(req, ctx))
+        })
+        .delete_async("/api/administracion/festivos/:fecha", |req, ctx| {
+            manejar(festivos::quitar(req, ctx))
         })
         .get_async("/api/administracion/avisos/estado", |req, ctx| {
             manejar(estado_avisos::ver(req, ctx))

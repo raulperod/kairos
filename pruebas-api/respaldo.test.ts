@@ -146,44 +146,47 @@ describe("POST /api/respaldo", () => {
     sql(`INSERT INTO festivos (fecha, nombre, agregado_el, agregado_por)
          VALUES (${lit(festivo.fecha)}, ${lit(festivo.nombre)}, ${lit(festivo.agregado_el)}, ${lit(festivo.agregado_por)})`);
 
-    const { texto } = await bajar(principal);
-    const restaurada = restaurar(texto);
-    const tablas = tablasDeLaBase();
-    const cuentas = sqlVarias(tablas.map((t) => `SELECT count(*) AS n FROM "${t}"`).join(";\n"))
-      .map((filas) => Number(filas[0].n));
-    // La lista sale de `sqlite_master`: una tabla nueva de una migración futura entra sola.
-    const restauradas = (restaurada
-      .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'sqlite_sequence' ORDER BY name`)
-      .all() as { name: string }[]).map((f) => f.name);
-    expect(restauradas).toEqual(tablas);
-    tablas.forEach((tabla, i) => {
-      if (TABLAS_SIN_FILAS.includes(tabla)) return;
-      const n = (restaurada.prepare(`SELECT count(*) AS n FROM "${tabla}"`).get() as { n: number }).n;
-      // La entrada de la bitácora de esta descarga se escribe después de leer la base.
-      const esperado = tabla === "auditoria" ? cuentas[i] - 1 : cuentas[i];
-      expect(n, tabla).toBe(esperado);
-    });
-
-    const descripcion = restaurada.prepare("SELECT descripcion FROM series WHERE id = ?").get(serie.id) as
-      { descripcion: string };
-    expect(descripcion.descripcion).toBe(TEXTO_RARO);
-    expect(sql(`SELECT descripcion FROM series WHERE id = ${lit(serie.id)}`)[0].descripcion).toBe(TEXTO_RARO);
-    const nota = restaurada.prepare("SELECT nota FROM ausencias WHERE usuario_id = ?").get(jefe.id) as
-      { nota: string };
-    expect(nota.nota).toBe(TEXTO_RARO);
-    const nulo = restaurada
-      .prepare("SELECT motivo_rechazo, typeof(motivo_rechazo) AS tipo FROM ausencias WHERE id = ?")
-      .get(Number(ausencia.id)) as { motivo_rechazo: unknown; tipo: string };
-    expect(nulo).toEqual({ motivo_rechazo: null, tipo: "null" });
-    // Los enteros llegan como enteros, no como `12.0`.
-    const fila = restaurada.prepare("SELECT id, typeof(id) AS tipo FROM series WHERE id = ?").get(serie.id) as
-      { id: number; tipo: string };
-    expect(fila.id === serie.id).toBe(true);
-    expect(fila.tipo).toBe("integer");
-    expect({ ...restaurada.prepare("SELECT * FROM festivos WHERE fecha = ?").get(festivo.fecha) }).toEqual(festivo);
-    restaurada.close();
     // La base se comparte: un festivo que quede cambiaría las fechas de otras pruebas.
-    sql(`DELETE FROM festivos WHERE fecha = ${lit(festivo.fecha)}`);
+    try {
+      const { texto } = await bajar(principal);
+      const restaurada = restaurar(texto);
+      const tablas = tablasDeLaBase();
+      const cuentas = sqlVarias(tablas.map((t) => `SELECT count(*) AS n FROM "${t}"`).join(";\n"))
+        .map((filas) => Number(filas[0].n));
+      // La lista sale de `sqlite_master`: una tabla nueva de una migración futura entra sola.
+      const restauradas = (restaurada
+        .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'sqlite_sequence' ORDER BY name`)
+        .all() as { name: string }[]).map((f) => f.name);
+      expect(restauradas).toEqual(tablas);
+      tablas.forEach((tabla, i) => {
+        if (TABLAS_SIN_FILAS.includes(tabla)) return;
+        const n = (restaurada.prepare(`SELECT count(*) AS n FROM "${tabla}"`).get() as { n: number }).n;
+        // La entrada de la bitácora de esta descarga se escribe después de leer la base.
+        const esperado = tabla === "auditoria" ? cuentas[i] - 1 : cuentas[i];
+        expect(n, tabla).toBe(esperado);
+      });
+
+      const descripcion = restaurada.prepare("SELECT descripcion FROM series WHERE id = ?").get(serie.id) as
+        { descripcion: string };
+      expect(descripcion.descripcion).toBe(TEXTO_RARO);
+      expect(sql(`SELECT descripcion FROM series WHERE id = ${lit(serie.id)}`)[0].descripcion).toBe(TEXTO_RARO);
+      const nota = restaurada.prepare("SELECT nota FROM ausencias WHERE usuario_id = ?").get(jefe.id) as
+        { nota: string };
+      expect(nota.nota).toBe(TEXTO_RARO);
+      const nulo = restaurada
+        .prepare("SELECT motivo_rechazo, typeof(motivo_rechazo) AS tipo FROM ausencias WHERE id = ?")
+        .get(Number(ausencia.id)) as { motivo_rechazo: unknown; tipo: string };
+      expect(nulo).toEqual({ motivo_rechazo: null, tipo: "null" });
+      // Los enteros llegan como enteros, no como `12.0`.
+      const fila = restaurada.prepare("SELECT id, typeof(id) AS tipo FROM series WHERE id = ?").get(serie.id) as
+        { id: number; tipo: string };
+      expect(fila.id === serie.id).toBe(true);
+      expect(fila.tipo).toBe("integer");
+      expect({ ...restaurada.prepare("SELECT * FROM festivos WHERE fecha = ?").get(festivo.fecha) }).toEqual(festivo);
+      restaurada.close();
+    } finally {
+      sql(`DELETE FROM festivos WHERE fecha = ${lit(festivo.fecha)}`);
+    }
   }, LENTA);
 
   it("las tablas que caducan llegan vacías", async () => {

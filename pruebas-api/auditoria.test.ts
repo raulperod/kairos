@@ -340,3 +340,30 @@ describe("bitácora de las consultas", () => {
     expect((await bitacora(`${rango}&grupo=cambios`)).entradas.map((e) => e.accion)).toEqual(["serie.crear"]);
   });
 });
+
+describe("bitácora de los festivos", () => {
+  it("una_entrada_por_festivo_y_el_grupo_festivos", async () => {
+    const RUTA = "/api/administracion/festivos";
+    const fechas = ["2027-07-06", "2027-07-07"];
+    try {
+      const alta = await como(c.admin, "POST", RUTA, {
+        festivos: [{ fecha: fechas[0], nombre: "Uno" }, { fecha: fechas[1], nombre: "Dos" }],
+      });
+      expect(alta.status, await alta.clone().text()).toBe(201);
+      // Un alta que se rechaza no deja entradas.
+      expect((await como(c.admin, "POST", RUTA, { festivos: [{ fecha: fechas[0], nombre: "Otra" }] })).status)
+        .toBe(422);
+      expect((await como(c.admin, "PATCH", `${RUTA}/${fechas[0]}`, { nombre: "Primero" })).status).toBe(200);
+      expect((await como(c.admin, "DELETE", `${RUTA}/${fechas[1]}`)).status).toBe(200);
+      const p = await bitacora(`?desde=2026-11-10&hasta=2026-11-10&usuario=${c.admin.id}&grupo=festivos`);
+      expect(p.entradas.map((e) => [e.accion, e.entidad, e.entidad_id, e.detalle]).reverse()).toEqual([
+        ["festivo.agregar", "festivo", null, { fecha: fechas[0], nombre: "Uno" }],
+        ["festivo.agregar", "festivo", null, { fecha: fechas[1], nombre: "Dos" }],
+        ["festivo.renombrar", "festivo", null, { fecha: fechas[0], nombre: "Primero", antes: "Uno" }],
+        ["festivo.quitar", "festivo", null, { fecha: fechas[1], nombre: "Dos" }],
+      ]);
+    } finally {
+      sql(`DELETE FROM festivos WHERE fecha IN (${fechas.map(lit).join(", ")})`);
+    }
+  }, LENTA);
+});

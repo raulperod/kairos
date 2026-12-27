@@ -1,4 +1,5 @@
-//! `GET /api/calendario?desde&hasta[&usuario|equipo]` → `{desde, hasta, hoy, items: [Item]}`.
+//! `GET /api/calendario?desde&hasta[&usuario|equipo]` →
+//! `{desde, hasta, hoy, items: [Item], festivos: [{fecha, nombre}]}`.
 
 use super::guardia::zona_horaria;
 use super::series::a_json;

@@ -10,6 +10,7 @@ pub mod correo;
 pub mod cuentas;
 pub mod entrada;
 pub mod error;
+pub mod festivos;
 pub mod permisos;
 pub mod push;
 pub mod recurrencia;

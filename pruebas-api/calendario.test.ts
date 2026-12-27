@@ -87,7 +87,7 @@ describe("GET /api/calendario", () => {
       sembrarOcurrencia({ serieId: s.id, fechaOriginal: original, estado: "pospuesta", fechaNueva: nueva, motivo: "Motivo" });
     }
     const vista = await calendario(p, "?desde=2026-11-09&hasta=2026-11-17");
-    expect(Object.keys(vista).sort()).toEqual(["desde", "hasta", "hoy", "items"]);
+    expect(Object.keys(vista).sort()).toEqual(["desde", "festivos", "hasta", "hoy", "items"]);
     expect(vista).toMatchObject({ desde: "2026-11-09", hasta: "2026-11-17", hoy: "2026-11-10" });
     for (const item of vista.items) expect(Object.keys(item).sort()).toEqual(CLAVES_ITEM);
     expect(vista.items.map((i) => [i.fecha_original, i.fecha_efectiva, i.situacion, i.pospuesta])).toEqual([

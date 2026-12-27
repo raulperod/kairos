@@ -515,6 +515,12 @@ mod pruebas {
             ("GET", "/api/estadisticas"),
             ("GET", "/api/mcp/cumplimiento/"),
             ("GET", "/api/mcp"),
+            // Los festivos los lleva la administración desde la web, no el MCP.
+            ("GET", "/api/festivos"),
+            ("GET", "/api/administracion/festivos"),
+            ("POST", "/api/administracion/festivos"),
+            ("PATCH", "/api/administracion/festivos/2027-01-01"),
+            ("DELETE", "/api/administracion/festivos/2027-01-01"),
         ];
         for (metodo, ruta) in fuera {
             assert_eq!(permiso_de(metodo, ruta), None, "{metodo} {ruta}");

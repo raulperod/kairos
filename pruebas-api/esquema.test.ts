@@ -15,7 +15,7 @@ const AHORA = "2026-11-10T12:00:00Z";
 /** Tablas que la migración 0003 reconstruye (ids con `AUTOINCREMENT`). */
 const RECONSTRUIDAS = ["categorias", "ocurrencias", "pausas", "series", "subtareas", "subtareas_hechas"];
 
-/** Tablas cuyas columnas se comprueban: las reconstruidas y las que llegaron después. */
+/** Tablas cuyas columnas y claves foráneas se comprueban: las reconstruidas y las que llegaron después. */
 const CON_COLUMNAS = [...RECONSTRUIDAS, "festivos"];
 
 /** [tabla, columna, tipo, not null, valor por defecto, posición en la clave primaria]. */
@@ -80,6 +80,7 @@ const COLUMNAS_ESPERADAS = [
 /** [tabla, columna, tabla referida, columna referida, ON DELETE]. */
 const CLAVES_ESPERADAS = [
   ["categorias", "equipo_id", "equipos", "id", "NO ACTION"],
+  ["festivos", "agregado_por", "usuarios", "id", "NO ACTION"],
   ["ocurrencias", "completada_por", "usuarios", "id", "NO ACTION"],
   ["ocurrencias", "serie_id", "series", "id", "CASCADE"],
   ["pausas", "serie_id", "series", "id", "CASCADE"],
@@ -208,14 +209,14 @@ describe("esquema de D1", () => {
     });
   });
 
-  it("la_migracion_conserva_los_datos: las seis tablas reconstruidas conservan columnas, claves, CHECK e índices", () => {
+  it("la_migracion_conserva_los_datos: columnas y claves de las reconstruidas y de festivos, y sus CHECK e índices", () => {
     const [columnas, claves, indices, tablas, indiceNombre, secuencia] = sqlVarias(
       `SELECT m.name AS t, p.name, p.type, p."notnull" AS nn, p.dflt_value AS d, p.pk
          FROM sqlite_master m, pragma_table_info(m.name) p
         WHERE m.type = 'table' AND m.name IN (${CON_COLUMNAS.map(lit).join(", ")}) ORDER BY m.name, p.cid;
        SELECT m.name AS t, f."from" AS de, f."table" AS a, f."to" AS hacia, f.on_delete
          FROM sqlite_master m, pragma_foreign_key_list(m.name) f
-        WHERE m.type = 'table' AND m.name IN (${RECONSTRUIDAS.map(lit).join(", ")}) ORDER BY m.name, f."from";
+        WHERE m.type = 'table' AND m.name IN (${CON_COLUMNAS.map(lit).join(", ")}) ORDER BY m.name, f."from";
        SELECT m.name AS t, i.name, i."unique" AS u, i.origin
          FROM sqlite_master m, pragma_index_list(m.name) i
         WHERE m.type = 'table' AND m.name IN (${RECONSTRUIDAS.map(lit).join(", ")}) ORDER BY m.name, i.name;

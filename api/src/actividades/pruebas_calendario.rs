@@ -440,3 +440,33 @@ fn calendario_del_equipo_marca_cubre_a() {
     assert!(json["items"][1]["cubierta_por_nombre"].is_null());
     assert_eq!(json["items"][2]["cubierta_por_nombre"], json!("Ana"));
 }
+
+#[test]
+fn calendario_trae_los_festivos_del_rango() {
+    let lista = crate::recurrencia::util_pruebas::festivos(&[
+        "2026-11-14",
+        "2026-11-16",
+        "2026-11-24",
+        "2026-11-25",
+    ]);
+    let cargado = Cargado {
+        festivos: &lista,
+        ..cargado(&[], &[], &[])
+    };
+    let c = armar_calendario(
+        &cargado,
+        &ana(),
+        f("2026-11-15"),
+        f("2026-11-24"),
+        hoy(),
+        ZONA,
+    );
+    let json = serde_json::to_value(&c).unwrap();
+    assert_eq!(
+        json["festivos"],
+        json!([
+            { "fecha": "2026-11-16", "nombre": "Festivo 2026-11-16" },
+            { "fecha": "2026-11-24", "nombre": "Festivo 2026-11-24" },
+        ])
+    );
+}

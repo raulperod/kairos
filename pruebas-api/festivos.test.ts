@@ -1,19 +1,24 @@
 // Las fechas que tocan en otro día por un festivo o un fin de semana, en Hoy, el calendario, el
 // detalle, la búsqueda, las ausencias y los equipos. En 2027 el 15 de mayo es sábado (con
 // `siguiente` pasa al lunes 17) y el 1 de mayo, sábado y festivo (pasa al lunes 3).
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { lit, sql } from "./bd";
 import {
   type OpcionesSerie,
   type SesionSembrada,
+  activarTotp,
   iniciarSesion,
+  pedir,
   quitarFestivo,
   sembrarEquipo,
   sembrarFestivo,
   sembrarOcurrencia,
   sembrarSerie,
+  sembrarUsuario,
 } from "./semillas";
-import { AHORA, type Item, type VistaCalendario, type VistaHoy, como, personas, resolver } from "./actividades";
+import {
+  AHORA, type Item, NOCHE, type VistaCalendario, type VistaHoy, como, errorDe, personas, resolver,
+} from "./actividades";
 
 const LENTA = 90_000;
 const SABADO = "2027-05-15";
@@ -267,5 +272,205 @@ describe("ausencias y equipos", () => {
     expect(await calendario(luis, antes, "2027-05-01", "2027-05-31")).toEqual([]);
     expect(await calendario(luis, antes, LUNES, LUNES)).toEqual([]);
     expect(resumidas(await calendario(laura, antes, "2027-05-01", "2027-05-31"))).toEqual([[SABADO, SABADO, null]]);
+  }, LENTA);
+});
+
+// La lista de festivos y sus rutas. «Hoy» siempre es simulado (`X-Dev-Ahora`): nada depende del día
+// en que corre la suite. Cada prueba quita lo que agregó o sembró: la base es de todos.
+describe("lista de festivos", () => {
+  const RUTA = "/api/administracion/festivos";
+  const HOY = "2026-11-10";
+  interface Festivo { fecha: string; nombre: string }
+  interface Administracion {
+    festivos: (Festivo & { agregado_por_nombre: string; se_puede_quitar: boolean })[];
+    propuestos: Festivo[];
+  }
+
+  let admin: SesionSembrada;
+  let previos: string[] = [];
+  const guardados = () => sql("SELECT fecha FROM festivos ORDER BY fecha").map((f) => String(f.fecha));
+
+  beforeAll(async () => {
+    admin = await adminEn(AHORA);
+  }, LENTA);
+  beforeEach(() => {
+    previos = guardados();
+  });
+  afterEach(() => {
+    for (const fecha of guardados()) if (!previos.includes(fecha)) quitarFestivo(fecha);
+  });
+
+  /** Una administración nueva con la sesión iniciada en `ahora`. */
+  async function adminEn(ahora: number): Promise<SesionSembrada> {
+    const cuenta = sembrarUsuario({ rol: "admin", nombre: "Adela Festivos" });
+    const cookie = await iniciarSesion(cuenta.correo, undefined, undefined, ahora);
+    await activarTotp(cuenta.correo, cookie, ahora);
+    return { ...cuenta, cookie };
+  }
+
+  const agregar = (festivos: Festivo[], quien = admin, ahora = AHORA) =>
+    como(quien, "POST", RUTA, { festivos }, ahora);
+  const lista = async (quien = admin, ahora = AHORA) =>
+    exigir<Administracion>(await como(quien, "GET", RUTA, undefined, ahora));
+  const uno = (fecha: string, nombre = "Puente") => ({ fecha, nombre });
+
+  async function rechazo(r: Response): Promise<[number, string | undefined, string]> {
+    const error = await errorDe(r);
+    return [r.status, error.campo, error.mensaje];
+  }
+
+  it("solo_la_administracion_las_cambia_y_cualquier_sesion_los_lee", async () => {
+    sembrarFestivo("2026-12-08", "De prueba");
+    for (const quien of [jefa, laura]) {
+      for (const [metodo, ruta, cuerpo] of [
+        ["GET", RUTA, undefined],
+        ["POST", RUTA, { festivos: [uno("2026-12-09")] }],
+        ["PATCH", `${RUTA}/2026-12-08`, { nombre: "Otro" }],
+        ["DELETE", `${RUTA}/2026-12-08`, undefined],
+      ] as const) {
+        expect((await como(quien, metodo, ruta, cuerpo)).status, `${metodo} ${ruta}`).toBe(403);
+      }
+      const r = await como(quien, "GET", "/api/festivos?desde=2026-12-01&hasta=2026-12-31");
+      expect(await exigir<Festivo[]>(r)).toEqual([{ fecha: "2026-12-08", nombre: "De prueba" }]);
+    }
+    expect(guardados()).toContain("2026-12-08");
+    expect(guardados()).not.toContain("2026-12-09");
+    const sinSesion = await pedir("GET", "/api/festivos?desde=2026-12-01&hasta=2026-12-31", {
+      correo: laura.correo, ahora: AHORA,
+    });
+    expect(sinSesion.status).toBe(401);
+  }, LENTA);
+
+  it("la_consulta_admite_800_dias_como_maximo", async () => {
+    const pedirRango = (desde: string, hasta: string) =>
+      como(laura, "GET", `/api/festivos?desde=${desde}&hasta=${hasta}`);
+    // Del 1 de enero de 2026 al 10 de marzo de 2028 son 800 días.
+    expect((await pedirRango("2026-01-01", "2028-03-10")).status).toBe(200);
+    for (const [desde, hasta] of [["2026-01-01", "2028-03-11"], ["2026-12-02", "2026-12-01"]]) {
+      const [estado, campo] = await rechazo(await pedirRango(desde, hasta));
+      expect([estado, campo]).toEqual([422, "hasta"]);
+    }
+  }, LENTA);
+
+  it("alta_todo_o_nada", async () => {
+    await exigir(await agregar([uno("2026-12-08")]), 201);
+    const antes = guardados();
+    expect(await rechazo(await agregar([uno("2026-12-09"), uno("2026-12-10"), uno("2026-12-08")])))
+      .toEqual([422, "fecha", "El 2026-12-08 ya es festivo"]);
+    // Repetida dentro de la misma lista.
+    expect(await rechazo(await agregar([uno("2026-12-09"), uno("2026-12-09")])))
+      .toEqual([422, "fecha", "El 2026-12-09 ya es festivo"]);
+    const dias = Array.from({ length: 51 }, (_, i) =>
+      new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10));
+    for (const festivos of [
+      [uno("2026-12-09", "")], [uno("2026-12-09", "a".repeat(81))], [], dias.map((d) => uno(d)),
+    ]) {
+      expect((await agregar(festivos)).status, JSON.stringify(festivos).slice(0, 80)).toBe(422);
+    }
+    expect(await rechazo(await agregar([uno("2026-11-09")])))
+      .toEqual([422, "fecha", "No se puede agregar un festivo pasado (2026-11-09)"]);
+    // Dos años y un día.
+    expect(await rechazo(await agregar([uno("2026-12-09"), uno("2028-11-11")])))
+      .toEqual([422, "fecha", "El festivo 2028-11-11 está a más de dos años"]);
+    expect(guardados()).toEqual(antes);
+    const creados = await exigir<Festivo[]>(await agregar([uno(HOY, "  Hoy  "), uno("2028-11-10")]), 201);
+    expect(creados).toEqual([{ fecha: HOY, nombre: "Hoy" }, { fecha: "2028-11-10", nombre: "Puente" }]);
+  }, LENTA);
+
+  it("hoy_y_agregado_el_son_el_dia_local", async () => {
+    // En UTC ya es el 11, pero en Hermosillo sigue siendo el 10.
+    await exigir(await agregar([uno(HOY)], admin, NOCHE), 201);
+    expect(sql(`SELECT agregado_el, agregado_por FROM festivos WHERE fecha = ${lit(HOY)}`))
+      .toEqual([{ agregado_el: HOY, agregado_por: admin.id }]);
+  }, LENTA);
+
+  it("propuestos_sin_los_que_ya_estan", async () => {
+    const { propuestos } = await lista();
+    expect(propuestos).toContainEqual({ fecha: "2026-11-16", nombre: "Día de la Revolución" });
+    // Ni los pasados ni el 1 de mayo de 2027, que ya está.
+    expect(propuestos.map((p) => p.fecha)).not.toContain("2026-09-16");
+    expect(propuestos.map((p) => p.fecha)).not.toContain("2027-05-01");
+    await exigir(await agregar([uno("2026-11-16", "Día de la Revolución")]), 201);
+    const despues = await lista();
+    expect(despues.propuestos.map((p) => p.fecha)).toEqual(propuestos.map((p) => p.fecha).slice(1));
+    expect(despues.festivos).toContainEqual({
+      fecha: "2026-11-16", nombre: "Día de la Revolución",
+      agregado_por_nombre: "Adela Festivos", se_puede_quitar: true,
+    });
+  }, LENTA);
+
+  it("renombrar_conserva_agregado_el", async () => {
+    sembrarFestivo("2026-12-08", "Con errata", "2026-10-01");
+    const r = await como(admin, "PATCH", `${RUTA}/2026-12-08`, { nombre: " Corregido " });
+    expect(await exigir<Festivo>(r)).toEqual({ fecha: "2026-12-08", nombre: "Corregido" });
+    expect(sql("SELECT nombre, agregado_el FROM festivos WHERE fecha = '2026-12-08'"))
+      .toEqual([{ nombre: "Corregido", agregado_el: "2026-10-01" }]);
+    for (const fecha of ["2026-12-09", "2026-13-01", "nada"]) {
+      expect((await como(admin, "PATCH", `${RUTA}/${fecha}`, { nombre: "X" })).status, fecha).toBe(404);
+      expect((await como(admin, "DELETE", `${RUTA}/${fecha}`)).status, fecha).toBe(404);
+    }
+    const vacio = await como(admin, "PATCH", `${RUTA}/2026-12-08`, { nombre: "" });
+    expect((await rechazo(vacio)).slice(0, 2)).toEqual([422, "nombre"]);
+  }, LENTA);
+
+  it("quitar", async () => {
+    const quitar = (fecha: string, quien = admin, ahora = AHORA) =>
+      como(quien, "DELETE", `${RUTA}/${fecha}`, undefined, ahora);
+    const deHoy = [422, "fecha", "Solo se puede quitar un festivo posterior a hoy"];
+
+    await exigir(await agregar([uno(HOY), uno("2026-11-11")]), 201);
+    expect(await rechazo(await quitar(HOY))).toEqual(deHoy);
+    await exigir(await quitar("2026-11-11"));
+    expect(guardados()).not.toContain("2026-11-11");
+    expect((await quitar("2026-11-11")).status).toBe(404);
+
+    // El sábado 14 el viernes 13 ya pasó: el lunes 16, agregado hace semanas, ya no se quita.
+    const sabado = Date.UTC(2026, 10, 14, 19);
+    const luego = await adminEn(sabado);
+    sembrarFestivo("2026-11-16", "Agregado hace semanas", "2026-10-01");
+    expect(await rechazo(await quitar("2026-11-16", luego, sabado))).toEqual([
+      422, "fecha", "Ya pasó el día al que se adelantaron las actividades de este festivo",
+    ]);
+    expect((await lista(luego, sabado)).festivos.find((f) => f.fecha === "2026-11-16"))
+      .toMatchObject({ se_puede_quitar: false });
+    // Agregado este mismo fin de semana, sí.
+    sql("UPDATE festivos SET agregado_el = '2026-11-14' WHERE fecha = '2026-11-16'");
+    await exigir(await quitar("2026-11-16", luego, sabado));
+  }, LENTA);
+
+  it("calendario_trae_festivos", async () => {
+    await exigir(await agregar([uno("2026-12-08", "Dentro"), uno("2027-01-05", "Fuera")]), 201);
+    const diciembre = async () =>
+      exigir<VistaCalendario & { festivos: Festivo[] }>(
+        await como(laura, "GET", "/api/calendario?desde=2026-12-01&hasta=2026-12-31"));
+    expect((await diciembre()).festivos).toEqual([{ fecha: "2026-12-08", nombre: "Dentro" }]);
+    await exigir(await como(admin, "DELETE", `${RUTA}/2026-12-08`));
+    expect((await diciembre()).festivos).toEqual([]);
+  }, LENTA);
+
+  it("festivo_de_hoy_saca_la_diaria", async () => {
+    const [rita] = await personas([{ nombre: "Rita Festivo" }]);
+    const diariaDe = (titulo: string, siNoHabil: "saltar" | "igual") => sembrarSerie({
+      titulo, usuarioId: rita.id, reglaTipo: "diaria", fechaInicio: HOY, arrastrar: true, siNoHabil,
+    });
+    const saltada = diariaDe("Ronda que salta", "saltar");
+    const firme = diariaDe("Ronda que se hace igual", "igual");
+    const deHoy = async () =>
+      (await exigir<VistaHoy>(await como(rita, "GET", "/api/hoy"))).del_dia.map((i) => i.serie_id).sort();
+    expect(await deHoy()).toEqual([saltada, firme].sort());
+    await exigir(await agregar([uno(HOY)]), 201);
+    expect(await deHoy()).toEqual([firme]);
+
+    // Al día siguiente, la que saltó no quedó atrasada ni cuenta como esperada.
+    const miercoles = Date.UTC(2026, 10, 11, 19);
+    const manana = await en(rita, miercoles);
+    const hoy = await exigir<VistaHoy>(await como(manana, "GET", "/api/hoy", undefined, miercoles));
+    // En una diaria la racha va en la fila de hoy: la que saltó no la tiene.
+    const atrasos = [...hoy.atrasadas, ...hoy.del_dia].map((i) => [i.serie_id, i.atraso]);
+    expect(Object.fromEntries(atrasos)).toEqual({ [saltada]: null, [firme]: { desde: HOY, fechas: 1 } });
+    const estadisticas = await exigir<{ total: { esperadas: number; sin_resolver: number } }>(
+      await como(manana, "GET", `/api/estadisticas?desde=${HOY}&hasta=${HOY}`, undefined, miercoles));
+    // Solo la que se hace igual.
+    expect(estadisticas.total).toMatchObject({ esperadas: 1, sin_resolver: 1 });
   }, LENTA);
 });

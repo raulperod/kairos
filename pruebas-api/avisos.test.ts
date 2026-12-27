@@ -15,7 +15,9 @@ import {
   type UsuarioSembrado,
   iniciarSesion,
   pedir,
+  quitarFestivo,
   sembrarEquipo,
+  sembrarFestivo,
   sembrarUsuarios,
 } from "./semillas";
 
@@ -357,6 +359,52 @@ describe("previo", () => {
     expect(correos[0].cuerpo.html).toContain(">Mañana</td>");
     expect(correos[0].cuerpo.html).toContain(">mié 18 nov</td>");
     expect(correos[0].cuerpo.text).toContain("En 15 minutos, a las 00:10, te toca:");
+  }, LENTA);
+});
+
+describe("festivos", () => {
+  it("el_previo_de_una_diaria_no_sale_en_festivo", async () => {
+    const [m] = sembrar([{ nombre: "Fabiola Festivo" }]);
+    sql(`${sqlPreferencias(m.id, { previo: 15 })};
+         ${sqlSerie({ responsable: m.id, titulo: "Ronda que salta", hora: "08:00", desde: "2026-11-10" })};
+         UPDATE series SET si_no_habil = 'saltar' WHERE responsable_id = ${lit(m.id)}`);
+    sembrarFestivo("2026-11-17", "Festivo de los avisos");
+    try {
+      expect(await pasada(local("2026-11-17", "07:45"))).toMatchObject({ enviados: 0 });
+      expect(correosDe(m.correo)).toHaveLength(0);
+      // El día siguiente, que es hábil, sí.
+      expect(await pasada(local("2026-11-18", "07:45"))).toMatchObject({ enviados: 1 });
+    } finally {
+      quitarFestivo("2026-11-17");
+    }
+  }, LENTA);
+
+  it("la_mensual_movida_a_hoy_avisa_una_vez_y_sale_en_el_resumen", async () => {
+    const [m] = sembrar([{ nombre: "Marcela Movida" }]);
+    sql(`${sqlPreferencias(m.id, { previo: 15, resumen: "07:00" })};
+         ${sqlSerie({ responsable: m.id, titulo: "Reporte del 17", hora: "08:00", desde: "2026-11-01" })};
+         UPDATE series SET regla_tipo = 'mensual_dia', regla_dia_mes = 17, si_no_habil = 'siguiente'
+         WHERE responsable_id = ${lit(m.id)}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(m.id)}`);
+    sembrarFestivo("2026-11-17", "Festivo de los avisos");
+    try {
+      // El 17 no hay nada que contar ni que avisar.
+      expect(await pasada(local("2026-11-17", "07:00"))).toMatchObject({ enviados: 0 });
+      expect(await pasada(local("2026-11-17", "07:45"))).toMatchObject({ enviados: 0 });
+      expect(await pasada(local("2026-11-18", "07:00"))).toMatchObject({ enviados: 1 });
+      const [resumen] = correosDe(m.correo);
+      expect(resumen.cuerpo.subject).toBe("Kairos · Tu día — miércoles 18 nov: 1 para hoy");
+      expect(resumen.cuerpo.text).toContain("Reporte del 17");
+      expect(await pasada(local("2026-11-18", "07:45"))).toMatchObject({ enviados: 1 });
+      expect(await pasada(local("2026-11-18", "07:50"))).toMatchObject({ enviados: 0 });
+      const correos = correosDe(m.correo);
+      expect(correos).toHaveLength(2);
+      // La clave lleva la fecha de la regla: es la misma ocurrencia aunque toque otro día.
+      expect(correos[1].cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-previo-${serie.id}:2026-11-17`);
+      expect(correos[1].cuerpo.subject).toBe("Kairos · A las 08:00: Reporte del 17");
+    } finally {
+      quitarFestivo("2026-11-17");
+    }
   }, LENTA);
 });
 
