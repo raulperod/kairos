@@ -95,7 +95,8 @@ const interruptor = (nombre: string) => within(seccion()).getByRole("switch", { 
 const probar = () => within(seccion()).getByRole("button", { name: /Enviarme un correo de prueba|Enviando el correo…/ });
 const probarNoti = () => within(seccion()).getByRole("button", { name: /Enviarme una notificación de prueba|Enviando la notificación…/ });
 const equipo = () => within(seccion()).getByRole("group", { name: "Este navegador" });
-const region = () => screen.getByRole("status");
+/** La región viva de Mi cuenta. `getByRole("status")` en toda la página choca si otra sección sigue cargando. */
+const region = () => document.querySelector(".cuenta > [role='status']");
 
 afterEach(() => {
   vi.useRealTimers();

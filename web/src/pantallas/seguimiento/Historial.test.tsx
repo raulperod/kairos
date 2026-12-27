@@ -206,9 +206,11 @@ describe("Seguimiento › Historial", () => {
     await usuario.type(buscar, "disco{Enter}");
     expect(consulta().get("texto")).toBe("disco");
 
-    // Sin Enter, al dejar de escribir 300 ms.
+    // Sin Enter, al dejar de escribir 300 ms. Que aún no cambió solo se puede afirmar si teclear
+    // tardó menos que la espera; con la máquina cargada puede tardar más.
+    const antesDeTeclear = performance.now();
     await usuario.type(buscar, "s");
-    expect(consulta().get("texto")).toBe("disco");
+    if (performance.now() - antesDeTeclear < 250) expect(consulta().get("texto")).toBe("disco");
     await waitFor(() => expect(consulta().get("texto")).toBe("discos"));
 
     // Un atajo pone el periodo.

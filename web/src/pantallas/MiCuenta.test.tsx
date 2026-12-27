@@ -49,7 +49,8 @@ async function enCuenta(yo: Yo, rutas: Record<string, Manejador | Manejador[]> =
 }
 
 const seccion = (nombre: string) => screen.getByRole("region", { name: nombre });
-const region = () => screen.getByRole("status");
+/** La región viva de Mi cuenta. `getByRole("status")` en toda la página choca si otra sección sigue cargando. */
+const region = () => document.querySelector(".cuenta > [role='status']");
 
 describe("MiCuenta", () => {
   it("muestra nombre, correo, rol en español y el equipo", async () => {
@@ -264,7 +265,8 @@ describe("MiCuenta", () => {
         const escribir = vi.spyOn(navigator.clipboard, "writeText");
         await act(async () => screen.getByRole("button", { name: "Copiar códigos" }).click());
         expect(escribir).toHaveBeenCalledWith(CODIGOS.join("\n"));
-        expect(region()).toHaveTextContent("Copiado");
+        // Se anuncia dentro del cuadro, no en la región de la página.
+        expect(within(screen.getByRole("dialog", { name: "Códigos de recuperación" })).getByRole("status")).toHaveTextContent("Copiado");
       });
 
       it("si el portapapeles falla, dice que se copien a mano", async () => {
