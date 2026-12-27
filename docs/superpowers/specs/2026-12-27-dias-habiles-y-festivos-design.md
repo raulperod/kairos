@@ -106,6 +106,8 @@ No es un tipo nuevo en la base: es `semanal`, intervalo 1, de lunes a viernes (3
     - Si la regla y `si_no_habil` no cambian (por ejemplo, solo cambia la persona), la serie nueva empieza en la primera fecha original que toca en `desde` o después. Así, «desde el lunes 17» se lleva también la del sábado 15 que pasó a ese lunes.
     - Si la regla o `si_no_habil` cambian, la serie nueva empieza en `desde`.
     - Si ninguna fecha movida cruza el corte, todo queda como hoy.
+    - Excepción aceptada: en una semanal de viernes y sábado con `siguiente`, si el viernes pasa al lunes y se corta en ese lunes, la del viernes se queda en la serie anterior, para no perder la del sábado.
+    - Excepciones aceptadas con `anterior`, aunque la regla no cambie: una fecha que no salía por chocar con otra de la serie anterior puede salir el día hábil siguiente; y si el intervalo es mayor que 1 y se corta justo en una fecha adelantada, esa primera fecha puede pasar al día hábil siguiente.
 
 ### Lista de festivos
 
