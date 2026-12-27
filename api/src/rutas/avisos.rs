@@ -1055,9 +1055,10 @@ impl Pasada {
         registro::apartar(&self.bd, usuario_id, tipo, clave, &self.ahora_iso, &vence).await
     }
 
-    /// Deja hecho un apartado; si D1 falla, lo intenta una vez más. Si tampoco, solo se anota:
-    /// el aviso se repetirá cuando venza, que es mejor que perderlo.
-    async fn confirmar(&self, usuario_id: i64, tipo: TipoAviso, clave: &str) {
+    /// Deja hecho un apartado; si D1 falla, lo intenta una vez más. Si tampoco, va a la bitácora
+    /// y queda como problema de la base en el estado, sin contar para el fusible: el aviso ya
+    /// salió y se repetirá cuando venza, que es mejor que perderlo.
+    async fn confirmar(&mut self, usuario_id: i64, tipo: TipoAviso, clave: &str) {
         if registro::confirmar(&self.bd, usuario_id, tipo, clave)
             .await
             .is_ok()
@@ -1072,6 +1073,8 @@ impl Pasada {
                 "avisos: el apartado quedó sin confirmar (usuario_id {usuario_id}, tipo {}, clave {clave})",
                 tipo.como_texto()
             );
+            self.informe
+                .anotar_problema(Problema::BaseDeDatos(self.seccion));
         }
     }
 
