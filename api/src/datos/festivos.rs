@@ -109,7 +109,8 @@ pub async fn agregar(
 }
 
 /// Cambia el nombre; `None` si ya no existe. El detalle de la auditoría (`fecha`, `nombre` y
-/// `antes`) sale de la fila, en el mismo lote y antes del cambio.
+/// `antes`) sale de la fila, en el mismo lote y antes del cambio; con el mismo nombre no hay fila
+/// de auditoría.
 pub async fn renombrar(
     bd: &D1Database,
     fecha: NaiveDate,
@@ -128,7 +129,7 @@ pub async fn renombrar(
             "NULL",
             "(SELECT json_object('fecha', fecha, 'nombre', ?7, 'antes', nombre) \
               FROM festivos WHERE fecha = ?6)",
-            "EXISTS (SELECT 1 FROM festivos WHERE fecha = ?6)",
+            "EXISTS (SELECT 1 FROM festivos WHERE fecha = ?6 AND nombre <> ?7)",
             &[texto(&dia), texto(nombre)],
         )?,
         preparar(

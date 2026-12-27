@@ -405,6 +405,15 @@ describe("lista de festivos", () => {
     expect(await exigir<Festivo>(r)).toEqual({ fecha: "2026-12-08", nombre: "Corregido" });
     expect(sql("SELECT nombre, agregado_el FROM festivos WHERE fecha = '2026-12-08'"))
       .toEqual([{ nombre: "Corregido", agregado_el: "2026-10-01" }]);
+    // Con el mismo nombre responde igual, pero no deja nada en la bitácora.
+    const entradas = () =>
+      Number(sql(`SELECT count(*) AS n FROM auditoria WHERE usuario_id = ${lit(admin.id)} AND accion LIKE 'festivo.%'`)[0].n);
+    const antes = entradas();
+    const igual = await como(admin, "PATCH", `${RUTA}/2026-12-08`, { nombre: "Corregido " });
+    expect(await exigir<Festivo>(igual)).toEqual({ fecha: "2026-12-08", nombre: "Corregido" });
+    expect(entradas()).toBe(antes);
+    await exigir(await como(admin, "PATCH", `${RUTA}/2026-12-08`, { nombre: "Otro más" }));
+    expect(entradas()).toBe(antes + 1);
     for (const fecha of ["2026-12-09", "2026-13-01", "nada"]) {
       expect((await como(admin, "PATCH", `${RUTA}/${fecha}`, { nombre: "X" })).status, fecha).toBe(404);
       expect((await como(admin, "DELETE", `${RUTA}/${fecha}`)).status, fecha).toBe(404);
@@ -436,6 +445,30 @@ describe("lista de festivos", () => {
     // Agregado este mismo fin de semana, sí.
     sql("UPDATE festivos SET agregado_el = '2026-11-14' WHERE fecha = '2026-11-16'");
     await exigir(await quitar("2026-11-16", luego, sabado));
+  }, LENTA);
+
+  it("al_quitar_vuelven_a_su_dia", async () => {
+    const [remi] = await personas([{ nombre: "Remi Festivo" }]);
+    const comun = { usuarioId: remi.id, fechaInicio: "2026-12-01" };
+    // El 8 de diciembre de 2026 es martes.
+    const diaria = sembrarSerie({ ...comun, titulo: "Ronda del 8", reglaTipo: "diaria", siNoHabil: "saltar" });
+    const delOcho = sembrarSerie({
+      ...comun, titulo: "Pago del 8", reglaTipo: "mensual_dia", diaMes: 8, siNoHabil: "siguiente",
+    });
+    const semana = async () => ({
+      diaria: (await calendario(remi, diaria, "2026-12-07", "2026-12-09")).map((i) => i.fecha_original),
+      mensual: resumidas(await calendario(remi, delOcho, "2026-12-07", "2026-12-09")),
+    });
+    await exigir(await agregar([uno("2026-12-08")]), 201);
+    expect(await semana()).toEqual({
+      diaria: ["2026-12-07", "2026-12-09"],
+      mensual: [["2026-12-08", "2026-12-09", "Puente"]],
+    });
+    await exigir(await como(admin, "DELETE", `${RUTA}/2026-12-08`));
+    expect(await semana()).toEqual({
+      diaria: ["2026-12-07", "2026-12-08", "2026-12-09"],
+      mensual: [["2026-12-08", "2026-12-08", null]],
+    });
   }, LENTA);
 
   it("calendario_trae_festivos", async () => {
