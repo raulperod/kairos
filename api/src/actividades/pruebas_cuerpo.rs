@@ -3,9 +3,10 @@
 use super::a_cargo::*;
 use super::cuerpo::*;
 use crate::error::ErrorApi;
-use crate::recurrencia::{CamposRegla, Regla};
+use crate::recurrencia::{CamposRegla, Festivo, Festivos, Regla, Serie, SiNoHabil};
 use chrono::NaiveDate;
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 fn f(texto: &str) -> NaiveDate {
     NaiveDate::parse_from_str(texto, "%Y-%m-%d").expect("fecha de prueba inválida")
@@ -953,4 +954,236 @@ fn orden_es_el_conjunto_exacto_de_ids() {
             "La lista debe tener todas las subtareas de esta actividad, una vez cada una"
         );
     }
+}
+
+/// Un cuerpo de vista previa de cada tipo de regla, con el valor por omisión de `si_no_habil`.
+fn de_cada_tipo() -> [(Value, SiNoHabil); 6] {
+    let de = |regla: Value| {
+        con(
+            &regla,
+            json!({ "regla_intervalo": 1, "fecha_inicio": "2027-01-01" }),
+        )
+    };
+    [
+        (de(json!({ "regla_tipo": "unica" })), SiNoHabil::Igual),
+        (de(json!({ "regla_tipo": "diaria" })), SiNoHabil::Saltar),
+        (
+            de(json!({ "regla_tipo": "semanal", "regla_dias_semana": 8 })),
+            SiNoHabil::Saltar,
+        ),
+        (
+            de(json!({ "regla_tipo": "mensual_dia", "regla_dia_mes": 15 })),
+            SiNoHabil::Siguiente,
+        ),
+        (
+            de(json!({
+                "regla_tipo": "mensual_posicion", "regla_posicion": 1, "regla_dias_semana": 1,
+            })),
+            SiNoHabil::Siguiente,
+        ),
+        (
+            de(json!({ "regla_tipo": "anual", "regla_mes": 5, "regla_dia_mes": 15 })),
+            SiNoHabil::Siguiente,
+        ),
+    ]
+}
+
+#[test]
+fn si_no_habil_por_omision() {
+    for (cuerpo, esperado) in de_cada_tipo() {
+        let previa = serie_de_vista_previa(&cuerpo).unwrap();
+        assert_eq!(previa.si_no_habil, esperado, "{cuerpo}");
+        let con_nulo = con(&cuerpo, json!({ "si_no_habil": null }));
+        let previa = serie_de_vista_previa(&con_nulo).unwrap();
+        assert_eq!(previa.si_no_habil, esperado, "{con_nulo}");
+        let alta = con(&cuerpo, json!({ "titulo": "Con su valor por omisión" }));
+        let nueva = nueva_serie(&alta, ACTOR).unwrap();
+        assert_eq!(nueva.serie.si_no_habil, esperado, "{alta}");
+    }
+}
+
+#[test]
+fn si_no_habil_elegido_se_respeta() {
+    for (texto, esperado) in [
+        ("igual", SiNoHabil::Igual),
+        ("saltar", SiNoHabil::Saltar),
+        ("siguiente", SiNoHabil::Siguiente),
+        ("anterior", SiNoHabil::Anterior),
+    ] {
+        let cuerpo = con(&diaria(), json!({ "si_no_habil": texto }));
+        assert_eq!(
+            serie_de_vista_previa(&cuerpo).unwrap().si_no_habil,
+            esperado
+        );
+        let cuerpo = con(&alta(), json!({ "si_no_habil": texto }));
+        assert_eq!(
+            nueva_serie(&cuerpo, ACTOR).unwrap().serie.si_no_habil,
+            esperado
+        );
+    }
+}
+
+#[test]
+fn si_no_habil_desconocido_es_422() {
+    let mensaje = "Elige qué pasa en un día no hábil: igual, saltar, siguiente o anterior";
+    let esperado = ("si_no_habil".to_string(), mensaje.to_string());
+    for valor in [
+        json!("nunca"),
+        json!("Saltar"),
+        json!(""),
+        json!(1),
+        json!(true),
+    ] {
+        let previa = con(&diaria(), json!({ "si_no_habil": valor }));
+        assert_eq!(
+            campo_de(serie_de_vista_previa(&previa)),
+            esperado,
+            "{previa}"
+        );
+        let cuerpo = con(&alta(), json!({ "si_no_habil": valor }));
+        assert_eq!(campo_de(nueva_serie(&cuerpo, ACTOR)), esperado, "{cuerpo}");
+    }
+}
+
+#[test]
+fn unica_no_admite_otro() {
+    let unica = json!({ "regla_tipo": "unica", "fecha_inicio": "2027-01-01" });
+    let esperado = (
+        "si_no_habil".to_string(),
+        "Una actividad de una sola vez no cambia de día por un festivo".to_string(),
+    );
+    for texto in ["saltar", "siguiente", "anterior"] {
+        let previa = con(&unica, json!({ "si_no_habil": texto }));
+        assert_eq!(
+            campo_de(serie_de_vista_previa(&previa)),
+            esperado,
+            "{previa}"
+        );
+        let cuerpo = con(&previa, json!({ "titulo": "Una vez" }));
+        assert_eq!(campo_de(nueva_serie(&cuerpo, ACTOR)), esperado, "{cuerpo}");
+    }
+    let igual = con(&unica, json!({ "si_no_habil": "igual" }));
+    assert_eq!(
+        serie_de_vista_previa(&igual).unwrap().si_no_habil,
+        SiNoHabil::Igual
+    );
+}
+
+/// La regla se mide sin saltar ni mover: el fin de semana no cambia el plazo que cabe.
+#[test]
+fn si_no_habil_no_cambia_la_fecha_del_error_de_plazo() {
+    // El segundo 30 desde el inicio es el sábado 2027-01-30.
+    let cuerpo = con(
+        &alta(),
+        json!({
+            "regla_tipo": "mensual_dia", "regla_dia_mes": 30, "fecha_inicio": "2026-12-01",
+            "plazo_dias": 31,
+        }),
+    );
+    let omitida = nueva_serie(&con(&cuerpo, json!({ "si_no_habil": "saltar" })), ACTOR);
+    let igual = nueva_serie(&con(&cuerpo, json!({ "si_no_habil": "igual" })), ACTOR);
+    assert_eq!(campo_de(omitida), campo_de(igual));
+}
+
+/// La serie de `cuerpo` con estos festivos, como la arma la ruta de la vista previa.
+fn con_festivos(cuerpo: Value, festivos: &[(&str, &str)]) -> Serie {
+    let lista = festivos
+        .iter()
+        .map(|(fecha, nombre)| Festivo {
+            fecha: f(fecha),
+            nombre: nombre.to_string(),
+            agregado_el: f("2026-01-01"),
+        })
+        .collect();
+    let serie = serie_de_vista_previa(&cuerpo).unwrap();
+    let si = serie.si_no_habil;
+    serie.con_habiles(si, Arc::new(Festivos::de(lista)))
+}
+
+#[test]
+fn vista_previa_dice_lo_que_se_mueve_y_lo_que_se_salta() {
+    let jueves = json!({
+        "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 8,
+        "fecha_inicio": "2027-09-09",
+    });
+    let serie = con_festivos(jueves, &[("2027-09-16", "Día de la Independencia")]);
+    let previa = serde_json::to_value(vista_previa(&serie, f("2026-11-10"))).unwrap();
+    let en_su_dia = |d: &str| json!({ "fecha": d, "original": d, "movida_por": null });
+    assert_eq!(
+        previa,
+        json!({
+            "fechas": ["2027-09-09", "2027-09-23", "2027-09-30", "2027-10-07", "2027-10-14"],
+            "plazo_maximo": 7,
+            "detalle": [
+                en_su_dia("2027-09-09"), en_su_dia("2027-09-23"), en_su_dia("2027-09-30"),
+                en_su_dia("2027-10-07"), en_su_dia("2027-10-14"),
+            ],
+            "saltadas": [{ "fecha": "2027-09-16", "motivo": "Día de la Independencia" }],
+        })
+    );
+
+    let dia_15 = json!({
+        "regla_tipo": "mensual_dia", "regla_intervalo": 1, "regla_dia_mes": 15,
+        "fecha_inicio": "2027-05-01",
+    });
+    let previa = vista_previa(&con_festivos(dia_15, &[]), f("2026-11-10"));
+    assert_eq!(previa.fechas[0], f("2027-05-17"));
+    assert_eq!(
+        previa.detalle[0],
+        FechaMovible {
+            fecha: f("2027-05-17"),
+            original: f("2027-05-15"),
+            movida_por: Some("sábado".to_string()),
+        }
+    );
+    assert!(previa.saltadas.is_empty());
+}
+
+/// Una fecha que no sale porque otra cayó en su día lleva el mismo motivo que una saltada.
+#[test]
+fn vista_previa_cuenta_como_saltada_la_que_choca() {
+    // Lunes y viernes: el viernes festivo pasa al lunes, que ya tiene su propia fecha.
+    let cuerpo = json!({
+        "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 17,
+        "fecha_inicio": "2027-09-13", "si_no_habil": "siguiente",
+    });
+    let serie = con_festivos(cuerpo, &[("2027-09-17", "Puente")]);
+    let previa = vista_previa(&serie, f("2026-11-10"));
+    assert_eq!(previa.fechas[1], f("2027-09-20"));
+    assert_eq!(
+        previa.saltadas,
+        vec![FechaSaltada {
+            fecha: f("2027-09-17"),
+            motivo: "Puente".to_string(),
+        }]
+    );
+}
+
+/// Las saltadas van desde `max(hoy, fecha_inicio)` hasta la última fecha, y son 5 como mucho.
+#[test]
+fn vista_previa_acota_las_saltadas() {
+    let serie = con_festivos(
+        json!({ "regla_tipo": "diaria", "regla_intervalo": 1, "fecha_inicio": "2027-03-01" }),
+        &[
+            ("2027-03-01", "Antes de hoy"),
+            ("2027-03-02", "Dos"),
+            ("2027-03-03", "Tres"),
+            ("2027-03-04", "Cuatro"),
+            ("2027-03-05", "Cinco"),
+            ("2027-03-06", "Seis"),
+            ("2027-03-07", "Siete"),
+            ("2027-03-20", "Después de la última"),
+        ],
+    );
+    let saltadas: Vec<NaiveDate> = vista_previa(&serie, f("2027-03-02"))
+        .saltadas
+        .iter()
+        .map(|s| s.fecha)
+        .collect();
+    assert_eq!(
+        saltadas,
+        ["02", "03", "04", "05", "06"].map(|d| f(&format!("2027-03-{d}")))
+    );
+    let despues = vista_previa(&serie, f("2027-03-08"));
+    assert!(despues.saltadas.is_empty(), "{:?}", despues.saltadas);
 }

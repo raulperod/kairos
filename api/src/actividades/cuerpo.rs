@@ -14,7 +14,8 @@ use crate::entrada::{
 };
 use crate::error::Resultado;
 use crate::recurrencia::{
-    CamposRegla, ErrorPlazo, ErrorRegla, PLAZO_MAXIMO, Regla, Serie, motivo, proximas,
+    CamposRegla, ErrorPlazo, ErrorRegla, PLAZO_MAXIMO, Regla, Serie, SiNoHabil, motivo,
+    plazo_maximo, proximas, saltadas,
 };
 use chrono::NaiveDate;
 use serde::Serialize;
@@ -27,8 +28,11 @@ pub const DESCRIPCION_MAXIMA: usize = 2000;
 /// Duración máxima de una actividad, en minutos (un día).
 pub const DURACION_MAXIMA_MIN: i64 = 1440;
 
+/// Fechas saltadas que devuelve la vista previa, como mucho.
+const SALTADAS_VISTA_PREVIA: usize = 5;
+
 /// Campos de la regla y su vigencia (cuerpo de la vista previa).
-const CAMPOS_REGLA: [&str; 8] = [
+const CAMPOS_REGLA: [&str; 9] = [
     "regla_tipo",
     "regla_intervalo",
     "regla_dias_semana",
@@ -37,6 +41,7 @@ const CAMPOS_REGLA: [&str; 8] = [
     "regla_mes",
     "fecha_inicio",
     "fecha_fin",
+    "si_no_habil",
 ];
 /// Campos propios del alta, además de los de la regla.
 const CAMPOS_ALTA: [&str; 11] = [
@@ -75,6 +80,10 @@ const MENSAJE_ENTERO: &str = "Debe ser un número entero";
 const MENSAJE_HORA: &str = "La hora debe tener el formato HH:MM (de 00:00 a 23:59)";
 const MENSAJE_DURACION: &str = "La duración debe ser un número entero de minutos entre 1 y 1440";
 const MENSAJE_PRIORIDAD: &str = "La prioridad debe ser alta, media o baja";
+const MENSAJE_SI_NO_HABIL: &str =
+    "Elige qué pasa en un día no hábil: igual, saltar, siguiente o anterior";
+const MENSAJE_UNICA_NO_HABIL: &str =
+    "Una actividad de una sola vez no cambia de día por un festivo";
 pub(super) const MENSAJE_SUBTAREAS: &str =
     "Cada subtarea necesita un título de 1 a 200 caracteres, sin saltos de línea";
 pub(super) const MENSAJE_DURACION_SIN_HORA: &str =
@@ -117,10 +126,72 @@ pub fn fecha_estricta(texto: &str) -> Option<NaiveDate> {
 pub fn serie_de_vista_previa(cuerpo: &Value) -> Resultado<Serie> {
     let campos = objeto(cuerpo)?;
     solo_campos(campos, &CAMPOS_REGLA)?;
-    serie_de(campos, None)
+    let serie = serie_de(campos, None)?;
+    let si_no_habil = si_no_habil_de(campos, &serie.regla)?;
+    let festivos = serie.festivos.clone();
+    Ok(serie.con_habiles(si_no_habil, festivos))
 }
 
-/// Hasta [`FECHAS_VISTA_PREVIA`] fechas desde `max(hoy, fecha_inicio)`.
+/// `si_no_habil` del cuerpo; si no viene, el de la regla. Otro valor, o uno distinto de `igual`
+/// en una `unica`, es 422 en `si_no_habil`.
+pub(super) fn si_no_habil_de(campos: &Map<String, Value>, regla: &Regla) -> Resultado<SiNoHabil> {
+    let Some(valor) = presente(campos, "si_no_habil") else {
+        return Ok(regla.si_no_habil_por_defecto());
+    };
+    let elegido = valor
+        .as_str()
+        .and_then(SiNoHabil::desde_texto)
+        .ok_or_else(|| validacion(MENSAJE_SI_NO_HABIL, "si_no_habil"))?;
+    if *regla == Regla::Unica && elegido != SiNoHabil::Igual {
+        return Err(validacion(MENSAJE_UNICA_NO_HABIL, "si_no_habil"));
+    }
+    Ok(elegido)
+}
+
+/// Lo que responde `POST /api/series/vista-previa`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct VistaPrevia {
+    /// Los días en que tocan las próximas.
+    pub fechas: Vec<NaiveDate>,
+    /// El plazo en días más largo que admite la regla.
+    pub plazo_maximo: u32,
+    /// Las mismas de `fechas`, en el mismo orden, con su fecha original.
+    pub detalle: Vec<FechaMovible>,
+    /// Las que no salen hasta la última de `fechas`, [`SALTADAS_VISTA_PREVIA`] como mucho.
+    pub saltadas: Vec<FechaSaltada>,
+}
+
+/// Una fecha de la regla que no toca, y por qué.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FechaSaltada {
+    pub fecha: NaiveDate,
+    /// El nombre del festivo, `"sábado"` o `"domingo"`.
+    pub motivo: String,
+}
+
+/// La vista previa de una serie (con sus festivos) vista `hoy`.
+pub fn vista_previa(serie: &Serie, hoy: NaiveDate) -> VistaPrevia {
+    let detalle = proximas_movibles(serie, hoy);
+    let fechas: Vec<NaiveDate> = detalle.iter().map(|proxima| proxima.fecha).collect();
+    let saltadas = fechas.last().map_or_else(Vec::new, |ultima| {
+        saltadas(serie, hoy.max(serie.fecha_inicio), *ultima)
+            .into_iter()
+            .filter_map(|fecha| {
+                motivo(&serie.festivos, fecha).map(|motivo| FechaSaltada { fecha, motivo })
+            })
+            .take(SALTADAS_VISTA_PREVIA)
+            .collect()
+    });
+    VistaPrevia {
+        fechas,
+        plazo_maximo: plazo_maximo(&serie.regla),
+        detalle,
+        saltadas,
+    }
+}
+
+/// Solo las fechas de [`vista_previa`].
+#[cfg(test)]
 pub fn fechas_vista_previa(serie: &Serie, hoy: NaiveDate) -> Vec<NaiveDate> {
     proximas_movibles(serie, hoy)
         .into_iter()
@@ -187,7 +258,11 @@ pub fn nueva_serie(cuerpo: &Value, actor_id: i64) -> Resultado<NuevaSerie> {
         Some(_) => return Err(validacion(MENSAJE_SUBTAREAS, "subtareas")),
     };
     let plazo_dias = presente(campos, "plazo_dias").map(plazo).transpose()?;
+    // El plazo se mide con la regla sola: `si_no_habil` se pone después.
     let serie = serie_de(campos, arrastrar)?.con_plazo(plazo_dias.unwrap_or(1))?;
+    let si_no_habil = si_no_habil_de(campos, &serie.regla)?;
+    let festivos = serie.festivos.clone();
+    let serie = serie.con_habiles(si_no_habil, festivos);
     Ok(NuevaSerie {
         titulo,
         descripcion,

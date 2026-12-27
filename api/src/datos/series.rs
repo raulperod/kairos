@@ -312,8 +312,8 @@ pub async fn crear(
         "INSERT INTO series (equipo_id, creador_id, responsable_id, categoria_id, titulo, \
            descripcion, prioridad, hora, duracion_min, regla_tipo, regla_intervalo, \
            regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes, fecha_inicio, \
-           fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo, plazo_dias) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?) \
+           fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo, plazo_dias, si_no_habil) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?) \
          RETURNING {COLUMNAS}"
     );
     let fecha_fin = nueva.serie.fecha_fin.map(|f| f.to_string());
@@ -342,6 +342,7 @@ pub async fn crear(
             texto(&instante_iso(ahora_ms)),
             entero(para_equipo),
             entero(i64::from(nueva.serie.plazo_dias)),
+            texto(nueva.serie.si_no_habil.como_texto()),
         ],
     )?];
     // Dentro del lote (una transacción), la serie recién insertada tiene el id mayor.

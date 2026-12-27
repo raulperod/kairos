@@ -15,7 +15,7 @@ use crate::datos::{self, series};
 use crate::entrada::{id_de_ruta, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, DatosSerie, Persona};
-use crate::recurrencia::{Serie, plazo_maximo};
+use crate::recurrencia::Serie;
 use serde_json::{Value, json};
 use worker::{D1Database, Request, Response, RouteContext, console_log};
 
@@ -83,18 +83,17 @@ async fn autorizar_a_cargo(
     }
 }
 
-/// `POST /api/series/vista-previa {regla_*, fecha_inicio, fecha_fin?}` → `{fechas: [...],
-/// plazo_maximo}` (hasta 5 fechas, desde `max(hoy, fecha_inicio)`; `plazo_maximo`, el plazo en
-/// días más largo que admite la regla). No escribe nada.
+/// `POST /api/series/vista-previa {regla_*, fecha_inicio, fecha_fin?, si_no_habil?}` →
+/// [`actividades::VistaPrevia`]: hasta 5 fechas desde `max(hoy, fecha_inicio)`, por qué se movió
+/// cada una, las que se saltan y el plazo máximo de la regla. No escribe nada.
 pub async fn vista_previa(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     permisos::exigir(&contexto.actor, &Accion::CrearPropia)?;
     let serie = actividades::serie_de_vista_previa(&leer_cuerpo(&mut req).await?)?;
-    let fechas = actividades::fechas_vista_previa(&serie, contexto.hoy);
-    json_ok(&json!({
-        "fechas": a_json(&fechas)?,
-        "plazo_maximo": plazo_maximo(&serie.regla),
-    }))
+    let festivos = datos::festivos::todos(&datos::bd(&ctx.env)?).await?;
+    let si_no_habil = serie.si_no_habil;
+    let serie = serie.con_habiles(si_no_habil, festivos);
+    json_ok(&a_json(&actividades::vista_previa(&serie, contexto.hoy))?)
 }
 
 /// `POST /api/series` → 201 con la serie ([`FilaSerie::json`]). Orden: cuerpo (422) →

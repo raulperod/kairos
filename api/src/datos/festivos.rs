@@ -1,6 +1,7 @@
 //! Tabla `festivos` (solo wasm32): la lista completa, para el motor de recurrencia.
 //!
-//! Va siempre en el mismo lote que carga las series: ninguna ruta la pide por serie.
+//! Va siempre en el mismo lote que carga las series: ninguna ruta la pide por serie. Sola solo la
+//! pide la vista previa ([`todos`]), que no carga ninguna.
 
 use super::{error_bd, sentencia as preparar};
 use crate::actividades::cuerpo::fecha_estricta;
@@ -20,6 +21,11 @@ struct Fila {
 /// La consulta de todos los festivos, para meterla en un lote y leerla con [`leer`].
 pub(super) fn sentencia(bd: &D1Database) -> Resultado<D1PreparedStatement> {
     preparar(bd, "SELECT fecha, nombre, agregado_el FROM festivos", &[])
+}
+
+/// Todos los festivos, con una sola consulta.
+pub async fn todos(bd: &D1Database) -> Resultado<Arc<Festivos>> {
+    leer(&sentencia(bd)?.all().await.map_err(error_bd)?)
 }
 
 /// La lista que da [`sentencia`]; una fecha ilegible es `Interno`.

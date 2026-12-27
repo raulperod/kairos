@@ -2,7 +2,7 @@
 // fase 2 amplía el detalle y la lista, ver `asignacion.test.ts`).
 import { beforeAll, describe, expect, it } from "vitest";
 import { lit, sql, sqlVarias } from "./bd";
-import { type SesionSembrada, pedir, sembrarEquipo } from "./semillas";
+import { type SesionSembrada, pedir, quitarFestivo, sembrarEquipo, sembrarFestivo } from "./semillas";
 import {
   AHORA,
   CLAVES_SERIE,
@@ -34,6 +34,11 @@ const ULTIMO_VIERNES = {
   regla_tipo: "mensual_posicion", regla_intervalo: 1, regla_posicion: -1, regla_dias_semana: 16,
   fecha_inicio: "2026-10-01",
 };
+
+/** El `detalle` de una vista previa en la que nada se mueve. */
+function enSuDia(fechas: string[]) {
+  return fechas.map((fecha) => ({ fecha, original: fecha, movida_por: null }));
+}
 
 function conteos(): { series: number; auditoria: number } {
   const [fila] = sql("SELECT (SELECT count(*) FROM series) AS series, (SELECT count(*) FROM auditoria) AS auditoria");
@@ -81,10 +86,8 @@ describe("POST /api/series/vista-previa", () => {
     const antes = conteos();
     const r = await como(ana, "POST", "/api/series/vista-previa", ULTIMO_VIERNES);
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({
-      fechas: ["2026-11-27", "2026-12-25", "2027-01-29", "2027-02-26", "2027-03-26"],
-      plazo_maximo: 28,
-    });
+    const fechas = ["2026-11-27", "2026-12-25", "2027-01-29", "2027-02-26", "2027-03-26"];
+    expect(await r.json()).toEqual({ fechas, plazo_maximo: 28, detalle: enSuDia(fechas), saltadas: [] });
     expect(conteos()).toEqual(antes);
   });
 
@@ -92,14 +95,12 @@ describe("POST /api/series/vista-previa", () => {
     const futura = await como(ana, "POST", "/api/series/vista-previa", {
       regla_tipo: "diaria", regla_intervalo: 2, fecha_inicio: "2026-12-30",
     });
-    expect(await futura.json()).toEqual({
-      fechas: ["2026-12-30", "2027-01-01", "2027-01-03", "2027-01-05", "2027-01-07"],
-      plazo_maximo: 2,
-    });
+    const fechas = ["2026-12-30", "2027-01-01", "2027-01-03", "2027-01-05", "2027-01-07"];
+    expect(await futura.json()).toEqual({ fechas, plazo_maximo: 2, detalle: enSuDia(fechas), saltadas: [] });
     const pasada = await como(ana, "POST", "/api/series/vista-previa", {
       regla_tipo: "unica", fecha_inicio: "2026-11-09",
     });
-    expect(await pasada.json()).toEqual({ fechas: [], plazo_maximo: 31 });
+    expect(await pasada.json()).toEqual({ fechas: [], plazo_maximo: 31, detalle: [], saltadas: [] });
   });
 
   it("semanal lunes y jueves → plazo_maximo 3", async () => {
@@ -107,10 +108,30 @@ describe("POST /api/series/vista-previa", () => {
       regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 9, fecha_inicio: "2026-11-09",
     });
     expect(r.status).toBe(200);
-    expect(await r.json()).toEqual({
-      fechas: ["2026-11-12", "2026-11-16", "2026-11-19", "2026-11-23", "2026-11-26"],
-      plazo_maximo: 3,
+    const fechas = ["2026-11-12", "2026-11-16", "2026-11-19", "2026-11-23", "2026-11-26"];
+    expect(await r.json()).toEqual({ fechas, plazo_maximo: 3, detalle: enSuDia(fechas), saltadas: [] });
+  });
+
+  it("dice qué se salta por un festivo y qué se mueve por el fin de semana", async () => {
+    sembrarFestivo("2027-09-16", "Día de la Independencia");
+    try {
+      const r = await como(ana, "POST", "/api/series/vista-previa", {
+        regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 8, fecha_inicio: "2027-09-09",
+      });
+      expect(r.status).toBe(200);
+      const previa = await r.json();
+      expect(previa.fechas[1]).toBe("2027-09-23");
+      expect(previa.detalle.map((d: { fecha: string }) => d.fecha)).toEqual(previa.fechas);
+      expect(previa.saltadas).toEqual([{ fecha: "2027-09-16", motivo: "Día de la Independencia" }]);
+    } finally {
+      quitarFestivo("2027-09-16");
+    }
+    const mensual = await como(ana, "POST", "/api/series/vista-previa", {
+      regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dia_mes: 15, fecha_inicio: "2027-05-01",
     });
+    const previa = await mensual.json();
+    expect(previa.fechas[0]).toBe("2027-05-17");
+    expect(previa.detalle[0]).toEqual({ fecha: "2027-05-17", original: "2027-05-15", movida_por: "sábado" });
   });
 
   it("errores de la regla (422) con su campo", async () => {
@@ -165,6 +186,31 @@ describe("POST /api/series", () => {
       expect((await r.json()).serie).toMatchObject(serie);
     }
   }, LENTA);
+
+  it("si_no_habil: sin el campo se guarda el de la regla; con él, el elegido", async () => {
+    const base = {
+      titulo: "Cierre del mes", regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dia_mes: 15,
+      fecha_inicio: "2026-11-01",
+    };
+    for (const [cambios, esperado] of [[{}, "siguiente"], [{ si_no_habil: "anterior" }, "anterior"]] as const) {
+      const serie = await crearSerie(ana, { ...base, ...cambios });
+      expect(serie.si_no_habil).toBe(esperado);
+      const [fila] = sql(`SELECT si_no_habil FROM series WHERE id = ${lit(serie.id)}`);
+      expect(fila.si_no_habil).toBe(esperado);
+    }
+    const unica = await como(ana, "POST", "/api/series", {
+      titulo: "Inválida", regla_tipo: "unica", fecha_inicio: "2026-11-10", si_no_habil: "saltar",
+    });
+    expect(unica.status).toBe(422);
+    expect(await errorDe(unica)).toMatchObject({
+      campo: "si_no_habil", mensaje: "Una actividad de una sola vez no cambia de día por un festivo",
+    });
+    // Es un campo de la regla: la edición de toda la serie no lo acepta.
+    const serie = await crearSerie(ana, base);
+    const edicion = await como(ana, "PATCH", `/api/series/${serie.id}`, { si_no_habil: "igual" });
+    expect(edicion.status).toBe(422);
+    expect(await errorDe(edicion)).toMatchObject({ campo: "si_no_habil", mensaje: "Este dato no se admite" });
+  });
 
   it("arrastrar explícito, descripción, hora y duración; fila y auditoría (sin título)", async () => {
     const serie = await crearSerie(ana, {
