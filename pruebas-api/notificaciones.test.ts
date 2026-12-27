@@ -539,7 +539,8 @@ describe("lecturas que fallan", () => {
 
 describe("escrituras que fallan", () => {
   // Un TRIGGER en la base local hace fallar justo una escritura de la persona de la prueba. El
-  // problema queda en el estado sin contar para el fusible, y el correo de la pasada sale igual.
+  // problema queda en el estado sin contar para el fusible, y la pasada sigue: a otra persona, que
+  // va después de la escritura rota en la misma sección (su id es mayor), le llega su correo.
 
   /** Instante ISO sin milisegundos, como el de la API. */
   const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
@@ -552,6 +553,8 @@ describe("escrituras que fallan", () => {
 
   /** Corre `prueba` con un trigger que aborta las escrituras `cuando` (p. ej. `INSERT ON t`). */
   async function rompiendo(cuando: string, condicion: string, prueba: () => Promise<void>): Promise<void> {
+    // Una prueba que venció por tiempo pudo no llegar a su `finally`.
+    sql("DROP TRIGGER IF EXISTS prueba_romper");
     sql(`CREATE TRIGGER prueba_romper BEFORE ${cuando} WHEN ${condicion}
          BEGIN SELECT RAISE(ABORT, 'prueba'); END`);
     try {
@@ -571,6 +574,9 @@ describe("escrituras que fallan", () => {
 
   const AMBOS: Preferencias = { resumenCorreo: true, resumenPush: true };
 
+  /** Otra persona con resumen solo por correo; llamarla DESPUÉS de sembrar a la de la escritura rota. */
+  const despues = (nombre: string) => conResumen(nombre, { resumenCorreo: true }).u;
+
   /** El problema quedó anotado en el día y no hay errores que acerquen el fusible. */
   function exigirProblema(informe: Informe): void {
     expect(informe).toMatchObject({ problema: PROBLEMA });
@@ -584,50 +590,60 @@ describe("escrituras que fallan", () => {
 
   it("apartar_la_notificacion_falla", async () => {
     const { u, equipo } = conResumen("Alma Sin Apartado", AMBOS);
+    const otra = despues("Zoe Tras Apartar");
     await rompiendo("INSERT ON avisos_enviados", `NEW.usuario_id = ${lit(u.id)} AND NEW.tipo = 'resumen_push'`,
       async () => {
         const informe = await pasada(local("2026-12-01", "07:30"));
         exigirProblema(informe);
-        expect(informe).toMatchObject({ enviados: 1, push_enviados: 0 });
+        expect(informe).toMatchObject({ enviados: 2, push_enviados: 0 });
         expect(correosA(u.correo)).toBe(1);
+        expect(correosA(otra.correo)).toBe(1);
         expect(aEquipo(equipo)).toHaveLength(0);
       });
   }, LENTA);
 
   it("anotar_el_envio_del_equipo_falla", async () => {
     const { u, equipo } = conResumen("Marta Sin Marca", AMBOS);
+    const otra = despues("Zoe Tras Marcar");
     await rompiendo("UPDATE ON suscripciones_push", `OLD.usuario_id = ${lit(u.id)}`, async () => {
       const informe = await pasada(local("2026-12-01", "07:30"));
       exigirProblema(informe);
-      expect(informe).toMatchObject({ enviados: 1, push_enviados: 1 });
+      expect(informe).toMatchObject({ enviados: 2, push_enviados: 1 });
       expect(correosA(u.correo)).toBe(1);
+      expect(correosA(otra.correo)).toBe(1);
       expect(aEquipo(equipo)).toHaveLength(1);
     });
   }, LENTA);
 
   it("borrar_el_equipo_muerto_falla", async () => {
     const { u, equipo } = conResumen("Benita Sin Borrado", AMBOS);
+    const otra = despues("Zoe Tras Borrar");
     push.programar(410);
     await rompiendo("DELETE ON suscripciones_push", `OLD.usuario_id = ${lit(u.id)}`, async () => {
       const informe = await pasada(local("2026-12-01", "07:30"));
       exigirProblema(informe);
-      expect(informe).toMatchObject({ enviados: 1, push_borradas: 1 });
+      expect(informe).toMatchObject({ enviados: 2, push_borradas: 1 });
       expect(correosA(u.correo)).toBe(1);
+      expect(correosA(otra.correo)).toBe(1);
       expect(sql(`SELECT id FROM suscripciones_push WHERE usuario_id = ${lit(u.id)}`))
         .toEqual([{ id: equipo.id }]);
     });
   }, LENTA);
 
   it("reclamar_el_semanal_vacio_falla", async () => {
-    // El lunes 30 de noviembre: un equipo sin series no tiene nada que contar.
-    const equipoId = sembrarEquipo(`Equipo Mudo ${SUFIJO}`);
-    const [jefe, miembro] = sembrar([
-      { nombre: "Mudo Jefe", rol: "jefe", equipoId },
-      { nombre: "Muda Miembro", rol: "miembro", equipoId },
+    // El lunes 30 de noviembre: un equipo sin series no tiene nada que contar. El otro equipo sí, y
+    // su jefatura, con id mayor, recibe el semanal por correo en la misma sección.
+    const mudo = sembrarEquipo(`Equipo Mudo ${SUFIJO}`);
+    const activo = sembrarEquipo(`Equipo Activo ${SUFIJO}`);
+    const [jefe, miembro, otra, suMiembro] = sembrar([
+      { nombre: "Mudo Jefe", rol: "jefe", equipoId: mudo },
+      { nombre: "Muda Miembro", rol: "miembro", equipoId: mudo },
+      { nombre: "Activa Jefa", rol: "jefe", equipoId: activo },
+      { nombre: "Activo Miembro", rol: "miembro", equipoId: activo },
     ]);
-    const conCorreo = conResumen("Rita Con Correo", { resumenCorreo: true });
     sql(`${sqlPreferencias(jefe.id, { semanalPush: true })}; ${sqlPreferencias(miembro.id, {})};
-         UPDATE series SET fecha_inicio = '2026-11-30' WHERE responsable_id = ${lit(conCorreo.u.id)}`);
+         ${sqlPreferencias(otra.id, { semanalCorreo: true })}; ${sqlPreferencias(suMiembro.id, {})};
+         ${sqlSerie({ responsable: suMiembro.id, titulo: "Algo que contar", desde: "2026-11-23" })}`);
     const equipo = suscribir(jefe.id);
     try {
       await rompiendo("INSERT ON avisos_enviados", `NEW.usuario_id = ${lit(jefe.id)} AND NEW.tipo = 'semanal_push'`,
@@ -637,18 +653,20 @@ describe("escrituras que fallan", () => {
           expect(informe).not.toHaveProperty("errores_bd");
           expect(sql("SELECT errores_bd, ultimo_problema FROM estado_avisos"))
             .toEqual([{ errores_bd: 0, ultimo_problema: "base_de_datos:semanales" }]);
-          expect(correosA(conCorreo.u.correo)).toBe(1);
+          expect(correosA(otra.correo)).toBe(1);
           expect(aEquipo(equipo)).toHaveLength(0);
           expect(filas(jefe.id)).toEqual([]);
         });
     } finally {
-      sql(`UPDATE usuarios SET activo = 0 WHERE id IN (${lit(jefe.id)}, ${lit(miembro.id)})`);
+      sql(`UPDATE usuarios SET activo = 0 WHERE id IN (${[jefe, miembro, otra, suMiembro]
+        .map((u) => lit(u.id)).join(", ")})`);
     }
   }, LENTA);
 
   for (const [canal, tipo] of [["correo", "resumen"], ["notificacion", "resumen_push"]] as const) {
     it(`confirmar_falla_y_el_aviso_se_reintenta_al_vencer (${canal})`, async () => {
       const { u, equipo } = conResumen(`Confirmar ${canal}`, AMBOS);
+      const otra = despues(`Zoe Tras Confirmar ${canal}`);
       const ahora = local("2026-12-01", "07:30");
       const enviados = () => (canal === "correo" ? correosA(u.correo) : aEquipo(equipo).length);
       await rompiendo(
@@ -658,8 +676,9 @@ describe("escrituras que fallan", () => {
           const informe = await pasada(ahora);
           exigirProblema(informe);
           // Los dos canales salen: el fallo es posterior al envío.
-          expect(informe).toMatchObject({ enviados: 1, push_enviados: 1 });
+          expect(informe).toMatchObject({ enviados: 2, push_enviados: 1 });
           expect(correosA(u.correo)).toBe(1);
+          expect(correosA(otra.correo)).toBe(1);
           expect(filas(u.id).find((f) => f.tipo === tipo)).toEqual({ tipo, en_curso_hasta: iso(ahora + 15 * MINUTO) });
         },
       );
@@ -721,6 +740,31 @@ describe("estado de los avisos con todos los contadores", () => {
       pasadas: 3, correos_enviados: 11, correos_fallidos: 21, correos_permanentes: 31, push_enviados: 41,
       push_fallidos: 52, push_borradas: 61, errores_bd: 72, por_tope: 1, por_cuota: 1,
     }]);
+  }, LENTA);
+
+  it("las_marcas_de_tope_y_cuota_duran_todo_el_dia", async () => {
+    sql(`DELETE FROM estado_avisos;
+         INSERT INTO estado_avisos (fecha, pasadas, ultima_pasada_en, por_tope, por_cuota)
+         VALUES ('2026-12-03', 1, '2026-12-03T12:00:00Z', 0, 0)`);
+    const [u] = sembrar([{ nombre: "Marcela Marcas" }]);
+    const relleno = Array.from({ length: TOPE_DIARIO }, (_, i) =>
+      `(${lit(u.id)}, 'resumen', ${lit(`relleno-${i}`)}, '2026-12-03T00:00:00Z')`).join(", ");
+    sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenCorreo: true })};
+         ${sqlSerie({ responsable: u.id, titulo: "Para marcar", desde: "2026-12-03" })};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) VALUES ${relleno}`);
+    const marcas = () => sql("SELECT por_tope, por_cuota FROM estado_avisos WHERE fecha = '2026-12-03'");
+
+    expect(await pasada(local("2026-12-03", "07:30"))).toMatchObject({ por_tope: true, por_cuota: false });
+    expect(marcas()).toEqual([{ por_tope: 1, por_cuota: 0 }]);
+    // Ya sin el tope, se agota la cuota: la marca del tope sigue.
+    sql("DELETE FROM avisos_enviados");
+    resend.programar(429, { statusCode: 429, name: "daily_quota_exceeded", message: "cuota" });
+    expect(await pasada(local("2026-12-03", "07:35"))).toMatchObject({ por_tope: false, por_cuota: true });
+    expect(marcas()).toEqual([{ por_tope: 1, por_cuota: 1 }]);
+    // Una pasada sana no borra ninguna de las dos.
+    expect(await pasada(local("2026-12-03", "07:40")))
+      .toMatchObject({ enviados: 1, por_tope: false, por_cuota: false });
+    expect(marcas()).toEqual([{ por_tope: 1, por_cuota: 1 }]);
   }, LENTA);
 });
 
