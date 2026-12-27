@@ -47,7 +47,9 @@ const FECHAS_OK: Simulada = previa(["2026-11-27", "2026-12-25", "2027-01-29", "2
 describe("ConstructorRegla", () => {
   beforeEach(() => {
     // Solo los temporizadores: la espera de 300 ms se controla a mano.
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // El reloj, fijo en `INICIO`: la vista previa calla el año en curso.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-11-10T17:00:00Z"));
     // Testing Library solo reconoce los temporizadores falsos de Jest: con este puente sus
     // esperas internas (setTimeout 0) avanzan el reloj falso en lugar de quedarse colgadas.
     vi.stubGlobal("jest", { advanceTimersByTime: (ms: number) => vi.advanceTimersByTime(ms) });
@@ -331,6 +333,9 @@ describe("ConstructorRegla", () => {
       saltadas: [{ fecha: "2027-09-16", motivo: "Día de la Independencia" }],
     });
     const ESPERADAS = ["lun 17 may · pasa del sáb 15", "jue 16 sep · no toca: Día de la Independencia", "vie 15 oct"];
+    beforeEach(() => {
+      vi.setSystemTime(new Date("2027-05-01T17:00:00Z"));
+    });
     const textos = () => within(screen.getByRole("list", { name: "Próximas fechas" })).getAllByRole("listitem").map((li) => li.textContent);
 
     it("la vista previa dice de dónde pasa y cuál no toca, en orden de fecha y también para el lector", async () => {

@@ -1,7 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Glifo } from "../../componentes/Glifo";
-import { diaYMes, fechaLarga, sumarDias } from "../../fechas";
+import { diaYMes, fechaLarga, sumarDias, enMinuscula } from "../../fechas";
 import { diaEnCero, PALABRAS, type ResumenDia, resumenEnPalabras, resumir } from "./resumen";
 import { semanasDelMes, tituloPeriodo } from "./rango";
 import { NadaEnElDia } from "./NadaEnElDia";
@@ -25,8 +25,6 @@ const PASOS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -
 interface EstadoEleccion {
   enfocarLista?: boolean;
 }
-
-const enMinuscula = (texto: string) => `${texto[0].toLowerCase()}${texto.slice(1)}`;
 
 /** "miércoles 11 de noviembre: 2 hechas, 1 pendiente" (con ", festivo: …", ", hoy" y ", ausente" tras la fecha si lo es). */
 function nombreCelda(dia: ResumenDia, esHoy: boolean, ausente: boolean, festivo?: string): string {

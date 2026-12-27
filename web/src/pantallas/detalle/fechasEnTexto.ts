@@ -1,7 +1,7 @@
 // Fechas de la API (`AAAA-MM-DD`) en la forma corta de la interfaz. Funciones puras.
 import type { Item } from "../../api/actividades";
 import { fechaTecleada } from "../../componentes/DialogoPosponer";
-import { diaYMes, fechaCorta, fechaValida, NOMBRES_MESES } from "../../fechas";
+import { NOMBRES_MESES, diaYMes, enMinuscula, fechaCorta, fechaValida } from "../../fechas";
 
 /** "mar 24 nov"; si no es del año de `hoy`, "mar 5 ene 2027". */
 export const fechaLegible = (fecha: string, hoy: string) => (fecha.slice(0, 4) === hoy.slice(0, 4) ? fechaTecleada(fecha) : fechaCorta(fecha));
@@ -27,5 +27,5 @@ export function textoMovida(item: Pick<Item, "fecha_original" | "fecha_efectiva"
 /** `textoMovida` para ir a media frase (un nombre accesible): con minúscula inicial. */
 export function textoMovidaEnFrase(item: Parameters<typeof textoMovida>[0]): string | null {
   const texto = textoMovida(item);
-  return texto && `${texto[0].toLocaleLowerCase("es")}${texto.slice(1)}`;
+  return texto && enMinuscula(texto);
 }

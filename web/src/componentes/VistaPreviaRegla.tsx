@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type PedidoVistaPrevia, type VistaPrevia, vistaPrevia } from "../api/actividades";
 import { aErrorApi } from "../api/cliente";
-import { diaCorto, diaSemanaCorto, fechaCorta, fechaSinAnio, sumarDias } from "../fechas";
+import { diaCorto, diaSemanaCorto, fechaCorta, fechaSinAnio, hoyEnOficina, sumarDias } from "../fechas";
 import { Boton } from "./Boton";
 import type { CampoRegla } from "./CamposRegla";
 
@@ -25,15 +25,18 @@ function renglones({ detalle, saltadas }: VistaPrevia): Renglon[] {
 
 const seMovio = (r: Renglon) => r.original !== undefined && r.original !== r.fecha;
 
-/** Toda fecha de la lista va sin año salvo que difiera del de la primera (`anio`). */
+/** El año que se calla: el que corre en la oficina. */
+const anioEnCurso = () => hoyEnOficina().slice(0, 4);
+
+/** La fecha sin año solo si es de `anio`: "lun 14 dic" o "lun 14 dic 2027". */
 const fechaBreve = (fecha: string, anio: string) => (fecha.startsWith(anio) ? `${diaSemanaCorto(fecha)} ${fechaSinAnio(fecha)}` : fechaCorta(fecha));
 
-/** " · pasa del sáb 15" (con su mes si es otro) o " · no toca: Navidad"; `""` si toca en su día. */
+/** " · pasa del sáb 15" (con su mes o su año si son otros) o " · no toca: Navidad"; `""` si toca en su día. */
 function nota({ fecha, original, motivo }: Renglon): string {
   if (motivo !== undefined) return ` · no toca: ${motivo}`;
   if (original === undefined || original === fecha) return "";
   const mismoMes = original.slice(0, 7) === fecha.slice(0, 7);
-  return ` · pasa del ${mismoMes ? diaCorto(original) : `${diaSemanaCorto(original)} ${fechaSinAnio(original)}`}`;
+  return ` · pasa del ${mismoMes ? diaCorto(original) : fechaBreve(original, fecha.slice(0, 4))}`;
 }
 
 /** Lo que dice un renglón con un día de plazo (también para el lector de pantalla). */
@@ -43,7 +46,8 @@ function enTexto(r: Renglon, anio: string): string {
 
 /** El resultado completo en una frase. */
 function anunciar(lista: Renglon[], hayFechas: boolean): string {
-  const textos = lista.map((r) => enTexto(r, lista[0].fecha.slice(0, 4))).join(", ");
+  const anio = anioEnCurso();
+  const textos = lista.map((r) => enTexto(r, anio)).join(", ");
   if (hayFechas) return `Próximas fechas: ${textos}`;
   return lista.length === 0 ? `Próximas fechas: ninguna. ${SIN_FECHAS}.` : `${TODAS_SALTADAS} ${textos}`;
 }
@@ -168,7 +172,7 @@ function Contenido({ pedido, falta, estado, plazo, previas, alReintentar }: { pe
 
 /** Las fechas; `vieja` mientras se calculan las de la regla nueva. */
 function Lista({ renglones, plazo, vieja = false }: { renglones: Renglon[]; plazo: number; vieja?: boolean }) {
-  const anio = renglones[0].fecha.slice(0, 4);
+  const anio = anioEnCurso();
   return (
     <ol className={vieja ? "previa__lista previa__lista--vieja" : "previa__lista"} aria-labelledby="previa-titulo" aria-busy={vieja || undefined}>
       {renglones.map((r) => {

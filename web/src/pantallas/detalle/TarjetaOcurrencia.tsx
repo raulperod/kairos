@@ -5,7 +5,7 @@ import { Boton } from "../../componentes/Boton";
 import { Icono } from "../../componentes/Icono";
 import { Vacio } from "../../componentes/EstadoVista";
 import { ListaSubtareas } from "../../componentes/ListaSubtareas";
-import { fechaLarga, textoPlazo } from "../../fechas";
+import { fechaLarga, textoPlazo, enMinuscula } from "../../fechas";
 import { fechaLegible, textoMovida } from "./fechasEnTexto";
 import { useRecienHecha } from "../../componentes/useRecienHecha";
 
@@ -167,8 +167,6 @@ function tituloDeFecha(fecha: string, fechaHoy: string): string {
   if (fecha === fechaHoy) return `Hoy, ${enMinuscula(larga)}`;
   return fecha.slice(0, 4) === fechaHoy.slice(0, 4) ? larga : `${larga} de ${fecha.slice(0, 4)}`;
 }
-
-const enMinuscula = (texto: string) => `${texto[0].toLocaleLowerCase("es")}${texto.slice(1)}`;
 
 /**
  * La fecha pedida no tiene nada (una pausa, un corte o la regla la dejan vacía): en el lugar

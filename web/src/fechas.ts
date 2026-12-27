@@ -115,6 +115,9 @@ export function fechaConDia(fecha: string): string {
   return `${DIAS[diaDeLaSemana(fecha)]} ${fechaSinAnio(fecha)}`;
 }
 
+/** Con minúscula inicial, para ir a media frase. */
+export const enMinuscula = (texto: string) => `${texto[0].toLocaleLowerCase("es")}${texto.slice(1)}`;
+
 /** "lun". */
 export function diaSemanaCorto(fecha: string): string {
   return DIAS_CORTOS[diaDeLaSemana(fecha)];
