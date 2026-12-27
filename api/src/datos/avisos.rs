@@ -241,9 +241,10 @@ pub async fn guardar_preferencias(
     Ok(())
 }
 
-/// INSERT OR IGNORE; `true` si este proceso lo reclamó. La fila queda hecha (sin vencimiento):
-/// es para la prueba de correo y de push y para lo que no envía nada (el semanal vacío). El
-/// revisor, antes de enviar, usa [`apartar`].
+/// Reclama el aviso y lo deja hecho (sin vencimiento): inserta la fila, o toma una cuyo
+/// apartado venció. `true` si este proceso se lo quedó; una fila hecha, o apartada y vigente, da
+/// `false` y no cambia. Es para la prueba de correo y de push y para lo que no envía nada (el
+/// semanal vacío). El revisor, antes de enviar, usa [`apartar`].
 ///
 /// La fila es única por usuario, tipo y clave: si dos procesos compiten, solo uno la inserta.
 pub async fn reclamar(
@@ -255,8 +256,12 @@ pub async fn reclamar(
 ) -> Resultado<bool> {
     let resultado = sentencia(
         bd,
-        "INSERT OR IGNORE INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) \
-         VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) \
+         VALUES (?1, ?2, ?3, ?4) \
+         ON CONFLICT (usuario_id, tipo, clave) DO UPDATE SET \
+                enviado_en = excluded.enviado_en, en_curso_hasta = NULL \
+         WHERE avisos_enviados.en_curso_hasta IS NOT NULL \
+           AND avisos_enviados.en_curso_hasta < ?4",
         &[
             entero(usuario_id),
             texto(tipo.como_texto()),

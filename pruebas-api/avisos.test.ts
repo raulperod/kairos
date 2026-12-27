@@ -432,6 +432,26 @@ describe("semanal", () => {
     expect(resend.peticiones()).toHaveLength(0);
   }, LENTA);
 
+  it("semanal_vacio_toma_un_apartado_vencido", async () => {
+    // Como lo dejaría un Worker cortado entre apartar y enviar, si después ya no hay qué contar.
+    const equipo = sembrarEquipo(`Equipo Callado ${SUFIJO}`);
+    const [jefe, miembro] = sembrar([
+      { nombre: "Calixto Callado", rol: "jefe", equipoId: equipo },
+      { nombre: "Carla Callada", rol: "miembro", equipoId: equipo },
+    ]);
+    const filas = () =>
+      sql(`SELECT tipo, clave, enviado_en, en_curso_hasta FROM avisos_enviados
+           WHERE usuario_id = ${lit(jefe.id)}`);
+    sql(`${sqlPreferencias(jefe.id, { semanal: true })}; ${sqlPreferencias(miembro.id, {})};
+         INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta)
+         VALUES (${lit(jefe.id)}, 'semanal', '2026-11-16', '2026-11-23T14:00:00Z', '2026-11-23T14:15:00Z')`);
+    expect(await pasada(local("2026-11-23", "07:30"))).toMatchObject({ enviados: 0 });
+    expect(filas()).toEqual([
+      { tipo: "semanal", clave: "2026-11-16", enviado_en: "2026-11-23T14:30:00Z", en_curso_hasta: null },
+    ]);
+    expect(resend.peticiones()).toHaveLength(0);
+  }, LENTA);
+
   it("semanal_de_la_administracion_sin_el_equipo_vacio", async () => {
     // Una semana anterior a las series de la prueba de arriba (desde el 26 de mayo).
     const lleno = `Equipo Lleno ${SUFIJO}`;
@@ -759,6 +779,22 @@ describe("apartados que vencen", () => {
     expect(correosDe(m.correo)).toHaveLength(1);
     expect(sql(`SELECT en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`))
       .toEqual([{ en_curso_hasta: null }]);
+  }, LENTA);
+
+  it("previo_apartado_vencido_sale", async () => {
+    const [m] = sembrar([{ nombre: "Pilar Previa" }]);
+    // A las 07:45, con 30 minutos de anticipación, el previo de las 08:00 sigue a tiempo.
+    const ahora = local("2026-11-17", "07:45");
+    sql(`${sqlPreferencias(m.id, { previo: 30 })};
+         ${sqlSerie({ responsable: m.id, titulo: "Previo retomado", hora: "08:00", desde: "2026-11-17" })}`);
+    const [serie] = sql(`SELECT id FROM series WHERE responsable_id = ${lit(m.id)}`);
+    sql(`INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta)
+         VALUES (${lit(m.id)}, 'previo', ${lit(`${serie.id}:2026-11-17`)}, ${lit(iso(ahora - 16 * MINUTO))},
+                 ${lit(iso(ahora - MINUTO))})`);
+    expect(await pasada(ahora)).toMatchObject({ enviados: 1 });
+    expect(correosDe(m.correo)).toHaveLength(1);
+    expect(sql(`SELECT enviado_en, en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(m.id)}`))
+      .toEqual([{ enviado_en: iso(ahora), en_curso_hasta: null }]);
   }, LENTA);
 
   it("envio_entregado_queda_hecho", async () => {
