@@ -1009,6 +1009,127 @@ fn con_la_del_dia_del_corte_completada_es_422_aunque_otra_choque() {
     );
 }
 
+fn semanal_de(dias: &[Weekday], si: SiNoHabil) -> FilaSerie {
+    let dias = DiasSemana::de(dias);
+    con_regla(&Regla::Semanal { intervalo: 1, dias }, si)
+}
+
+#[test]
+fn con_otra_regla_la_retenida_no_sale_doble() {
+    // El lunes 15 de marzo tocó el viernes 12 y retiene al sábado 13 en la anterior.
+    let adelanta = semanal_de(&[Weekday::Mon, Weekday::Sat], SiNoHabil::Anterior);
+    let saltar = json!({ "desde": "2027-03-13", "si_no_habil": "saltar" });
+    let partes = partir(&adelanta, &de_apoyo(), saltar.clone()).unwrap();
+    assert_eq!(partes.1.fin_anterior, Some(f("2027-03-15")));
+    assert_eq!(
+        juntas(&partes, "2027-03-12", "2027-03-22"),
+        ["2027-03-12", "2027-03-13", "2027-03-20", "2027-03-22"].map(f)
+    );
+    // Ya completado, el 13 es de la anterior y la nueva no lo vuelve a pedir.
+    let cortada = super::edicion::planear_corte(
+        &adelanta,
+        &[],
+        &de_apoyo(),
+        &corte(saltar),
+        Some(f("2027-03-13")),
+    )
+    .unwrap();
+    assert_eq!(cortada.serie.fecha_inicio, f("2027-03-14"));
+    assert_eq!(fechas(&cortada.serie, f("2027-03-13"), f("2027-03-13")), []);
+
+    // El espejo: el viernes 14 de mayo pasa al lunes 17 y el sábado 15 lo retiene.
+    let atrasa = semanal_de(&[Weekday::Fri, Weekday::Sat], SiNoHabil::Siguiente);
+    let lunes = json!({ "desde": "2027-05-17", "regla_tipo": "semanal", "regla_intervalo": 1,
+                        "regla_dias_semana": 1 });
+    let partes = partir(&atrasa, &festivos(&["2027-05-14"]), lunes).unwrap();
+    assert_eq!(partes.1.serie.fecha_inicio, f("2027-05-18"));
+    assert_eq!(
+        juntas(&partes, "2027-05-14", "2027-05-24"),
+        ["2027-05-15", "2027-05-17", "2027-05-24"].map(f)
+    );
+}
+
+#[test]
+fn con_otra_regla_y_sin_retenidas_empieza_en_desde() {
+    // La del 15 de marzo tocó el 12, pero no retiene a ninguna.
+    let cuerpo = json!({ "desde": "2027-03-15", "si_no_habil": "saltar" });
+    let (_, cortada) = partir(&del_15(SiNoHabil::Anterior), &de_apoyo(), cuerpo).unwrap();
+    assert_eq!(cortada.fin_anterior, Some(f("2027-03-15")));
+    assert_eq!(cortada.serie.fecha_inicio, f("2027-03-15"));
+}
+
+/// Con otra regla u otro `si_no_habil`, ningún día sale en las dos series.
+#[test]
+fn con_otra_regla_ningun_dia_sale_en_las_dos() {
+    use Weekday::{Fri, Mon, Sat, Sun, Wed};
+    let semanal = |dias: &[Weekday]| Regla::Semanal {
+        intervalo: 1,
+        dias: DiasSemana::de(dias),
+    };
+    let reglas = [
+        Regla::Diaria { intervalo: 1 },
+        semanal(&[Mon]),
+        semanal(&[Mon, Sat]),
+        semanal(&[Fri, Sat]),
+        semanal(&[Mon, Wed, Fri, Sun]),
+        Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        },
+        Regla::MensualPosicion {
+            intervalo: 1,
+            posicion: Posicion::Segundo,
+            dias: DiasSemana::de(&[Mon, Sat]),
+        },
+    ];
+    let listas = [
+        // Sueltos, en viernes y en lunes, y un puente.
+        festivos(&["2027-05-14", "2027-05-31"]),
+        festivos(&["2027-05-13", "2027-05-14", "2027-05-17", "2027-05-18"]),
+    ];
+    // Las que pueden repetir más días: cada día y las que incluyen el sábado.
+    let otras = [reglas[0].clone(), reglas[2].clone()];
+    let valores = [
+        SiNoHabil::Igual,
+        SiNoHabil::Saltar,
+        SiNoHabil::Siguiente,
+        SiNoHabil::Anterior,
+    ];
+    let mut retuvieron = 0;
+    for lista in &listas {
+        for (regla, si) in reglas.iter().flat_map(|r| valores.map(|si| (r, si))) {
+            let fila = con_regla(regla, si);
+            for (otra, otro_si) in otras.iter().flat_map(|r| valores.map(|si| (r, si))) {
+                if (otra, otro_si) == (regla, si) {
+                    continue;
+                }
+                let campos = otra.a_campos();
+                for desde in f("2027-04-25").iter_days().take(60) {
+                    let cuerpo = json!({
+                        "desde": desde.to_string(), "si_no_habil": otro_si.como_texto(),
+                        "regla_tipo": &campos.tipo, "regla_intervalo": campos.intervalo,
+                        "regla_dias_semana": campos.dias_semana, "regla_dia_mes": campos.dia_mes,
+                        "regla_posicion": campos.posicion,
+                    });
+                    let (anterior, cortada) = partir(&fila, lista, cuerpo).unwrap();
+                    // Nada toca a más de 31 días de su original: la anterior no pasa de ahí.
+                    let (inicio, fin) = (desde, desde + chrono::Days::new(2 * 31));
+                    let conserva = anterior
+                        .map(|s| fechas(&s, inicio, fin))
+                        .unwrap_or_default();
+                    let nuevas = fechas(&cortada.serie, inicio, fin);
+                    assert!(
+                        conserva.iter().all(|dia| !nuevas.contains(dia)),
+                        "{regla:?} {si:?} -> {otra:?} {otro_si:?} {desde}"
+                    );
+                    retuvieron += u32::from(!conserva.is_empty());
+                }
+            }
+        }
+    }
+    assert!(retuvieron > 0);
+}
+
 #[test]
 fn el_fin_pedido_antes_del_inicio_de_la_nueva_es_422_en_fecha_fin() {
     // La del 15 de marzo tocó el 12: la nueva empieza el 15 de abril.

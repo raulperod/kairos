@@ -12,7 +12,7 @@ pub mod serie;
 #[cfg(test)]
 pub(crate) mod util_pruebas;
 
-pub use corte::{LimitesDeCorte, cortar, limites_de_corte};
+pub use corte::{LimitesDeCorte, cortar, inicio_con_otra_regla, limites_de_corte};
 pub use cumplimiento::{Cumplimiento, cumplimiento, porcentaje, racha, racha_hasta};
 pub use generar::{FechaGenerada, fecha_que_toca, generadas, proximas, saltadas, toca_sin_pausas};
 pub use habiles::{Festivo, Festivos, SiNoHabil, TOPE_DIAS, motivo};

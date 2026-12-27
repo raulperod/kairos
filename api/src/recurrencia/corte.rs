@@ -30,7 +30,10 @@ pub struct LimitesDeCorte {
 /// Una fecha cruza si su original y el día en que toca quedan a lados distintos de `desde`. Si
 /// ninguna cruza, la anterior llega a la víspera y la nueva empieza en `desde`. Si alguna cruza,
 /// `fin_anterior` es la mayor original que toca antes de `desde`; las anteriores a esa se quedan
-/// con ella aunque toquen después (una semanal con viernes y sábado, si el viernes pasa al lunes).
+/// con ella aunque toquen en `desde` o después. Pasa en una semanal con sábado o domingo, que no se
+/// mueven: con viernes y sábado, si el viernes pasa al lunes; o con lunes y sábado, si el lunes se
+/// adelanta al viernes. Con otra regla, la nueva empieza después de ellas
+/// ([`inicio_con_otra_regla`]).
 ///
 /// Una que se adelanta y choca no toca, pero una serie que empieza después del día al que iba ya
 /// no la ve chocar y puede generarla: por eso también se busca con qué inicio no pasa. Si ninguno lo
@@ -70,6 +73,25 @@ pub fn limites_de_corte(serie: &Serie, desde: NaiveDate) -> LimitesDeCorte {
         fin_anterior,
         primera_siguiente: inicio_de_la_nueva(serie, desde, fin_anterior),
     }
+}
+
+/// Dónde empieza la serie nueva si cambia la regla o `si_no_habil`: en `desde` o, si la anterior
+/// (que termina en `fin_anterior`) retiene fechas que tocan en `desde` o después, el día siguiente a
+/// la última de ellas, para que ningún día salga en las dos.
+pub fn inicio_con_otra_regla(
+    serie: &Serie,
+    desde: NaiveDate,
+    fin_anterior: Option<NaiveDate>,
+) -> NaiveDate {
+    let Some(fin) = fin_anterior else {
+        return desde;
+    };
+    recorridas(serie, restar(desde, TOPE_DIAS), fin)
+        .iter()
+        .filter_map(|r| r.toca)
+        .filter(|toca| *toca >= desde)
+        .max()
+        .map_or(desde, |ultima| sumar(ultima, 1))
 }
 
 /// Un inicio con el que la serie da las mismas fechas que daba después de `fin_anterior`.

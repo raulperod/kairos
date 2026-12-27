@@ -16,7 +16,8 @@ use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
 use crate::entrada::{MENSAJE_OBLIGATORIO, objeto, solo_campos, validacion};
 use crate::error::{ErrorApi, Resultado};
 use crate::recurrencia::{
-    Festivos, LimitesDeCorte, Pausa, Regla, Serie, SiNoHabil, TOPE_DIAS, cortar, limites_de_corte,
+    Festivos, LimitesDeCorte, Pausa, Regla, Serie, SiNoHabil, TOPE_DIAS, cortar,
+    inicio_con_otra_regla, limites_de_corte,
 };
 use chrono::{Days, NaiveDate};
 use serde_json::{Map, Value, json};
@@ -316,7 +317,8 @@ pub struct SerieCortada {
     /// la serie): desde ahí no puede haber filas de `ocurrencias`.
     pub limite: NaiveDate,
     /// Regla, inicio, fin, arrastre, plazo, día no hábil y las pausas que siguen. Empieza en
-    /// `desde` o, si la regla no cambia, en `LimitesDeCorte::primera_siguiente`.
+    /// `LimitesDeCorte::primera_siguiente` si la regla no cambia; si cambia, en `desde` o en lo que
+    /// diga [`inicio_con_otra_regla`].
     pub serie: Serie,
     pub hora: Option<String>,
     pub duracion_min: Option<i64>,
@@ -408,12 +410,12 @@ pub fn planear_corte(
     let inicio = if misma_regla {
         limites.primera_siguiente
     } else {
-        desde
+        inicio_con_otra_regla(&actual, desde, limites.fin_anterior)
     };
     let fin = pedido.fecha_fin.unwrap_or(actual.fecha_fin);
     // Como en el alta, `unica` no usa `fecha_fin`.
     let fin = if regla == Regla::Unica { None } else { fin };
-    // La nueva empezaría después de su fin: todo lo que quedaba ya tocó antes de `desde`.
+    // La nueva empezaría después de su fin: todo lo que quedaba es de la anterior.
     // Si ese fin viene en el pedido, el error es suyo: lo da `Serie::nueva` en `fecha_fin`.
     if pedido.fecha_fin.is_none() && fin.is_some_and(|fin| (desde..inicio).contains(&fin)) {
         return Err(validacion(MENSAJE_SIN_FECHAS, "desde"));
