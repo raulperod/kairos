@@ -19,7 +19,11 @@ libera cuando desaparece el último dueño. Clonarlo no copia la lista, solo sum
 Por eso al construir la serie se escribe `Arc::clone(festivos)` (`src/actividades/filas.rs`):
 
 ```rust
-.map(|serie| serie.con_habiles(sin_pausas.si_no_habil, Arc::clone(festivos)))
+.map(|serie| {
+    serie
+        .con_habiles(sin_pausas.si_no_habil, Arc::clone(festivos))
+        .con_resueltas(Arc::clone(&self.resueltas))
+})
 ```
 
 `Arc::clone(x)` y `x.clone()` hacen lo mismo aquí; la primera forma deja ver que es barata. Las
@@ -104,4 +108,5 @@ pub enum Destino {
 ```
 
 `Queda` y `Pasa` se distinguen al resolver choques: una fecha que está en su propio día le gana a
-la que llega de otro (`con_destino`, en `generar.rs`).
+la que llega de otro (`con_destino`, en `generar.rs`). Una ya resuelta (`Serie::resueltas`) no
+pasa por `destino`: está en el día en que tocaba, y ahí gana como una propia.

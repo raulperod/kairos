@@ -114,8 +114,8 @@ mensuales y anuales que ya existían siguen haciéndose ese día hasta que algui
 Una fecha movida dice por qué («Pasó del 15 de mayo por ser sábado»), sigue identificándose por su
 fecha original y no cuenta como pospuesta. El vencimiento, el atraso y el plazo (en días
 naturales) se miden desde el día al que pasó. Las pausas y las ausencias también se comparan con
-ese día. Lo ya completado u omitido no se mueve si la lista cambia. El calendario muestra el
-nombre del festivo en su día.
+ese día. Lo ya completado u omitido no se mueve si la lista cambia, ni le quita el lugar a otra
+pendiente que ahora vaya a otro día. El calendario muestra el nombre del festivo en su día.
 
 ### Rutas
 
