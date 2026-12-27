@@ -6,7 +6,7 @@
 //! activa, el código; un intento fallido cuenta para el bloqueo, como al iniciar sesión. Nada del
 //! contenido va a la bitácora ni a los registros: solo los bytes y las filas.
 
-use super::guardia::{Contexto, zona_horaria};
+use super::guardia::{Contexto, exigir_admin, zona_horaria};
 use super::sesion::usar_codigo_totp;
 use super::{DatosRuta, clave_totp, contexto, json_ok, leer_cuerpo, yo};
 use crate::auth::sesion as reglas;
@@ -16,7 +16,6 @@ use crate::datos::usuarios::{self, Usuario};
 use crate::datos::{self, auditoria};
 use crate::entrada::{objeto, solo_campos, texto_opcional, texto_requerido, validacion};
 use crate::error::{ErrorApi, Resultado};
-use crate::permisos::Rol;
 use crate::reloj::{fecha_hora_en_zona, fecha_local};
 use crate::respaldo::{Codigo, armar, codigo_pedido, nombre_de_archivo, ultima_migracion};
 use serde_json::{Value, json};
@@ -26,15 +25,6 @@ use worker::{D1Database, Env, Request, Response, RouteContext};
 const CAMPOS: [&str; 2] = ["contrasena", "codigo_totp"];
 /// Tipo del archivo.
 const TIPO_SQL: &str = "application/sql; charset=utf-8";
-
-/// Solo la administración: a los demás, 403 antes de leer nada.
-fn exigir_admin(contexto: &Contexto) -> Resultado<()> {
-    if matches!(contexto.actor.rol, Rol::Admin) {
-        Ok(())
-    } else {
-        Err(ErrorApi::SinPermiso)
-    }
-}
 
 /// `GET /api/respaldo`: la última descarga, con el día local de Hermosillo y quién la hizo.
 pub async fn ver(_req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {

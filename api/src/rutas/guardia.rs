@@ -259,6 +259,15 @@ fn hoy(env: &Env, ahora_ms: i64) -> Resultado<NaiveDate> {
     reloj::hoy_en_zona(ahora_ms, &zona_horaria(env)?)
 }
 
+/// Solo la administración: a los demás, 403 antes de leer nada.
+pub fn exigir_admin(contexto: &Contexto) -> Resultado<()> {
+    if matches!(contexto.actor.rol, Rol::Admin) {
+        Ok(())
+    } else {
+        Err(ErrorApi::SinPermiso)
+    }
+}
+
 /// `ZONA_HORARIA` (en la que se calcula "hoy"); si falta, `Interno`.
 pub fn zona_horaria(env: &Env) -> Resultado<String> {
     variable(env, "ZONA_HORARIA").ok_or_else(|| ErrorApi::Interno("falta ZONA_HORARIA".to_string()))

@@ -2,14 +2,13 @@
 //! van los avisos, con los últimos 7 días locales. Solo para el rol admin. La alerta es la misma
 //! que lleva Hoy (`avisos_alerta`).
 
-use super::guardia::Contexto;
+use super::guardia::exigir_admin;
 use super::series::a_json;
 use super::{DatosRuta, contexto, json_ok};
 use crate::avisos::calendario::avisos_activos;
 use crate::avisos::estado::{Alerta, FilaEstado, alerta};
 use crate::datos::{self, estado_avisos};
-use crate::error::{ErrorApi, Resultado};
-use crate::permisos::Rol;
+use crate::error::Resultado;
 use chrono::{Days, NaiveDate};
 use serde::Serialize;
 use worker::{D1Database, Env, Request, Response, RouteContext};
@@ -49,15 +48,6 @@ pub async fn leer(bd: &D1Database, env: &Env, ahora_ms: i64, hoy: NaiveDate) -> 
         alerta,
         dias,
     })
-}
-
-/// Solo la administración: a los demás, 403 antes de leer nada.
-fn exigir_admin(contexto: &Contexto) -> Resultado<()> {
-    if matches!(contexto.actor.rol, Rol::Admin) {
-        Ok(())
-    } else {
-        Err(ErrorApi::SinPermiso)
-    }
 }
 
 /// `GET /api/administracion/avisos/estado`.
