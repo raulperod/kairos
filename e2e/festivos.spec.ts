@@ -31,12 +31,13 @@ test.afterEach(async () => {
   const { pagina, festivo, series } = porLimpiar;
   porLimpiar = undefined;
   const opciones = { headers: { Origin: BASE } };
+  // `soft`: un fallo no detiene lo demás por limpiar, y la prueba falla al final.
   // 404: la prueba falló antes de agregarlo.
   const quitado = await pagina.request.delete(`/api/administracion/festivos/${festivo}`, opciones);
-  expect([200, 404], "quitar el festivo del recorrido").toContain(quitado.status());
+  expect.soft([200, 404], "quitar el festivo del recorrido").toContain(quitado.status());
   for (const id of series) {
     const borrada = await pagina.request.delete(`/api/series/${id}?definitivo=1`, opciones);
-    expect(borrada.status(), "borrar la actividad del recorrido").toBe(200);
+    expect.soft(borrada.status(), `borrar la actividad ${id} del recorrido`).toBe(200);
   }
 });
 
