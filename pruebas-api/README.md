@@ -17,21 +17,22 @@ npm run probar:rust   # pruebas nativas del crate api/
 - Las migraciones están en `migrations/`. `npm run migrar:local` las aplica a la base local de `wrangler dev`.
 - Antes de arrancar, el `globalSetup` comprueba que el puerto 8799 esté libre (si no, falla con un aviso),
   borra `.wrangler/pruebas` y aplica las migraciones ahí: cada corrida parte de una base limpia.
-- `bd.ts` exporta `sql(consulta)`: ejecuta SQL con `wrangler d1 execute --local --persist-to .wrangler/pruebas`
-  y devuelve las filas (lanza si la consulta falla). Sirve para sembrar datos y comprobar resultados.
-  Funciona con el servidor encendido: el Worker ve los cambios.
+- `bd.ts` exporta `sql(consulta)`: abre con `node:sqlite` el archivo de la base local, ejecuta el
+  SQL en una transacción y devuelve las filas (lanza si la consulta falla). Sirve para sembrar datos
+  y comprobar resultados. Funciona con el servidor encendido: el Worker ve los cambios.
 
 - `bd.ts` exporta también `lit(valor)`: el literal SQL de un valor (texto con `'` duplicadas,
   `NULL` para null/undefined, números tal cual, booleanos 1/0). Úsalo SIEMPRE que un valor
-  entre en una consulta de siembra. Cada `sql()` lanza un proceso (~1–2 s): junta las
-  sentencias de un mismo caso en una sola llamada, separadas por `;`.
+  entre en una consulta de siembra.
 - `sqlVarias(consulta) → Fila[][]`: como `sql`, pero devuelve las filas de cada sentencia por
-  separado (para juntar varias comprobaciones en un solo proceso).
-- `sqlArchivo(ruta)`: aplica un archivo `.sql` (`wrangler d1 execute --file`).
+  separado.
+- `sqlArchivo(ruta)`: aplica un archivo `.sql` con `wrangler d1 execute --file`, el comando real.
 - `RAIZ`: ruta absoluta de la raíz del repositorio.
-- Los archivos de pruebas se corren de uno en uno (`fileParallelism: false`): comparten la
-  base y en paralelo `wrangler d1 execute` choca con `SQLITE_BUSY`. No uses ids fijos al
-  sembrar (otro archivo pudo usarlos): `INSERT ... RETURNING id`.
+- Los archivos de pruebas se corren de uno en uno (`fileParallelism: false`): comparten la base.
+  Por eso no uses ids fijos al sembrar (`INSERT ... RETURNING id`), filtra la auditoría también por
+  `entidad` (el mismo `entidad_id` existe en varias) y no dejes activo lo que otro archivo cuente.
+- Cada `fetch` abre su propia conexión (`sin-reutilizar.ts`) y los dos `wrangler dev` usan un
+  registro local propio, dentro de `.wrangler/pruebas`.
 
 ## Variables con que arranca `wrangler dev`
 

@@ -17,6 +17,13 @@ const RAIZ = resolve(AQUI, "..");
 /** La primera compilación a wasm puede tardar varios minutos. */
 const ESPERA_MAXIMA_MS = 10 * 60 * 1000;
 const INTERVALO_MS = 1000;
+/**
+ * Registro local de wrangler propio de las pruebas, dentro de la carpeta de datos (se borra en cada
+ * corrida). En el de la máquina quedan las entradas de la corrida anterior (`taskkill /F` no las
+ * quita) y las de otros `wrangler dev` con el mismo nombre: un Service Binding puede tomar una de
+ * esas y cada llamada entre `kairos` y `kairos-mcp` falla con «Network connection lost».
+ */
+const REGISTRO = join(RAIZ, DIRECTORIO_DATOS, "registro");
 /** Base64 de los bytes 0..31: clave AES de prueba del secreto TOTP. */
 export const CLAVE_TOTP_PRUEBA = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
@@ -146,7 +153,7 @@ function arrancarWrangler(vapid: ParVapid): ChildProcess {
   ];
   return spawn(process.execPath, args, {
     cwd: RAIZ,
-    env: entornoWrangler(),
+    env: { ...entornoWrangler(), WRANGLER_REGISTRY_PATH: REGISTRO },
     stdio: ["ignore", "inherit", "inherit"],
     // En POSIX queda como líder de su grupo para poder matar a sus hijos (workerd).
     detached: process.platform !== "win32",
@@ -177,7 +184,7 @@ function arrancarMcp(): ChildProcess {
   ];
   return spawn(process.execPath, args, {
     cwd: RAIZ,
-    env: process.env,
+    env: { ...process.env, WRANGLER_REGISTRY_PATH: REGISTRO },
     stdio: ["ignore", "inherit", "inherit"],
     detached: process.platform !== "win32",
   });

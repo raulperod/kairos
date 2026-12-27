@@ -314,13 +314,13 @@ describe("a cargo de varias personas o del equipo", () => {
     const [fila] = sql(`SELECT fecha_fin, (SELECT count(*) FROM series WHERE serie_origen_id = ${lit(s.id)}) AS nuevas
                         FROM series WHERE id = ${lit(s.id)}`);
     expect(fila).toEqual({ fecha_fin: null, nuevas: 0 });
-    expect(sql(`SELECT id FROM auditoria WHERE accion = 'serie.cortar' AND entidad_id = ${lit(s.id)}`)).toEqual([]);
+    expect(sql(`SELECT id FROM auditoria WHERE accion = 'serie.cortar' AND entidad = 'serie' AND entidad_id = ${lit(s.id)}`)).toEqual([]);
     // Con otra lista sí corta, y la bitácora guarda las dos listas.
     const nueva = await como(c.jefe1, "POST", `/api/series/${s.id}/cortar`, {
       desde: "2026-11-12", a_cargo: { personas: [zule.id] },
     });
     expect(nueva.status, await nueva.clone().text()).toBe(201);
-    const [entrada] = sql(`SELECT detalle FROM auditoria WHERE accion = 'serie.cortar' AND entidad_id = ${lit(s.id)}`);
+    const [entrada] = sql(`SELECT detalle FROM auditoria WHERE accion = 'serie.cortar' AND entidad = 'serie' AND entidad_id = ${lit(s.id)}`);
     expect(JSON.parse(String(entrada.detalle))).toMatchObject({
       responsables_anteriores: [c.miembro1.id, zule.id].sort((a, b) => a - b), responsables: [zule.id],
     });

@@ -1,6 +1,8 @@
 // Acceso a la base D1 local de las pruebas (la misma que usa `wrangler dev`).
 import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 
 export const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,32 +37,60 @@ export function sql(consulta: string): Fila[] {
 
 /**
  * Como `sql`, pero con varias sentencias separadas por `;` devuelve las filas de cada una
- * por separado (en orden). Sirve para juntar varias comprobaciones en un solo proceso.
+ * por separado (en orden). Todas van en una transacción, como en `wrangler d1 execute`.
+ *
+ * Abre el archivo SQLite de la base local en vez de llamar a `wrangler d1 execute`, que arranca
+ * otro `workerd` sobre los mismos datos en cada llamada: tarda segundos y a veces responde
+ * `internal error`.
  */
 export function sqlVarias(consulta: string): Fila[][] {
-  return ejecutar(["--command", consulta], consulta);
+  const bd = new DatabaseSync(archivoBd());
+  try {
+    bd.exec("PRAGMA busy_timeout = 10000");
+    bd.exec("BEGIN IMMEDIATE");
+    const resultados: Fila[][] = [];
+    let resto = sinComentariosIniciales(consulta);
+    while (resto !== "") {
+      // `prepare` solo compila la primera sentencia; `sourceSQL` dice hasta dónde llegó.
+      const sentencia = bd.prepare(resto);
+      resultados.push(sentencia.all().map((fila) => ({ ...fila })));
+      resto = sinComentariosIniciales(resto.slice(sentencia.sourceSQL.length));
+    }
+    bd.exec("COMMIT");
+    return resultados;
+  } catch (error) {
+    throw new Error(`Falló la consulta SQL: ${consulta}\n${String(error)}`, { cause: error });
+  } finally {
+    bd.close(); // Sin `COMMIT`, cerrar deshace la transacción.
+  }
 }
 
-/** Aplica un archivo `.sql` a la base local (como `wrangler d1 execute --file`); lanza si falla. */
-export function sqlArchivo(ruta: string): Fila[] {
-  return ejecutar(["--file", ruta], `--file ${ruta}`).flat();
+/** Quita los espacios, comentarios y `;` que no son parte de ninguna sentencia. */
+function sinComentariosIniciales(texto: string): string {
+  return texto.replace(/^(\s|;|--[^\n]*|\/\*[\s\S]*?\*\/)+/, "");
 }
 
-function ejecutar(origen: string[], consulta: string): Fila[][] {
+/** El archivo que `wrangler` creó para la base local (su nombre es un hash). */
+function archivoBd(): string {
+  const carpeta = join(RAIZ, DIRECTORIO_DATOS, "v3", "d1", "miniflare-D1DatabaseObject");
+  const archivos = readdirSync(carpeta).filter((n) => n.endsWith(".sqlite") && n !== "metadata.sqlite");
+  if (archivos.length !== 1) {
+    throw new Error(`Se esperaba una sola base en ${carpeta} y hay ${archivos.length}`);
+  }
+  return join(carpeta, archivos[0]);
+}
+
+/** Aplica un archivo `.sql` a la base local con `wrangler d1 execute --file`; lanza si falla. */
+export function sqlArchivo(ruta: string): void {
   const ejecucion = spawnSync(
     process.execPath,
     [CLI, "d1", "execute", NOMBRE_BD, "--local", "--persist-to", DIRECTORIO_DATOS,
-     ...origen, "--json"],
+     "--file", ruta, "--json"],
     { cwd: RAIZ, encoding: "utf8", env: { ...process.env, CI: "true" } },
   );
   if (ejecucion.status !== 0) {
-    throw new Error(`Falló la consulta SQL: ${consulta}\n${ejecucion.stdout}\n${ejecucion.stderr}`);
+    throw new Error(`Falló --file ${ruta}\n${ejecucion.stdout}\n${ejecucion.stderr}`);
   }
-  const resultado = JSON.parse(ejecucion.stdout) as Array<{ results?: Fila[]; success?: boolean }>;
-  if (resultado.some((r) => r.success === false)) {
-    throw new Error(`La consulta SQL no tuvo éxito: ${consulta}\n${ejecucion.stdout}`);
-  }
-  return resultado.map((r) => r.results ?? []);
 }
 
 /** SQL que apaga todos los avisos (correo y notificación) de todas las cuentas. */

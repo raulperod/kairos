@@ -259,7 +259,7 @@ describe("asignaciones", () => {
     expect(await pasada(T + 10 * 60_000)).toMatchObject({ enviados: 0 });
     expect(resend.peticiones()).toHaveLength(1);
     const [correo] = correosDe(m.correo);
-    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(asignada.id)}`);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad = 'serie' AND entidad_id = ${lit(asignada.id)}`);
     expect(correo.cabeceras["idempotency-key"]).toBe(`kairos-${m.id}-asignacion-${entrada.id}`);
     expect(correo.cuerpo.subject).toBe("Kairos · Julia Asignadora te asignó «Revisar inventario»");
     expect(correo.cuerpo.text).toContain("Te la asignó: Julia Asignadora");
@@ -312,7 +312,7 @@ describe("asignaciones", () => {
     expect(resend.peticiones()).toHaveLength(2);
     expect(correosDe(jefa.correo)).toHaveLength(0);
     expect(correosDe(ajeno.correo)).toHaveLength(0);
-    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(serie.id)}`);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad = 'serie' AND entidad_id = ${lit(serie.id)}`);
     for (const miembro of [uno, dos]) {
       const correos = correosDe(miembro.correo);
       expect(correos, String(miembro.id)).toHaveLength(1);
@@ -568,7 +568,7 @@ describe("ausencias", () => {
     expect(correosDe(ajeno.correo)).toHaveLength(0);
     expect(correosDe(miembro.correo)).toHaveLength(0);
     const [correo] = correosDe(jefa.correo);
-    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'ausencia.solicitar' AND entidad_id = ${lit(creada.id)}`);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'ausencia.solicitar' AND entidad = 'ausencia' AND entidad_id = ${lit(creada.id)}`);
     expect(correo.cabeceras["idempotency-key"]).toBe(`kairos-${jefa.id}-asignacion-ausencia-${entrada.id}`);
     expect(correo.cuerpo.subject).toBe("Kairos · Laura Solicitante pidió ausencia del 23 al 27 de noviembre");
     expect(correo.cuerpo.text).toContain("/administracion#ausencias");
@@ -724,7 +724,7 @@ describe("apartados que vencen", () => {
       titulo: "Revisar bitácora", regla_tipo: "diaria", regla_intervalo: 1,
       fecha_inicio: "2026-11-18", hora: "09:00", responsable_id: miembro.id,
     }, T), 201);
-    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(serie.id)}`);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad = 'serie' AND entidad_id = ${lit(serie.id)}`);
     sql(`INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en, en_curso_hasta)
          VALUES (${lit(miembro.id)}, 'asignacion', ${lit(String(entrada.id))}, ${lit(iso(T))},
                  ${lit(iso(ahora + vence))})`);
@@ -932,6 +932,10 @@ describe("lecturas que fallan", () => {
                   WHERE usuario_id IN (${lit(jefeRoto.id)}, ${lit(adminUno.id)}, ${lit(adminDos.id)})`)).toEqual([]);
     } finally {
       sql(`UPDATE series SET titulo = 'Semana ilegible' WHERE responsable_id = ${lit(jefeRoto.id)}`);
+      // Las series diarias siguen después de esta semana: sin personas activas, estos equipos
+      // no entran en el semanal de la administración de notificaciones.test.ts.
+      sql(`UPDATE usuarios SET activo = 0 WHERE id IN (${[jefeRoto, adminUno, adminDos, jefeSano]
+        .map((u) => lit(u.id)).join(", ")})`);
     }
   }, LENTA);
 });

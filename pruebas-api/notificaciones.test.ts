@@ -271,7 +271,7 @@ describe("asignación", () => {
       });
     }
     // La clave es la del correo: el id de la auditoría.
-    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad_id = ${lit(serie.id)}`);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND entidad = 'serie' AND entidad_id = ${lit(serie.id)}`);
     expect(reclamados(miembro.id)).toEqual([{ tipo: "asignacion_push", clave: String(entrada.id) }]);
     const marcadas = sql(`SELECT ultimo_envio_en FROM suscripciones_push WHERE usuario_id = ${lit(miembro.id)}`);
     expect(marcadas).toEqual([{ ultimo_envio_en: "2026-12-01T17:05:00Z" }, { ultimo_envio_en: "2026-12-01T17:05:00Z" }]);
