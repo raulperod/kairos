@@ -3,21 +3,22 @@ import { useBlocker } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import { type CategoriaItem, fechaDeHoy, type Prioridad } from "../api/actividades";
 import { aErrorApi } from "../api/cliente";
-import { fechaValida } from "../fechas";
+import { type Festivo, festivosEntre } from "../api/festivos";
+import { fechaCompleta, fechaValida } from "../fechas";
 import { asignando as estaAsignando, type NombreCampo, ORDEN, PLAZO_TOPE, plazoDe, textoPlazoMaximo, validarLocal, type Valores } from "../pantallas/nuevaSerie";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { Alerta } from "./Alerta";
 import { BloqueACargo } from "./BloqueACargo";
 import { Boton } from "./Boton";
 import { Campo, CampoArea, CampoSeleccion } from "./Campo";
-import { ConstructorRegla } from "./ConstructorRegla";
+import { ConstructorRegla, rebasaElFinGuardado } from "./ConstructorRegla";
 import { DialogoDescartar } from "./DialogoDescartar";
 import { EditorSubtareas, subtareaNueva } from "./EditorSubtareas";
 import { Cargando } from "./EstadoVista";
 import { Icono } from "./Icono";
 import { claseCategoria } from "./Jinete";
 import { Nota } from "./Nota";
-import { arrastrePorDefecto, reglaInicial } from "./regla";
+import { arrastrePorDefecto, reglaInicial, siNoHabilPorDefecto } from "./regla";
 import { AYUDA_SENSIBLE } from "./textos";
 import { useCategoriasEquipo } from "./useCategoriasEquipo";
 import { useErroresDeCampo } from "./useErroresDeCampo";
@@ -47,6 +48,7 @@ const GRUPO_DE_CAMPO: Record<NombreCampo, GrupoFormulario> = {
   regla_dia_mes: "cuando",
   regla_mes: "cuando",
   regla_intervalo: "cuando",
+  si_no_habil: "cuando",
   fecha_inicio: "cuando",
   fecha_fin: "cuando",
   plazo_dias: "cuando",
@@ -76,6 +78,8 @@ interface Props {
   cabecera?: ReactNode;
   /** La fecha de inicio la fija la pantalla: no se muestra su campo y es la de la vista previa. */
   inicioFijo?: string;
+  /** Al cortar, el fin que ya tiene la serie (el inicio fijo puede rebasarlo). */
+  finGuardado?: string | null;
   /** Aviso bajo el editor de subtareas. */
   avisoSubtareas?: string;
   /** Avisa de lo que hay escrito cada vez que cambia (p. ej. para saber si hay cambios sin guardar). */
@@ -126,6 +130,8 @@ function leerBorrador(clave: string | undefined, base: Valores): { valores: Valo
     const texto = sessionStorage.getItem(clave);
     if (!texto) return null;
     const v = { ...base, ...(JSON.parse(texto) as Partial<Valores>) };
+    // Un borrador de antes de este campo no lo trae.
+    v.regla = { ...v.regla, siNoHabil: v.regla.siNoHabil ?? siNoHabilPorDefecto(v.regla.tipo) };
     const puesto = alDia(v, fechaDeHoy());
     return { valores: { ...puesto, subtareas: puesto.subtareas.map((s) => subtareaNueva(s.texto)) }, fechaMovida: puesto !== v };
   } catch {
@@ -154,7 +160,7 @@ function cuentaDe(texto: string, maximo: number): string | undefined {
  * Formulario de una actividad: datos, responsable, categoría, prioridad, horario, repetición y
  * subtareas. No sabe a dónde se envía: la pantalla que lo usa recibe los valores en `alEnviar`.
  */
-export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBoton, alEnviar, alCancelar, cabecera, inicioFijo, avisoSubtareas, alCambiarValores, categoriaGuardada = null, notaACargo, aCargoGuardado, notaAcciones, valoresRecuperados, borrador }: Props) {
+export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBoton, alEnviar, alCancelar, cabecera, inicioFijo, finGuardado, avisoSubtareas, alCambiarValores, categoriaGuardada = null, notaACargo, aCargoGuardado, notaAcciones, valoresRecuperados, borrador }: Props) {
   const { yo } = useSesion();
   const { personas, cargaPersonas, reintentarPersonas } = useAlcance();
   const [recuperado] = useState(() => leerBorrador(borrador, valoresIniciales));
@@ -245,6 +251,9 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   // Con el inicio fijado por la pantalla, es el que valen la validación, la vista previa y el envío.
   const fechas = inicioFijo === undefined ? v.fechas : { ...v.fechas, inicio: inicioFijo };
 
+  // De una sola vez no se mueve: si su día es festivo, solo se avisa.
+  const festivo = useFestivoDe(grupos.includes("cuando") && v.regla.tipo === "unica" && fechaCompleta(fechas.inicio) ? fechas.inicio : null);
+
   const poner = (parcial: Partial<Valores>, campo?: NombreCampo) => {
     setV((actual) => ({ ...actual, ...parcial }));
     setTocado(true);
@@ -254,7 +263,9 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
     if (enVuelo.current) return;
-    const todos = validarLocal({ ...v, fechas, duracionIlegible: duracionRef.current?.validity.badInput ?? false, plazoIlegible: plazoRef.current?.validity.badInput ?? false, plazoMaximo });
+    // Cortar en el día al que se movió la última no deja el fin "antes del inicio".
+    const revisadas = rebasaElFinGuardado(fechas, finGuardado) ? { ...fechas, inicio: fechas.fin } : fechas;
+    const todos = validarLocal({ ...v, fechas: revisadas, duracionIlegible: duracionRef.current?.validity.badInput ?? false, plazoIlegible: plazoRef.current?.validity.badInput ?? false, plazoMaximo });
     // Lo que no se ve no se puede corregir: solo cuentan los bloques que se muestran.
     const locales = Object.fromEntries(Object.entries(todos).filter(([campo]) => grupos.includes(GRUPO_DE_CAMPO[campo as NombreCampo]))) as typeof todos;
     mostrarErrores(locales);
@@ -393,44 +404,50 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
               fechas={fechas}
               alCambiarFechas={(nuevas) => poner({ fechas: { ...nuevas, inicio: inicioFijo === undefined ? nuevas.inicio : v.fechas.inicio } })}
               conInicio={inicioFijo === undefined}
+              finGuardado={finGuardado}
               deCampo={(campo) => deCampo(campo as NombreCampo)}
               alTocar={(campo) => alCambiar(campo as NombreCampo)}
               refs={(nombre) => refs(nombre as NombreCampo)}
               plazo={plazoDe({ ...v, fechas })}
               alPlazoMaximo={setPlazoMaximo}
               trasFechas={
-                <div className="regla__fila">
-                  {v.regla.tipo === "unica" ? (
-                    <Campo
-                      id="nueva-fecha-limite"
-                      ref={refs("plazo_dias")}
-                      etiqueta="Fecha límite (opcional)"
-                      type="date"
-                      min={fechas.inicio || undefined}
-                      value={v.fechaLimite}
-                      onChange={(e) => poner({ fechaLimite: e.target.value }, "plazo_dias")}
-                      {...deCampo("plazo_dias")}
-                    />
-                  ) : (
-                    <Campo
-                      id="nueva-plazo"
-                      ref={refPlazoDoble}
-                      etiqueta="Días para terminarla (opcional)"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      max={plazoMaximo ?? PLAZO_TOPE}
-                      step={1}
-                      placeholder="1"
-                      className="campo__control--corto"
-                      sufijo={v.plazoDias.trim() === "1" ? "día" : "días"}
-                      ayuda={`Mientras dura el plazo aparece como pendiente, no atrasada.${plazoMaximo === null ? "" : ` ${textoPlazoMaximo(plazoMaximo)}`}`}
-                      value={v.plazoDias}
-                      onChange={(e) => poner({ plazoDias: e.target.value }, "plazo_dias")}
-                      {...describir("plazo_dias", "nueva-plazo-sufijo")}
-                    />
-                  )}
-                </div>
+                <>
+                  <div className="regla__aviso" aria-live="polite">
+                    {festivo && <Nota>{`Ese día es festivo: ${festivo}`}</Nota>}
+                  </div>
+                  <div className="regla__fila">
+                    {v.regla.tipo === "unica" ? (
+                      <Campo
+                        id="nueva-fecha-limite"
+                        ref={refs("plazo_dias")}
+                        etiqueta="Fecha límite (opcional)"
+                        type="date"
+                        min={fechas.inicio || undefined}
+                        value={v.fechaLimite}
+                        onChange={(e) => poner({ fechaLimite: e.target.value }, "plazo_dias")}
+                        {...deCampo("plazo_dias")}
+                      />
+                    ) : (
+                      <Campo
+                        id="nueva-plazo"
+                        ref={refPlazoDoble}
+                        etiqueta="Días para terminarla (opcional)"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={plazoMaximo ?? PLAZO_TOPE}
+                        step={1}
+                        placeholder="1"
+                        className="campo__control--corto"
+                        sufijo={v.plazoDias.trim() === "1" ? "día" : "días"}
+                        ayuda={`Mientras dura el plazo aparece como pendiente, no atrasada.${plazoMaximo === null ? "" : ` ${textoPlazoMaximo(plazoMaximo)}`}`}
+                        value={v.plazoDias}
+                        onChange={(e) => poner({ plazoDias: e.target.value }, "plazo_dias")}
+                        {...describir("plazo_dias", "nueva-plazo-sufijo")}
+                      />
+                    )}
+                  </div>
+                </>
               }
             />
             <div className="opcion">
@@ -573,6 +590,24 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
       )}
     </div>
   );
+}
+
+/** El nombre del festivo de `fecha`, o `null` si no lo es o no se pudo saber. */
+function useFestivoDe(fecha: string | null): string | null {
+  const [hallado, setHallado] = useState<Festivo | null>(null);
+  useEffect(() => {
+    if (!fecha) return;
+    let vigente = true;
+    festivosEntre(fecha, fecha).then(
+      (lista) => vigente && setHallado(lista.find((f) => f.fecha === fecha) ?? null),
+      // Es solo un aviso: sin la lista no se dice nada.
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [fecha]);
+  return hallado && hallado.fecha === fecha ? hallado.nombre : null;
 }
 
 /** La ayuda bajo "Categoría" según cómo vaya la carga de las del equipo. */

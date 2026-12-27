@@ -2,12 +2,12 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DetalleSerie, SerieEditada } from "../api/actividades";
-import { aCargoDe, aCargoDeVarias, CONFLICTO, detalleSerie, FECHA, serieDetalle, vistaHoy } from "../pruebas/actividades";
+import { aCargoDe, aCargoDeVarias, CONFLICTO, detalleSerie, FECHA, previa, serieDetalle, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Manejador, type Simulada, simularApi, validacion, YO } from "../pruebas/api";
 import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
 import { PERSONAS_ADMIN, PERSONAS_JEFE, YO_ADMIN, YO_JEFE } from "../pruebas/cuentas";
 
-const PREVIA: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-20"] } };
+const PREVIA = previa(["2026-11-20"]);
 const COMPRAS = { id: 21, equipo_id: 1, nombre: "Compras", color: "verde" };
 const CONFLICTO_TEXTO = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. Se cargó lo más reciente y lo que escribiste sigue aquí: revisa y vuelve a guardar.";
 const CONFLICTO_SIN_RECARGA = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. No se pudo cargar lo más reciente; lo que escribiste sigue aquí.";
@@ -463,5 +463,64 @@ describe("EditarActividad", () => {
     expect(await screen.findByText("No puedes editar esta actividad.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Guardar cambios" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Continuar" })).not.toBeInTheDocument();
+  });
+
+  describe("días hábiles y festivos", () => {
+    const creada = (parcial: Partial<SerieEditada>): Simulada => ({ estado: 201, cuerpo: { ...DETALLE.serie, id: 8, subtareas: [], ...parcial } });
+    /** Cada día 15, termina el 15 de noviembre (domingo): la última toca el lunes 16. */
+    const MENSUAL = detalleSerie({ serie: serieDetalle({ titulo: "Conciliar pagos", regla_tipo: "mensual_dia", regla_dia_mes: 15, fecha_inicio: "2026-09-15", fecha_fin: "2026-11-15" }) });
+
+    it("cambiar solo «Si cae en festivo» manda el corte con la regla completa", async () => {
+      const { usuario, llamadas } = abrir("/actividad/1/editar?desde=2026-11-20", { "POST /api/series/1/cortar": creada({}) });
+      await elegir(usuario, "Desde una fecha en adelante");
+      await usuario.selectOptions(await screen.findByLabelText("Si cae en festivo"), "Se hace ese día");
+      await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+      await vi.waitFor(() => expect(corte(llamadas)).toHaveLength(1));
+      expect(corte(llamadas)[0]).toStrictEqual({ desde: "2026-11-20", regla_tipo: "diaria", regla_intervalo: 1, si_no_habil: "igual" });
+    });
+
+    it("«Desde» admite el día al que se movió la última fecha, y la vista previa y el guardado no lo toman como fin anterior al inicio", async () => {
+      const { usuario, llamadas } = abrir("/actividad/1/editar?desde=2026-11-16", { "POST /api/series/1/cortar": creada({ fecha_inicio: "2026-11-15" }) }, MENSUAL);
+      await usuario.click(await screen.findByRole("radio", { name: "Desde una fecha en adelante" }));
+      expect(screen.getByLabelText("Desde")).toHaveAttribute("max", "2026-12-16");
+      await usuario.click(screen.getByRole("button", { name: "Continuar" }));
+      const previas = () => llamadas.filter((l) => l.ruta === "/api/series/vista-previa").map((l) => l.cuerpo);
+      await vi.waitFor(() => expect(previas()).toHaveLength(1));
+      expect(previas()[0]).toStrictEqual({ regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dia_mes: 15, fecha_inicio: "2026-11-15", fecha_fin: "2026-11-15" });
+      fireEvent.change(screen.getByLabelText("Hora (opcional)"), { target: { value: "10:30" } });
+      await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+      await vi.waitFor(() => expect(corte(llamadas)).toHaveLength(1));
+      expect(corte(llamadas)[0]).toStrictEqual({ desde: "2026-11-16", hora: "10:30" });
+    });
+
+    it("sin fechas que se muevan, «Desde» no pasa del fin", async () => {
+      const { usuario } = abrir("/actividad/1/editar", {}, detalleSerie({ serie: serieDetalle({ fecha_fin: "2026-11-30" }) }));
+      await usuario.click(await screen.findByRole("radio", { name: "Desde una fecha en adelante" }));
+      expect(screen.getByLabelText("Desde")).toHaveAttribute("max", "2026-11-30");
+    });
+
+    it.each([
+      // La fecha del detalle (original 15, toca 16) se queda en la serie nueva: empieza el 15.
+      ["2026-11-15", "/api/series/8?fecha=2026-11-15"],
+      // La nueva empieza después de esa fecha: se quedó en la anterior.
+      ["2026-12-15", "/api/series/8"],
+    ])("tras cortar desde el 16 con la nueva iniciando el %s, pide %s", async (inicioNueva, ruta) => {
+      const FECHADA = "/api/series/1?fecha=2026-11-15";
+      const { usuario, llamadas } = abrir(
+        "/actividad/1?fecha=2026-11-15",
+        {
+          [`GET ${FECHADA}`]: { estado: 200, cuerpo: MENSUAL },
+          "POST /api/series/1/cortar": creada({ fecha_inicio: inicioNueva }),
+        },
+        MENSUAL,
+      );
+      await usuario.click(await screen.findByRole("link", { name: "Editar" }));
+      await usuario.click(await screen.findByRole("radio", { name: "Desde una fecha en adelante" }));
+      fireEvent.change(screen.getByLabelText("Desde"), { target: { value: "2026-11-16" } });
+      await usuario.click(screen.getByRole("button", { name: "Continuar" }));
+      fireEvent.change(await screen.findByLabelText("Hora (opcional)"), { target: { value: "10:30" } });
+      await usuario.click(screen.getByRole("button", { name: "Guardar cambios" }));
+      await vi.waitFor(() => expect(llamadas.filter((l) => l.ruta.startsWith("/api/series/8")).map((l) => l.ruta)).toEqual([ruta]));
+    });
   });
 });

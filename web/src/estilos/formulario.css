@@ -317,6 +317,11 @@ select.campo__control optgroup {
   border-color: var(--peligro);
 }
 
+/* Vacía, la región del aviso de festivo no debe ocupar un hueco entre los campos. */
+.regla__aviso:empty {
+  position: absolute;
+}
+
 /* ---------- Vista previa: las próximas fechas, tecleadas como registro ---------- */
 
 .previa {
@@ -351,6 +356,17 @@ select.campo__control optgroup {
 
 .previa__lista li {
   white-space: nowrap;
+}
+
+/* Una movida o saltada lleva su explicación (el nombre de un festivo puede ser largo): sí se parte. */
+.previa__lista li.previa__aparte {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.previa__lista li.previa__aparte--saltada {
+  color: var(--tinta-2);
 }
 
 /* ---------- Opción con casilla (arrastre) ---------- */

@@ -30,6 +30,7 @@ export const ORDEN: NombreCampo[] = [
   "regla_dia_mes",
   "regla_mes",
   "regla_intervalo",
+  "si_no_habil",
   "fecha_inicio",
   "fecha_fin",
   "plazo_dias",

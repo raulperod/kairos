@@ -1,10 +1,11 @@
+import type { SiNoHabil } from "../api/actividades";
 import { NOMBRES_MESES } from "../fechas";
 import { Campo, CampoSeleccion } from "./Campo";
 import { Icono } from "./Icono";
-import { DIAS_SEMANA, type EstadoRegla, POSICIONES } from "./regla";
+import { DIAS_SEMANA, type EstadoRegla, POSICIONES, SI_NO_HABIL } from "./regla";
 
 /** Campos de la regla que pueden traer un error de la API. */
-export type CampoRegla = "regla_tipo" | "regla_intervalo" | "regla_dias_semana" | "regla_dia_mes" | "regla_posicion" | "regla_mes" | "fecha_inicio" | "fecha_fin";
+export type CampoRegla = "regla_tipo" | "regla_intervalo" | "regla_dias_semana" | "regla_dia_mes" | "regla_posicion" | "regla_mes" | "si_no_habil" | "fecha_inicio" | "fecha_fin";
 
 export interface PropsCampos {
   regla: EstadoRegla;
@@ -28,7 +29,34 @@ const LARGO_DEL_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const DIAS_DEL_MES = Array.from({ length: 31 }, (_, i) => String(i + 1));
 
 /** Los controles que dependen del tipo de regla (el tipo y las fechas van aparte). */
-export function CamposRegla({ regla, cambiar, deCampo, refs }: PropsCampos) {
+export function CamposRegla(props: PropsCampos) {
+  const { regla, cambiar, deCampo, refs } = props;
+  // De una sola vez no se mueve, y "Cada día hábil" ya lo dice en su nombre.
+  if (regla.tipo === "unica" || regla.tipo === "habil") return null;
+  // Lo mensual por día fijo y lo anual también se mueven en sábado y domingo.
+  const conFinDeSemana = regla.tipo === "mensual_dia" || regla.tipo === "anual";
+  return (
+    <>
+      <ControlesDelTipo {...props} />
+      <CampoSeleccion
+        id="regla-si-no-habil"
+        ref={refs("si_no_habil")}
+        etiqueta={conFinDeSemana ? "Si cae en fin de semana o festivo" : "Si cae en festivo"}
+        value={regla.siNoHabil}
+        onChange={(e) => cambiar({ siNoHabil: e.target.value as SiNoHabil }, "si_no_habil")}
+        {...deCampo("si_no_habil")}
+      >
+        {SI_NO_HABIL.map((o) => (
+          <option key={o.valor} value={o.valor}>
+            {o.texto}
+          </option>
+        ))}
+      </CampoSeleccion>
+    </>
+  );
+}
+
+function ControlesDelTipo({ regla, cambiar, deCampo, refs }: PropsCampos) {
   const unidad = UNIDADES[regla.tipo];
   const intervalo = unidad && (
     <Campo

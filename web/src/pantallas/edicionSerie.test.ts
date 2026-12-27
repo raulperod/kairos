@@ -207,3 +207,27 @@ describe("fusionarEscrito", () => {
     expect(cambiados).toStrictEqual(["el título", "las subtareas"]);
   });
 });
+
+describe("pedidoCorte y si_no_habil", () => {
+  it("volver al valor de omisión se manda explícito, o la API conservaría el anterior", () => {
+    const movida = detalleSerie({ serie: serieDetalle({ si_no_habil: "siguiente" }) });
+    const { valores } = valoresDeSerie(movida);
+    const v = { ...valores, regla: { ...valores.regla, siNoHabil: "saltar" as const } };
+    expect(pedidoCorte(movida.serie, v, "2026-11-20")).toStrictEqual({ desde: "2026-11-20", regla_tipo: "diaria", regla_intervalo: 1, si_no_habil: "saltar" });
+  });
+
+  it("cambiar otra cosa de la regla no repite el valor que la API ya conserva", () => {
+    const { valores } = valoresDeSerie(detalle);
+    const v = { ...valores, regla: { ...valores.regla, intervalo: "2" } };
+    expect(pedidoCorte(detalle.serie, v, "2026-11-20")).toStrictEqual({ desde: "2026-11-20", regla_tipo: "diaria", regla_intervalo: 2 });
+  });
+
+  it("de «Cada día hábil» a «Cada semana» con los mismos días y «igual»", () => {
+    const habiles = detalleSerie({ serie: serieDetalle({ regla_tipo: "semanal", regla_dias_semana: 31 }) });
+    const { valores } = valoresDeSerie(habiles);
+    expect(valores.regla.tipo).toBe("habil");
+    expect(pedidoCorte(habiles.serie, valores, "2026-11-20")).toStrictEqual({ desde: "2026-11-20" });
+    const v = { ...valores, regla: { ...valores.regla, tipo: "semanal" as const, siNoHabil: "igual" as const } };
+    expect(pedidoCorte(habiles.serie, v, "2026-11-20")).toStrictEqual({ desde: "2026-11-20", regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 31, si_no_habil: "igual" });
+  });
+});

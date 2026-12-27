@@ -4,7 +4,7 @@ import type { ACargo, ACargoPedido, DetalleSerie, EdicionSerie, PedidoCorte, Pri
 import type { Persona } from "../api/personas";
 import { aCargoEnFrase, unirNombres } from "../componentes/aCargo";
 import { subtareaNueva } from "../componentes/EditorSubtareas";
-import { camposRegla, estadoDeSerie } from "../componentes/regla";
+import { camposRegla, estadoDeSerie, siNoHabilPorDefecto } from "../componentes/regla";
 import { sumarDias } from "../fechas";
 import { aCargoPedido, ordenados, plazoDe, type Valores } from "./nuevaSerie";
 
@@ -77,7 +77,13 @@ export function cambiosToda({ serie, subtareas }: Pick<DetalleSerie, "serie" | "
 export function pedidoCorte(serie: SerieDetalle, v: Valores, desde: string): PedidoCorte {
   const pedido: PedidoCorte = { desde };
   const regla = camposRegla(v.regla);
-  if (JSON.stringify(regla) !== JSON.stringify(camposRegla(estadoDeSerie(serie)))) Object.assign(pedido, regla);
+  if (JSON.stringify(regla) !== JSON.stringify(camposRegla(estadoDeSerie(serie)))) {
+    Object.assign(pedido, regla);
+    // Sin `si_no_habil`, la API conserva el actual si no cambia el tipo: si no es el que se ve, va.
+    const elegido = regla.si_no_habil ?? siNoHabilPorDefecto(regla.regla_tipo);
+    const heredado = regla.regla_tipo === serie.regla_tipo ? serie.si_no_habil : siNoHabilPorDefecto(regla.regla_tipo);
+    if (regla.regla_tipo !== "unica" && elegido !== heredado) pedido.si_no_habil = elegido;
+  }
   if (v.regla.tipo !== "unica") {
     const fin = v.fechas.fin || null;
     if (fin !== serie.fecha_fin) pedido.fecha_fin = fin;

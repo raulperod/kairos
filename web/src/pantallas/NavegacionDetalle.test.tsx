@@ -3,7 +3,7 @@
 // botón de acciones de cada fila dice de qué actividad es.
 import { screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { detalleSerie, FECHA, item, serieDetalle, vistaCalendario, vistaHoy } from "../pruebas/actividades";
+import { detalleSerie, FECHA, item, serieDetalle, vistaCalendario, vistaHoy, previa } from "../pruebas/actividades";
 import { type Llamada, simularApi, YO } from "../pruebas/api";
 import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
 
@@ -21,7 +21,7 @@ function abrir(ruta: string) {
     [CALENDARIO_HOY]: vistaCalendario([CORREO]),
     "GET /api/series/1": DETALLE,
     [`GET /api/series/1?fecha=${FECHA}`]: DETALLE,
-    "POST /api/series/vista-previa": { estado: 200, cuerpo: { fechas: [FECHA] } },
+    "POST /api/series/vista-previa": previa([FECHA]),
     "PATCH /api/series/1": { estado: 200, cuerpo: { ...serieDetalle(), titulo: "Revisar el correo del turno y cobros", subtareas: [] } },
   });
   return { ...api, ...renderizarApp(ruta) };

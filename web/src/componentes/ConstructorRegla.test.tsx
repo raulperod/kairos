@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CamposRegla } from "../api/actividades";
+import { previa } from "../pruebas/actividades";
 import { diferida, type Simulada, simularApi, validacion } from "../pruebas/api";
 import { ConstructorRegla, type Fechas } from "./ConstructorRegla";
 import { camposRegla, type EstadoRegla, reglaInicial } from "./regla";
@@ -41,7 +42,7 @@ function montar(emitidos: CamposRegla[] = []) {
 const tipo = () => screen.getByLabelText("Se repite");
 const esperar = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const PREVIA = "POST /api/series/vista-previa";
-const FECHAS_OK: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-27", "2026-12-25", "2027-01-29", "2027-02-26", "2027-03-26"] } };
+const FECHAS_OK: Simulada = previa(["2026-11-27", "2026-12-25", "2027-01-29", "2027-02-26", "2027-03-26"]);
 
 describe("ConstructorRegla", () => {
   beforeEach(() => {
@@ -168,7 +169,7 @@ describe("ConstructorRegla", () => {
     });
 
     it("sin fechas: «Esta regla no genera fechas a partir de hoy»", async () => {
-      simularApi({ [PREVIA]: { estado: 200, cuerpo: { fechas: [] } } });
+      simularApi({ [PREVIA]: previa([]) });
       montar();
       await esperar(300);
       expect(await screen.findByText("Esta regla no genera fechas a partir de hoy")).toBeInTheDocument();
@@ -186,13 +187,13 @@ describe("ConstructorRegla", () => {
 
     it("descarta una respuesta vieja que llega tarde", async () => {
       const vieja = diferida<Simulada>();
-      simularApi({ [PREVIA]: [() => vieja.promesa, { estado: 200, cuerpo: { fechas: ["2026-11-11"] } }] });
+      simularApi({ [PREVIA]: [() => vieja.promesa, previa(["2026-11-11"])] });
       const { usuario } = montar();
       await esperar(300);
       await usuario.selectOptions(tipo(), "Cada día");
       await esperar(300);
       expect(await screen.findByText("mié 11 nov 2026")).toBeInTheDocument();
-      await act(async () => vieja.resolver({ estado: 200, cuerpo: { fechas: ["2030-01-01"] } }));
+      await act(async () => vieja.resolver(previa(["2030-01-01"])));
       expect(screen.queryByText("mar 1 ene 2030")).not.toBeInTheDocument();
       expect(screen.getByText("mié 11 nov 2026")).toBeInTheDocument();
     });
@@ -225,7 +226,7 @@ describe("ConstructorRegla", () => {
     });
     it("la vieja falla y la nueva responde: se ven las fechas nuevas, sin error", async () => {
       const vieja = diferida<Simulada>();
-      simularApi({ [PREVIA]: [() => vieja.promesa, { estado: 200, cuerpo: { fechas: ["2026-11-11"] } }] });
+      simularApi({ [PREVIA]: [() => vieja.promesa, previa(["2026-11-11"])] });
       const { usuario } = montar();
       await esperar(300);
       await usuario.selectOptions(tipo(), "Cada día");
@@ -259,7 +260,7 @@ describe("ConstructorRegla", () => {
     });
 
     it("anuncia el resultado una vez (polite) y no «Calculando…»", async () => {
-      simularApi({ [PREVIA]: [FECHAS_OK, { estado: 200, cuerpo: { fechas: [] } }] });
+      simularApi({ [PREVIA]: [FECHAS_OK, previa([])] });
       const { usuario } = montar();
       const vivas = () => [...document.querySelectorAll("[aria-live]")];
       expect(vivas()).toHaveLength(1);
@@ -273,6 +274,88 @@ describe("ConstructorRegla", () => {
       await esperar(300);
       await screen.findByText("Esta regla no genera fechas a partir de hoy", { selector: ".previa__texto" });
       expect(vivas()[0]).toHaveTextContent("Esta regla no genera fechas a partir de hoy");
+    });
+  });
+
+  describe("si cae en día no hábil", () => {
+    const campo = () => screen.queryByLabelText(/^Si cae en/);
+
+    it.each([
+      ["Cada día", "Si cae en festivo", "saltar"],
+      ["Cada semana", "Si cae en festivo", "saltar"],
+      ["Cada mes, por posición", "Si cae en festivo", "siguiente"],
+      ["Cada mes, un día fijo", "Si cae en fin de semana o festivo", "siguiente"],
+      ["Cada año", "Si cae en fin de semana o festivo", "siguiente"],
+    ])("%s: «%s» con cuatro opciones y %s de inicio", async (nombre, etiqueta, valor) => {
+      simularApi({ [PREVIA]: FECHAS_OK });
+      const { usuario } = montar();
+      await usuario.selectOptions(tipo(), nombre);
+      const control = screen.getByLabelText(etiqueta);
+      expect(control).toHaveValue(valor);
+      expect(within(control).getAllByRole("option").map((o) => o.textContent)).toEqual([
+        "No toca esa vez",
+        "Pasa al día hábil siguiente",
+        "Pasa al día hábil anterior",
+        "Se hace ese día",
+      ]);
+    });
+
+    it("no sale en «Una sola vez» ni en «Cada día hábil», que tampoco pide intervalo ni días", async () => {
+      simularApi({ [PREVIA]: FECHAS_OK });
+      const { usuario, ultimo } = montar();
+      expect(campo()).not.toBeInTheDocument();
+      await usuario.selectOptions(tipo(), "Cada día hábil");
+      expect(campo()).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Repetir cada")).not.toBeInTheDocument();
+      expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+      expect(ultimo()).toStrictEqual({ regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 31, si_no_habil: "saltar" });
+    });
+
+    it("cambiarlo lo manda en la vista previa; cambiar el tipo lo regresa al de omisión", async () => {
+      const { llamadas } = simularApi({ [PREVIA]: FECHAS_OK });
+      const { usuario, ultimo } = montar();
+      await usuario.selectOptions(tipo(), "Cada día");
+      await usuario.selectOptions(screen.getByLabelText("Si cae en festivo"), "Pasa al día hábil anterior");
+      expect(ultimo()).toStrictEqual({ regla_tipo: "diaria", regla_intervalo: 1, si_no_habil: "anterior" });
+      await esperar(300);
+      expect(llamadas[llamadas.length - 1].cuerpo).toStrictEqual({ regla_tipo: "diaria", regla_intervalo: 1, si_no_habil: "anterior", fecha_inicio: INICIO });
+      await usuario.selectOptions(tipo(), "Cada semana");
+      expect(screen.getByLabelText("Si cae en festivo")).toHaveValue("saltar");
+    });
+
+    const MOVIDAS = previa(["2027-05-17", "2027-09-15"], {
+      detalle: [
+        { fecha: "2027-05-17", original: "2027-05-15", movida_por: "sábado" },
+        { fecha: "2027-09-15", original: "2027-09-15", movida_por: null },
+      ],
+      saltadas: [{ fecha: "2027-09-16", motivo: "Día de la Independencia" }],
+    });
+    const ESPERADAS = ["lun 17 may · pasa del sáb 15", "mié 15 sep 2027", "jue 16 sep · no toca: Día de la Independencia"];
+    const textos = () => within(screen.getByRole("list", { name: "Próximas fechas" })).getAllByRole("listitem").map((li) => li.textContent);
+
+    it("la vista previa dice de dónde pasa y cuál no toca, en orden de fecha y también para el lector", async () => {
+      simularApi({ [PREVIA]: MOVIDAS });
+      montar();
+      await esperar(300);
+      expect(textos()).toEqual(ESPERADAS);
+      expect(document.querySelector("[aria-live]")).toHaveTextContent(`Próximas fechas: ${ESPERADAS.join(", ")}`);
+    });
+
+    it("una movida sin motivo, de otro mes, se entiende igual", async () => {
+      simularApi({ [PREVIA]: previa(["2027-08-02"], { detalle: [{ fecha: "2027-08-02", original: "2027-07-31", movida_por: null }] }) });
+      montar();
+      await esperar(300);
+      expect(textos()).toEqual(["lun 2 ago · pasa del sáb 31 jul"]);
+    });
+
+    it("si ninguna toca porque todas se saltan, lo explica y las enseña", async () => {
+      simularApi({ [PREVIA]: previa([], { saltadas: [{ fecha: "2027-09-16", motivo: "Día de la Independencia" }] }) });
+      montar();
+      await esperar(300);
+      expect(screen.getByText("Ninguna fecha toca: las que quedan caen en día no hábil.", { selector: ".previa__texto" })).toBeInTheDocument();
+      expect(textos()).toEqual(["jue 16 sep · no toca: Día de la Independencia"]);
+      expect(screen.queryByText("Esta regla no genera fechas a partir de hoy")).not.toBeInTheDocument();
+      expect(document.querySelector("[aria-live]")).toHaveTextContent("Ninguna fecha toca: las que quedan caen en día no hábil. jue 16 sep · no toca: Día de la Independencia");
     });
   });
 });

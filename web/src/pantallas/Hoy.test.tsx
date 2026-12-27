@@ -1,6 +1,6 @@
 import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { aCargoDe, atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
+import { aCargoDe, atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy, previa } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
 import { anclaActual, renderizarApp, rutaActual } from "../pruebas/aplicacion";
 import { PERSONAS_ADMIN, PERSONAS_JEFE, YO_ADMIN, YO_JEFE } from "../pruebas/cuentas";
@@ -987,7 +987,7 @@ describe("Hoy", () => {
 
   it("al desmontar, deja de escuchar visibilitychange", async () => {
     const ahora = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
-    const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), "POST /api/series/vista-previa": { estado: 200, cuerpo: { fechas: [] } } });
+    const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), "POST /api/series/vista-previa": previa([]) });
     await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") });
     await usuario.click(screen.getByRole("link", { name: "Nueva actividad" }));
     expect(rutaActual()).toBe("/nueva");

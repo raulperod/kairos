@@ -4,6 +4,7 @@
 import { hoyLocal } from "../fechas";
 import type { Categoria } from "./categorias";
 import { pedir } from "./cliente";
+import type { Festivo } from "./festivos";
 import type { AlertaAvisos } from "./estadoAvisos";
 import { tomarPrecargaHoy } from "./precarga";
 
@@ -43,6 +44,9 @@ export type ACargoPedido = { personas: number[] } | { equipo: number };
 
 export type TipoRegla = "unica" | "diaria" | "semanal" | "mensual_dia" | "mensual_posicion" | "anual";
 
+/** Qué pasa con una fecha que cae en día no hábil. */
+export type SiNoHabil = "igual" | "saltar" | "siguiente" | "anterior";
+
 /** Campos de la regla. Solo van los que usa `regla_tipo`; los demás se omiten. */
 export interface CamposRegla {
   regla_tipo: TipoRegla;
@@ -53,6 +57,8 @@ export interface CamposRegla {
   /** 1, 2, 3, 4 o −1 (último). */
   regla_posicion?: number;
   regla_mes?: number;
+  /** Sin él, la API pone el de la regla (o, al cortar sin cambiar de tipo, conserva el actual). */
+  si_no_habil?: SiNoHabil;
 }
 
 /** Cuerpo de `POST /api/series/vista-previa`. */
@@ -100,6 +106,7 @@ export interface Serie {
   /** Días para terminar cada ocurrencia, contando el de inicio (1–31). */
   plazo_dias: number;
   arrastrar: boolean;
+  si_no_habil: SiNoHabil;
   creador_id: number;
   a_cargo: ACargo;
   /** El equipo de quienes la llevan, al crearla o cortarla. */
@@ -200,6 +207,11 @@ export interface Item {
   cubierta_por_nombre: string | null;
   /** La cubre quien mira, como suplente (por identidad, no por permiso). */
   cubierta_por_mi: boolean;
+  /**
+   * Por qué el calendario movió la fecha: el nombre del festivo, `"sábado"` o `"domingo"`; `null`
+   * si no se movió, si la pospusieron o si ya no se sabe el motivo.
+   */
+  movida_por: string | null;
 }
 
 /** Atraso de una serie: `desde` es `YYYY-MM-DD`; `fechas`, las ocurrencias sin hacer (≥ 1). */
@@ -234,6 +246,8 @@ export interface Calendario {
   hoy: string;
   /** Por fecha efectiva y luego con el orden de un día. */
   items: Item[];
+  /** Los del rango, ascendentes. */
+  festivos: Festivo[];
 }
 
 /** Una ocurrencia con fila, en el historial del detalle. */
@@ -244,6 +258,8 @@ export interface EntradaHistorial {
   /** Solo si está completada. */
   a_tiempo: boolean | null;
   pospuesta: boolean;
+  /** Como la del `Item`. */
+  movida_por: string | null;
   motivo: string | null;
   comentario: string | null;
   /** Hora local `HH:MM` en que se completó (solo si está completada). */
@@ -279,9 +295,24 @@ export interface PermisosDetalle {
   borrar_definitivo: boolean;
 }
 
-/** Una próxima fecha que cubre una suplente ("La cubre Ana"). */
-export interface ProximaCubierta {
+/** Una fecha próxima con la de la regla que la identifica. */
+export interface FechaMovible {
+  /** El día en que toca. */
   fecha: string;
+  /** La de la regla: con ella se pide su ocurrencia o se resuelve. */
+  original: string;
+  /** Por qué toca en otro día; puede ser `null` aunque se haya movido. */
+  movida_por: string | null;
+}
+
+/** Una fecha de la regla que no toca, y por qué. */
+export interface FechaSaltada {
+  fecha: string;
+  motivo: string;
+}
+
+/** Una próxima fecha que cubre una suplente ("La cubre Ana"). */
+export interface ProximaCubierta extends FechaMovible {
   /** La persona ausente (la titular). */
   cubre_a: string | null;
   /** `null` si la cuenta de la suplente ya no existe. */
@@ -298,6 +329,8 @@ export interface DetalleSerie {
   pausas: Pausa[];
   /** Hasta 5 fechas desde hoy (vacía si la serie está eliminada). */
   proximas: string[];
+  /** Las de `proximas`, en el mismo orden, con su fecha original. */
+  proximas_detalle: FechaMovible[];
   /** Las de `proximas` que cubre una suplente, en el mismo orden. */
   proximas_cubiertas: ProximaCubierta[];
   /** El `Item` de `?fecha=`; `null` sin ella. */
@@ -398,8 +431,13 @@ export function crearSerie(cuerpo: NuevaSerie): Promise<Serie> {
 
 /** Respuesta de la vista previa: hasta 5 fechas y el plazo máximo que admite la regla. */
 export interface VistaPrevia {
+  /** Los días en que tocan. */
   fechas: string[];
   plazo_maximo: number;
+  /** Las mismas de `fechas`, en el mismo orden, con su original. */
+  detalle: FechaMovible[];
+  /** Las que no tocan entre tanto (5 como mucho); con `fechas` vacía, las que quedaban. */
+  saltadas: FechaSaltada[];
 }
 
 /** `POST /api/series/vista-previa` → hasta 5 fechas y el plazo máximo de la regla. */

@@ -17,6 +17,7 @@ import { useAlcance } from "../alcance/ProveedorAlcance";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { AvisoConflicto } from "./administracion/Suplencias";
 import { NoEncontrada } from "./DetalleActividad";
+import { sumarDias } from "../fechas";
 import { fechasEnTexto } from "./detalle/fechasEnTexto";
 import { useDetalle } from "./detalle/useDetalle";
 import { cambiosToda, corteSinCambios, fusionarEscrito, notaCorteACargo, pedidoCorte, valoresDeSerie } from "./edicionSerie";
@@ -40,6 +41,8 @@ const SIN_CAMBIOS = "No hay cambios que guardar.";
 const CONFLICTO = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. Se cargó lo más reciente y lo que escribiste sigue aquí: revisa y vuelve a guardar.";
 const CONFLICTO_SIN_RECARGA = "Alguien más cambió esta actividad mientras la editabas y tus cambios no se guardaron. No se pudo cargar lo más reciente; lo que escribiste sigue aquí.";
 const FALTA_DESDE = "Indica desde qué fecha cambia.";
+/** Lo más que el calendario mueve una fecha. */
+const TOPE_MOVIMIENTO_DIAS = 31;
 
 /** La ruta del detalle de `serieId`, con la fecha con que se llegó si la hay. */
 const rutaDetalle = (serieId: number, fecha: string | null) => (fecha ? `/actividad/${serieId}?fecha=${fecha}` : `/actividad/${serieId}`);
@@ -131,6 +134,9 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
   const { personas } = useAlcance();
   const [parametros] = useSearchParams();
   const unica = serie.regla_tipo === "unica";
+  // La última fecha puede tocar después del fin, y desde ese día todavía se puede cortar.
+  const seMueve = serie.si_no_habil === "siguiente" || serie.si_no_habil === "anterior";
+  const ultimoDesde = serie.fecha_fin && seMueve ? sumarDias(serie.fecha_fin, TOPE_MOVIMIENTO_DIAS) : (serie.fecha_fin ?? undefined);
   const desdeUrl = parametros.get("desde");
   // Siempre se pregunta primero qué se cambia, sin modo elegido (también con `?desde=`).
   const [paso, setPaso] = useState<"elegir" | "editar">("elegir");
@@ -228,8 +234,9 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
       // 201: una serie nueva desde esa fecha; 200: la misma (desde era su inicio).
       const misma = resultado.id === serie.id;
       const aviso = misma ? "Cambios guardados" : `Cambios guardados desde el ${fechaTecleada(desde)}`;
-      // La fecha con que se llegó, si es de la serie que se abre (lo anterior a `desde` se queda en la vieja).
-      const fecha = fechaDetalle && (misma || fechaDetalle >= desde) ? fechaDetalle : null;
+      // La fecha con que se llegó, si es de la serie que se abre. Es la original, así que se compara
+      // con el inicio de la nueva: una movida puede tocar en `desde` y quedarse en la vieja, o al revés.
+      const fecha = fechaDetalle && (misma || fechaDetalle >= resultado.fecha_inicio) ? fechaDetalle : null;
       navegar(rutaDetalle(resultado.id, fecha), { state: { aviso, volver } });
     } catch (causa) {
       const error = aErrorApi(causa);
@@ -249,7 +256,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
       required
       readOnly={unica}
       min={serie.fecha_inicio}
-      max={serie.fecha_fin ?? undefined}
+      max={ultimoDesde}
       value={desde}
       ayuda={unica ? "Una actividad de una sola vez solo se puede cambiar desde su fecha." : undefined}
       error={errorDesde ?? undefined}
@@ -383,6 +390,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
         categoriaGuardada={serie.categoria}
         aCargoGuardado={serie.a_cargo.tipo === "personas" ? serie.a_cargo.personas : undefined}
         inicioFijo={modo === "desde" ? desde : undefined}
+        finGuardado={modo === "desde" ? serie.fecha_fin : undefined}
         notaACargo={(v) => {
           if (modo !== "desde" || !desde) return null;
           const nota = notaCorteACargo(serie, v, desde, yo?.id ?? 0, personas);

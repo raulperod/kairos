@@ -1,8 +1,8 @@
 import { type ReactNode, useState } from "react";
-import type { PedidoVistaPrevia, TipoRegla } from "../api/actividades";
+import type { PedidoVistaPrevia } from "../api/actividades";
 import { Campo, CampoSeleccion } from "./Campo";
 import { type CampoRegla, CamposRegla } from "./CamposRegla";
-import { camposRegla, cambiarTipo, type EstadoRegla, faltante, TIPOS } from "./regla";
+import { camposRegla, cambiarTipo, type EstadoRegla, faltante, TIPOS, type TipoVisible } from "./regla";
 import { type ErrorVista, VistaPreviaRegla } from "./VistaPreviaRegla";
 
 /** Fechas de vigencia como las escribe la persona (`""` = sin fecha). */
@@ -27,11 +27,19 @@ interface Props {
   conInicio?: boolean;
   /** Lo que va tras las fechas y antes de la vista previa (el plazo). */
   trasFechas?: ReactNode;
+  /**
+   * Al cortar, el fin que ya tiene la serie. Si la fecha de inicio lo rebasa (se corta en el día al
+   * que se movió la última) y no se cambió, la vista previa empieza en el fin.
+   */
+  finGuardado?: string | null;
   /** Días para terminar cada fecha, para mostrarlo en la vista previa. */
   plazo?: number;
   /** El plazo máximo de la regla según la vista previa (`null` mientras no se sabe). */
   alPlazoMaximo?(maximo: number | null): void;
 }
+
+/** El inicio pasó del fin que la serie ya tenía, sin que la persona lo cambiara: no es un error. */
+export const rebasaElFinGuardado = (fechas: Fechas, finGuardado?: string | null) => !!finGuardado && fechas.fin === finGuardado && fechas.inicio > finGuardado;
 
 /** Cuerpo de la vista previa: la regla y sus fechas, nada más; `null` si falta algo evidente. */
 export function pedidoVistaPrevia(regla: EstadoRegla, fechas: Fechas): PedidoVistaPrevia | null {
@@ -45,7 +53,7 @@ export function pedidoVistaPrevia(regla: EstadoRegla, fechas: Fechas): PedidoVis
  * y la vista previa de las próximas fechas. Un error (del envío o de la vista previa) se pinta
  * junto al control del campo que indica la API.
  */
-export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFechas, deCampo, alTocar, refs, junto, conInicio = true, trasFechas, plazo, alPlazoMaximo }: Props) {
+export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFechas, deCampo, alTocar, refs, junto, conInicio = true, trasFechas, finGuardado, plazo, alPlazoMaximo }: Props) {
   const [errorVista, setErrorVista] = useState<ErrorVista | null>(null);
 
   const descripcion = (campo: CampoRegla): Descripcion => {
@@ -59,7 +67,7 @@ export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFecha
     alCambiarRegla({ ...regla, ...parcial });
   };
 
-  const cambiarDeTipo = (tipo: TipoRegla) => {
+  const cambiarDeTipo = (tipo: TipoVisible) => {
     alTocar("regla_tipo");
     alCambiarRegla(cambiarTipo(tipo, fechas.inicio));
     // "Una sola vez" no tiene fecha de fin: se limpia para que no se envíe oculta.
@@ -71,13 +79,15 @@ export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFecha
     alCambiarFechas({ ...fechas, ...parcial });
   };
 
+  const fechasDeVista = rebasaElFinGuardado(fechas, finGuardado) ? { ...fechas, inicio: fechas.fin } : fechas;
+
   const tipo = (
     <CampoSeleccion
       id="regla-tipo"
       ref={refs("regla_tipo")}
       etiqueta="Se repite"
       value={regla.tipo}
-      onChange={(e) => cambiarDeTipo(e.target.value as TipoRegla)}
+      onChange={(e) => cambiarDeTipo(e.target.value as TipoVisible)}
       {...descripcion("regla_tipo")}
     >
       {TIPOS.map((t) => (
@@ -128,7 +138,7 @@ export function ConstructorRegla({ regla, alCambiarRegla, fechas, alCambiarFecha
         </div>
       )}
       {trasFechas}
-      <VistaPreviaRegla pedido={pedidoVistaPrevia(regla, fechas)} falta={faltante(regla, fechas.inicio)} alError={setErrorVista} plazo={plazo} alMaximo={alPlazoMaximo} />
+      <VistaPreviaRegla pedido={pedidoVistaPrevia(regla, fechasDeVista)} falta={faltante(regla, fechas.inicio)} alError={setErrorVista} plazo={plazo} alMaximo={alPlazoMaximo} />
     </div>
   );
 }

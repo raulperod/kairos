@@ -15,8 +15,9 @@ export interface ManejadoresAcciones {
 
 /** Ruta del detalle de la ocurrencia. */
 export const rutaDetalle = (item: Pick<Item, "serie_id" | "fecha_original">) => `/actividad/${item.serie_id}?fecha=${item.fecha_original}`;
-/** Ruta para editar la serie desde esa fecha. */
-export const rutaEditar = (item: Pick<Item, "serie_id" | "fecha_original">) => `/actividad/${item.serie_id}/editar?desde=${item.fecha_original}`;
+/** Ruta para editar la serie desde el día en que toca esa fecha (si la pospusieron, desde la original). */
+export const rutaEditar = (item: Pick<Item, "serie_id" | "fecha_original" | "fecha_efectiva" | "pospuesta">) =>
+  `/actividad/${item.serie_id}/editar?desde=${item.pospuesta ? item.fecha_original : item.fecha_efectiva}`;
 
 interface Props extends ManejadoresAcciones {
   item: Item;

@@ -1,5 +1,5 @@
 // Datos de ejemplo de actividades para las pruebas (forma exacta del contrato de la API).
-import type { ACargo, Calendario, DetalleSerie, Item, Serie, SerieDetalle, VistaHoy } from "../api/actividades";
+import type { ACargo, Calendario, DetalleSerie, Item, Serie, SerieDetalle, SiNoHabil, TipoRegla, VistaHoy, VistaPrevia } from "../api/actividades";
 import type { Simulada } from "./api";
 
 export const FECHA = "2026-11-10";
@@ -52,13 +52,23 @@ export function item(parcial: Partial<Item> = {}): Item {
     cubre_a: null,
     cubierta_por_nombre: null,
     cubierta_por_mi: false,
+    movida_por: null,
     ...parcial,
   };
 }
 
 /** Respuesta 200 de `GET /api/calendario`. */
 export function vistaCalendario(items: Item[] = [], desde = FECHA, hasta = FECHA, hoy = FECHA): Simulada {
-  const cuerpo: Calendario = { desde, hasta, hoy, items };
+  const cuerpo: Calendario = { desde, hasta, hoy, items, festivos: [] };
+  return { estado: 200, cuerpo };
+}
+
+/** El `si_no_habil` que pone la API cuando no se manda. */
+const SI_NO_HABIL: Record<TipoRegla, SiNoHabil> = { unica: "igual", diaria: "saltar", semanal: "saltar", mensual_dia: "siguiente", mensual_posicion: "siguiente", anual: "siguiente" };
+
+/** Respuesta 200 de `POST /api/series/vista-previa`: fechas que tocan en su día, salvo lo que diga `extra`. */
+export function previa(fechas: string[], extra: Partial<VistaPrevia> = {}): Simulada {
+  const cuerpo: VistaPrevia = { fechas, plazo_maximo: 31, detalle: fechas.map((fecha) => ({ fecha, original: fecha, movida_por: null })), saltadas: [], ...extra };
   return { estado: 200, cuerpo };
 }
 
@@ -91,6 +101,7 @@ export function serieDetalle(parcial: Partial<SerieDetalle> = {}): SerieDetalle 
     eliminada: false,
     serie_origen_id: null,
     equipo_nombre: null,
+    si_no_habil: SI_NO_HABIL[parcial.regla_tipo ?? "diaria"],
     ...parcial,
   };
 }
@@ -102,6 +113,7 @@ export function detalleSerie(parcial: Partial<DetalleSerie> = {}): DetalleSerie 
     subtareas: [],
     pausas: [],
     proximas: [FECHA],
+    proximas_detalle: [{ fecha: FECHA, original: FECHA, movida_por: null }],
     proximas_cubiertas: [],
     ocurrencia: null,
     historial: [],
@@ -163,5 +175,6 @@ export const SERIE_CREADA: Simulada = {
     a_cargo: aCargoDe(),
     equipo_id: 1,
     creado_en: "2026-11-10T19:00:00Z",
+    si_no_habil: "igual",
   } satisfies Serie,
 };

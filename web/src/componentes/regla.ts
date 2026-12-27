@@ -1,11 +1,15 @@
 // Estado del constructor de reglas (lo que muestran los controles) y su traducción a los
 // campos `regla_*` del contrato. Funciones puras.
-import type { CamposRegla, Serie, TipoRegla } from "../api/actividades";
+import type { CamposRegla, Serie, SiNoHabil, TipoRegla } from "../api/actividades";
 import { diaDeLaSemana, diaYMes, NOMBRES_MESES } from "../fechas";
 
 /** Lo que muestran los controles. Los números van como texto, tal como se escriben. */
+/** Lo que ofrece "Se repite". "habil" es una semanal de lunes a viernes que se salta los festivos. */
+export type TipoVisible = TipoRegla | "habil";
+
 export interface EstadoRegla {
-  tipo: TipoRegla;
+  tipo: TipoVisible;
+  siNoHabil: SiNoHabil;
   intervalo: string;
   /** Máscara de bits de los días marcados (semanal). */
   dias: number;
@@ -19,9 +23,10 @@ export interface EstadoRegla {
   mes: string;
 }
 
-export const TIPOS: { valor: TipoRegla; texto: string }[] = [
+export const TIPOS: { valor: TipoVisible; texto: string }[] = [
   { valor: "unica", texto: "Una sola vez" },
   { valor: "diaria", texto: "Cada día" },
+  { valor: "habil", texto: "Cada día hábil" },
   { valor: "semanal", texto: "Cada semana" },
   { valor: "mensual_dia", texto: "Cada mes, un día fijo" },
   { valor: "mensual_posicion", texto: "Cada mes, por posición" },
@@ -47,6 +52,23 @@ export const POSICIONES = [
   { valor: "-1", texto: "Último" },
 ];
 
+/** Las opciones de "Si cae en…", en su orden. */
+export const SI_NO_HABIL: { valor: SiNoHabil; texto: string }[] = [
+  { valor: "saltar", texto: "No toca esa vez" },
+  { valor: "siguiente", texto: "Pasa al día hábil siguiente" },
+  { valor: "anterior", texto: "Pasa al día hábil anterior" },
+  { valor: "igual", texto: "Se hace ese día" },
+];
+
+/** El `si_no_habil` que pone la API cuando no se manda. */
+export function siNoHabilPorDefecto(tipo: TipoVisible): SiNoHabil {
+  if (tipo === "unica") return "igual";
+  return tipo === "diaria" || tipo === "semanal" || tipo === "habil" ? "saltar" : "siguiente";
+}
+
+/** Lunes a viernes. */
+const DIAS_HABILES = 31;
+
 /** Bit del día de la semana de una fecha (`diaDeLaSemana`: 0 = domingo). */
 function bitDe(fecha: string): number {
   const dia = diaDeLaSemana(fecha);
@@ -54,11 +76,12 @@ function bitDe(fecha: string): number {
 }
 
 /** Valores de partida de todos los controles, tomados de la fecha de inicio cuando aplica. */
-export function reglaInicial(fechaInicio: string, tipo: TipoRegla = "unica"): EstadoRegla {
+export function reglaInicial(fechaInicio: string, tipo: TipoVisible = "unica"): EstadoRegla {
   const valida = /^\d{4}-\d{2}-\d{2}$/.test(fechaInicio);
   const { dia, mes } = valida ? diaYMes(fechaInicio) : { dia: 1, mes: 1 };
   return {
     tipo,
+    siNoHabil: siNoHabilPorDefecto(tipo),
     intervalo: "1",
     dias: 0,
     diaMes: String(dia),
@@ -69,13 +92,13 @@ export function reglaInicial(fechaInicio: string, tipo: TipoRegla = "unica"): Es
 }
 
 /** Cambiar de tipo deja todo en sus valores de partida: nada del tipo anterior se arrastra. */
-export function cambiarTipo(tipo: TipoRegla, fechaInicio: string): EstadoRegla {
+export function cambiarTipo(tipo: TipoVisible, fechaInicio: string): EstadoRegla {
   return reglaInicial(fechaInicio, tipo);
 }
 
 /** Valor por defecto del arrastre según el tipo (sí para todos menos "Cada día"). */
-export function arrastrePorDefecto(tipo: TipoRegla): boolean {
-  return tipo !== "diaria";
+export function arrastrePorDefecto(tipo: TipoVisible): boolean {
+  return tipo !== "diaria" && tipo !== "habil";
 }
 
 /** Texto a número; vacío o no numérico → `undefined` (se omite y lo decide el servidor). */
@@ -85,11 +108,21 @@ function numero(texto: string): number | undefined {
   return Number.isFinite(valor) ? valor : undefined;
 }
 
-/** Solo los campos `regla_*` que usa el tipo, con los tipos JSON del contrato. */
+/**
+ * Los campos `regla_*` que usa el tipo, con los tipos JSON del contrato, y `si_no_habil` solo si
+ * no es el de omisión ("Cada día hábil" lo manda siempre).
+ */
 export function camposRegla(r: EstadoRegla): CamposRegla {
+  if (r.tipo === "habil") return { regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: DIAS_HABILES, si_no_habil: "saltar" };
+  const campos = camposDelTipo(r, r.tipo);
+  if (r.tipo === "unica" || r.siNoHabil === siNoHabilPorDefecto(r.tipo)) return campos;
+  return { ...campos, si_no_habil: r.siNoHabil };
+}
+
+function camposDelTipo(r: EstadoRegla, tipo: TipoRegla): CamposRegla {
   const intervalo = numero(r.intervalo);
   const conIntervalo = intervalo === undefined ? {} : { regla_intervalo: intervalo };
-  switch (r.tipo) {
+  switch (tipo) {
     case "unica":
       return { regla_tipo: "unica" };
     case "diaria":
@@ -106,11 +139,14 @@ export function camposRegla(r: EstadoRegla): CamposRegla {
 }
 
 /** Los campos de la regla de una serie tal como los da la API (`null` = no aplica a su tipo). */
-export type ReglaDeSerie = Pick<Serie, "regla_tipo" | "regla_intervalo" | "regla_dias_semana" | "regla_dia_mes" | "regla_posicion" | "regla_mes" | "fecha_inicio">;
+export type ReglaDeSerie = Pick<Serie, "regla_tipo" | "regla_intervalo" | "regla_dias_semana" | "regla_dia_mes" | "regla_posicion" | "regla_mes" | "si_no_habil" | "fecha_inicio">;
+
+const esCadaDiaHabil = (s: ReglaDeSerie) => s.regla_tipo === "semanal" && s.regla_intervalo === 1 && s.regla_dias_semana === DIAS_HABILES && s.si_no_habil === "saltar";
 
 /** Lo que muestran los controles para la regla de una serie (inverso de `camposRegla`). */
 export function estadoDeSerie(s: ReglaDeSerie): EstadoRegla {
-  const base = reglaInicial(s.fecha_inicio, s.regla_tipo);
+  if (esCadaDiaHabil(s)) return { ...reglaInicial(s.fecha_inicio, "habil"), dias: DIAS_HABILES };
+  const base = { ...reglaInicial(s.fecha_inicio, s.regla_tipo), siNoHabil: s.si_no_habil };
   const intervalo = s.regla_intervalo === null ? base.intervalo : String(s.regla_intervalo);
   switch (s.regla_tipo) {
     case "unica":
@@ -145,6 +181,14 @@ const cada = (n: number, uno: string, varios: string) => (n === 1 ? `Cada ${uno}
  * cada mes", "Cada 3 días", "Una sola vez, el 17 de noviembre de 2026".
  */
 export function reglaEnPalabras(s: ReglaDeSerie): string {
+  if (esCadaDiaHabil(s)) return "Cada día hábil";
+  const texto = repeticionEnPalabras(s);
+  if (s.si_no_habil === siNoHabilPorDefecto(s.regla_tipo)) return texto;
+  const opcion = SI_NO_HABIL.find((o) => o.valor === s.si_no_habil)?.texto.toLocaleLowerCase("es");
+  return `${texto}; si cae en día no hábil, ${opcion}`;
+}
+
+function repeticionEnPalabras(s: ReglaDeSerie): string {
   const n = s.regla_intervalo ?? 1;
   switch (s.regla_tipo) {
     case "unica": {

@@ -1,12 +1,12 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { item, SERIE_CREADA, vistaHoy } from "../pruebas/actividades";
+import { item, previa, SERIE_CREADA, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Simulada, simularApi, validacion, YO } from "../pruebas/api";
 import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
 import { ANA, DIEGO, LAURA, PAOLA, PERSONAS_ADMIN, PERSONAS_JEFE, YO_ADMIN, YO_JEFE } from "../pruebas/cuentas";
 
 const YO_OK: Simulada = { estado: 200, cuerpo: YO };
-const PREVIA: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-10"] } };
+const PREVIA = previa(["2026-11-10"]);
 const CREAR = "POST /api/series";
 const COMPRAS = { id: 21, equipo_id: 1, nombre: "Compras", color: "verde" };
 const FINANZAS = { id: 22, equipo_id: 1, nombre: "Finanzas", color: "azul" };
@@ -212,8 +212,8 @@ describe("NuevaActividad", () => {
   });
 
   describe("plazo", () => {
-    const SEMANAL_7: Simulada = { estado: 200, cuerpo: { fechas: ["2026-12-14", "2026-12-21"], plazo_maximo: 7 } };
-    const UNICA_31: Simulada = { estado: 200, cuerpo: { fechas: ["2026-11-10"], plazo_maximo: 31 } };
+    const SEMANAL_7: Simulada = previa(["2026-12-14", "2026-12-21"], { plazo_maximo: 7 });
+    const UNICA_31: Simulada = previa(["2026-11-10"]);
     const dias = () => screen.getByLabelText("Días para terminarla (opcional)");
 
     it("con «Cada semana» se ve «Días para terminarla» con la ayuda del máximo, y las fechas con su plazo", async () => {
@@ -279,7 +279,7 @@ describe("NuevaActividad", () => {
 
     it("422 en plazo_dias: el mensaje de la API va junto al campo y recibe el foco", async () => {
       const mensaje = "Hasta 7 días: la siguiente es el lunes 21";
-      const { usuario } = abrir({ "POST /api/series/vista-previa": { estado: 200, cuerpo: { fechas: ["2026-12-14"] } }, [CREAR]: validacion(mensaje, "plazo_dias") });
+      const { usuario } = abrir({ "POST /api/series/vista-previa": previa(["2026-12-14"]), [CREAR]: validacion(mensaje, "plazo_dias") });
       await usuario.type(await screen.findByLabelText("Título"), "Algo");
       await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada semana");
       await usuario.click(screen.getByRole("checkbox", { name: "Lunes" }));
@@ -806,6 +806,45 @@ describe("NuevaActividad", () => {
       const sucio = new Event("beforeunload", { cancelable: true });
       window.dispatchEvent(sucio);
       expect(sucio.defaultPrevented).toBe(true);
+    });
+  });
+
+  describe("días hábiles y festivos", () => {
+    const FESTIVO = "GET /api/festivos?desde=2026-12-25&hasta=2026-12-25";
+    const ponerInicio = (value: string) => fireEvent.change(screen.getByLabelText("Fecha de inicio"), { target: { value } });
+
+    it("«Cada día hábil» crea una semanal de lunes a viernes que se salta los festivos, sin arrastre forzado", async () => {
+      const { usuario, llamadas } = abrir({ [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy() });
+      await usuario.type(await screen.findByLabelText("Título"), "Abrir caja");
+      await usuario.selectOptions(screen.getByLabelText("Se repite"), "Cada día hábil");
+      expect(arrastre()).not.toBeChecked();
+      await usuario.click(guardar());
+      await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
+      expect(cuerpos(llamadas)[0]).toStrictEqual({ titulo: "Abrir caja", prioridad: "media", regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 31, si_no_habil: "saltar", fecha_inicio: "2026-11-10" });
+    });
+
+    it("una sola vez en festivo lo avisa y deja guardar", async () => {
+      const { usuario, llamadas } = abrir({ [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy(), [FESTIVO]: { estado: 200, cuerpo: [{ fecha: "2026-12-25", nombre: "Navidad" }] } });
+      await usuario.type(await screen.findByLabelText("Título"), "Guardia");
+      ponerInicio("2026-12-25");
+      expect(await screen.findByText("Ese día es festivo: Navidad")).toBeInTheDocument();
+      ponerInicio("2026-12-24");
+      expect(screen.queryByText("Ese día es festivo: Navidad")).not.toBeInTheDocument();
+      ponerInicio("2026-12-25");
+      expect(await screen.findByText("Ese día es festivo: Navidad")).toBeInTheDocument();
+      await usuario.click(guardar());
+      await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
+    });
+
+    it("si no se pueden consultar los festivos, no dice nada ni bloquea", async () => {
+      const { usuario, llamadas } = abrir({ [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy(), [FESTIVO]: "red" });
+      await usuario.type(await screen.findByLabelText("Título"), "Guardia");
+      ponerInicio("2026-12-25");
+      await vi.waitFor(() => expect(llamadas.some((l) => l.ruta.startsWith("/api/festivos?desde=2026-12-25"))).toBe(true));
+      expect(screen.queryByText(/Ese día es festivo/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      await usuario.click(guardar());
+      await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
     });
   });
 });
