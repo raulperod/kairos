@@ -14,8 +14,8 @@ use super::guardia::{self, zona_horaria};
 use super::series::a_json;
 use super::{DatosRuta, contexto, json_ok, leer_cuerpo, sin_contenido};
 use crate::actividades::{
-    ACargoPedido, Alcance, AvisoActividad, Estadisticas, FilaSerie, Filtros, Hoy, SemanalEquipo,
-    SituacionItem, armar_hoy, ausencias_de_la_semana, desde_ventana, estadisticas,
+    ACargoPedido, Alcance, AvisoActividad, Estadisticas, FilaPausa, FilaSerie, Filtros, Hoy,
+    SemanalEquipo, SituacionItem, armar_hoy, ausencias_de_la_semana, desde_ventana, estadisticas,
     personas_del_alcance, repeticion, resumen_dia, semana_de_las_ausencias, semanal_equipo,
 };
 use crate::ausencias::filas::EstadoAusencia;
@@ -47,7 +47,7 @@ use crate::push::envio::{
 };
 use crate::push::mensajes::{self, Notificacion};
 use crate::push::vapid;
-use crate::recurrencia::Serie;
+use crate::recurrencia::{Serie, proximas};
 use crate::reloj;
 use chrono::{Days, NaiveDate, NaiveDateTime, NaiveTime};
 use serde_json::{Value, json};
@@ -434,18 +434,29 @@ impl Pasada {
         if fila.eliminada() {
             return Ok(None);
         }
-        let Some(repeticion) = repeticion_de(fila) else {
-            return Ok(None);
+        let pausas: Vec<&FilaPausa> = cargada.pausas.iter().collect();
+        let motor = match fila.serie(&pausas, &cargada.festivos) {
+            Ok(motor) => motor,
+            Err(error) => {
+                console_error!("avisos: se omitió la serie {}: {error:?}", fila.id);
+                return Ok(None);
+            }
         };
         let Some(quien) = usuarios::por_id(&self.bd, a.asignada_por).await? else {
             return Ok(None);
         };
+        // La primera que toca desde `desde`: puede no ser ese día (no es fecha de la regla, se
+        // movió o está en pausa). Sin ninguna, se queda `desde`.
+        let (original, toca) = proximas(&motor, a.desde, 1)
+            .first()
+            .map_or((a.desde, a.desde), |g| (g.original, g.toca));
         let aviso = AvisoActividad {
             serie_id: fila.id,
             titulo: fila.titulo.clone(),
-            fecha: a.desde,
+            fecha: toca,
+            original,
             hora: fila.hora.clone(),
-            repeticion,
+            repeticion: repeticion(&motor.regla),
         };
         Ok(Some(AvisoAsignacion {
             aviso,
@@ -644,6 +655,7 @@ impl Pasada {
                 serie_id: item.serie_id,
                 titulo: item.titulo.clone(),
                 fecha: item.fecha_efectiva,
+                original: item.fecha_original,
                 hora: item.hora.clone(),
                 repeticion,
             };

@@ -294,6 +294,46 @@ describe("asignaciones", () => {
     expect(correo.cuerpo.text).toContain(`/actividad/${nueva.id}?fecha=2026-11-20`);
   }, LENTA);
 
+  // Mensual del 15 que pasa al hábil siguiente: el 2027-05-15 es sábado y toca el lunes 17.
+  const mensual15 = { regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dia_mes: 15, si_no_habil: "siguiente" };
+
+  it("reasignacion_desde_una_fecha_movida_dice_cuando_toca_y_enlaza_la_original", async () => {
+    const equipo = sembrarEquipo(`Equipo Corte Movido ${SUFIJO}`);
+    const [jefe, antes, despues] = sembrar([
+      { nombre: "Jorge Corte Movido", rol: "jefe", equipoId: equipo },
+      { nombre: "Ada Anterior", rol: "miembro", equipoId: equipo },
+      { nombre: "Beto Siguiente", rol: "miembro", equipoId: equipo },
+    ]);
+    sql(`${sqlPreferencias(antes.id, {})}; ${sqlPreferencias(despues.id, { asignacion: true })}`);
+    const j = await conSesion(jefe, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      ...mensual15, titulo: "Reporte movido", fecha_inicio: "2026-12-15", hora: "07:00", responsable_id: antes.id,
+    }, T), 201);
+    const nueva = await exigir<{ id: number }>(
+      await api(j, "POST", `/api/series/${serie.id}/cortar`, { desde: "2027-05-17", responsable_id: despues.id }, T), 201);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 1 });
+    const [correo] = correosDe(despues.correo);
+    expect(correo.cuerpo.text).toContain("Empieza:      lun 17 may · 07:00");
+    expect(correo.cuerpo.text).toContain(`/actividad/${nueva.id}?fecha=2027-05-15`);
+  }, LENTA);
+
+  it("alta_que_inicia_en_sabado_dice_cuando_toca_y_enlaza_la_original", async () => {
+    const equipo = sembrarEquipo(`Equipo Alta Movida ${SUFIJO}`);
+    const [jefa, miembro] = sembrar([
+      { nombre: "Jimena Alta Movida", rol: "jefe", equipoId: equipo },
+      { nombre: "Memo Sabatino", rol: "miembro", equipoId: equipo },
+    ]);
+    sql(`${sqlPreferencias(miembro.id, { asignacion: true })}`);
+    const j = await conSesion(jefa, T);
+    const serie = await exigir<{ id: number }>(await api(j, "POST", "/api/series", {
+      ...mensual15, titulo: "Reporte sabatino", fecha_inicio: "2027-05-15", hora: "07:00", responsable_id: miembro.id,
+    }, T), 201);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ enviados: 1 });
+    const [correo] = correosDe(miembro.correo);
+    expect(correo.cuerpo.text).toContain("Empieza:      lun 17 may · 07:00");
+    expect(correo.cuerpo.text).toContain(`/actividad/${serie.id}?fecha=2027-05-15`);
+  }, LENTA);
+
   it("asignar al equipo entero manda el correo a cada miembro menos al jefe", async () => {
     const equipo = sembrarEquipo(`Equipo Entero ${SUFIJO}`);
     const otro = sembrarEquipo(`Equipo Ajeno ${SUFIJO}`);

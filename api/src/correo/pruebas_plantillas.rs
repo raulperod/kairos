@@ -68,6 +68,7 @@ fn aviso(
         serie_id: 12,
         titulo: titulo.to_string(),
         fecha: f(fecha),
+        original: f(fecha),
         hora: hora.map(str::to_string),
         repeticion,
     }

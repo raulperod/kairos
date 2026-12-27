@@ -333,7 +333,11 @@ fn clave_motivo(motivo: MotivoAtencion) -> (u8, NaiveDate, Reverse<u32>) {
 pub struct AvisoActividad {
     pub serie_id: i64,
     pub titulo: String,
+    /// El día en que toca: el que dice el aviso.
     pub fecha: NaiveDate,
+    /// La fecha de la regla, con la que se identifica la ocurrencia: la del enlace de la
+    /// asignación.
+    pub original: NaiveDate,
     pub hora: Option<String>,
     pub repeticion: &'static str,
 }

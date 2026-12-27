@@ -609,7 +609,7 @@ pub fn asignacion(a: &AvisoActividad, asignada_por: &str, base: &str) -> Correo 
         ),
         None => format!("Es el {}{a_las}.", fecha_completa(a.fecha)),
     };
-    let enlace = format!("{base}/actividad/{}?fecha={}", a.serie_id, a.fecha);
+    let enlace = format!("{base}/actividad/{}?fecha={}", a.serie_id, a.original);
 
     let fila = |etiqueta: &str, valor: &str, fuente: &str| {
         format!(

@@ -93,8 +93,8 @@ pub fn asignacion(a: &AvisoActividad, asignada_por: &str, base: &str) -> Notific
     armar(
         &format!("{asignada_por} te asignó una actividad"),
         &format!("{} · empieza el {cuando}", a.titulo),
-        format!("{base}/actividad/{}?fecha={}", a.serie_id, iso(a.fecha)),
-        format!("kairos-asignacion-{}", clave_previo(a.serie_id, a.fecha)),
+        format!("{base}/actividad/{}?fecha={}", a.serie_id, iso(a.original)),
+        format!("kairos-asignacion-{}", clave_previo(a.serie_id, a.original)),
     )
 }
 
@@ -340,6 +340,7 @@ mod pruebas {
             serie_id: 7,
             titulo: titulo.into(),
             fecha: fecha(2026, 11, 23),
+            original: fecha(2026, 11, 23),
             hora: hora.map(Into::into),
             repeticion: "Una vez",
         }
@@ -483,6 +484,22 @@ mod pruebas {
             n.url,
             "https://kairos.example.com/actividad/7?fecha=2026-11-23"
         );
+    }
+
+    #[test]
+    fn asignacion_movida_dice_cuando_toca_y_enlaza_la_original() {
+        let a = AvisoActividad {
+            fecha: fecha(2027, 5, 17),
+            original: fecha(2027, 5, 15),
+            ..aviso("Reporte", None)
+        };
+        let n = asignacion(&a, "Andrés Valdez", BASE);
+        assert_eq!(n.cuerpo, "Reporte · empieza el lun 17 may");
+        assert_eq!(
+            n.url,
+            "https://kairos.example.com/actividad/7?fecha=2027-05-15"
+        );
+        assert_eq!(n.tag, "kairos-asignacion-7:2027-05-15");
     }
 
     #[test]
