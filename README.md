@@ -76,7 +76,7 @@ el producto en [PRODUCT.md](PRODUCT.md).
 
 ## Desarrollo local
 
-Requisitos: Node.js, Rust con el destino `wasm32-unknown-unknown` y
+Requisitos: Node.js (22.13 o posterior; en la rama 23, 23.4 o posterior), Rust con el destino `wasm32-unknown-unknown` y
 [`worker-build`](https://crates.io/crates/worker-build) en el `PATH`. Para los recorridos
 de punta a punta hace falta además Microsoft Edge.
 

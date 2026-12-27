@@ -24,6 +24,11 @@ const INTERVALO_MS = 1000;
  * esas y cada llamada entre `kairos` y `kairos-mcp` falla con «Network connection lost».
  */
 const REGISTRO = join(RAIZ, DIRECTORIO_DATOS, "registro");
+/**
+ * Las dos variables del registro: miniflare prefiere `CLOUDFLARE_DEV_REGISTRY_PATH`, así que una
+ * definida en el entorno anularía el propio.
+ */
+const ENTORNO_REGISTRO = { WRANGLER_REGISTRY_PATH: REGISTRO, CLOUDFLARE_DEV_REGISTRY_PATH: REGISTRO };
 /** Base64 de los bytes 0..31: clave AES de prueba del secreto TOTP. */
 export const CLAVE_TOTP_PRUEBA = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
@@ -153,7 +158,7 @@ function arrancarWrangler(vapid: ParVapid): ChildProcess {
   ];
   return spawn(process.execPath, args, {
     cwd: RAIZ,
-    env: { ...entornoWrangler(), WRANGLER_REGISTRY_PATH: REGISTRO },
+    env: { ...entornoWrangler(), ...ENTORNO_REGISTRO },
     stdio: ["ignore", "inherit", "inherit"],
     // En POSIX queda como líder de su grupo para poder matar a sus hijos (workerd).
     detached: process.platform !== "win32",
@@ -184,7 +189,7 @@ function arrancarMcp(): ChildProcess {
   ];
   return spawn(process.execPath, args, {
     cwd: RAIZ,
-    env: { ...process.env, WRANGLER_REGISTRY_PATH: REGISTRO },
+    env: { ...process.env, ...ENTORNO_REGISTRO },
     stdio: ["ignore", "inherit", "inherit"],
     detached: process.platform !== "win32",
   });

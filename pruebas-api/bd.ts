@@ -1,6 +1,6 @@
 // Acceso a la base D1 local de las pruebas (la misma que usa `wrangler dev`).
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
@@ -37,7 +37,8 @@ export function sql(consulta: string): Fila[] {
 
 /**
  * Como `sql`, pero con varias sentencias separadas por `;` devuelve las filas de cada una
- * por separado (en orden). Todas van en una transacción, como en `wrangler d1 execute`.
+ * por separado (en orden). Todas van en una transacción, como en `wrangler d1 execute`; si
+ * ninguna escribe, es de solo lectura y no le quita al Worker el candado de escritura.
  *
  * Abre el archivo SQLite de la base local en vez de llamar a `wrangler d1 execute`, que arranca
  * otro `workerd` sobre los mismos datos en cada llamada: tarda segundos y a veces responde
@@ -47,7 +48,7 @@ export function sqlVarias(consulta: string): Fila[][] {
   const bd = new DatabaseSync(archivoBd());
   try {
     bd.exec("PRAGMA busy_timeout = 10000");
-    bd.exec("BEGIN IMMEDIATE");
+    bd.exec(ESCRIBE.test(consulta) ? "BEGIN IMMEDIATE" : "BEGIN");
     const resultados: Fila[][] = [];
     let resto = sinComentariosIniciales(consulta);
     while (resto !== "") {
@@ -65,6 +66,12 @@ export function sqlVarias(consulta: string): Fila[][] {
   }
 }
 
+/**
+ * Si una consulta escribe. Una palabra de estas dentro de un texto solo adelanta el candado, que
+ * no hace daño.
+ */
+const ESCRIBE = /\b(insert|update|delete|replace|create|drop|alter)\b/i;
+
 /** Quita los espacios, comentarios y `;` que no son parte de ninguna sentencia. */
 function sinComentariosIniciales(texto: string): string {
   return texto.replace(/^(\s|;|--[^\n]*|\/\*[\s\S]*?\*\/)+/, "");
@@ -73,6 +80,13 @@ function sinComentariosIniciales(texto: string): string {
 /** El archivo que `wrangler` creó para la base local (su nombre es un hash). */
 function archivoBd(): string {
   const carpeta = join(RAIZ, DIRECTORIO_DATOS, "v3", "d1", "miniflare-D1DatabaseObject");
+  if (!existsSync(carpeta)) {
+    throw new Error(
+      `No existe la base local de pruebas (${carpeta}). La crean el \`globalSetup\` de la suite, al ` +
+        "aplicar las migraciones locales y levantar `wrangler dev`: corre las pruebas con " +
+        "`npm run probar:api`.",
+    );
+  }
   const archivos = readdirSync(carpeta).filter((n) => n.endsWith(".sqlite") && n !== "metadata.sqlite");
   if (archivos.length !== 1) {
     throw new Error(`Se esperaba una sola base en ${carpeta} y hay ${archivos.length}`);
