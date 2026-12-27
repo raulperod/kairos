@@ -1,6 +1,6 @@
 //! Vista "Hoy": lo que toca hoy y lo atrasado que se arrastra.
 
-use super::ocurrencia::{Ocurrencia, Registro, Situacion, ocurrencias};
+use super::ocurrencia::{Ocurrencia, Registro, Situacion, la_que_toca, ocurrencias};
 use super::serie::Serie;
 use chrono::{Days, NaiveDate};
 use std::collections::{BTreeSet, HashMap};
@@ -40,32 +40,32 @@ fn ventana(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> Vec<Ocurren
 
 /// Las propias de la ventana: no pospuestas, de la más vieja a la más nueva.
 fn propias(ventana: &[Ocurrencia]) -> Vec<&Ocurrencia> {
-    let mut propias: Vec<&Ocurrencia> = ventana.iter().filter(|o| !o.pospuesta).collect();
-    propias.sort_by_key(|o| o.fecha_original);
-    propias
+    // `ocurrencias` ya las da por fecha efectiva: una movida cuenta en el día en que toca.
+    ventana.iter().filter(|o| !o.pospuesta).collect()
 }
 
 fn sin_resolver(o: &Ocurrencia) -> bool {
     matches!(o.situacion, Situacion::Pendiente | Situacion::Atrasada)
 }
 
-/// La racha de `propias` (ver [`racha_actual`]).
-fn racha_de(
-    propias: &[&Ocurrencia],
+/// La racha de `propias` (ver [`racha_actual`]), de la más nueva a la más vieja.
+fn racha_de<'a>(
+    serie: &Serie,
+    propias: &[&'a Ocurrencia],
     registros: &[Registro],
     hoy: NaiveDate,
-) -> BTreeSet<NaiveDate> {
+) -> Vec<&'a Ocurrencia> {
     // Una fecha pospuesta (con `fecha_nueva`, aunque luego se completara) corta la racha aunque
-    // su fecha nueva caiga fuera de la ventana. Con dos registros de la misma fecha vale el último,
+    // su fecha nueva caiga fuera de la ventana, en el lugar en que tocaba. Con dos registros de la misma fecha vale el último,
     // igual que en `ocurrencias()`.
     let ultimos: HashMap<NaiveDate, &Registro> =
         registros.iter().map(|r| (r.fecha_original, r)).collect();
     let cortes: Vec<NaiveDate> = ultimos
         .values()
         .filter(|r| r.fecha_nueva.is_some())
-        .map(|r| r.fecha_original)
+        .map(|r| la_que_toca(serie, r))
         .collect();
-    let mut racha = BTreeSet::new();
+    let mut racha = Vec::new();
     // Para la última, el tope es mañana: una pospuesta entre ella y hoy (o la de hoy) la corta.
     let mut tope = hoy.succ_opt().unwrap_or(hoy);
     // Hacia atrás desde la última, de la más nueva a la más vieja.
@@ -73,11 +73,11 @@ fn racha_de(
         if !sin_resolver(o) {
             break;
         }
-        if cortes.iter().any(|c| *c >= o.fecha_original && *c < tope) {
+        if cortes.iter().any(|c| *c >= o.fecha_efectiva && *c < tope) {
             break;
         }
-        racha.insert(o.fecha_original);
-        tope = o.fecha_original;
+        racha.push(*o);
+        tope = o.fecha_efectiva;
     }
     racha
 }
@@ -91,7 +91,10 @@ pub fn racha_actual(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> BT
         return BTreeSet::new();
     }
     let ventana = ventana(serie, registros, hoy);
-    racha_de(&propias(&ventana), registros, hoy)
+    racha_de(serie, &propias(&ventana), registros, hoy)
+        .into_iter()
+        .map(|o| o.fecha_original)
+        .collect()
 }
 
 /// Vista de `hoy`: todo lo de hoy y, si la serie arrastra, una sola fila atrasada con su racha
@@ -124,9 +127,8 @@ pub fn para_hoy(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> VistaH
     let propias = propias(&ventana);
     let mut atraso = None;
     if let Some(ultima) = propias.last().copied() {
-        let racha = racha_de(&propias, registros, hoy);
-        // Las propias no están pospuestas: su vencimiento sale de la fecha original.
-        let mas_vieja = serie.vence(racha.first().copied().unwrap_or(ultima.fecha_original));
+        let racha = racha_de(serie, &propias, registros, hoy);
+        let mas_vieja = racha.last().copied().unwrap_or(ultima).vence;
         if ultima.vence >= hoy {
             // La fila de hoy (aún dentro de su plazo) lleva el atraso; Atrasadas solo trae pospuestas.
             if sin_resolver(ultima) && racha.len() > 1 {
@@ -184,6 +186,7 @@ mod pruebas {
             estado,
             fecha_nueva: None,
             completada_el: completada.map(f),
+            tocaba: None,
         }
     }
 
@@ -198,6 +201,7 @@ mod pruebas {
             estado: Estado::Pospuesta,
             fecha_nueva: Some(f(nueva)),
             completada_el: None,
+            tocaba: None,
         }
     }
 
@@ -335,6 +339,7 @@ mod pruebas {
             estado: Estado::Completada,
             fecha_nueva: Some(f("2026-10-28")),
             completada_el: Some(f("2026-10-28")),
+            tocaba: None,
         }];
         let vista = para_hoy(&lunes("2026-10-05"), &r, hoy());
         assert_eq!(
@@ -620,8 +625,118 @@ mod pruebas {
             estado: Estado::Pospuesta,
             fecha_nueva: Some(f("2026-11-10")),
             completada_el: None,
+            tocaba: None,
         }];
         let vista = para_hoy(&s, &r, hoy());
         assert_eq!(vista.del_dia.len(), 2);
+    }
+
+    // --- Días no hábiles ---
+
+    use crate::recurrencia::habiles::SiNoHabil;
+    use crate::recurrencia::util_pruebas::{de_apoyo, festivos};
+
+    /// El día 15 de cada mes desde `inicio`, al día hábil siguiente.
+    fn dia_15(inicio: &str) -> Serie {
+        let regla = Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        };
+        serie(regla, inicio).con_habiles(SiNoHabil::Siguiente, de_apoyo())
+    }
+
+    #[test]
+    fn atraso_desde_la_que_toca() {
+        let vista = para_hoy(&dia_15("2027-05-01"), &[], f("2027-05-19"));
+        assert_eq!(vista.atrasadas.len(), 1);
+        assert_eq!(vista.atrasadas[0].vence, f("2027-05-17"));
+        assert_eq!(vista.atraso, None);
+
+        // La de mayo tocó el 17; la del 15 de junio es martes.
+        let vista = para_hoy(&dia_15("2027-05-01"), &[], f("2027-06-16"));
+        assert_eq!(
+            vista.atraso,
+            Some(Atraso {
+                de: f("2027-06-15"),
+                desde: f("2027-05-17"),
+                fechas: 2
+            })
+        );
+    }
+
+    #[test]
+    fn la_movida_toca_ese_dia_y_no_antes() {
+        let s = dia_15("2027-05-01");
+        for dia in ["2027-05-15", "2027-05-16"] {
+            let vista = para_hoy(&s, &[], f(dia));
+            assert!(vista.del_dia.is_empty() && vista.atrasadas.is_empty());
+        }
+        let vista = para_hoy(&s, &[], f("2027-05-17"));
+        assert_eq!(vista.del_dia[0].fecha_original, f("2027-05-15"));
+        assert_eq!(vista.del_dia[0].situacion, Situacion::Pendiente);
+    }
+
+    #[test]
+    fn la_movida_no_corta_la_racha() {
+        // El lunes 15 de marzo de 2027 es festivo y pasa al martes 16.
+        let s = lunes("2027-03-08").con_habiles(SiNoHabil::Siguiente, de_apoyo());
+        let vista = para_hoy(&s, &[], f("2027-03-23"));
+        assert!(!vista.atrasadas[0].pospuesta);
+        assert_eq!(
+            vista.atraso,
+            Some(Atraso {
+                de: f("2027-03-22"),
+                desde: f("2027-03-08"),
+                fechas: 3
+            })
+        );
+        assert_eq!(
+            racha_actual(&s, &[], f("2027-03-23")),
+            ["2027-03-08", "2027-03-15", "2027-03-22"].map(f).into()
+        );
+    }
+
+    /// Viernes y sábados desde el 14 de mayo de 2027, festivo que pasa al lunes 17.
+    fn viernes_y_sabado() -> Serie {
+        let regla = Regla::Semanal {
+            intervalo: 1,
+            dias: DiasSemana::de(&[Weekday::Fri, Weekday::Sat]),
+        };
+        serie(regla, "2027-05-14").con_habiles(SiNoHabil::Siguiente, festivos(&["2027-05-14"]))
+    }
+
+    #[test]
+    fn la_ultima_es_la_que_toco_al_final() {
+        // El lunes 17 toca la del viernes 14 y la del sábado 15 sigue sin hacer.
+        let vista = para_hoy(&viernes_y_sabado(), &[], f("2027-05-17"));
+        assert!(vista.atrasadas.is_empty());
+        assert_eq!(vista.del_dia.len(), 1);
+        assert_eq!(
+            vista.atraso,
+            Some(Atraso {
+                de: f("2027-05-14"),
+                desde: f("2027-05-15"),
+                fechas: 1
+            })
+        );
+        // Hecha la del lunes, la racha se corta ahí.
+        let r = [Registro {
+            tocaba: Some(f("2027-05-17")),
+            ..reg("2027-05-14", Estado::Completada, Some("2027-05-17"))
+        }];
+        assert!(racha_actual(&viernes_y_sabado(), &r, f("2027-05-18")).is_empty());
+    }
+
+    #[test]
+    fn la_pospuesta_corta_donde_tocaba() {
+        // La del viernes 14 tocaba el lunes 17 y se pospuso: ese lunes corta la del sábado 15,
+        // pero el domingo todavía no.
+        let r = [pospuesta("2027-05-14", "2027-05-20")];
+        let s = viernes_y_sabado();
+        assert_eq!(
+            racha_actual(&s, &r, f("2027-05-16")),
+            [f("2027-05-15")].into()
+        );
+        assert!(racha_actual(&s, &r, f("2027-05-17")).is_empty());
     }
 }

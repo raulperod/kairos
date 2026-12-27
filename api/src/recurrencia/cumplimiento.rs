@@ -122,6 +122,7 @@ mod pruebas {
             estado: Estado::Completada,
             fecha_nueva: None,
             completada_el: Some(f(el)),
+            tocaba: None,
         }
     }
 
@@ -131,6 +132,7 @@ mod pruebas {
             estado: Estado::Omitida,
             fecha_nueva: None,
             completada_el: None,
+            tocaba: None,
         }
     }
 
@@ -214,6 +216,7 @@ mod pruebas {
             estado: Estado::Pospuesta,
             fecha_nueva: Some(f("2026-11-12")),
             completada_el: None,
+            tocaba: None,
         }];
         let c = cumplimiento(&del_periodo(&r, "2026-11-10"), hoy());
         assert_eq!(c.esperadas, 9);
@@ -380,5 +383,22 @@ mod pruebas {
         // Diez años de historia sin registros: la de ayer está atrasada y corta de inmediato.
         let s = serie(Regla::Diaria { intervalo: 1 }, "2016-01-01");
         assert_eq!(racha(&s, &[], hoy()), 0);
+    }
+
+    #[test]
+    fn festivo_no_rompe_racha_ni_cuenta() {
+        use crate::recurrencia::habiles::SiNoHabil;
+        use crate::recurrencia::util_pruebas::de_apoyo;
+        let s = serie(Regla::Diaria { intervalo: 1 }, "2027-09-15")
+            .con_habiles(SiNoHabil::Saltar, de_apoyo());
+        let r = [
+            completada("2027-09-15", "2027-09-15"),
+            completada("2027-09-17", "2027-09-17"),
+        ];
+        let hoy = f("2027-09-17");
+        assert_eq!(racha(&s, &r, hoy), 2);
+        let c = cumplimiento(&ocurrencias(&s, &r, s.fecha_inicio, hoy, hoy), hoy);
+        assert_eq!(c.esperadas, 2);
+        assert_eq!(c.porcentaje, Some(1.0));
     }
 }

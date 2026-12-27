@@ -1,25 +1,186 @@
 //! Generación de las fechas que produce una serie dentro de un rango.
 
+use super::habiles::{Destino, Festivos, SiNoHabil, TOPE_DIAS, destino};
 use super::regla::{DiasSemana, Posicion, Regla};
 use super::serie::Serie;
 use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
+use std::collections::HashMap;
 
 /// Horizonte máximo de búsqueda de `proximas`: 10 años.
 const HORIZONTE_MESES: u32 = 120;
 
-/// Fechas que la regla genera dentro de [desde, hasta], ascendentes, sin las de las pausas.
-/// Vacío si desde > hasta. Respeta `fecha_inicio` y `fecha_fin` (salvo `Unica`, que ignora el fin).
-pub fn fechas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveDate> {
-    // Nada se genera antes de `fecha_inicio` ni después de `fecha_fin`: los recortes viven solo aquí.
-    let desde = desde.max(serie.fecha_inicio);
-    let hasta = match (&serie.regla, serie.fecha_fin) {
-        (Regla::Unica, _) | (_, None) => hasta,
-        (_, Some(fin)) => hasta.min(fin),
-    };
+/// Una fecha de la serie: la de la regla y el día en que toca hacerla.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FechaGenerada {
+    pub original: NaiveDate,
+    pub toca: NaiveDate,
+}
+
+/// Las que tocan en [desde, hasta], por la fecha que toca: sin las saltadas, las que chocan con
+/// otra ni las que tocan en una pausa. Vacío si desde > hasta. `fecha_inicio` y `fecha_fin` se
+/// comparan con la original (`Unica` ignora el fin), así que la última puede tocar después del fin.
+pub fn generadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<FechaGenerada> {
     if desde > hasta {
         return Vec::new();
     }
-    let generadas = match &serie.regla {
+    let fin = ultima_original(serie);
+    let margen = margen(serie);
+    // Las originales que pueden tocar en el rango y las que compiten con ellas por el mismo día.
+    let antes = restar(desde, margen);
+    let despues = sumar(hasta.min(sumar(fin, margen)), margen);
+    let mut resultado: Vec<FechaGenerada> = if nada_que_mover(serie, antes, despues) {
+        originales(serie, desde, hasta.min(fin))
+            .into_iter()
+            .map(|dia| FechaGenerada {
+                original: dia,
+                toca: dia,
+            })
+            .collect()
+    } else {
+        con_destino(serie, &originales(serie, antes, despues))
+            .filter(|(original, _)| *original <= fin)
+            .filter_map(|(original, toca)| toca.map(|toca| FechaGenerada { original, toca }))
+            .filter(|g| (desde..=hasta).contains(&g.toca))
+            .collect()
+    };
+    resultado.retain(|g| !en_pausa(serie, g.toca));
+    resultado.sort_by_key(|g| (g.toca, g.original));
+    resultado
+}
+
+/// El día en que toca la fecha `original` de la regla; `None` si no se genera (no es de la
+/// regla, se salta, choca con otra o toca en una pausa).
+pub fn fecha_que_toca(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> {
+    if original > ultima_original(serie) || originales(serie, original, original).is_empty() {
+        return None;
+    }
+    let toca = if nada_que_mover(serie, original, original) {
+        original
+    } else {
+        // Su destino y las que compiten por él quedan a 31 días o menos del destino.
+        let cercanas = originales(
+            serie,
+            restar(original, 2 * TOPE_DIAS),
+            sumar(original, 2 * TOPE_DIAS),
+        );
+        con_destino(serie, &cercanas)
+            .find(|(dia, _)| *dia == original)?
+            .1?
+    };
+    (!en_pausa(serie, toca)).then_some(toca)
+}
+
+/// Las originales de [desde, hasta] que no salen porque se saltan o porque chocan con otra. Las
+/// que no salen por una pausa no van aquí.
+pub fn saltadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveDate> {
+    let hasta = hasta.min(ultima_original(serie));
+    if desde > hasta || nada_que_mover(serie, desde, hasta) {
+        return Vec::new();
+    }
+    // Hasta 31 días a su destino y otros 31 a las que compiten por él.
+    let margen = 2 * margen(serie);
+    let cercanas = originales(serie, restar(desde, margen), sumar(hasta, margen));
+    con_destino(serie, &cercanas)
+        .filter(|(original, toca)| toca.is_none() && (desde..=hasta).contains(original))
+        .map(|(original, _)| original)
+        .collect()
+}
+
+/// Si la serie puede saltarse o mover alguna fecha.
+pub(super) fn puede_mover(serie: &Serie) -> bool {
+    serie.si_no_habil != SiNoHabil::Igual
+        && serie.regla != Regla::Unica
+        && (serie.regla.le_afecta_fin_de_semana() || *serie.festivos != Festivos::default())
+}
+
+/// Si ninguna original de [desde, hasta] puede saltarse ni moverse.
+fn nada_que_mover(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> bool {
+    !puede_mover(serie)
+        || (!serie.regla.le_afecta_fin_de_semana()
+            && serie.festivos.entre(desde, hasta).next().is_none())
+}
+
+/// Días que se puede alejar una fecha de su original: 0 si la serie no las mueve.
+fn margen(serie: &Serie) -> u64 {
+    if puede_mover(serie) && serie.si_no_habil != SiNoHabil::Saltar {
+        TOPE_DIAS
+    } else {
+        0
+    }
+}
+
+/// La última original que admite la serie: su `fecha_fin`, que `Unica` ignora.
+fn ultima_original(serie: &Serie) -> NaiveDate {
+    match serie.regla {
+        Regla::Unica => NaiveDate::MAX,
+        _ => serie.fecha_fin.unwrap_or(NaiveDate::MAX),
+    }
+}
+
+/// `dia` menos `dias`, sin salirse del calendario.
+fn restar(dia: NaiveDate, dias: u64) -> NaiveDate {
+    dia.checked_sub_days(Days::new(dias))
+        .unwrap_or(NaiveDate::MIN)
+}
+
+/// `dia` más `dias`, sin salirse del calendario.
+fn sumar(dia: NaiveDate, dias: u64) -> NaiveDate {
+    dia.checked_add_days(Days::new(dias))
+        .unwrap_or(NaiveDate::MAX)
+}
+
+/// Cada una de `originales` (ascendentes) con el día en que toca, o `None` si se salta o choca:
+/// una fecha propia le gana a la que llega de otro día y, entre dos que llegan al mismo, gana la
+/// original más reciente. Solo se ven los choques con las que vienen en `originales`.
+fn con_destino(
+    serie: &Serie,
+    originales: &[NaiveDate],
+) -> impl Iterator<Item = (NaiveDate, Option<NaiveDate>)> {
+    let destinos: Vec<(NaiveDate, Destino)> = originales
+        .iter()
+        .map(|dia| {
+            let destino = destino(
+                &serie.regla,
+                serie.si_no_habil,
+                &serie.festivos,
+                serie.fecha_inicio,
+                *dia,
+            );
+            (*dia, destino)
+        })
+        .collect();
+    // Quién se queda con cada día: de las que llegan de otro, la última (van ascendentes) y, si
+    // el día tiene fecha propia, esa. El destino siempre es hábil, así que su fecha propia se queda.
+    let mut gana: HashMap<NaiveDate, NaiveDate> = HashMap::new();
+    for (original, destino) in &destinos {
+        if let Destino::Pasa(dia) = destino {
+            gana.insert(*dia, *original);
+        }
+    }
+    for (original, destino) in &destinos {
+        if *destino == Destino::Queda {
+            gana.insert(*original, *original);
+        }
+    }
+    destinos.into_iter().map(move |(original, destino)| {
+        let toca = match destino {
+            Destino::Queda => Some(original),
+            Destino::Salta => None,
+            Destino::Pasa(dia) => (gana.get(&dia) == Some(&original)).then_some(dia),
+        };
+        (original, toca)
+    })
+}
+
+/// Fechas de la regla dentro de [desde, hasta], ascendentes, desde `fecha_inicio`. No mira
+/// `fecha_fin`, las pausas ni los días no hábiles. Vacío si desde > hasta.
+fn originales(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveDate> {
+    // Nada se genera antes de `fecha_inicio`: el recorte vive solo aquí.
+    let desde = desde.max(serie.fecha_inicio);
+    if desde > hasta {
+        return Vec::new();
+    }
+    match &serie.regla {
         Regla::Unica => unica(serie.fecha_inicio, desde, hasta),
         Regla::Diaria { intervalo } => diaria(serie.fecha_inicio, *intervalo, desde, hasta),
         Regla::Semanal { intervalo, dias } => {
@@ -41,11 +202,7 @@ pub fn fechas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveDat
             hasta,
         ),
         Regla::Anual { mes, dia } => anual(*mes, *dia, desde, hasta),
-    };
-    generadas
-        .into_iter()
-        .filter(|dia| !en_pausa(serie, *dia))
-        .collect()
+    }
 }
 
 /// Si `dia` cae dentro de alguna pausa de la serie (extremos incluidos; `hasta: None` es sin fin).
@@ -56,15 +213,13 @@ fn en_pausa(serie: &Serie, dia: NaiveDate) -> bool {
         .any(|p| dia >= p.desde && p.hasta.is_none_or(|h| dia <= h))
 }
 
-/// Las próximas `n` fechas desde `desde` (inclusive). Deja de buscar en `fecha_fin` o a los 10 años.
-/// Consulta `fechas` por ventanas que se duplican, sin materializar el horizonte completo.
-pub fn proximas(serie: &Serie, desde: NaiveDate, n: usize) -> Vec<NaiveDate> {
-    let mut limite = desde
+/// Las próximas `n` que tocan desde `desde` (inclusive). Deja de buscar a los 10 años o en
+/// `fecha_fin`, más lo que se pueda mover la última. Consulta `generadas` por ventanas que se duplican, sin materializar el horizonte completo.
+pub fn proximas(serie: &Serie, desde: NaiveDate, n: usize) -> Vec<FechaGenerada> {
+    let limite = desde
         .checked_add_months(Months::new(HORIZONTE_MESES))
-        .unwrap_or(NaiveDate::MAX);
-    if let (false, Some(fin)) = (matches!(serie.regla, Regla::Unica), serie.fecha_fin) {
-        limite = limite.min(fin);
-    }
+        .unwrap_or(NaiveDate::MAX)
+        .min(sumar(ultima_original(serie), margen(serie)));
     let mut resultado = Vec::new();
     let mut inicio_ventana = desde;
     let mut dias_ventana: u64 = 60;
@@ -72,7 +227,7 @@ pub fn proximas(serie: &Serie, desde: NaiveDate, n: usize) -> Vec<NaiveDate> {
         let fin_ventana = inicio_ventana
             .checked_add_days(Days::new(dias_ventana))
             .map_or(limite, |d| d.min(limite));
-        resultado.extend(fechas(serie, inicio_ventana, fin_ventana));
+        resultado.extend(generadas(serie, inicio_ventana, fin_ventana));
         let Some(siguiente) = fin_ventana.checked_add_days(Days::new(1)) else {
             break;
         };
@@ -271,8 +426,16 @@ mod pruebas {
     use super::*;
     use crate::recurrencia::regla::{DiasSemana, ErrorRegla, Posicion};
     use crate::recurrencia::serie::{Pausa, Serie};
-    use crate::recurrencia::util_pruebas::{f, serie};
+    use crate::recurrencia::util_pruebas::{f, fechas, serie};
     use chrono::Weekday;
+
+    /// Las próximas `n` que tocan, sin sus originales.
+    fn proximas(serie: &Serie, desde: NaiveDate, n: usize) -> Vec<NaiveDate> {
+        super::proximas(serie, desde, n)
+            .into_iter()
+            .map(|g| g.toca)
+            .collect()
+    }
 
     #[test]
     fn unica_dentro_y_fuera() {
@@ -791,5 +954,285 @@ mod pruebas {
             proximas(&s, f("2026-11-10"), 2),
             vec![f("2027-07-01"), f("2027-07-02")]
         );
+    }
+
+    // --- Días no hábiles ---
+
+    use crate::recurrencia::habiles::SiNoHabil::{Anterior, Igual, Saltar, Siguiente};
+    use crate::recurrencia::util_pruebas::{de_apoyo, festivos};
+
+    fn semanal(dias: &[Weekday]) -> Regla {
+        Regla::Semanal {
+            intervalo: 1,
+            dias: DiasSemana::de(dias),
+        }
+    }
+
+    fn con(regla: Regla, inicio: &str, si: SiNoHabil) -> Serie {
+        serie(regla, inicio).con_habiles(si, de_apoyo())
+    }
+
+    /// El día 15 de cada mes desde el 1 de enero de 2027.
+    fn dia_15(si: SiNoHabil) -> Serie {
+        let regla = Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        };
+        con(regla, "2027-01-01", si)
+    }
+
+    fn diaria_1(inicio: &str, si: SiNoHabil) -> Serie {
+        con(Regla::Diaria { intervalo: 1 }, inicio, si)
+    }
+
+    fn g(original: &str, toca: &str) -> FechaGenerada {
+        FechaGenerada {
+            original: f(original),
+            toca: f(toca),
+        }
+    }
+
+    fn entre(s: &Serie, desde: &str, hasta: &str) -> Vec<FechaGenerada> {
+        generadas(s, f(desde), f(hasta))
+    }
+
+    #[test]
+    fn rango_por_la_fecha_que_toca() {
+        let s = dia_15(Siguiente);
+        assert_eq!(
+            entre(&s, "2027-05-17", "2027-05-17"),
+            vec![g("2027-05-15", "2027-05-17")]
+        );
+        assert!(entre(&s, "2027-05-15", "2027-05-15").is_empty());
+        assert!(entre(&s, "2027-05-15", "2027-05-16").is_empty());
+        assert!(entre(&s, "2027-05-18", "2027-05-31").is_empty());
+        assert_eq!(fecha_que_toca(&s, f("2027-05-15")), Some(f("2027-05-17")));
+        // El 17 no es una fecha de la regla: por original no existe.
+        assert_eq!(fecha_que_toca(&s, f("2027-05-17")), None);
+
+        let s = dia_15(Anterior);
+        assert_eq!(
+            entre(&s, "2027-05-14", "2027-05-14"),
+            vec![g("2027-05-15", "2027-05-14")]
+        );
+        assert!(entre(&s, "2027-05-15", "2027-05-31").is_empty());
+    }
+
+    #[test]
+    fn cruza_el_anio() {
+        let anual = |si| {
+            serie(Regla::Anual { mes: 1, dia: 1 }, "2026-01-01")
+                .con_habiles(si, festivos(&["2027-01-01"]))
+        };
+        let despues = vec![g("2027-01-01", "2027-01-04")];
+        let s = anual(Siguiente);
+        assert_eq!(entre(&s, "2027-01-01", "2027-01-31"), despues);
+        assert_eq!(entre(&s, "2027-01-04", "2027-01-04"), despues);
+        let s = anual(Anterior);
+        let antes = vec![g("2027-01-01", "2026-12-31")];
+        assert_eq!(entre(&s, "2026-12-01", "2026-12-31"), antes);
+        assert!(entre(&s, "2027-01-01", "2027-12-30").is_empty());
+        // El 1 de enero de 2028 es sábado: también pasa al año anterior.
+        assert_eq!(
+            entre(&s, "2027-12-31", "2028-12-31"),
+            vec![g("2028-01-01", "2027-12-31")]
+        );
+    }
+
+    #[test]
+    fn saltar_no_genera() {
+        let s = diaria_1("2027-01-01", Saltar);
+        assert_eq!(
+            fechas(&s, f("2027-09-15"), f("2027-09-17")),
+            vec![f("2027-09-15"), f("2027-09-17")]
+        );
+        assert_eq!(fecha_que_toca(&s, f("2027-09-16")), None);
+        assert_eq!(
+            saltadas(&s, f("2027-09-16"), f("2027-09-16")),
+            vec![f("2027-09-16")]
+        );
+        assert!(saltadas(&s, f("2027-09-17"), f("2027-09-30")).is_empty());
+    }
+
+    #[test]
+    fn choque_con_fecha_propia() {
+        let s = diaria_1("2027-01-01", Siguiente);
+        assert_eq!(
+            entre(&s, "2027-09-15", "2027-09-17"),
+            vec![g("2027-09-15", "2027-09-15"), g("2027-09-17", "2027-09-17")]
+        );
+        assert_eq!(
+            saltadas(&s, f("2027-09-15"), f("2027-09-17")),
+            vec![f("2027-09-16")]
+        );
+    }
+
+    #[test]
+    fn dos_al_mismo_destino() {
+        let s = serie(semanal(&[Weekday::Sat, Weekday::Sun]), "2027-01-01")
+            .con_habiles(Siguiente, festivos(&["2027-05-01", "2027-05-02"]));
+        assert_eq!(
+            entre(&s, "2027-05-03", "2027-05-03"),
+            vec![g("2027-05-02", "2027-05-03")]
+        );
+        assert_eq!(fecha_que_toca(&s, f("2027-05-01")), None);
+        assert_eq!(
+            saltadas(&s, f("2027-05-01"), f("2027-05-01")),
+            vec![f("2027-05-01")]
+        );
+    }
+
+    #[test]
+    fn la_ultima_puede_pasar_del_fin() {
+        let mut s = dia_15(Siguiente);
+        s.fecha_fin = Some(f("2027-05-15"));
+        let ultima = vec![g("2027-05-15", "2027-05-17")];
+        assert_eq!(entre(&s, "2027-05-16", "2027-12-31"), ultima);
+        assert_eq!(super::proximas(&s, f("2027-05-16"), 5), ultima);
+        assert_eq!(fecha_que_toca(&s, f("2027-06-15")), None);
+    }
+
+    #[test]
+    fn el_choque_no_mira_el_fin() {
+        let mut s = serie(Regla::Diaria { intervalo: 1 }, "2027-05-01")
+            .con_habiles(Siguiente, festivos(&["2027-05-14"]));
+        s.fecha_fin = Some(f("2027-05-16"));
+        assert_eq!(
+            fechas(&s, f("2027-05-13"), f("2027-05-31")),
+            ["2027-05-13", "2027-05-15", "2027-05-16"].map(f)
+        );
+        assert_eq!(fecha_que_toca(&s, f("2027-05-14")), None);
+        assert_eq!(
+            saltadas(&s, f("2027-05-01"), f("2027-05-31")),
+            vec![f("2027-05-14")]
+        );
+    }
+
+    #[test]
+    fn pausa_por_la_fecha_que_toca() {
+        let en_pausa = |dia| con_pausa(dia_15(Siguiente), dia, Some(dia));
+        let s = en_pausa("2027-05-17");
+        assert!(entre(&s, "2027-05-01", "2027-05-31").is_empty());
+        assert_eq!(fecha_que_toca(&s, f("2027-05-15")), None);
+        // En pausa no es lo mismo que saltada.
+        assert!(saltadas(&s, f("2027-05-01"), f("2027-05-31")).is_empty());
+        let s = en_pausa("2027-05-15");
+        assert_eq!(
+            entre(&s, "2027-05-01", "2027-05-31"),
+            vec![g("2027-05-15", "2027-05-17")]
+        );
+        assert_eq!(fecha_que_toca(&s, f("2027-05-15")), Some(f("2027-05-17")));
+    }
+
+    #[test]
+    fn el_choque_va_antes_que_la_pausa() {
+        // La propia del viernes 17 está en pausa: la del 16 no ocupa su lugar.
+        let s = con_pausa(
+            diaria_1("2027-01-01", Siguiente),
+            "2027-09-17",
+            Some("2027-09-17"),
+        );
+        assert_eq!(
+            fechas(&s, f("2027-09-15"), f("2027-09-18")),
+            vec![f("2027-09-15"), f("2027-09-18")]
+        );
+    }
+
+    #[test]
+    fn proximas_cuenta_las_que_tocan() {
+        assert_eq!(
+            super::proximas(&dia_15(Siguiente), f("2027-05-16"), 1),
+            vec![g("2027-05-15", "2027-05-17")]
+        );
+        assert_eq!(
+            proximas(&diaria_1("2027-01-01", Saltar), f("2027-09-15"), 2),
+            vec![f("2027-09-15"), f("2027-09-17")]
+        );
+    }
+
+    #[test]
+    fn orden_por_la_que_toca() {
+        // El viernes festivo pasa al lunes; el sábado marcado sigue en su día.
+        let s = serie(semanal(&[Weekday::Fri, Weekday::Sat]), "2027-01-01")
+            .con_habiles(Siguiente, festivos(&["2027-05-14"]));
+        assert_eq!(
+            entre(&s, "2027-05-10", "2027-05-20"),
+            vec![g("2027-05-15", "2027-05-15"), g("2027-05-14", "2027-05-17")]
+        );
+    }
+
+    #[test]
+    fn extremos_del_calendario() {
+        for si in [Saltar, Siguiente, Anterior] {
+            let s = diaria_1("2027-01-01", si);
+            assert_eq!(proximas(&s, NaiveDate::MAX, 5), vec![NaiveDate::MAX]);
+            assert!(generadas(&s, NaiveDate::MIN, f("2026-12-31")).is_empty());
+            assert!(entre(&s, "2027-05-20", "2027-05-10").is_empty());
+        }
+    }
+
+    /// Cualquier rango da lo mismo que recortar uno enorme, y cada fecha de la regla sale o
+    /// está saltada.
+    #[test]
+    fn el_rango_pedido_no_cambia_el_resultado() {
+        // Un puente de 25 días de festivos, para que se muevan lejos y choquen entre sí.
+        let mut dias: Vec<String> = (0..25)
+            .map(|n| (f("2027-12-20") + Days::new(n)).to_string())
+            .collect();
+        dias.extend(["2027-05-14", "2027-09-16", "2027-11-15"].map(String::from));
+        let lista = festivos(&dias.iter().map(String::as_str).collect::<Vec<_>>());
+        let reglas = [
+            Regla::Diaria { intervalo: 1 },
+            Regla::Diaria { intervalo: 5 },
+            semanal(&[Weekday::Mon]),
+            semanal(&[Weekday::Fri, Weekday::Sat, Weekday::Sun]),
+            Regla::MensualDia {
+                intervalo: 1,
+                dia: 31,
+            },
+            Regla::MensualPosicion {
+                intervalo: 1,
+                posicion: Posicion::Ultimo,
+                dias: DiasSemana::de(&[Weekday::Thu, Weekday::Fri]),
+            },
+            Regla::Anual { mes: 1, dia: 1 },
+        ];
+        let (inicio, fin) = (f("2027-04-01"), f("2028-04-30"));
+        for regla in reglas {
+            for si in [Igual, Saltar, Siguiente, Anterior] {
+                let mut s = serie(regla.clone(), "2027-04-01").con_habiles(si, lista.clone());
+                for corte in [None, Some("2027-12-31")] {
+                    s.fecha_fin = corte.map(f);
+                    let caso = format!("{regla:?} {si:?} {corte:?}");
+                    let todas = generadas(&s, f("2026-01-01"), f("2029-12-31"));
+                    for ancho in [0, 1, 40] {
+                        for desde in inicio.iter_days().take_while(|d| *d <= fin) {
+                            let hasta = desde + Days::new(ancho);
+                            let esperadas: Vec<_> = todas
+                                .iter()
+                                .filter(|g| (desde..=hasta).contains(&g.toca))
+                                .cloned()
+                                .collect();
+                            assert_eq!(generadas(&s, desde, hasta), esperadas, "{caso} {desde}");
+                        }
+                    }
+                    let mut igual = s.clone();
+                    igual.si_no_habil = Igual;
+                    for dia in inicio.iter_days().take_while(|d| *d <= fin) {
+                        let toca = todas.iter().find(|g| g.original == dia).map(|g| g.toca);
+                        assert_eq!(fecha_que_toca(&s, dia), toca, "{caso} {dia}");
+                        let de_la_regla = fecha_que_toca(&igual, dia).is_some();
+                        assert_eq!(
+                            !saltadas(&s, dia, dia).is_empty(),
+                            de_la_regla && toca.is_none(),
+                            "{caso} {dia}"
+                        );
+                    }
+                    let mut tocan: Vec<_> = todas.iter().map(|g| g.toca).collect();
+                    tocan.dedup();
+                    assert_eq!(tocan.len(), todas.len(), "{caso}: dos el mismo día");
+                }
+            }
+        }
     }
 }

@@ -122,6 +122,9 @@ pub fn serie_de_vista_previa(cuerpo: &Value) -> Resultado<Serie> {
 /// Hasta [`FECHAS_VISTA_PREVIA`] fechas desde `max(hoy, fecha_inicio)`.
 pub fn fechas_vista_previa(serie: &Serie, hoy: NaiveDate) -> Vec<NaiveDate> {
     proximas(serie, hoy.max(serie.fecha_inicio), FECHAS_VISTA_PREVIA)
+        .into_iter()
+        .map(|g| g.toca)
+        .collect()
 }
 
 /// Cuerpo de `POST /api/series`. No rechaza responsables ajenos: la ruta los autoriza

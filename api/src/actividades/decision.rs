@@ -5,7 +5,7 @@ use super::cuerpo_ocurrencia::{Accion, PedidoOcurrencia};
 use super::filas::FilaOcurrencia;
 use crate::entrada::validacion;
 use crate::error::{ErrorApi, Resultado};
-use crate::recurrencia::{Estado, Serie, fechas};
+use crate::recurrencia::{Estado, Serie, fecha_que_toca};
 use chrono::{Days, NaiveDate};
 
 /// Cuántos días después de hoy se puede posponer, como mucho.
@@ -122,7 +122,7 @@ fn fecha_y_version(
     fecha_original: NaiveDate,
     existente: Option<&FilaOcurrencia>,
 ) -> Resultado<()> {
-    if existente.is_none() && fechas(serie, fecha_original, fecha_original).is_empty() {
+    if existente.is_none() && fecha_que_toca(serie, fecha_original).is_none() {
         return Err(ErrorApi::NoEncontrado);
     }
     if version != existente.map_or(0, |o| o.version) {

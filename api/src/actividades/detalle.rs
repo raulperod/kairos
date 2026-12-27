@@ -13,12 +13,15 @@ use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, DatosSerie};
-use crate::recurrencia::{Registro, Regla, Serie, Situacion, fechas, ocurrencias};
+use crate::recurrencia::{
+    Registro, Regla, Serie, SiNoHabil, Situacion, fecha_que_toca, ocurrencias,
+};
 use crate::reloj;
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// Registros del historial del detalle, como máximo.
 pub const HISTORIAL_MAXIMO: usize = 50;
@@ -354,7 +357,7 @@ fn ocurrencia_de(
         .iter()
         .any(|o| o.fecha_original == fecha.to_string());
     // Sin fila, `item_de` la calcularía como única: hay que comprobar que la regla la genere.
-    if !con_fila && fechas(serie, fecha, fecha).is_empty() {
+    if !con_fila && fecha_que_toca(serie, fecha).is_none() {
         return Ok(None);
     }
     let cargado = Cargado {
@@ -579,6 +582,8 @@ fn entrada(
         pausas: Vec::new(),
         arrastrar: false,
         plazo_dias,
+        si_no_habil: SiNoHabil::Igual,
+        festivos: Arc::default(),
     };
     let ocurrencia = ocurrencias(
         &unica,

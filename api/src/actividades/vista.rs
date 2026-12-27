@@ -10,8 +10,8 @@ use crate::avisos::estado::Alerta;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, DatosSerie};
 use crate::recurrencia::{
-    Ocurrencia, Pausa, Registro, Regla, Serie, Situacion, VENTANA_ARRASTRE_DIAS, ocurrencias,
-    para_hoy, racha_actual,
+    Ocurrencia, Pausa, Registro, Regla, Serie, SiNoHabil, Situacion, VENTANA_ARRASTRE_DIAS,
+    ocurrencias, para_hoy, racha_actual,
 };
 use crate::reloj;
 use crate::respaldo::Atraso;
@@ -19,6 +19,7 @@ use chrono::{Days, NaiveDate};
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
 
 /// Situación de una ocurrencia en JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -843,6 +844,8 @@ pub fn item_de(
         pausas: Vec::new(),
         arrastrar: preparada.serie.arrastrar,
         plazo_dias: preparada.serie.plazo_dias,
+        si_no_habil: SiNoHabil::Igual,
+        festivos: Arc::default(),
     };
     buscar(&preparada.serie)
         .or_else(|| buscar(&unica))

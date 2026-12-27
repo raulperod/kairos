@@ -4,7 +4,7 @@
 use super::cobertura::titular_de;
 use super::filas::{Ausencia, Tramo};
 use crate::actividades::filas::{FilaPausa, FilaSerie};
-use crate::recurrencia::{Regla, fechas};
+use crate::recurrencia::{Regla, generadas};
 use chrono::NaiveDate;
 
 /// Una serie de la persona con fechas en el periodo de la ausencia.
@@ -88,7 +88,7 @@ pub fn actividades(
             continue;
         }
         afectadas.push(serie.id);
-        let cuantas = fechas(&motor, ausencia.desde, ausencia.hasta).len();
+        let cuantas = generadas(&motor, ausencia.desde, ausencia.hasta).len();
         if cuantas == 0 {
             sin_fechas += 1;
             continue;

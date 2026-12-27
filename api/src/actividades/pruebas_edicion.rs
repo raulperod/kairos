@@ -4,7 +4,8 @@ use super::a_cargo::{ACargo, ACargoPedido, ResponsableSerie};
 use super::edicion::*;
 use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
 use crate::error::ErrorApi;
-use crate::recurrencia::{Pausa, Regla, fechas};
+use crate::recurrencia::util_pruebas::fechas;
+use crate::recurrencia::{Pausa, Regla};
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 

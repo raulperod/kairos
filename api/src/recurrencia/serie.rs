@@ -1,8 +1,10 @@
 //! Serie de recurrencia: una regla con su vigencia, pausas y política de arrastre.
 
 use super::generar::proximas;
+use super::habiles::{Festivos, SiNoHabil};
 use super::regla::{ErrorRegla, PLAZO_MAXIMO, Regla, plazo_maximo};
 use chrono::{Days, NaiveDate};
+use std::sync::Arc;
 
 /// Periodo en que la serie no genera fechas; `hasta` en `None` es pausa indefinida.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,6 +23,10 @@ pub struct Serie {
     pub arrastrar: bool,
     /// Días para terminar cada ocurrencia, contando el de su fecha efectiva (1 a 31).
     pub plazo_dias: u32,
+    /// Qué pasa con una fecha que cae en día no hábil.
+    pub si_no_habil: SiNoHabil,
+    /// La lista de festivos, compartida entre las series de una misma carga.
+    pub festivos: Arc<Festivos>,
 }
 
 /// Motivo por el que un plazo no es válido para la serie.
@@ -37,7 +43,7 @@ pub enum ErrorPlazo {
 }
 
 impl Serie {
-    /// Crea la serie; `RangoInvalido` si el fin es anterior al inicio o una pausa termina antes de empezar.
+    /// Crea la serie, sin festivos y con `Igual`; `RangoInvalido` si el fin es anterior al inicio o una pausa termina antes de empezar.
     pub fn nueva(
         regla: Regla,
         fecha_inicio: NaiveDate,
@@ -58,6 +64,8 @@ impl Serie {
             pausas,
             arrastrar,
             plazo_dias: 1,
+            si_no_habil: SiNoHabil::Igual,
+            festivos: Arc::default(),
         })
     }
 
@@ -70,10 +78,19 @@ impl Serie {
         let maximo = plazo_maximo(&self.regla);
         if plazo_dias > maximo {
             // La segunda fecha desde el inicio: la que chocaría con el plazo de la primera.
-            let siguiente = proximas(&self, self.fecha_inicio, 2).get(1).copied();
+            let siguiente = proximas(&self, self.fecha_inicio, 2).get(1).map(|g| g.toca);
             return Err(ErrorPlazo::MayorQueElHueco { maximo, siguiente });
         }
         Ok(Serie { plazo_dias, ..self })
+    }
+
+    /// La misma serie con lo que hace en día no hábil y la lista de festivos.
+    pub fn con_habiles(self, si_no_habil: SiNoHabil, festivos: Arc<Festivos>) -> Serie {
+        Serie {
+            si_no_habil,
+            festivos,
+            ..self
+        }
     }
 
     /// Último día para terminar una ocurrencia con esa fecha efectiva (días naturales).

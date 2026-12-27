@@ -23,9 +23,8 @@ pub fn cortar(serie: &Serie, desde: NaiveDate) -> Result<Serie, ErrorRegla> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::recurrencia::generar::fechas;
     use crate::recurrencia::regla::{ErrorRegla, Regla};
-    use crate::recurrencia::util_pruebas::{f, serie};
+    use crate::recurrencia::util_pruebas::{f, fechas, serie};
 
     #[test]
     fn cortar_no_duplica_ni_pierde() {

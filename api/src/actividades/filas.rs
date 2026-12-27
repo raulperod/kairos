@@ -385,6 +385,7 @@ impl FilaOcurrencia {
                 .as_deref()
                 .map(|t| reloj::fecha_local(t, zona))
                 .transpose()?,
+            tocaba: None,
         })
     }
 }

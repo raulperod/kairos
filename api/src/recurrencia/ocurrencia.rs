@@ -1,9 +1,9 @@
 //! Ocurrencias de una serie: combina las fechas generadas con los registros guardados.
 
-use super::generar::fechas;
+use super::generar::{fecha_que_toca, generadas, puede_mover};
 use super::serie::Serie;
 use chrono::NaiveDate;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Estado guardado de una ocurrencia (en la base, texto en minúsculas).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +44,8 @@ pub struct Registro {
     pub estado: Estado,
     pub fecha_nueva: Option<NaiveDate>,
     pub completada_el: Option<NaiveDate>,
+    /// La fecha que tocaba al completarla u omitirla; `None`, la original.
+    pub tocaba: Option<NaiveDate>,
 }
 
 /// Situación de una ocurrencia respecto a `hoy`.
@@ -60,14 +62,31 @@ pub enum Situacion {
 pub struct Ocurrencia {
     pub fecha_original: NaiveDate,
     pub fecha_efectiva: NaiveDate,
+    /// El día en que toca según la regla y los días hábiles, sin contar si alguien la pospuso.
+    pub toca: NaiveDate,
     /// Último día del plazo: `fecha_efectiva + plazo_dias − 1`.
     pub vence: NaiveDate,
     pub situacion: Situacion,
     pub pospuesta: bool,
 }
 
+/// El día en que toca (o tocaba, si ya se resolvió) la fecha de un registro; la original, si la
+/// serie no la genera.
+pub(super) fn la_que_toca(serie: &Serie, registro: &Registro) -> NaiveDate {
+    let original = registro.fecha_original;
+    match registro.tocaba {
+        Some(tocaba) => tocaba,
+        // Sin nada que mover toca en la original, se genere o no: se ahorra el cálculo.
+        None if !puede_mover(serie) => original,
+        None => fecha_que_toca(serie, original).unwrap_or(original),
+    }
+}
+
 /// Ocurrencias cuya fecha efectiva cae en [desde, hasta], ordenadas por fecha efectiva y luego original.
 /// Vacío si desde > hasta. Con dos registros de la misma fecha original, vale el último.
+///
+/// La efectiva es la fecha a la que se pospuso; si no, en una ya resuelta, la que tocaba entonces;
+/// si no, la que toca ahora.
 pub fn ocurrencias(
     serie: &Serie,
     registros: &[Registro],
@@ -81,30 +100,55 @@ pub fn ocurrencias(
     // Al coleccionar, un registro posterior con la misma fecha original reemplaza al anterior.
     let por_fecha: HashMap<NaiveDate, &Registro> =
         registros.iter().map(|r| (r.fecha_original, r)).collect();
-    let generadas: BTreeSet<NaiveDate> = fechas(serie, desde, hasta).into_iter().collect();
-    let mut candidatas = generadas.clone();
-    candidatas.extend(por_fecha.keys().copied());
+    // Las que tocan en el rango, calculadas una sola vez: original → la que toca.
+    let generadas: BTreeMap<NaiveDate, NaiveDate> = generadas(serie, desde, hasta)
+        .into_iter()
+        .map(|g| (g.original, g.toca))
+        .collect();
+    let candidatas: BTreeSet<NaiveDate> =
+        generadas.keys().chain(por_fecha.keys()).copied().collect();
 
     let mut resultado = Vec::new();
     for original in candidatas {
         let registro = por_fecha.get(&original).copied();
-        let efectiva = registro.and_then(|r| r.fecha_nueva).unwrap_or(original);
+        let en_rango = generadas.get(&original).copied();
+        let efectiva = match registro {
+            Some(Registro {
+                fecha_nueva: Some(nueva),
+                ..
+            }) => *nueva,
+            // Lo ya resuelto no se mueve.
+            Some(r) if matches!(r.estado, Estado::Completada | Estado::Omitida) => {
+                r.tocaba.unwrap_or(original)
+            }
+            // Pospuesta sin fecha nueva (dato inconsistente): sale aunque no se genere.
+            Some(r) if r.estado == Estado::Pospuesta => {
+                en_rango.unwrap_or_else(|| la_que_toca(serie, r))
+            }
+            // Sin resolver: si no toca en el rango, o no se genera, no sale.
+            _ => match en_rango {
+                Some(toca) => toca,
+                None => continue,
+            },
+        };
         if !(desde..=hasta).contains(&efectiva) {
             continue;
         }
-        // Un registro pendiente de una fecha que la regla ya no genera se ignora.
-        if let Some(Registro {
-            estado: Estado::Pendiente,
-            ..
-        }) = registro
+        // Un registro pendiente de una fecha que la serie ya no genera se ignora, aunque traiga
+        // fecha nueva.
+        if registro.is_some_and(|r| r.estado == Estado::Pendiente)
+            && en_rango.is_none()
+            && fecha_que_toca(serie, original).is_none()
         {
-            let la_genera = generadas.contains(&original)
-                || (!(desde..=hasta).contains(&original)
-                    && !fechas(serie, original, original).is_empty());
-            if !la_genera {
-                continue;
-            }
+            continue;
         }
+        let toca = match registro {
+            Some(r) => r
+                .tocaba
+                .or(en_rango)
+                .unwrap_or_else(|| la_que_toca(serie, r)),
+            None => efectiva,
+        };
         let vence = serie.vence(efectiva);
         let situacion = match registro.map(|r| (r.estado, r.completada_el)) {
             Some((Estado::Completada, completada_el)) => Situacion::Completada {
@@ -118,6 +162,7 @@ pub fn ocurrencias(
         resultado.push(Ocurrencia {
             fecha_original: original,
             fecha_efectiva: efectiva,
+            toca,
             vence,
             situacion,
             pospuesta: registro.is_some_and(|r| r.fecha_nueva.is_some()),
@@ -153,6 +198,7 @@ mod pruebas {
             estado,
             fecha_nueva: nueva.map(f),
             completada_el: completada.map(f),
+            tocaba: None,
         }
     }
 
@@ -208,6 +254,7 @@ mod pruebas {
             estado: Estado::Pospuesta,
             fecha_nueva: Some(f("2026-11-12")),
             completada_el: None,
+            tocaba: None,
         }];
         assert!(ocurrencias(&s, &r, f("2026-11-09"), f("2026-11-09"), hoy()).is_empty());
         let o = ocurrencias(&s, &r, f("2026-11-12"), f("2026-11-12"), hoy());
@@ -464,5 +511,123 @@ mod pruebas {
         }
         assert_eq!(Estado::desde_texto("Pendiente"), None);
         assert_eq!(Estado::desde_texto(""), None);
+    }
+
+    // --- Días no hábiles ---
+
+    use crate::recurrencia::habiles::SiNoHabil;
+    use crate::recurrencia::util_pruebas::de_apoyo;
+
+    /// El día 15 de cada mes desde el 1 de enero de 2027, al día hábil siguiente.
+    fn dia_15() -> Serie {
+        let regla = Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        };
+        serie(regla, "2027-01-01").con_habiles(SiNoHabil::Siguiente, de_apoyo())
+    }
+
+    fn en_2027(s: &Serie, r: &[Registro], desde: &str, hasta: &str) -> Vec<Ocurrencia> {
+        ocurrencias(s, r, f(desde), f(hasta), f("2027-10-01"))
+    }
+
+    #[test]
+    fn resuelta_no_se_mueve() {
+        let s = serie(Regla::Diaria { intervalo: 1 }, "2027-01-01")
+            .con_habiles(SiNoHabil::Saltar, de_apoyo());
+        let r = [Registro {
+            tocaba: Some(f("2027-09-16")),
+            ..reg("2027-09-16", Estado::Completada, None, Some("2027-09-16"))
+        }];
+        let o = en_2027(&s, &r, "2027-09-16", "2027-09-16");
+        assert_eq!(o.len(), 1);
+        assert_eq!(o[0].situacion, Situacion::Completada { a_tiempo: true });
+        assert_eq!(o[0].toca, f("2027-09-16"));
+        assert_eq!(en_2027(&s, &r, "2027-09-15", "2027-09-17").len(), 3);
+
+        // Dato viejo, sin `tocaba`: se queda en su fecha original.
+        let r = [reg(
+            "2027-03-15",
+            Estado::Completada,
+            None,
+            Some("2027-03-15"),
+        )];
+        let o = en_2027(&dia_15(), &r, "2027-03-15", "2027-03-15");
+        assert_eq!(o.len(), 1);
+        assert_eq!(o[0].situacion, Situacion::Completada { a_tiempo: true });
+        assert!(en_2027(&dia_15(), &r, "2027-03-16", "2027-03-16").is_empty());
+    }
+
+    #[test]
+    fn resuelta_se_queda_en_la_que_tocaba() {
+        // Se resolvió cuando tocaba el 17; ya sin festivos ni movimiento, sigue ahí.
+        let mut s = dia_15();
+        s.si_no_habil = SiNoHabil::Igual;
+        for estado in [Estado::Completada, Estado::Omitida] {
+            let r = [Registro {
+                tocaba: Some(f("2027-05-17")),
+                ..reg("2027-05-15", estado, None, Some("2027-05-17"))
+            }];
+            let o = en_2027(&s, &r, "2027-05-01", "2027-05-31");
+            assert_eq!(o.len(), 1);
+            assert_eq!(o[0].fecha_efectiva, f("2027-05-17"));
+            assert_eq!(o[0].toca, f("2027-05-17"));
+            assert!(!o[0].pospuesta);
+            assert!(en_2027(&s, &r, "2027-05-15", "2027-05-15").is_empty());
+        }
+    }
+
+    #[test]
+    fn pospuesta_gana() {
+        let r = [reg(
+            "2027-05-15",
+            Estado::Pospuesta,
+            Some("2027-05-20"),
+            None,
+        )];
+        let o = en_2027(&dia_15(), &r, "2027-05-20", "2027-05-20");
+        assert_eq!(o.len(), 1);
+        assert!(o[0].pospuesta);
+        assert_eq!(o[0].toca, f("2027-05-17"));
+        assert!(en_2027(&dia_15(), &r, "2027-05-01", "2027-05-19").is_empty());
+    }
+
+    #[test]
+    fn pospuesta_de_una_fecha_que_se_salta_sigue() {
+        let s = serie(Regla::Diaria { intervalo: 1 }, "2027-01-01")
+            .con_habiles(SiNoHabil::Saltar, de_apoyo());
+        let r = [reg(
+            "2027-09-16",
+            Estado::Pospuesta,
+            Some("2027-09-20"),
+            None,
+        )];
+        let o = en_2027(&s, &r, "2027-09-20", "2027-09-20");
+        assert_eq!(o.len(), 2);
+        assert_eq!(o[0].fecha_original, f("2027-09-16"));
+        assert_eq!(o[0].toca, f("2027-09-16"));
+    }
+
+    #[test]
+    fn movida_no_es_pospuesta() {
+        let pendiente = [reg("2027-05-15", Estado::Pendiente, None, None)];
+        for r in [&[][..], &pendiente[..]] {
+            let o = en_2027(&dia_15(), r, "2027-05-17", "2027-05-17");
+            assert_eq!(o.len(), 1);
+            assert_eq!(o[0].fecha_original, f("2027-05-15"));
+            assert_eq!(o[0].fecha_efectiva, f("2027-05-17"));
+            assert_eq!(o[0].toca, f("2027-05-17"));
+            assert_eq!(o[0].vence, f("2027-05-17"));
+            assert!(!o[0].pospuesta);
+            assert!(en_2027(&dia_15(), r, "2027-05-15", "2027-05-16").is_empty());
+        }
+    }
+
+    #[test]
+    fn pendiente_guardada_que_se_salta_se_ignora() {
+        let s = serie(Regla::Diaria { intervalo: 1 }, "2027-01-01")
+            .con_habiles(SiNoHabil::Saltar, de_apoyo());
+        let r = [reg("2027-09-16", Estado::Pendiente, None, None)];
+        assert!(en_2027(&s, &r, "2027-09-16", "2027-09-16").is_empty());
     }
 }
