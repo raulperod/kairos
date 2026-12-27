@@ -1,9 +1,12 @@
 // Las fechas que tocan en otro día por un festivo o un fin de semana, en Hoy, el calendario, el
 // detalle, la búsqueda, las ausencias y los equipos. En 2027 el 15 de mayo es sábado (con
 // `siguiente` pasa al lunes 17) y el 1 de mayo, sábado y festivo (pasa al lunes 3).
+import { request } from "node:http";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { BASE } from "./base";
 import { lit, sql } from "./bd";
 import {
+  ORIGEN,
   type OpcionesSerie,
   type SesionSembrada,
   activarTotp,
@@ -608,6 +611,139 @@ describe("lista de festivos", () => {
       mensual: [["2026-12-08", "2026-12-08", null]],
     });
   }, LENTA);
+
+  describe("dos administradores a la vez", () => {
+    let otra: SesionSembrada;
+    /** La última entrada de la bitácora antes de la prueba. */
+    let desde: number;
+    const VUELTAS = [1, 2, 3, 4, 5];
+
+    beforeAll(async () => {
+      otra = await adminEn(AHORA);
+    }, LENTA);
+    beforeEach(() => {
+      desde = Number(sql("SELECT coalesce(max(id), 0) AS n FROM auditoria")[0].n);
+    });
+
+    /** Lo que las dos dejaron en la bitácora desde que empezó la prueba. */
+    const bitacora = () =>
+      sql(`SELECT accion, detalle FROM auditoria WHERE id > ${lit(desde)}
+           AND usuario_id IN (${lit(admin.id)}, ${lit(otra.id)}) AND accion LIKE 'festivo.%' ORDER BY id`)
+        .map((f): Record<string, string> => ({ accion: String(f.accion), ...JSON.parse(String(f.detalle)) }));
+    const de = (fecha: string) => bitacora().filter((e) => e.fecha === fecha);
+    const enBase = (fecha: string) => sql(`SELECT nombre FROM festivos WHERE fecha = ${lit(fecha)}`);
+    const quitarComo = (quien: SesionSembrada, fecha: string) =>
+      como(quien, "DELETE", `${RUTA}/${fecha}`, undefined, AHORA);
+
+    it("agregar_la_misma_fecha", async () => {
+      for (const v of VUELTAS) {
+        const fecha = `2026-12-0${v}`;
+        const respuestas = await Promise.all([admin, otra].map((quien) => agregar([uno(fecha)], quien)));
+        expect(respuestas.map((r) => r.status).sort()).toEqual([201, 422]);
+        const perdio = respuestas.find((r) => r.status === 422) as Response;
+        expect(await rechazo(perdio)).toEqual([422, "fecha", `El ${fecha} ya es festivo`]);
+        expect(enBase(fecha)).toEqual([{ nombre: "Puente" }]);
+        expect(de(fecha)).toEqual([{ accion: "festivo.agregar", fecha, nombre: "Puente" }]);
+      }
+    }, LENTA);
+
+    it("listas_que_comparten_una_fecha", async () => {
+      for (const v of VUELTAS) {
+        const comun = `2026-12-${10 + v}`;
+        // La común va en medio: la que pierde ya había mandado insertar la primera.
+        const listas = [
+          [`2027-01-0${v}`, comun, `2027-02-0${v}`],
+          [`2027-03-0${v}`, comun, `2027-04-0${v}`],
+        ];
+        const respuestas = await Promise.all(
+          [admin, otra].map((quien, i) => agregar(listas[i].map((f) => uno(f)), quien)),
+        );
+        expect(respuestas.map((r) => r.status).sort()).toEqual([201, 422]);
+        const gano = respuestas[0].status === 201 ? 0 : 1;
+        expect(await rechazo(respuestas[1 - gano])).toEqual([422, "fecha", `El ${comun} ya es festivo`]);
+        for (const fecha of listas[gano]) {
+          expect(enBase(fecha), fecha).toHaveLength(1);
+          expect(de(fecha).map((e) => e.accion), fecha).toEqual(["festivo.agregar"]);
+        }
+        for (const fecha of listas[1 - gano].filter((f) => f !== comun)) {
+          expect(enBase(fecha), fecha).toEqual([]);
+          expect(de(fecha), fecha).toEqual([]);
+        }
+      }
+    }, LENTA);
+
+    it("quitar_la_misma", async () => {
+      for (const v of VUELTAS) {
+        const fecha = `2026-12-0${v}`;
+        sembrarFestivo(fecha, "Puente");
+        const respuestas = await Promise.all([admin, otra].map((quien) => quitarComo(quien, fecha)));
+        expect(respuestas.map((r) => r.status).sort()).toEqual([200, 404]);
+        expect(enBase(fecha)).toEqual([]);
+        expect(de(fecha)).toEqual([{ accion: "festivo.quitar", fecha, nombre: "Puente" }]);
+      }
+    }, LENTA);
+
+    /**
+     * Renombra mandando el cuerpo hasta que `enMedio` termina: la ruta busca el festivo antes de
+     * leerlo, así que `enMedio` cae entre esa lectura y la escritura.
+     */
+    function renombrarLento(fecha: string, enMedio: () => Promise<Response>) {
+      return new Promise<{ estado: number; otra: Response }>((resolver, rechazar) => {
+        const cuerpo = JSON.stringify({ nombre: "Después" });
+        let otraRespuesta: Response;
+        const peticion = request(`${BASE}${RUTA}/${fecha}`, {
+          method: "PATCH",
+          headers: {
+            "X-Dev-Correo": admin.correo, Cookie: admin.cookie, "X-Dev-Ahora": String(AHORA), Origin: ORIGEN,
+            "Content-Type": "application/json", "Content-Length": Buffer.byteLength(cuerpo), Connection: "close",
+          },
+        }, (respuesta) => {
+          respuesta.resume();
+          respuesta.on("end", () => resolver({ estado: respuesta.statusCode ?? 0, otra: otraRespuesta }));
+        });
+        peticion.on("error", rechazar);
+        peticion.flushHeaders();
+        // La pausa deja que la ruta llegue a esperar el cuerpo.
+        new Promise((seguir) => setTimeout(seguir, 300))
+          .then(enMedio)
+          .then((r) => {
+            otraRespuesta = r;
+            peticion.end(cuerpo);
+          })
+          .catch(rechazar);
+      });
+    }
+
+    it("quitar_mientras_se_renombra", async () => {
+      const fecha = "2026-12-21";
+      sembrarFestivo(fecha, "Antes");
+      const { estado, otra: quitado } = await renombrarLento(fecha, () => quitarComo(otra, fecha));
+      expect([quitado.status, estado]).toEqual([200, 404]);
+      expect(enBase(fecha)).toEqual([]);
+      expect(de(fecha)).toEqual([{ accion: "festivo.quitar", fecha, nombre: "Antes" }]);
+    }, LENTA);
+
+    it("renombrar_y_quitar_a_la_vez", async () => {
+      for (const v of VUELTAS) {
+        const fecha = `2026-12-0${v}`;
+        sembrarFestivo(fecha, "Antes");
+        // El orden entre las dos no es fijo: en las vueltas pares el quitado sale un poco
+        // después, para ver también el cambio de nombre antes.
+        const [r, q] = await Promise.all([
+          como(admin, "PATCH", `${RUTA}/${fecha}`, { nombre: "Después" }, AHORA),
+          new Promise((seguir) => setTimeout(seguir, v % 2 ? 0 : 200)).then(() => quitarComo(otra, fecha)),
+        ]);
+        expect(q.status).toBe(200);
+        expect([200, 404]).toContain(r.status);
+        expect(enBase(fecha)).toEqual([]);
+        // Si el cambio de nombre entró, el quitado se llevó el nombre nuevo.
+        const quitado = (nombre: string) => ({ accion: "festivo.quitar", fecha, nombre });
+        expect(de(fecha)).toEqual(r.status === 200
+          ? [{ accion: "festivo.renombrar", fecha, nombre: "Después", antes: "Antes" }, quitado("Después")]
+          : [quitado("Antes")]);
+      }
+    }, LENTA);
+  });
 
   it("calendario_trae_festivos", async () => {
     await exigir(await agregar([uno("2026-12-08", "Dentro"), uno("2027-01-05", "Fuera")]), 201);
