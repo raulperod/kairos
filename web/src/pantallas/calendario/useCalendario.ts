@@ -44,6 +44,8 @@ export function useCalendario(vista: Vista, fecha: string) {
   const [error, setError] = useState<ErrorApi | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [hoy, setHoy] = useState<string | null>(null);
+  // Nombre de cada festivo del rango, por fecha.
+  const [festivos, setFestivos] = useState<ReadonlyMap<string, string>>(new Map());
 
   const consulta = useRef<Consulta | null>(null);
   const claveActual = useRef<string | null>(null);
@@ -76,6 +78,7 @@ export function useCalendario(vista: Vista, fecha: string) {
         const enRespuesta = new Set(respuesta.items.map(claveDe));
         fijar(reloj.current.fusionar(respuesta.items, previa, salida, local, enRespuesta));
         setHoy(respuesta.hoy);
+        setFestivos(new Map(respuesta.festivos.map((f) => [f.fecha, f.nombre])));
         setError(null);
         setClaveResuelta(claveDelPedido);
         setEstado("lista");
@@ -167,5 +170,5 @@ export function useCalendario(vista: Vista, fecha: string) {
     if (reloj.current.convergerAhora()) void recargarRef.current(true);
   }, []);
 
-  return { estado, error, items, hoy, desde, hasta, recargar, modificar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar };
+  return { estado, error, items, festivos, hoy, desde, hasta, recargar, modificar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar };
 }

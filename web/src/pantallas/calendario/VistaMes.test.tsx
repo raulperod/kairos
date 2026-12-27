@@ -331,3 +331,21 @@ describe("Calendario: Mes", () => {
     });
   });
 });
+
+describe("Calendario: Mes con festivos", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const festivos = [{ fecha: "2026-11-16", nombre: "Día de la Revolución" }];
+
+  it("la celda muestra el nombre, lo dice en su nombre accesible y en el título de la lista del día", async () => {
+    await abrir("/calendario?vista=mes&fecha=2026-11-16", { [cal(DESDE, HASTA)]: vistaCalendario([], DESDE, HASTA, "2026-11-10", festivos) });
+    await screen.findByRole("table", { name: /^Noviembre de 2026/ });
+    const dia = celda("lunes 16 de noviembre, festivo: Día de la Revolución: sin actividades");
+    expect(within(dia).getByText("Día de la Revolución")).toHaveClass("marca-festivo");
+    expect(document.getElementById("mes-lista")).toHaveTextContent("Lunes 16 de noviembre, Festivo: Día de la Revolución");
+    // El festivo no cambia el estado vacío del día.
+    expect(screen.getByText("Nada para este día")).toBeInTheDocument();
+  });
+});

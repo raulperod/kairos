@@ -5,6 +5,7 @@ import { diaYMes, fechaLarga, sumarDias } from "../../fechas";
 import { diaEnCero, PALABRAS, type ResumenDia, resumenEnPalabras, resumir } from "./resumen";
 import { semanasDelMes, tituloPeriodo } from "./rango";
 import { NadaEnElDia } from "./NadaEnElDia";
+import { MarcaFestivo } from "./MarcaFestivo";
 import type { PropsVista } from "./VistaDia";
 
 const DIAS = [
@@ -27,9 +28,9 @@ interface EstadoEleccion {
 
 const enMinuscula = (texto: string) => `${texto[0].toLowerCase()}${texto.slice(1)}`;
 
-/** "miércoles 11 de noviembre: 2 hechas, 1 pendiente" (con ", hoy" y ", ausente" tras la fecha si lo es). */
-function nombreCelda(dia: ResumenDia, esHoy: boolean, ausente: boolean): string {
-  return `${enMinuscula(fechaLarga(dia.fecha))}${esHoy ? ", hoy" : ""}${ausente ? ", ausente" : ""}: ${resumenEnPalabras(dia)}`;
+/** "miércoles 11 de noviembre: 2 hechas, 1 pendiente" (con ", festivo: …", ", hoy" y ", ausente" tras la fecha si lo es). */
+function nombreCelda(dia: ResumenDia, esHoy: boolean, ausente: boolean, festivo?: string): string {
+  return `${enMinuscula(fechaLarga(dia.fecha))}${festivo ? `, festivo: ${festivo}` : ""}${esHoy ? ", hoy" : ""}${ausente ? ", ausente" : ""}: ${resumenEnPalabras(dia)}`;
 }
 
 /**
@@ -38,7 +39,7 @@ function nombreCelda(dia: ResumenDia, esHoy: boolean, ausente: boolean): string 
  * tiras de siempre. La cuadrícula es un solo punto de tabulación: las flechas, Inicio y Fin mueven
  * el foco entre días; Enter, Espacio o un toque eligen el día, que se guarda en la URL.
  */
-export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para }: PropsVista) {
+export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, festivos, para }: PropsVista) {
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const semanas = semanasDelMes(fecha);
@@ -84,6 +85,7 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para 
   const delDia = items.filter((i) => i.fecha_efectiva === fecha);
   const conHora = delDia.filter((i) => i.hora);
   const sinHora = delDia.filter((i) => !i.hora);
+  const festivoDelDia = festivos?.get(fecha);
 
   return (
     <>
@@ -106,6 +108,7 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para 
                   const resumen = resumenes.get(dia) ?? diaEnCero(dia);
                   const esHoy = dia === hoy;
                   const deAusencia = ausente?.has(dia) ?? false;
+                  const festivo = festivos?.get(dia);
                   const clases = ["mes__dia", dia.slice(0, 7) !== mes && "mes__dia--fuera", esHoy && "mes__dia--hoy", deAusencia && "mes__dia--ausente"].filter(Boolean).join(" ");
                   return (
                     <td key={dia}>
@@ -119,11 +122,12 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para 
                         tabIndex={dia === activo ? 0 : -1}
                         aria-pressed={dia === fecha}
                         aria-current={esHoy ? "date" : undefined}
-                        aria-label={nombreCelda(resumen, esHoy, deAusencia)}
+                        aria-label={nombreCelda(resumen, esHoy, deAusencia, festivo)}
                         onClick={() => elegir(dia)}
                         onKeyDown={(e) => alTeclear(e, dia, semana)}
                       >
                         <span className="mes__numero">{diaYMes(dia).dia}</span>
+                        {festivo && <MarcaFestivo nombre={festivo} />}
                         {deAusencia && <span className="marca-ausente">Ausente</span>}
                         <Cuentas resumen={resumen} />
                       </button>
@@ -142,12 +146,6 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para 
           <h2 className="separador__pestana" id="mes-lista" ref={refTitulo} tabIndex={-1}>
             {fechaLarga(fecha)}
             {fecha === hoy && ", hoy"}
-            {ausente?.has(fecha) && (
-              <>
-                <span className="solo-lector">, </span>
-                <span className="marca-ausente">Ausente</span>
-              </>
-            )}
             {/* La pestaña separa con su hueco (es flex): el lector oye "…, 4 actividades". */}
             {delDia.length > 0 && (
               <span className="separador__cuenta">
@@ -155,6 +153,18 @@ export function VistaMes({ items, desde, hasta, fecha, hoy, fila, ausente, para 
                 {delDia.length}
                 <span className="solo-lector">{delDia.length === 1 ? " actividad" : " actividades"}</span>
               </span>
+            )}
+            {festivoDelDia && (
+              <>
+                <span className="solo-lector">, </span>
+                <MarcaFestivo nombre={festivoDelDia} conPalabra />
+              </>
+            )}
+            {ausente?.has(fecha) && (
+              <>
+                <span className="solo-lector">, </span>
+                <span className="marca-ausente">Ausente</span>
+              </>
             )}
           </h2>
         </div>

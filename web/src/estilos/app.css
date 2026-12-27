@@ -1197,6 +1197,11 @@
   .tira__datos:not(:has(> :not(.tira__registro-corto))) {
     display: none;
   }
+
+  /* Con otros datos en la línea tampoco: `.tira__datos > li` le ganaba al `display: none`. */
+  .tira__datos > .tira__registro-corto {
+    display: none;
+  }
 }
 
 @container app (max-width: 47.99rem) {

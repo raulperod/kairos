@@ -12,6 +12,7 @@ import { conQuien, cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, solo
 import { FichaSoloLectura, hechaPor, iconoACargo, InicialesACargo, tituloFicha } from "../../componentes/QuienLaLleva";
 import { NadaEnElDia } from "./NadaEnElDia";
 import { Casilla } from "../../componentes/Casilla";
+import { textoMovida } from "../detalle/fechasEnTexto";
 
 /**
  * Lo que recibe el contenido de cada vista del calendario (Día, Semana, Mes): las actividades
@@ -34,6 +35,8 @@ export interface PropsVista {
   yoId?: number;
   /** Los días en que la persona del calendario está ausente (llevan la marca "Ausente"). */
   ausente?: ReadonlySet<string>;
+  /** Nombre de los festivos del rango, por fecha: va en el encabezado de su día. */
+  festivos?: ReadonlyMap<string, string>;
   /** Viendo a una persona: a quién se le crea la "Nueva actividad" de un día vacío. */
   para?: number;
 }
@@ -250,7 +253,9 @@ function nombreDelBloque(item: Item, atrasada: boolean, omitida: boolean, quien:
   const por = item.situacion === "completada" ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const hechaPorOtra = por ? `, ${hechaPor(por, item.completada_hora)}` : "";
   const plazo = item.plazo_dias > 1 ? `, ${hastaEnPalabras(item.vence)}` : "";
-  return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${plazo}${cubre}${aCargo}${hechaPorOtra}`;
+  const movida = textoMovida(item);
+  const paso = movida ? `, ${movida[0].toLocaleLowerCase("es")}${movida.slice(1)}` : "";
+  return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${paso}${plazo}${cubre}${aCargo}${hechaPorOtra}`;
 }
 
 /** "de 10:00 a 11:00, 1 h" o, sin duración, "a las 12:30". */
@@ -277,6 +282,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
   const duracion = item.duracion_min ?? 0;
   const corto = duracion < 45;
   const idTitulo = `bloque-${claveDe(item)}`;
+  const movida = textoMovida(item);
   const por = hecha ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const quienVisible = diceQuien(item, quien) ? (quien.conResponsable ? textoACargo(item.a_cargo, quien.yoId ?? 0) : conQuien(item.a_cargo, quien.yoId ?? 0)) : null;
   const cubreVisible = item.cubre_a ? textoCubre(item.cubre_a, item.cubierta_por_nombre, quien.conResponsable) : null;
@@ -344,7 +350,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           {item.titulo}
           <span className="solo-lector">, {horarioEnPalabras(item)}</span>
         </Link>
-        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible || omitida || item.pospuesta) && (
+        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible || omitida || item.pospuesta || movida) && (
           <p className="bloque__hora" aria-hidden="true">
             {item.duracion_min !== null && (
               <span>
@@ -354,6 +360,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
             {item.plazo_dias > 1 && <span>{textoHasta(item.vence)}</span>}
             {omitida && <span className="sello sello--omitida">Omitida</span>}
             {item.pospuesta && <span className="bloque__quien">Pospuesta</span>}
+            {movida && <span className="bloque__quien">{movida}</span>}
             {/* Hecha por otra persona: solo el sello, como la maqueta del Día; "por Iván Soto" lo oye
                 el lector en el nombre del bloque (la aprobación lo pone a la vista solo en Hoy y en
                 Seguimiento, y así el nombre no se repite junto a "con Iván, Luis +1"). */}

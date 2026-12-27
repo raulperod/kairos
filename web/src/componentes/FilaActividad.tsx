@@ -13,6 +13,7 @@ import { useEstadoHaciaDetalle } from "./volver";
 import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "./aCargo";
 import { DatoACargo, FichaSoloLectura, hechaPor, PorQuien } from "./QuienLaLleva";
 import { Casilla } from "./Casilla";
+import { textoMovida } from "../pantallas/detalle/fechasEnTexto";
 
 const PRIORIDADES: Record<string, string> = { alta: "Alta", media: "Media", baja: "Baja" };
 
@@ -153,6 +154,7 @@ export function FilaActividad(props: Props) {
   const idSubtareas = `${id}-subtareas`;
   const idSalda = `${id}-salda`;
   const salda = soloSaldaEsta(item, atrasada, fechaHoy);
+  const movida = textoMovida(item);
   // "por Iván" junto al sello, si la marcó otra persona (por id).
   const por = hecha ? marcadaPorOtra(item.completada_por, item.a_cargo, yoId) : null;
   const clases = [
@@ -195,6 +197,8 @@ export function FilaActividad(props: Props) {
         <AvanceSubtareas subtareas={item.subtareas} idLista={idSubtareas} abierta={subtareasAbiertas} alAlternar={() => setSubtareasAbiertas((a) => !a)} />
       )}
       <DatoCategoria categoria={item.categoria} />
+      {/* La movió el calendario: es un dato más, sin color de aviso. */}
+      {movida && <li className="tira__movida">{movida}</li>}
       {/* Una fecha que cubre una suplente lo dice en texto ("Cubre a Laura", o viendo a otros "Ana cubre a Laura"), y eso ya dice de quién es. */}
       {item.cubre_a && <li className="tira__cubre">{textoCubre(item.cubre_a, item.cubierta_por_nombre, conResponsable)}</li>}
       {!(item.cubre_a && cubreDiceQuien(item.cubierta_por_nombre, conResponsable)) && (conResponsable || lectura || !soloQuienMira(item.a_cargo, yoId)) && (

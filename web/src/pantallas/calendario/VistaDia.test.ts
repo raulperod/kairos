@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { item } from "../../pruebas/actividades";
+import { screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { item, vistaCalendario } from "../../pruebas/actividades";
+import { simularApi, YO } from "../../pruebas/api";
+import { renderizarApp } from "../../pruebas/aplicacion";
 import { repartir } from "./VistaDia";
 
 const bloque = (serie_id: number, hora: string, duracion_min: number | null) => item({ serie_id, hora, duracion_min });
@@ -51,5 +54,34 @@ describe("repartir", () => {
   it("un bloque que arranca a las 23:45 deja cola para que sus 44 px quepan en el lienzo", () => {
     expect(repartir([bloque(1, "23:45", 15)]).cola).toBe(15);
     expect(repartir([bloque(1, "10:00", 60)]).cola).toBe(0);
+  });
+});
+
+describe("Calendario: Día con festivos y fechas movidas", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const DIA = "2026-11-16";
+
+  function abrir(items: ReturnType<typeof item>[]) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 10, 9, 30));
+    simularApi({
+      "GET /api/yo": { estado: 200, cuerpo: YO },
+      [`GET /api/calendario?desde=${DIA}&hasta=${DIA}`]: vistaCalendario(items, DIA, DIA, "2026-11-10", [{ fecha: DIA, nombre: "Día de la Revolución" }]),
+    });
+    renderizarApp(`/calendario?vista=dia&fecha=${DIA}`);
+  }
+
+  it("el encabezado dice el festivo y sin actividades sigue el estado vacío", async () => {
+    abrir([]);
+    expect(await screen.findByText("Festivo: Día de la Revolución")).toBeInTheDocument();
+    expect(screen.getByText("Nada para este día")).toBeInTheDocument();
+  });
+
+  it("el bloque de una movida lo dice en su nombre accesible", async () => {
+    abrir([item({ titulo: "Cerrar la nómina", hora: "10:00", duracion_min: 90, fecha_original: "2026-11-15", fecha_efectiva: DIA, movida_por: "domingo" })]);
+    expect(await screen.findByRole("link", { name: /^Cerrar la nómina, de 10:00 a 11:30.*pasó del 15 de noviembre por ser domingo/ })).toBeInTheDocument();
   });
 });

@@ -731,6 +731,15 @@
     border-bottom: var(--borde) solid var(--regla);
   }
 
+  /* En columna la cabeza ya apila: no hace falta el salto. */
+  .semana__cabeza:has(.marca-festivo) {
+    flex-wrap: nowrap;
+  }
+
+  .semana__cabeza:has(.marca-festivo)::after {
+    content: none;
+  }
+
   .semana__nombre-largo {
     display: none;
   }
@@ -1113,6 +1122,56 @@
   font-size: var(--t-registro);
   font-weight: var(--peso-normal);
   line-height: var(--interlinea-texto);
+}
+
+/* El festivo en el encabezado de su día: su nombre en una caja de regla continua ("Ausente" la
+   lleva punteada). En la celda del Mes y en la columna de la Semana se corta sin ensancharlas. */
+.marca-festivo {
+  display: block;
+  align-self: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 var(--e-1);
+  border: var(--borde) solid var(--regla-fuerte);
+  border-radius: var(--radio-s);
+  color: var(--tinta-2);
+  font-size: var(--t-registro);
+  font-weight: var(--peso-normal);
+  line-height: var(--interlinea-texto);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Donde hay sitio (el Día y la lista del día elegido), entero. */
+.marca-festivo--entera {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* La caja abraza su nombre (a lo ancho completo parecería un campo). En los encabezados en
+   renglón, un salto la baja al siguiente. */
+.marca-festivo {
+  justify-self: start;
+  width: fit-content;
+}
+
+.semana__cabeza:has(.marca-festivo),
+.mes-lista .separador__pestana:has(.marca-festivo) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.semana__cabeza:has(.marca-festivo)::after,
+.mes-lista .separador__pestana:has(.marca-festivo)::after {
+  content: "";
+  order: 1;
+  flex-basis: 100%;
+}
+
+.semana__cabeza .marca-festivo,
+.mes-lista .separador__pestana .marca-festivo {
+  order: 2;
 }
 
 /* La mini tarjeta es una pieza suelta: además del tinte, se hunde un poco. Las celdas y los

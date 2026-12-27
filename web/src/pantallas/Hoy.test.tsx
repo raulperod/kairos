@@ -1,4 +1,5 @@
 import { act, screen, within } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aCargoDe, atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy, previa } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
@@ -1117,5 +1118,42 @@ describe("Hoy: cambio de día", () => {
     vi.setSystemTime(new Date("2026-11-10T07:01:00Z"));
     act(() => vi.advanceTimersByTime(60_000));
     await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2));
+  });
+});
+
+function Consulta() {
+  return <span data-testid="consulta">{useLocation().search}</span>;
+}
+
+describe("Hoy: fechas que movió el calendario", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const movida = item({ serie_id: 7, titulo: "Cerrar la nómina", fecha_original: "2026-11-08", movida_por: "domingo" });
+
+  it("lo dice en la línea de datos, sin color de aviso y sin «Pospuesta»", async () => {
+    await montar({ "GET /api/hoy": vistaHoy([movida]) });
+    await screen.findByRole("checkbox", { name: titulo("Cerrar la nómina") });
+    const texto = within(fila("Cerrar la nómina")).getByText("Pasó del 8 de noviembre por ser domingo");
+    expect(texto.closest("ul")).toHaveClass("tira__datos");
+    expect(texto).not.toHaveClass("marca-atraso");
+    expect(fila("Cerrar la nómina")).not.toHaveTextContent("Pospuesta");
+  });
+
+  it("tras marcarla con racha, «Verla» busca hasta la víspera del día en que toca, no de su fecha original", async () => {
+    const conRacha = { ...movida, atraso: { desde: "2026-11-02", fechas: 1 } };
+    const rutas = {
+      "GET /api/yo": YO_OK,
+      "GET /api/hoy": vistaHoy([conRacha]),
+      [PUT(conRacha)]: { estado: 200, cuerpo: completado({ ...conRacha, atraso: null }) },
+      [`GET /api/busqueda?desde=2026-11-02&hasta=2026-11-09&texto=Cerrar+la+n%C3%B3mina&estado=sin_resolver`]: { estado: 200, cuerpo: { desde: "2026-11-02", hasta: "2026-11-09", hoy: FECHA, total: 0, truncada: false, filas: [] } },
+    };
+    simularApi(rutas);
+    const { usuario } = renderizarApp("/", <Consulta />);
+    await usuario.click(await screen.findByRole("checkbox", { name: titulo("Cerrar la nómina") }));
+    await usuario.click(await screen.findByRole("button", { name: "Verla" }));
+    expect(rutaActual()).toBe("/seguimiento");
+    expect(screen.getByTestId("consulta")).toHaveTextContent("?desde=2026-11-02&hasta=2026-11-09&texto=Cerrar+la+n%C3%B3mina&estado=sin_resolver");
   });
 });

@@ -19,6 +19,7 @@ import { useSesion } from "../sesion/ProveedorSesion";
 import { mover, rangoDe, tituloPeriodo, type Vista, VISTAS } from "./calendario/rango";
 import { resumenDeActividades } from "./calendario/resumen";
 import { useCalendario } from "./calendario/useCalendario";
+import { MarcaFestivo } from "./calendario/MarcaFestivo";
 import { useDiasAusente } from "./calendario/useDiasAusente";
 import { type CasillaCompacta, enTiras, type PropsVista, VistaDia } from "./calendario/VistaDia";
 import { VistaMes } from "./calendario/VistaMes";
@@ -242,6 +243,7 @@ export function Calendario() {
         items={cal.estado === "lista" && vista !== "mes" ? cal.items : null}
         cargando={cal.estado === "cargando" && vista !== "mes"}
         ausente={vista === "dia" && (ausente?.has(fecha) ?? false)}
+        festivo={vista === "dia" && cal.estado === "lista" ? cal.festivos.get(fecha) : undefined}
         refTitulo={refs(ENCABEZADO)}
       />
       {/* La única región viva de la pantalla: carga, cambios de estado, errores y avisos. */}
@@ -267,7 +269,7 @@ export function Calendario() {
       </nav>
       {cal.estado === "cargando" && <CalendarioCargando vista={vista} />}
       {cal.estado === "error" && cal.error && <Fallo titulo="No se pudo cargar el calendario." error={cal.error} alReintentar={() => void recargar(false)} />}
-      {cal.estado === "lista" && <Contenido items={cal.items} desde={cal.desde} hasta={cal.hasta} fecha={fecha} hoy={hoy} fila={fila} casilla={casilla} conResponsable={!esPropio} yoId={yo?.id} ausente={ausente} para={alcance.tipo === "persona" ? alcance.id : undefined} />}
+      {cal.estado === "lista" && <Contenido items={cal.items} desde={cal.desde} hasta={cal.hasta} fecha={fecha} hoy={hoy} fila={fila} casilla={casilla} conResponsable={!esPropio} yoId={yo?.id} ausente={ausente} festivos={cal.festivos} para={alcance.tipo === "persona" ? alcance.id : undefined} />}
       {cuadro && enPantalla && cuadro.tipo === "posponer" && (
         <DialogoPosponer
           item={enPantalla}
@@ -315,6 +317,8 @@ interface PropsCabeza {
   cargando: boolean;
   /** Vista de Día y la persona está ausente ese día. */
   ausente: boolean;
+  /** Vista de Día: el nombre del festivo de ese día. */
+  festivo?: string;
   refTitulo(e: HTMLElement | null): void;
 }
 
@@ -323,7 +327,7 @@ interface PropsCabeza {
  * Hoy y Siguiente. El título abre el selector de fecha del sistema. Anterior, Siguiente y la fecha
  * elegida reemplazan la entrada del historial: "Atrás" no recorre cada día visitado.
  */
-function Cabeza({ vista, fecha, hoy, items, cargando, ausente, refTitulo }: PropsCabeza) {
+function Cabeza({ vista, fecha, hoy, items, cargando, ausente, festivo, refTitulo }: PropsCabeza) {
   const resumen = [vista === "dia" && fecha === hoy && "Hoy", items && items.length > 0 && resumenDeActividades(items)].filter(Boolean).join(" · ");
   const nombre = NOMBRES[vista];
   const navegar = useNavigate();
@@ -360,6 +364,7 @@ function Cabeza({ vista, fecha, hoy, items, cargando, ausente, refTitulo }: Prop
             if (fechaValida(elegida) && elegida >= "2000-01-01") navegar(rutaCalendario(vista, elegida), { replace: true });
           }}
         />
+        {festivo && <MarcaFestivo nombre={festivo} conPalabra />}
         {ausente && <span className="marca-ausente">Ausente</span>}
         {resumen ? (
           <p className="cal-cabeza__resumen">{resumen}</p>

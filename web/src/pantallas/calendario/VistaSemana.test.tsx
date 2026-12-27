@@ -236,3 +236,27 @@ describe("Calendario: Semana", () => {
     });
   });
 });
+
+describe("Calendario: Semana con festivos y fechas movidas", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const festivos = [{ fecha: "2026-11-09", nombre: "Puente de prueba" }];
+  const movida = item({ serie_id: 7, titulo: "Cerrar la nómina", fecha_original: "2026-11-08", fecha_efectiva: "2026-11-10", movida_por: "domingo" });
+
+  it("el encabezado del festivo dice su nombre y el día sin actividades sigue diciendo «Nada»", async () => {
+    await abrir("/calendario?vista=semana&fecha=2026-11-10", { [cal(LUNES, DOMINGO)]: vistaCalendario([movida], LUNES, DOMINGO, "2026-11-10", festivos) });
+    const lunes = await screen.findByRole("region", { name: "Lunes 9 de noviembre, festivo: Puente de prueba" });
+    expect(within(lunes).getByText("Puente de prueba")).toHaveAttribute("title", "Puente de prueba");
+    expect(within(lunes).getByText("Nada")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Miércoles 11 de noviembre" })).not.toHaveTextContent("Puente de prueba");
+  });
+
+  it("la mini tarjeta de una movida dice por qué, también para el lector", async () => {
+    await abrir("/calendario?vista=semana&fecha=2026-11-10", { [cal(LUNES, DOMINGO)]: vistaCalendario([movida], LUNES, DOMINGO) });
+    const mini = await screen.findByRole("link", { name: /pasó del 8 de noviembre por ser domingo/ });
+    expect(within(mini).getByText("Pasó del 8 de noviembre por ser domingo")).toBeInTheDocument();
+    expect(mini).not.toHaveTextContent("Pospuesta");
+  });
+});

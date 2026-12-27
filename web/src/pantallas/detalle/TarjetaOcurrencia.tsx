@@ -6,7 +6,7 @@ import { Icono } from "../../componentes/Icono";
 import { Vacio } from "../../componentes/EstadoVista";
 import { ListaSubtareas } from "../../componentes/ListaSubtareas";
 import { fechaLarga, textoPlazo } from "../../fechas";
-import { fechaLegible } from "./fechasEnTexto";
+import { fechaLegible, textoMovida } from "./fechasEnTexto";
 import { useRecienHecha } from "../../componentes/useRecienHecha";
 
 interface Props {
@@ -41,6 +41,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
   const titulo = tituloDeFecha(fecha, fechaHoy);
   const hechas = item.subtareas.filter((s) => s.hecha).length;
   const abierta = estaAbierta(item.situacion);
+  const movida = textoMovida(item);
   // Mientras guarda no se deshabilita (el foco se perdería): se ignora el clic.
   const si = (accion: () => void) => () => !guardando && accion();
   const idMensaje = mensaje ? `${ID}-mensaje` : undefined;
@@ -68,6 +69,7 @@ export function TarjetaOcurrencia({ item, fechaHoy, puedeResolver, guardando, me
               "Sin hora"
             )}
           </span>
+          {movida && <span>{movida}</span>}
           {item.plazo_dias > 1 && <span>Plazo: {textoPlazo(fecha, item.vence)}</span>}
           {item.cubre_a && <span>{textoDeCobertura(item.cubre_a, item.cubierta_por_nombre, item.cubierta_por_mi)}</span>}
           {guardando && <span>Guardando…</span>}

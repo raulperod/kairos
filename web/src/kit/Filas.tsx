@@ -26,6 +26,7 @@ const EJEMPLOS: { clave: string; inicial: Item; atrasada?: boolean; guardando?: 
     clave: "pospuesta",
     inicial: item({ serie_id: 4, titulo: "Pospuesta: actualizar el inventario", fecha_original: "2026-11-08", fecha_efectiva: FECHA, pospuesta: true, motivo: "Falta la lista.", a_cargo: DOS_PERSONAS }),
   },
+  { clave: "movida", inicial: item({ serie_id: 9, titulo: "Movida: cerrar la nómina", fecha_original: "2026-11-08", fecha_efectiva: FECHA, movida_por: "domingo", hora: "12:00" }) },
   { clave: "omitida", inicial: item({ serie_id: 5, titulo: "Omitida: junta de la tarde", hora: "16:00", situacion: "omitida", motivo: "Se canceló." }) },
   { clave: "lectura", inicial: item({ serie_id: 6, titulo: "De solo lectura: la lleva otra persona", puede_resolver: false, puede_editar: false, a_cargo: DOS_PERSONAS }) },
   { clave: "guardando", inicial: completado(item({ serie_id: 7, titulo: "Guardando: el giro ocupa la casilla", hora: "10:00" })), guardando: true },

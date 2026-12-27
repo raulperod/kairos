@@ -604,3 +604,60 @@ describe("DetalleActividad", () => {
     });
   });
 });
+
+describe("DetalleActividad: fechas que movió el calendario", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // El domingo 8 de noviembre pasa al lunes 9; el domingo 15, al lunes 16.
+  const movida = item({ fecha_original: "2026-11-08", fecha_efectiva: "2026-11-09", movida_por: "domingo" });
+  const conMovida = () =>
+    ok(
+      detalleSerie({
+        serie: serieDetalle({ regla_tipo: "mensual_dia", regla_dia_mes: 8 }),
+        ocurrencia: movida,
+        proximas: ["2026-11-16", "2026-12-08", "2027-01-11"],
+        proximas_detalle: [
+          { fecha: "2026-11-16", original: "2026-11-15", movida_por: "domingo" },
+          { fecha: "2026-12-08", original: "2026-12-08", movida_por: null },
+          { fecha: "2027-01-11", original: "2027-01-08", movida_por: null },
+        ],
+        proximas_cubiertas: [{ fecha: "2026-11-16", original: "2026-11-15", movida_por: "domingo", cubre_a: "Diego Robles", cubierta_por_nombre: "Ana López", cubierta_por_mi: false }],
+        historial: [entrada({ fecha_original: "2026-10-31", fecha_efectiva: "2026-11-02", movida_por: "Día de Muertos" })],
+      }),
+    );
+  const abrirMovida = () => abrir(conMovida(), { ruta: "/actividad/1?fecha=2026-11-08", rutas: { "GET /api/series/1?fecha=2026-11-08": conMovida() } });
+
+  it("la tarjeta y el historial dicen por qué, sin «Pospuesta»", async () => {
+    await abrirMovida();
+    expect(await screen.findByText("Pasó del 8 de noviembre por ser domingo")).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Historial" })).getByText("Pasó del 31 de octubre por Día de Muertos")).toBeInTheDocument();
+    expect(screen.queryByText("Pospuesta")).not.toBeInTheDocument();
+  });
+
+  it("las próximas fechas muestran el día en que toca, enlazan con la original y dicen por qué", async () => {
+    await abrirMovida();
+    const proximas = await screen.findByRole("list", { name: "Próximas fechas" });
+    expect(within(proximas).getAllByRole("listitem").map((li) => li.textContent)).toStrictEqual([
+      "lun 16 nov · Pasó del 15 de noviembre por ser domingo · La cubre Ana",
+      "mar 8 dic",
+      "lun 11 ene 2027 · Pasó del 8 de enero",
+    ]);
+    expect(within(proximas).getAllByRole("link").map((a) => a.getAttribute("href"))).toStrictEqual([
+      "/actividad/1?fecha=2026-11-15",
+      "/actividad/1?fecha=2026-12-08",
+      "/actividad/1?fecha=2027-01-08",
+    ]);
+  });
+
+  it("«Editar» propone como «Desde» el día en que toca y vuelve a la fecha original", async () => {
+    const { usuario } = await abrirMovida();
+    const editar = await screen.findByRole("link", { name: "Editar" });
+    expect(editar).toHaveAttribute("href", "/actividad/1/editar?desde=2026-11-09");
+    await usuario.click(editar);
+    expect(await screen.findByRole("link", { name: "Volver al detalle" })).toHaveAttribute("href", "/actividad/1?fecha=2026-11-08");
+    await usuario.click(screen.getByRole("radio", { name: "Desde una fecha en adelante" }));
+    expect(screen.getByLabelText("Desde")).toHaveValue("2026-11-09");
+  });
+});

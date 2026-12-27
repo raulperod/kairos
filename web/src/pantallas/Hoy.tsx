@@ -41,7 +41,8 @@ function rutaSinResolver(item: Item, desde: string): string {
   const consulta = new URLSearchParams({
     // `desde` es el vencimiento de la más vieja: con plazo, empezó antes.
     desde: sumarDias(desde, 1 - item.plazo_dias),
-    hasta: sumarDias(item.fecha_original, -1),
+    // La víspera del día en que toca (una movida); si la pospusieron, la de su fecha original.
+    hasta: sumarDias(item.pospuesta ? item.fecha_original : item.fecha_efectiva, -1),
     texto: item.titulo,
     estado: "sin_resolver",
   });

@@ -7,6 +7,8 @@ import { Icono } from "../../componentes/Icono";
 import { useCelular } from "../../componentes/useCelular";
 import { diaDeLaSemana, diaSemanaCorto, diaYMes, fechaLarga, hastaEnPalabras, sumarDias, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
+import { textoMovida } from "../detalle/fechasEnTexto";
+import { MarcaFestivo } from "./MarcaFestivo";
 import type { PropsVista } from "./VistaDia";
 import { cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, soloQuienMira, textoCubre } from "../../componentes/aCargo";
 import { hechaPor, InicialesACargo, tituloFicha } from "../../componentes/QuienLaLleva";
@@ -17,7 +19,7 @@ import { hechaPor, InicialesACargo, tituloFicha } from "../../componentes/QuienL
  * ancho del contenedor: siete columnas desde 64 rem y, más angosto, una lista por día. En
  * celular, al abrir la semana de hoy la lista se desplaza a hoy.
  */
-export function VistaSemana({ items, desde, hoy, conResponsable, yoId, ausente }: PropsVista) {
+export function VistaSemana({ items, desde, hoy, conResponsable, yoId, ausente, festivos }: PropsVista) {
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(desde, i));
   const celular = useCelular();
   const lista = useRef<HTMLDivElement>(null);
@@ -28,13 +30,13 @@ export function VistaSemana({ items, desde, hoy, conResponsable, yoId, ausente }
   return (
     <div className="cal-charola semana" ref={lista}>
       {dias.map((fecha) => (
-        <DiaDeLaSemana key={fecha} fecha={fecha} esHoy={fecha === hoy} deAusencia={ausente?.has(fecha) ?? false} items={items.filter((i) => i.fecha_efectiva === fecha)} conResponsable={conResponsable} yoId={yoId} />
+        <DiaDeLaSemana key={fecha} fecha={fecha} esHoy={fecha === hoy} deAusencia={ausente?.has(fecha) ?? false} festivo={festivos?.get(fecha)} items={items.filter((i) => i.fecha_efectiva === fecha)} conResponsable={conResponsable} yoId={yoId} />
       ))}
     </div>
   );
 }
 
-function DiaDeLaSemana({ fecha, esHoy, deAusencia, items, conResponsable, yoId }: { fecha: string; esHoy: boolean; deAusencia: boolean; items: Item[]; conResponsable: boolean; yoId?: number }) {
+function DiaDeLaSemana({ fecha, esHoy, deAusencia, festivo, items, conResponsable, yoId }: { fecha: string; esHoy: boolean; deAusencia: boolean; festivo?: string; items: Item[]; conResponsable: boolean; yoId?: number }) {
   const id = `semana-${fecha}`;
   const largo = fechaLarga(fecha);
   const finDeSemana = [0, 6].includes(diaDeLaSemana(fecha));
@@ -45,6 +47,7 @@ function DiaDeLaSemana({ fecha, esHoy, deAusencia, items, conResponsable, yoId }
       <h2 className="semana__cabeza" id={id}>
         <span className="solo-lector">
           {largo}
+          {festivo && `, festivo: ${festivo}`}
           {esHoy && ", hoy"}
           {deAusencia && ", ausente"}
         </span>
@@ -66,6 +69,7 @@ function DiaDeLaSemana({ fecha, esHoy, deAusencia, items, conResponsable, yoId }
             Ausente
           </span>
         )}
+        {festivo && <MarcaFestivo nombre={festivo} oculta />}
       </h2>
       {items.length === 0 ? (
         <p className="semana__nada">Nada</p>
@@ -90,12 +94,14 @@ function DiaDeLaSemana({ fecha, esHoy, deAusencia, items, conResponsable, yoId }
  */
 function nombreMini(item: Item, conResponsable: boolean, yoId?: number): string {
   const hechas = item.subtareas.filter((s) => s.hecha).length;
+  const movida = textoMovida(item);
   return [
     item.hora ?? "Sin hora",
     item.titulo,
     item.plazo_dias > 1 && hastaEnPalabras(item.vence),
     item.cubre_a && fraseCubre(item.cubre_a, item.cubierta_por_nombre, conResponsable),
     !(item.cubre_a && cubreDiceQuien(item.cubierta_por_nombre, conResponsable)) && (conResponsable || !soloQuienMira(item.a_cargo, yoId)) && fraseACargo(item.a_cargo, yoId),
+    movida && `${movida[0].toLocaleLowerCase("es")}${movida.slice(1)}`,
     item.categoria && `categoría ${item.categoria.nombre}`,
     item.situacion === "completada" && hechaEnPalabras(item, yoId),
     item.situacion === "omitida" && "omitida",
@@ -129,6 +135,7 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
   const atrasada = item.situacion === "atrasada";
   const sinResolver = item.situacion === "sin_resolver";
   const hechas = item.subtareas.filter((s) => s.hecha).length;
+  const movida = textoMovida(item);
   const clases = [
     "mini",
     item.categoria ? `cat--${item.categoria.color}` : "mini--sin-categoria",
@@ -140,7 +147,7 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
     .filter(Boolean)
     .join(" ");
   const conPlazo = item.plazo_dias > 1;
-  const conEstado = hecha || omitida || atrasada || sinResolver || item.pospuesta || item.subtareas.length > 0 || conPlazo || item.cubre_a !== null;
+  const conEstado = hecha || omitida || atrasada || sinResolver || item.pospuesta || item.subtareas.length > 0 || conPlazo || item.cubre_a !== null || movida !== null;
   return (
     <Link className={clases} to={rutaDetalle(item)} state={haciaDetalle} aria-label={nombreMini(item, conResponsable, yoId)}>
       <span className="mini__margen">
@@ -180,6 +187,7 @@ function Mini({ item, conResponsable, yoId }: { item: Item; conResponsable: bool
                 Pospuesta
               </span>
             )}
+            {movida && <span>{movida}</span>}
             {item.subtareas.length > 0 && (
               <span>
                 <Icono nombre="subtareas" chico />

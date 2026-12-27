@@ -58,8 +58,8 @@ export function item(parcial: Partial<Item> = {}): Item {
 }
 
 /** Respuesta 200 de `GET /api/calendario`. */
-export function vistaCalendario(items: Item[] = [], desde = FECHA, hasta = FECHA, hoy = FECHA): Simulada {
-  const cuerpo: Calendario = { desde, hasta, hoy, items, festivos: [] };
+export function vistaCalendario(items: Item[] = [], desde = FECHA, hasta = FECHA, hoy = FECHA, festivos: Calendario["festivos"] = []): Simulada {
+  const cuerpo: Calendario = { desde, hasta, hoy, items, festivos };
   return { estado: 200, cuerpo };
 }
 
@@ -108,12 +108,13 @@ export function serieDetalle(parcial: Partial<SerieDetalle> = {}): SerieDetalle 
 
 /** Cuerpo de `GET /api/series/:id` (sin `?fecha=`, `ocurrencia` es `null`). */
 export function detalleSerie(parcial: Partial<DetalleSerie> = {}): DetalleSerie {
+  const proximas = parcial.proximas ?? [FECHA];
   return {
     serie: serieDetalle(),
     subtareas: [],
     pausas: [],
-    proximas: [FECHA],
-    proximas_detalle: [{ fecha: FECHA, original: FECHA, movida_por: null }],
+    proximas,
+    proximas_detalle: proximas.map((fecha) => ({ fecha, original: fecha, movida_por: null })),
     proximas_cubiertas: [],
     ocurrencia: null,
     historial: [],

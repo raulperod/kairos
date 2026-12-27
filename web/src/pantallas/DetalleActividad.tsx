@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from "reac
 import { type Volver, volverDe } from "../componentes/volver";
 import { type DetalleSerie, fechaDeHoy, type Item, type SerieDetalle } from "../api/actividades";
 import type { ErrorApi } from "../api/cliente";
+import { rutaEditar } from "../componentes/AccionesFila";
 import { Boton } from "../componentes/Boton";
 import { ComentarioEvidencia } from "../componentes/ComentarioEvidencia";
 import { DialogoOmitir } from "../componentes/DialogoOmitir";
@@ -17,7 +18,7 @@ import { duracionTexto, fechaCorta, fechaValida } from "../fechas";
 import { useSesion } from "../sesion/ProveedorSesion";
 import { DialogoEliminar } from "./detalle/DialogoEliminar";
 import { Historial } from "./detalle/Historial";
-import { fechaLegible } from "./detalle/fechasEnTexto";
+import { fechaLegible, textoMovida } from "./detalle/fechasEnTexto";
 import { SeccionPausas } from "./detalle/SeccionPausas";
 import { ID_OCURRENCIA, SinOcurrencia, TarjetaOcurrencia, textoDeCobertura } from "./detalle/TarjetaOcurrencia";
 import { useDetalle } from "./detalle/useDetalle";
@@ -36,8 +37,8 @@ type Cuadro = "posponer" | "omitir" | "eliminar" | null;
  * Ana" para los demás y "Cubre a Diego" para la suplente. `null` si nadie la cubre o si la API no
  * sabe de quién es (`cubre_a` nulo: la cuenta de la titular ya no existe).
  */
-function coberturaDeProxima(detalle: DetalleSerie, fecha: string): string | null {
-  const cubierta = detalle.proximas_cubiertas.find((c) => c.fecha === fecha);
+function coberturaDeProxima(detalle: DetalleSerie, original: string): string | null {
+  const cubierta = detalle.proximas_cubiertas.find((c) => c.original === original);
   if (!cubierta?.cubre_a) return null;
   return textoDeCobertura(cubierta.cubre_a, cubierta.cubierta_por_nombre, cubierta.cubierta_por_mi);
 }
@@ -149,8 +150,9 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
       {aviso && <Nota>{aviso}</Nota>}
       <article>
         <Cabeza serie={serie} subtareas={detalle.subtareas.length}>
+          {/* "Desde" se propone en el día en que toca la fecha que se ve; `state.fecha`, la original, es a la que se vuelve. */}
           {editable && (
-            <Link className="boton boton--texto" to={`/actividad/${serie.id}/editar`} state={{ fecha: fecha ?? undefined, volver }}>
+            <Link className="boton boton--texto" to={ocurrencia ? rutaEditar(ocurrencia) : `/actividad/${serie.id}/editar`} state={{ fecha: fecha ?? undefined, volver }}>
               <Icono nombre="editar" />
               Editar
             </Link>
@@ -214,13 +216,16 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
               <p className="detalle__nota">{eliminada ? "Está eliminada: ya no tiene fechas próximas." : "No tiene fechas próximas."}</p>
             ) : (
               <ul className="previa__lista" aria-labelledby="detalle-proximas">
-                {detalle.proximas.map((proxima) => {
-                  const cubierta = coberturaDeProxima(detalle, proxima);
+                {/* Cada una se abre con su fecha original y se muestra en el día en que toca. */}
+                {detalle.proximas_detalle.map((proxima) => {
+                  const movida = textoMovida({ fecha_original: proxima.original, fecha_efectiva: proxima.fecha, pospuesta: false, movida_por: proxima.movida_por });
+                  const cubierta = coberturaDeProxima(detalle, proxima.original);
                   return (
-                    <li key={proxima}>
-                      <Link className="detalle__fecha" to={`/actividad/${serie.id}?fecha=${proxima}`} state={{ volver }}>
-                        <time dateTime={proxima}>{fechaLegible(proxima, fechaHoy)}</time>
+                    <li key={proxima.original} className={movida ? "previa__aparte" : undefined}>
+                      <Link className="detalle__fecha" to={`/actividad/${serie.id}?fecha=${proxima.original}`} state={{ volver }}>
+                        <time dateTime={proxima.fecha}>{fechaLegible(proxima.fecha, fechaHoy)}</time>
                       </Link>
+                      {movida && ` · ${movida}`}
                       {cubierta && ` · ${cubierta}`}
                     </li>
                   );

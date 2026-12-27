@@ -4,7 +4,7 @@ import { Icono } from "../../componentes/Icono";
 import { nombreDePila } from "../../componentes/aCargo";
 import type { Volver } from "../../componentes/volver";
 import { fechaSinAnio } from "../../fechas";
-import { fechaLegible } from "./fechasEnTexto";
+import { fechaLegible, textoMovida } from "./fechasEnTexto";
 
 /** Cuántos registros trae como máximo la API. */
 const MAXIMO = 50;
@@ -46,6 +46,7 @@ interface Contexto {
 
 function Registro({ entrada, serieId, fechaHoy, volver }: { entrada: EntradaHistorial } & Contexto) {
   const omitida = entrada.situacion === "omitida";
+  const movida = textoMovida(entrada);
   return (
     <li className="bitacora__fila">
       <div className="bitacora__fecha">
@@ -65,6 +66,7 @@ function Registro({ entrada, serieId, fechaHoy, volver }: { entrada: EntradaHist
             {!omitida && entrada.motivo && <span>{entrada.motivo}</span>}
           </p>
         )}
+        {movida && <p className="bitacora__quien">{movida}</p>}
         <div className="bitacora__estado">
           <Estado entrada={entrada} />
         </div>
