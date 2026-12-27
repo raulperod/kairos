@@ -3,6 +3,7 @@
 pub mod corte;
 pub mod cumplimiento;
 pub mod generar;
+pub mod habiles;
 pub mod hoy;
 pub mod ocurrencia;
 pub mod regla;

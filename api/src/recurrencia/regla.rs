@@ -1,5 +1,6 @@
 //! Tipos de regla de recurrencia y su validación.
 
+use super::habiles::SiNoHabil;
 use chrono::{NaiveDate, Weekday};
 
 /// Intervalo máximo permitido (cada N días, semanas o meses).
@@ -264,6 +265,23 @@ impl Regla {
     pub fn arrastrar_por_defecto(&self) -> bool {
         !matches!(self, Regla::Diaria { .. })
     }
+
+    /// Qué hace la actividad en día no hábil si no se elige otra cosa.
+    pub fn si_no_habil_por_defecto(&self) -> SiNoHabil {
+        match self {
+            Regla::Unica => SiNoHabil::Igual,
+            Regla::Diaria { .. } | Regla::Semanal { .. } => SiNoHabil::Saltar,
+            Regla::MensualDia { .. } | Regla::MensualPosicion { .. } | Regla::Anual { .. } => {
+                SiNoHabil::Siguiente
+            }
+        }
+    }
+
+    /// Si el sábado y el domingo cuentan como no hábiles. En las demás reglas el día de la semana
+    /// se eligió a propósito (o la regla es «cada día») y solo cuentan los festivos.
+    pub fn le_afecta_fin_de_semana(&self) -> bool {
+        matches!(self, Regla::MensualDia { .. } | Regla::Anual { .. })
+    }
 }
 
 /// Plazo más largo (en días) que admite la regla: el menor hueco entre dos fechas consecutivas
@@ -450,6 +468,23 @@ mod pruebas {
         for r in una_de_cada_tipo() {
             let esperado = !matches!(r, Regla::Diaria { .. });
             assert_eq!(r.arrastrar_por_defecto(), esperado);
+        }
+    }
+
+    #[test]
+    fn por_defecto() {
+        // En el orden de `una_de_cada_tipo`; el segundo dato: si reacciona al fin de semana.
+        let esperado = [
+            (SiNoHabil::Igual, false),
+            (SiNoHabil::Saltar, false),
+            (SiNoHabil::Saltar, false),
+            (SiNoHabil::Siguiente, true),
+            (SiNoHabil::Siguiente, false),
+            (SiNoHabil::Siguiente, true),
+        ];
+        for (r, (si, fin_de_semana)) in una_de_cada_tipo().into_iter().zip(esperado) {
+            assert_eq!(r.si_no_habil_por_defecto(), si, "{r:?}");
+            assert_eq!(r.le_afecta_fin_de_semana(), fin_de_semana, "{r:?}");
         }
     }
 
