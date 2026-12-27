@@ -200,6 +200,7 @@ describe("Bitácora", () => {
       "Categorías",
       "Conexiones de IA",
       "Ausencias",
+      "Festivos",
       "Respaldo",
     ]);
     await usuario.selectOptions(persona, "Iván Ruiz");

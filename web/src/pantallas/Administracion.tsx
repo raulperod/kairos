@@ -10,12 +10,13 @@ import { SeccionAvisos } from "./administracion/SeccionAvisos";
 import { SeccionCategorias } from "./administracion/SeccionCategorias";
 import { SeccionCuentas } from "./administracion/SeccionCuentas";
 import { SeccionEquipos } from "./administracion/SeccionEquipos";
+import { SeccionFestivos } from "./administracion/SeccionFestivos";
 import { SeccionRespaldo } from "./administracion/SeccionRespaldo";
 
 type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | { estado: "lista"; equipos: Equipo[]; cuentas: Cuenta[] };
 
 /**
- * Administración: para el administrador, cuentas, equipos, categorías, ausencias, respaldo y avisos; para un jefe,
+ * Administración: para el administrador, cuentas, equipos, categorías, ausencias, festivos, respaldo y avisos; para un jefe,
  * las ausencias y las categorías de su equipo (sin pedir nada que le daría 403).
  */
 export function Administracion() {
@@ -45,6 +46,9 @@ function Arriba({ conSaltos }: { conSaltos: boolean }) {
           </a>
           <a className="cuenta__salto" href="#categorias">
             Categorías
+          </a>
+          <a className="cuenta__salto" href="#festivos">
+            Festivos
           </a>
           <a className="cuenta__salto" href="#respaldo">
             Respaldo
@@ -77,7 +81,7 @@ function CategoriasDelJefe() {
 }
 
 /**
- * Cuentas, equipos, categorías, ausencias, respaldo y avisos (solo el administrador), con los saltos y la Bitácora arriba. Se piden juntos al entrar; cada cambio pone en la
+ * Cuentas, equipos, categorías, ausencias, festivos, respaldo y avisos (solo el administrador), con los saltos y la Bitácora arriba. Se piden juntos al entrar; cada cambio pone en la
  * lista la respuesta del servidor, sin volver a pedirla entera. Un 403 en cualquier petición
  * recarga la sesión (lo hace el proveedor de sesión para toda la aplicación): si dejó de ser
  * administrador, la sección desaparece; si no, se ve el error.
@@ -85,11 +89,13 @@ function CategoriasDelJefe() {
 function EquiposYCuentas() {
   const { yo } = useSesion();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
-  // Lo que está arriba de Respaldo y Avisos cambia de alto al cargar: sus anclas esperan a las dos.
+  // Lo que está arriba de Festivos, Respaldo y Avisos cambia de alto al cargar: sus anclas esperan.
   const [ausenciasListas, setAusenciasListas] = useState(false);
   const [categoriasListas, setCategoriasListas] = useState(false);
   const alListarAusencias = useCallback(() => setAusenciasListas(true), []);
   const alListarCategorias = useCallback(() => setCategoriasListas(true), []);
+  const [festivosListos, setFestivosListos] = useState(false);
+  const alListarFestivos = useCallback(() => setFestivosListos(true), []);
   const ultima = useRef(0);
 
   const cargar = useCallback(async () => {
@@ -143,8 +149,9 @@ function EquiposYCuentas() {
             />
             <SeccionAusencias equipos={carga.equipos} alListar={alListarAusencias} />
             <SeccionCategorias equipos={carga.equipos} alListar={alListarCategorias} />
-            <SeccionRespaldo arribaListo={ausenciasListas && categoriasListas} />
-            <SeccionAvisos arribaListo={ausenciasListas && categoriasListas} />
+            <SeccionFestivos arribaListo={ausenciasListas && categoriasListas} alListar={alListarFestivos} />
+            <SeccionRespaldo arribaListo={ausenciasListas && categoriasListas && festivosListos} />
+            <SeccionAvisos arribaListo={ausenciasListas && categoriasListas && festivosListos} />
           </>
         )}
       </div>

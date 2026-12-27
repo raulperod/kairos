@@ -18,6 +18,7 @@ async function enAdministracion(rutas: Record<string, Manejador | Manejador[]> =
     "GET /api/equipos": { estado: 200, cuerpo: [SOPORTE, VENTAS] },
     "GET /api/usuarios": { estado: 200, cuerpo: [ANA, LUIS, CUENTA_ADMIN] },
     "GET /api/respaldo": { estado: 200, cuerpo: { ultimo: null } },
+    "GET /api/administracion/festivos": { estado: 200, cuerpo: { festivos: [], propuestos: [] } },
     "GET /api/administracion/avisos/estado": { estado: 200, cuerpo: { activos: true, ultima_pasada_en: null, alerta: null, dias: [] } },
     ...rutas,
   });
@@ -96,7 +97,7 @@ describe("Administración", () => {
       expect(within(propia).getByText("(tú)")).toBeInTheDocument();
     });
 
-    it("arriba están los saltos «Cuentas · Equipos · Ausencias · Categorías · Respaldo · Avisos» y, aparte, el enlace a la Bitácora", async () => {
+    it("arriba están los saltos «Cuentas · Equipos · Ausencias · Categorías · Festivos · Respaldo · Avisos» y, aparte, el enlace a la Bitácora", async () => {
       await enAdministracion();
       await screen.findByRole("region", { name: "Cuentas" });
       const indice = screen.getByRole("navigation", { name: "En esta página" });
@@ -105,6 +106,7 @@ describe("Administración", () => {
         ["Equipos", "#equipos"],
         ["Ausencias", "#ausencias"],
         ["Categorías", "#categorias"],
+        ["Festivos", "#festivos"],
         ["Respaldo", "#respaldo"],
         ["Avisos", "#avisos"],
       ]);
@@ -119,9 +121,9 @@ describe("Administración", () => {
       const bitacora = screen.getByRole("link", { name: "Bitácora" });
       expect(bitacora).toHaveAttribute("href", "/administracion/bitacora");
       expect(indice).not.toContainElement(bitacora);
-      // Las cuentas van primero, luego los equipos, las ausencias, las categorías, el respaldo y los avisos.
+      // Las cuentas van primero, luego los equipos, las ausencias, las categorías, los festivos, el respaldo y los avisos.
       const secciones = screen.getAllByRole("region").filter((r) => r.classList.contains("admin__seccion")).map((r) => r.id);
-      expect(secciones).toEqual(["cuentas", "equipos", "ausencias", "categorias", "respaldo", "avisos"]);
+      expect(secciones).toEqual(["cuentas", "equipos", "ausencias", "categorias", "festivos", "respaldo", "avisos"]);
     });
 
     it("sin equipos lo dice", async () => {

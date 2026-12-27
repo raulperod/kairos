@@ -327,6 +327,19 @@ function describirSinVia(e: EntradaBitacora): Descripcion {
     }
   }
 
+  // ---------- Festivos ----------
+  // `detalle`: `{fecha, nombre}` y, al renombrar, `antes` (`api/src/rutas/festivos.rs`).
+  if (e.accion === "festivo.agregar" || e.accion === "festivo.renombrar" || e.accion === "festivo.quitar") {
+    const festivo = texto(d, "nombre");
+    const antes = texto(d, "antes");
+    const dia = fecha(d, "fecha");
+    const cuando: Trozo[] = dia ? [" (", corta(dia), ")"] : [];
+    let que: string;
+    if (e.accion === "festivo.renombrar") que = festivo && antes ? ` cambió el nombre del festivo ${antes} a ${festivo}` : " cambió el nombre de un festivo";
+    else que = ` ${e.accion === "festivo.agregar" ? "agregó" : "quitó"} ${festivo ? `el festivo ${festivo}` : "un festivo"}`;
+    return armar([sujeto, que, ...cuando, "."], { icono: "calendario" });
+  }
+
   // ---------- Ausencias ----------
   // `detalle`: `{usuario_id, desde, hasta}` de la persona ausente (su nombre en `nombres.cuenta`)
   // y, al registrar, aprobar o cambiar las suplencias, `suplencias`, `cubiertas` y `pausadas`

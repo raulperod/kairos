@@ -25,6 +25,7 @@ export const GRUPOS: readonly [GrupoBitacora, string][] = [
   ["categorias", "Categorías"],
   ["conexiones", "Conexiones de IA"],
   ["ausencias", "Ausencias"],
+  ["festivos", "Festivos"],
   ["respaldo", "Respaldo"],
 ];
 

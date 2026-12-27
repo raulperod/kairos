@@ -384,6 +384,26 @@
   margin-top: calc(var(--t-dato) * var(--interlinea-texto) + var(--e-1));
 }
 
+/* ---------- Festivos ---------- */
+
+/* Nombre y, debajo, la fecha; las acciones bajan de renglón si no caben (375 px). */
+.festivo-fila__datos {
+  display: grid;
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.festivo-fila__fecha {
+  color: var(--tinta-2);
+  font-size: var(--t-dato);
+}
+
+.festivos-propuestos {
+  display: grid;
+  gap: var(--e-2);
+}
+
 /* ---------- Cuentas ---------- */
 
 /* Cada grupo (la administración sin equipo, o un equipo): el subtítulo de Mi cuenta (dato,

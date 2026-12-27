@@ -661,3 +661,21 @@ describe("describirEntrada · respaldo", () => {
     expect(d.atencion).toBe(false);
   });
 });
+
+describe("describirEntrada · festivos", () => {
+  const base = { entidad: "festivo", entidad_id: null, usuario_id: 1, usuario_nombre: "Raúl Pérez" };
+  const frase = (accion: string, detalle: unknown) => describirEntrada(entrada({ ...base, accion, detalle })).frase;
+
+  it("agregar, renombrar (con el nombre anterior) y quitar, con la fecha", () => {
+    const navidad = { fecha: "2027-12-25", nombre: "Navidad" };
+    expect(frase("festivo.agregar", navidad)).toBe("Raúl Pérez agregó el festivo Navidad (25 dic 2027).");
+    expect(frase("festivo.renombrar", { ...navidad, antes: "Nochebuena" })).toBe("Raúl Pérez cambió el nombre del festivo Nochebuena a Navidad (25 dic 2027).");
+    expect(frase("festivo.quitar", navidad)).toBe("Raúl Pérez quitó el festivo Navidad (25 dic 2027).");
+  });
+
+  it("sin detalle legible sigue diciendo qué se hizo", () => {
+    expect(frase("festivo.agregar", {})).toBe("Raúl Pérez agregó un festivo.");
+    expect(frase("festivo.renombrar", {})).toBe("Raúl Pérez cambió el nombre de un festivo.");
+    expect(frase("festivo.quitar", {})).toBe("Raúl Pérez quitó un festivo.");
+  });
+});
