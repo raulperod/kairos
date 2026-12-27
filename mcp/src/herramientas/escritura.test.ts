@@ -83,6 +83,24 @@ describe("esquemas", () => {
 describe("crear_pendiente", () => {
   const crearEsquema = () => esquema("crear_pendiente");
 
+  it("manda si_no_habil si viene y lo omite si no", async () => {
+    const { env, cuerpos } = entornoDePrueba({ "POST /api/series": () => Response.json(SERIE, { status: 201 }) });
+    const base = { titulo: "Nueva", fecha: "2026-11-10" };
+    await llamar(env, AMBOS, "crear_pendiente", { ...base, recurrencia: { tipo: "semanal", dias_semana: 31, si_no_habil: "saltar" } });
+    await llamar(env, AMBOS, "crear_pendiente", { ...base, recurrencia: { tipo: "diaria" } });
+    expect(cuerpos[0]).toMatchObject({ regla_tipo: "semanal", regla_dias_semana: 31, si_no_habil: "saltar" });
+    expect(cuerpos[1]).not.toHaveProperty("si_no_habil");
+  });
+
+  it("si_no_habil: solo los cuatro valores, y no se edita", () => {
+    const base = { titulo: "x", fecha: "2026-11-10" };
+    for (const si_no_habil of ["igual", "saltar", "siguiente", "anterior"]) {
+      expect(crearEsquema().safeParse({ ...base, recurrencia: { tipo: "diaria", si_no_habil } }).success).toBe(true);
+    }
+    expect(crearEsquema().safeParse({ ...base, recurrencia: { tipo: "diaria", si_no_habil: "mover" } }).success).toBe(false);
+    expect(esquema("editar_pendiente").safeParse({ actividad_id: 1, si_no_habil: "saltar" }).success).toBe(false);
+  });
+
   it("subtareas: acepta 20 títulos y rechaza 21, vacío y títulos vacíos", () => {
     const base = { titulo: "x", fecha: "2026-11-10" };
     const titulos = (n: number) => Array.from({ length: n }, (_, i) => `Paso ${i + 1}`);
@@ -424,7 +442,7 @@ describe("posponer_pendiente, omitir_pendiente y comentar_pendiente", () => {
   it("posponer: PUT de la ocurrencia con accion, fecha_nueva y motivo", async () => {
     const { env, llamadas, cuerpos } = entornoDePrueba({
       [RUTA]: () =>
-        Response.json({ ...ITEM, situacion: "pendiente", fecha_efectiva: "2026-11-12", motivo: "Viaje", comentario: null }),
+        Response.json({ ...ITEM, situacion: "pendiente", fecha_efectiva: "2026-11-12", pospuesta: true, motivo: "Viaje", comentario: null }),
     });
     const r = await llamar(env, AMBOS, "posponer_pendiente", {
       actividad_id: 41, fecha: "2026-11-10", fecha_nueva: "2026-11-12", motivo: "Viaje",

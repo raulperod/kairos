@@ -7,8 +7,19 @@ export const ZONA_KAIROS = "America/Hermosillo";
 
 type Objeto = Record<string, unknown>;
 
+/**
+ * Una fecha que no toca en su día por un festivo o un fin de semana. La `fecha` (la de la regla)
+ * sigue siendo la que la identifica.
+ */
+export interface FechaMovida {
+  /** El día en que toca. */
+  pasa_a?: string;
+  /** El nombre del festivo, «sábado» o «domingo». Falta si el festivo se quitó ya resuelta. */
+  movida_por?: string;
+}
+
 /** Una ocurrencia en las listas: la `fecha` es la que piden completar y reabrir. */
-export interface ItemCompacto {
+export interface ItemCompacto extends FechaMovida {
   actividad_id: number;
   titulo: string;
   fecha: string;
@@ -20,7 +31,7 @@ export interface ItemCompacto {
   vence?: string;
   /** Si una suplente cubre esta fecha, el nombre de la titular (la persona ausente). */
   cubre_a?: string;
-  /** La fecha vigente, solo si se pospuso (difiere de `fecha`, la original). */
+  /** La fecha vigente, solo si alguien la pospuso (difiere de `fecha`, la original). */
   pospuesta_a?: string;
   /** El motivo de posponer u omitir, si lo hay. */
   motivo?: string;
@@ -57,12 +68,35 @@ export function compactarItem(item: Objeto): ItemCompacto {
   siHay(compacto, "cubre_a", item.cubre_a);
   // Lo necesario para no pisar nada al posponer, omitir o comentar: a dónde se movió, por qué y
   // si ya hay un comentario (el texto, solo en el detalle).
-  if (typeof item.fecha_efectiva === "string" && item.fecha_efectiva !== compacto.fecha) {
-    compacto.pospuesta_a = item.fecha_efectiva;
-  }
+  if (item.pospuesta === true) siHay(compacto, "pospuesta_a", item.fecha_efectiva);
+  anotarMovida(compacto, item);
   if (textoConAlgo(item.motivo)) compacto.motivo = item.motivo;
   if (textoConAlgo(item.comentario)) compacto.tiene_comentario = true;
   return compacto;
+}
+
+/** `pasa_a` y `movida_por` de una ocurrencia que toca en otro día sin que nadie la pospusiera. */
+function anotarMovida(destino: object, item: Objeto): void {
+  if (item.pospuesta === true) return;
+  if (typeof item.fecha_efectiva === "string" && item.fecha_efectiva !== item.fecha_original) {
+    siHay(destino, "pasa_a", item.fecha_efectiva);
+  }
+  siHay(destino, "movida_por", item.movida_por);
+}
+
+/**
+ * Las próximas fechas, cada una con la forma del resto: `fecha` es la original. Kairos las da en
+ * `proximas_detalle` con `fecha` = el día en que toca; sin él (un Kairos anterior, durante el
+ * despliegue) no hay movidas y bastan las de `proximas`.
+ */
+function proximas(detalle: Objeto): Objeto[] {
+  const conOriginal = detalle.proximas_detalle as Objeto[] | undefined;
+  if (!conOriginal) return ((detalle.proximas ?? []) as string[]).map((fecha) => ({ fecha }));
+  return conOriginal.map((p) => {
+    const proxima: Objeto = { fecha: p.original };
+    anotarMovida(proxima, { fecha_original: p.original, fecha_efectiva: p.fecha, movida_por: p.movida_por });
+    return proxima;
+  });
 }
 
 function textoConAlgo(valor: unknown): valor is string {
@@ -88,12 +122,13 @@ function repeticion(serie: Objeto): Objeto {
   for (const campo of ["intervalo", "dias_semana", "dia_mes", "posicion", "mes"]) {
     siHay(regla, campo, serie[`regla_${campo}`]);
   }
-  return regla;
+  return siHay(regla, "si_no_habil", serie.si_no_habil);
 }
 
-/** Una entrada del historial: fecha, estado, comentario, quién la completó y a quién cubría. */
+/** Una entrada del historial: fecha (y si se movió), estado, comentario, quién la completó y a quién cubría. */
 function entradaDeHistorial(entrada: Objeto): Objeto {
   const compacta: Objeto = { fecha: entrada.fecha_original, estado: entrada.situacion };
+  anotarMovida(compacta, entrada);
   siHay(compacta, "comentario", entrada.comentario);
   siHay(compacta, "completada_por", entrada.completada_por_nombre);
   return siHay(compacta, "cubre_a", entrada.cubre_a);
@@ -128,7 +163,7 @@ export function compactarDetalle(detalle: Objeto): Objeto {
     if (hechas.has(s.id)) subtarea.hecha = hechas.get(s.id) === true;
     return subtarea;
   });
-  compacto.proximas = detalle.proximas ?? [];
+  compacto.proximas = proximas(detalle);
   if (ocurrencia) compacto.ocurrencia = ocurrenciaDelDetalle(ocurrencia);
   compacto.historial = ((detalle.historial ?? []) as Objeto[]).map(entradaDeHistorial);
   return compacto;

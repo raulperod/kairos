@@ -106,6 +106,70 @@ describe("compactarItem", () => {
   });
 });
 
+describe("fecha movida por un festivo o un fin de semana", () => {
+  /** El sábado 15 de mayo de 2027 pasa al lunes 17. */
+  const movida = (extra: Record<string, unknown> = {}) =>
+    item({
+      fecha_original: "2027-05-15", fecha_efectiva: "2027-05-17", pospuesta: false, movida_por: "sábado",
+      motivo: null, comentario: null, ...extra,
+    });
+
+  it("una_movida_no_es_pospuesta", () => {
+    const compacto = compactarItem(movida());
+    expect(compacto).toMatchObject({ fecha: "2027-05-15", pasa_a: "2027-05-17", movida_por: "sábado" });
+    expect(compacto).not.toHaveProperty("pospuesta_a");
+  });
+
+  it("sin movida_por (se quitó el festivo después de resolverla) conserva pasa_a", () => {
+    const compacto = compactarItem(movida({ situacion: "completada", movida_por: null }));
+    expect(compacto.pasa_a).toBe("2027-05-17");
+    expect(compacto).not.toHaveProperty("movida_por");
+    expect(compacto).not.toHaveProperty("pospuesta_a");
+  });
+
+  it("una pospuesta conserva pospuesta_a, sin pasa_a ni movida_por", () => {
+    const compacto = compactarItem(item({ movida_por: null }));
+    expect(compacto.pospuesta_a).toBe("2026-11-12");
+    expect(compacto).not.toHaveProperty("pasa_a");
+    expect(compacto).not.toHaveProperty("movida_por");
+  });
+
+  it("el detalle: próximas con su original, historial movido y si_no_habil", () => {
+    const serie = {
+      id: 41, titulo: "X", prioridad: "baja", regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dia_mes: 15,
+      si_no_habil: "siguiente", fecha_inicio: "2027-05-01",
+    };
+    const r = compactarDetalle({
+      serie,
+      proximas: ["2027-05-17", "2027-06-15"],
+      proximas_detalle: [
+        { fecha: "2027-05-17", original: "2027-05-15", movida_por: "sábado" },
+        { fecha: "2027-06-15", original: "2027-06-15", movida_por: null },
+      ],
+      ocurrencia: movida(),
+      historial: [
+        { fecha_original: "2027-05-01", fecha_efectiva: "2027-05-03", pospuesta: false, movida_por: "Día del Trabajo", situacion: "completada" },
+        { fecha_original: "2027-04-15", fecha_efectiva: "2027-04-20", pospuesta: true, movida_por: null, situacion: "completada" },
+      ],
+    });
+    expect(r.repeticion).toEqual({ tipo: "mensual_dia", intervalo: 1, dia_mes: 15, si_no_habil: "siguiente" });
+    expect(r.proximas).toEqual([
+      { fecha: "2027-05-15", pasa_a: "2027-05-17", movida_por: "sábado" },
+      { fecha: "2027-06-15" },
+    ]);
+    expect(r.ocurrencia).toMatchObject({ fecha: "2027-05-15", pasa_a: "2027-05-17", movida_por: "sábado" });
+    expect(r.historial).toEqual([
+      { fecha: "2027-05-01", pasa_a: "2027-05-03", movida_por: "Día del Trabajo", estado: "completada" },
+      { fecha: "2027-04-15", estado: "completada" },
+    ]);
+  });
+
+  it("un Kairos sin proximas_detalle (durante el despliegue) no mueve nada", () => {
+    const r = compactarDetalle({ serie: { id: 1 }, proximas: ["2026-11-12"] });
+    expect(r.proximas).toEqual([{ fecha: "2026-11-12" }]);
+  });
+});
+
 describe("cubre_a", () => {
   it("compacta_conserva_cubre_a", () => {
     const cubierta = item({ cubre_a: "Laura Méndez", cubierta_por_nombre: "Ana López", cubierta_por_mi: true });
@@ -191,7 +255,7 @@ describe("compactarDetalle", () => {
       repeticion: { tipo: "semanal", intervalo: 1, dias_semana: 5 },
       fecha_inicio: "2026-11-02",
       subtareas: [{ subtarea_id: 1, titulo: "Paso uno", hecha: false }],
-      proximas: ["2026-11-12"],
+      proximas: [{ fecha: "2026-11-12" }],
       ocurrencia: {
         actividad_id: 41, titulo: "Revisar facturas", fecha: "2026-11-10", estado: "pendiente", prioridad: "alta",
         hora: "09:30", categoria: "Soporte", pospuesta_a: "2026-11-12", motivo: "viaje", comentario: "nota privada",

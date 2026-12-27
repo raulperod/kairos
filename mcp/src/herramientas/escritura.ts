@@ -86,6 +86,7 @@ const crearPendiente = definir({
       regla_posicion: regla?.posicion,
       regla_mes: regla?.mes,
       fecha_fin: regla?.fecha_fin,
+      si_no_habil: regla?.si_no_habil,
       plazo_dias: plazo,
       descripcion: args.notas,
       prioridad: args.prioridad,
@@ -251,7 +252,7 @@ const completarPendiente = definir({
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({
     actividad_id: actividadId,
-    fecha: fecha.describe("Fecha de la ocurrencia (AAAA-MM-DD), la que dan las otras herramientas"),
+    fecha: fecha.describe("Fecha de la ocurrencia (AAAA-MM-DD), la `fecha` que dan las otras herramientas, no `pasa_a`"),
     comentario: comentarioOpcional
       .optional()
       .describe("Comentario (hasta 1000 caracteres); reemplaza al que haya. Vacío se ignora"),
@@ -278,7 +279,7 @@ const reabrirPendiente = definir({
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({
     actividad_id: actividadId,
-    fecha: fecha.describe("Fecha de la ocurrencia (AAAA-MM-DD)"),
+    fecha: fecha.describe("Fecha de la ocurrencia (AAAA-MM-DD), la `fecha` que dan las otras herramientas, no `pasa_a`"),
   }),
   async ejecutar(kairos, args) {
     const item = await kairos.pedir("PUT", `/api/series/${args.actividad_id}/ocurrencias/${args.fecha}`, {
@@ -291,7 +292,7 @@ const reabrirPendiente = definir({
 /** La `fecha` de posponer, omitir y comentar: siempre la original, también ya pospuesta. */
 const fechaOriginal = fecha.describe(
   "Fecha ORIGINAL de la ocurrencia (AAAA-MM-DD), la `fecha` que dan las otras herramientas; " +
-    "aunque ya esté pospuesta, no la fecha a la que se movió (`pospuesta_a`)",
+    "aunque ya esté pospuesta o movida, no el día al que pasó (`pospuesta_a` o `pasa_a`)",
 );
 
 /** El aviso de posponer y omitir en una actividad del equipo. */

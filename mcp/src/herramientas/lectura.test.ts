@@ -40,6 +40,27 @@ describe("pendientes_de_hoy y pendientes_atrasados", () => {
   });
 });
 
+describe("una fecha movida en las listas", () => {
+  const MOVIDA = {
+    ...item(4, "Reporte"), fecha_original: "2027-05-15", fecha_efectiva: "2027-05-17", movida_por: "sábado",
+  };
+  const ESPERADA = { actividad_id: 4, fecha: "2027-05-15", pasa_a: "2027-05-17", movida_por: "sábado" };
+
+  it.each([
+    ["pendientes_de_hoy", "pendientes"],
+    ["pendientes_atrasados", "atrasados"],
+    ["buscar_pendientes", "pendientes"],
+  ])("%s: fecha original, pasa_a y movida_por", async (nombre, lista) => {
+    const { env } = entornoDePrueba({
+      "GET /api/hoy": () => Response.json({ fecha: "2027-05-17", atrasadas: [MOVIDA], del_dia: [MOVIDA] }),
+      "GET /api/busqueda": () => Response.json({ filas: [MOVIDA] }),
+    });
+    const r = await llamar(env, AMBOS, nombre);
+    expect(r.datos[lista][0]).toMatchObject(ESPERADA);
+    expect(r.datos[lista][0]).not.toHaveProperty("pospuesta_a");
+  });
+});
+
 describe("buscar_pendientes", () => {
   const BUSQUEDA = {
     desde: "2026-11-01", hasta: "2026-11-30", hoy: "2026-11-10", total: 1, truncada: false,

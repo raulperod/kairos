@@ -59,7 +59,9 @@ const editarSubtarea = definir({
     subtarea_id: subtareaId,
     titulo: tituloDeSubtarea.optional().describe("El título nuevo"),
     completada: z.boolean().optional().describe("true la marca hecha ese día, false la desmarca"),
-    fecha: fecha.optional().describe("Día (AAAA-MM-DD) que se marca; obligatoria con `completada`"),
+    fecha: fecha
+      .optional()
+      .describe("Día (AAAA-MM-DD) que se marca, la `fecha` que dan las otras herramientas (no `pasa_a`); obligatoria con `completada`"),
   }),
   async ejecutar(kairos, args) {
     if (args.titulo === undefined && args.completada === undefined) {

@@ -98,7 +98,9 @@ const detallePendiente = definir({
   anotaciones: ANOTACIONES,
   entrada: z.object({
     actividad_id: actividadId,
-    fecha: fecha.optional().describe("Fecha de una ocurrencia (AAAA-MM-DD)"),
+    fecha: fecha
+      .optional()
+      .describe("Fecha de una ocurrencia (AAAA-MM-DD): la `fecha` que dan las otras herramientas, no `pasa_a`"),
   }),
   async ejecutar(kairos, args) {
     const consulta = args.fecha ? `?${new URLSearchParams({ fecha: args.fecha })}` : "";

@@ -260,6 +260,26 @@ describe("flujo de escritura", () => {
   }, LENTA);
 });
 
+describe("fecha movida", () => {
+  it("se crea con si_no_habil y se lee con su fecha original, pasa_a y movida_por", async () => {
+    const { token } = await conectada();
+    const titulo = tituloUnico("Corte del 15");
+    // Lejos en el futuro para no depender del reloj: el 15 de mayo de 2100 es sábado.
+    const creada = await herramienta(token, "crear_pendiente", {
+      titulo, fecha: "2100-05-01", recurrencia: { tipo: "mensual_dia", dia_mes: 15, si_no_habil: "anterior" },
+    });
+    expect(creada.esError, creada.texto).toBe(false);
+    const { datos } = await herramienta(token, "detalle_pendiente", {
+      actividad_id: creada.datos.actividad_id, fecha: "2100-05-15",
+    });
+    const movida = { fecha: "2100-05-15", pasa_a: "2100-05-14", movida_por: "sábado" };
+    expect(datos.repeticion.si_no_habil).toBe("anterior");
+    expect(datos.proximas[0]).toEqual(movida);
+    expect(datos.ocurrencia).toMatchObject(movida);
+    expect(datos.ocurrencia).not.toHaveProperty("pospuesta_a");
+  }, LENTA);
+});
+
 describe("hoy", () => {
   it("pendientes_de_hoy trae hoy de Hermosillo aunque la petición diga otra zona", async () => {
     const { token } = await conectada();

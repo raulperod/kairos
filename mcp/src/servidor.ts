@@ -91,7 +91,9 @@ export function crearServidor(env: Env, props: PropsMcp, desenlace: Desenlace = 
     {
       instructions:
         "Pendientes del usuario en Kairos. Las fechas son AAAA-MM-DD en America/Hermosillo; cada " +
-        "pendiente se identifica por actividad_id y, en las ocurrencias, fecha.",
+        "pendiente se identifica por actividad_id y, en las ocurrencias, fecha. Una fecha que se movió " +
+        "por un festivo o un fin de semana trae además `pasa_a` (el día en que toca) y `movida_por` " +
+        "(el motivo, si se conoce); para identificarla se sigue usando `fecha`.",
     },
   );
   for (const herramienta of HERRAMIENTAS.filter((h) => props.scopes.includes(scopeDe(h)))) {

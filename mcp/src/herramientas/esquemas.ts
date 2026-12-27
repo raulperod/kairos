@@ -100,6 +100,14 @@ export const recurrencia = z.strictObject({
     .describe("mensual_posicion: 1 primero, 2 segundo, 3 tercero, 4 cuarto, -1 último"),
   mes: z.number().int().min(1).max(12).optional().describe("anual: mes (1 a 12)"),
   fecha_fin: fecha.optional().describe("Última fecha posible (AAAA-MM-DD); sin ella no termina"),
+  si_no_habil: z
+    .enum(["igual", "saltar", "siguiente", "anterior"])
+    .optional()
+    .describe(
+      "Si la fecha cae en día no hábil: igual (se hace ese día), saltar, siguiente o anterior (día hábil). " +
+        "Por omisión, saltar en diaria y semanal, siguiente en mensual y anual. Para “cada día hábil”: " +
+        "semanal con dias_semana 31 y saltar",
+    ),
 });
 
 /** Una herramienta con su tipo de entrada concreto, guardada junto a las demás. */
