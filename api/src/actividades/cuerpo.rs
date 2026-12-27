@@ -134,13 +134,26 @@ pub fn serie_de_vista_previa(cuerpo: &Value) -> Resultado<Serie> {
 /// `si_no_habil` del cuerpo; si no viene, el de la regla. Otro valor, o uno distinto de `igual`
 /// en una `unica`, es 422 en `si_no_habil`.
 pub(super) fn si_no_habil_de(campos: &Map<String, Value>, regla: &Regla) -> Resultado<SiNoHabil> {
-    let Some(valor) = presente(campos, "si_no_habil") else {
-        return Ok(regla.si_no_habil_por_defecto());
-    };
-    let elegido = valor
-        .as_str()
-        .and_then(SiNoHabil::desde_texto)
-        .ok_or_else(|| validacion(MENSAJE_SI_NO_HABIL, "si_no_habil"))?;
+    match si_no_habil_pedido(campos)? {
+        Some(elegido) => si_no_habil_para(elegido, regla),
+        None => Ok(regla.si_no_habil_por_defecto()),
+    }
+}
+
+/// `si_no_habil` del cuerpo, o `None` si no viene; un valor desconocido es 422.
+pub(super) fn si_no_habil_pedido(campos: &Map<String, Value>) -> Resultado<Option<SiNoHabil>> {
+    presente(campos, "si_no_habil")
+        .map(|valor| {
+            valor
+                .as_str()
+                .and_then(SiNoHabil::desde_texto)
+                .ok_or_else(|| validacion(MENSAJE_SI_NO_HABIL, "si_no_habil"))
+        })
+        .transpose()
+}
+
+/// `elegido`, si vale para la regla: en una `unica`, algo distinto de `igual` es 422.
+pub(super) fn si_no_habil_para(elegido: SiNoHabil, regla: &Regla) -> Resultado<SiNoHabil> {
     if *regla == Regla::Unica && elegido != SiNoHabil::Igual {
         return Err(validacion(MENSAJE_UNICA_NO_HABIL, "si_no_habil"));
     }

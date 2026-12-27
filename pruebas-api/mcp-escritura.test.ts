@@ -212,6 +212,9 @@ describe("MCP: editar y cortar solo lo personal", () => {
     expect(regla.status).toBe(422);
     expect((await errorDe(regla)).campo).toBe("regla_tipo");
     // Pasarla a otra persona tampoco.
+    const noHabil = await cortar(recurrente.id, { desde: "2026-11-08", si_no_habil: "igual" });
+    expect(noHabil.status).toBe(422);
+    expect((await errorDe(noHabil)).campo).toBe("si_no_habil");
     const ajena = await cortar(recurrente.id, { desde: "2026-11-08", a_cargo: { personas: [otra.id] } });
     expect(ajena.status).toBe(403);
     const [fila] = sql(`SELECT hora, regla_tipo FROM series WHERE id = ${lit(recurrente.id)}`);

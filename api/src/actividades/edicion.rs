@@ -9,15 +9,18 @@ use super::a_cargo::{ACargoPedido, a_cargo_de, a_cargo_del_cuerpo};
 use super::cuerpo::{
     CAMPOS_SOLO_REGLA, MENSAJE_DURACION_SIN_HORA, MENSAJE_FECHA, MENSAJE_SUBTAREAS, booleano,
     descripcion, fecha, hora, id, limite_de_subtareas, minutos, plazo, presente, prioridad,
-    regla_de, titulo, titulo_subtarea,
+    regla_de, si_no_habil_para, si_no_habil_pedido, titulo, titulo_subtarea,
 };
 use super::detalle::subtareas_del_detalle;
 use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
 use crate::entrada::{MENSAJE_OBLIGATORIO, objeto, solo_campos, validacion};
 use crate::error::{ErrorApi, Resultado};
-use crate::recurrencia::{Pausa, Regla, Serie, cortar};
-use chrono::NaiveDate;
+use crate::recurrencia::{
+    Festivos, LimitesDeCorte, Pausa, Regla, Serie, SiNoHabil, TOPE_DIAS, cortar, limites_de_corte,
+};
+use chrono::{Days, NaiveDate};
 use serde_json::{Map, Value, json};
+use std::mem::discriminant;
 use std::sync::Arc;
 
 const CAMPOS_EDICION: [&str; 6] = [
@@ -28,7 +31,7 @@ const CAMPOS_EDICION: [&str; 6] = [
     "subtareas",
     "plazo_dias",
 ];
-const CAMPOS_CORTE: [&str; 8] = [
+const CAMPOS_CORTE: [&str; 9] = [
     "desde",
     "fecha_fin",
     "hora",
@@ -37,6 +40,7 @@ const CAMPOS_CORTE: [&str; 8] = [
     "responsable_id",
     "arrastrar",
     "plazo_dias",
+    "si_no_habil",
 ];
 const MENSAJE_CATEGORIA: &str = "La categoría no es válida";
 
@@ -165,10 +169,12 @@ pub fn edicion_serie(cuerpo: &Value) -> Resultado<EdicionSerie> {
 }
 
 /// El plazo editado debe caber en la regla guardada de `fila` ([`Serie::con_plazo`]); si no,
-/// 422 en `plazo_dias`.
+/// 422 en `plazo_dias`. Como en el alta, se mide con la regla sola: un festivo no cambia el máximo
+/// ni la fecha que dice el error.
 pub fn plazo_editado(fila: &FilaSerie, pausas: &[&FilaPausa], plazo_dias: u32) -> Resultado<u32> {
     Ok(fila
         .serie(pausas, &Arc::default())?
+        .con_habiles(SiNoHabil::Igual, Arc::default())
         .con_plazo(plazo_dias)?
         .plazo_dias)
 }
@@ -217,10 +223,14 @@ pub struct PedidoCorte {
     pub arrastrar: Option<bool>,
     /// `None`: se hereda el guardado (y se revalida contra la regla resultante).
     pub plazo_dias: Option<u32>,
+    /// `None`: el actual, o el de la regla nueva si cambia de tipo.
+    pub si_no_habil: Option<SiNoHabil>,
 }
 
 /// Mensaje del corte sin ningún cambio además de `desde`.
 const MENSAJE_SIN_CAMBIOS_CORTE: &str = "Indica al menos un cambio además de la fecha";
+const MENSAJE_DESPUES_DEL_FIN: &str = "La fecha no puede ser posterior al fin de la serie";
+const MENSAJE_SIN_FECHAS: &str = "Desde ese día ya no queda ninguna fecha de la serie";
 
 /// Valida el cuerpo del corte. Sin ningún cambio además de `desde` → 422 en `desde`.
 pub fn pedido_corte(cuerpo: &Value) -> Resultado<PedidoCorte> {
@@ -256,13 +266,15 @@ pub fn pedido_corte(cuerpo: &Value) -> Resultado<PedidoCorte> {
     let a_cargo = a_cargo_del_cuerpo(campos)?;
     let arrastrar = booleano(campos, "arrastrar")?;
     let plazo_dias = presente(campos, "plazo_dias").map(plazo).transpose()?;
+    let si_no_habil = si_no_habil_pedido(campos)?;
     let sin_cambios = regla.is_none()
         && fecha_fin.is_none()
         && hora.is_none()
         && duracion_min.is_none()
         && a_cargo.is_none()
         && arrastrar.is_none()
-        && plazo_dias.is_none();
+        && plazo_dias.is_none()
+        && si_no_habil.is_none();
     if sin_cambios {
         return Err(validacion(MENSAJE_SIN_CAMBIOS_CORTE, "desde"));
     }
@@ -275,6 +287,7 @@ pub fn pedido_corte(cuerpo: &Value) -> Resultado<PedidoCorte> {
         a_cargo,
         arrastrar,
         plazo_dias,
+        si_no_habil,
     })
 }
 
@@ -294,11 +307,16 @@ fn anulable<T>(
 /// Resultado de planear un corte.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SerieCortada {
-    /// `true`: `desde == fecha_inicio`, se actualiza la misma serie y no se crea otra.
+    /// `true`: ninguna fecha toca antes de `desde`, se actualiza la misma serie y no se crea otra.
     pub en_sitio: bool,
-    /// `desde − 1`; `None` si es en sitio.
+    /// La última original que conserva la anterior ([`limites_de_corte`]): `desde − 1` si ninguna
+    /// fecha movida cruza el corte. `None` si es en sitio.
     pub fin_anterior: Option<NaiveDate>,
-    /// Regla, inicio = `desde`, fin, arrastre, plazo y las pausas que siguen.
+    /// La primera original que ya no es de la anterior (`fin_anterior + 1`; en sitio, el inicio de
+    /// la serie): desde ahí no puede haber filas de `ocurrencias`.
+    pub limite: NaiveDate,
+    /// Regla, inicio, fin, arrastre, plazo, día no hábil y las pausas que siguen. Empieza en
+    /// `desde` o, si la regla no cambia, en `LimitesDeCorte::primera_siguiente`.
     pub serie: Serie,
     pub hora: Option<String>,
     pub duracion_min: Option<i64>,
@@ -309,10 +327,12 @@ pub struct SerieCortada {
 /// plazo también, revalidado contra la regla resultante: 422 en `plazo_dias`).
 /// `ultima_registrada`: la mayor `fecha_original` con fila en la serie. Si el único cambio es
 /// un `a_cargo` igual al actual ([`a_cargo_de`], en cualquier orden y sin repetidos), es un
-/// corte sin cambios (422 en `desde`).
+/// corte sin cambios (422 en `desde`). `desde` es el día que ve la persona: se compara con la fecha
+/// que toca, no con la original.
 pub fn planear_corte(
     fila: &FilaSerie,
     pausas: &[&FilaPausa],
+    festivos: &Arc<Festivos>,
     pedido: &PedidoCorte,
     ultima_registrada: Option<NaiveDate>,
 ) -> Resultado<SerieCortada> {
@@ -324,11 +344,12 @@ pub fn planear_corte(
         && pedido.hora.is_none()
         && pedido.duracion_min.is_none()
         && pedido.arrastrar.is_none()
-        && pedido.plazo_dias.is_none();
+        && pedido.plazo_dias.is_none()
+        && pedido.si_no_habil.is_none();
     if solo_el_mismo_responsable {
         return Err(validacion(MENSAJE_SIN_CAMBIOS_CORTE, "desde"));
     }
-    let actual = fila.serie(pausas, &Arc::default())?;
+    let actual = fila.serie(pausas, festivos)?;
     let desde = pedido.desde;
     if desde < actual.fecha_inicio {
         return Err(validacion(
@@ -344,16 +365,18 @@ pub fn planear_corte(
             "desde",
         ));
     }
-    if actual.fecha_fin.is_some_and(|fin| desde > fin) {
-        return Err(validacion(
-            "La fecha no puede ser posterior al fin de la serie",
-            "desde",
-        ));
+    let limites = limites_de_corte(&actual, desde);
+    // La última puede tocar después del fin: desde ese día todavía se puede cortar.
+    if actual
+        .fecha_fin
+        .is_some_and(|fin| desde > fin && limites.primera_siguiente > fin)
+    {
+        return Err(validacion(MENSAJE_DESPUES_DEL_FIN, "desde"));
     }
-    if let Some(ultima) = ultima_registrada.filter(|u| *u >= desde) {
-        // Sin día siguiente (el fin del calendario) no hay fecha posible.
-        let primera = ultima
-            .succ_opt()
+    let en_sitio = desde == actual.fecha_inicio || limites.fin_anterior.is_none();
+    let limite = limite_de(&actual, desde, &limites);
+    if let Some(ultima) = ultima_registrada.filter(|u| *u >= limite) {
+        let primera = primer_corte_posible(&actual, desde, ultima)
             .map_or_else(|| "ninguna".to_string(), |d| format!("el {d}"));
         return Err(validacion(
             &format!(
@@ -362,7 +385,6 @@ pub fn planear_corte(
             "desde",
         ));
     }
-    let en_sitio = desde == actual.fecha_inicio;
     let fin_anterior = if en_sitio {
         None
     } else {
@@ -376,10 +398,26 @@ pub fn planear_corte(
     if duracion_min.is_some() && hora.is_none() {
         return Err(validacion(MENSAJE_DURACION_SIN_HORA, "duracion_min"));
     }
-    let regla = pedido.regla.clone().unwrap_or(actual.regla);
+    let regla = pedido.regla.clone().unwrap_or(actual.regla.clone());
+    let si_no_habil = match pedido.si_no_habil {
+        Some(elegido) => si_no_habil_para(elegido, &regla)?,
+        None if discriminant(&regla) == discriminant(&actual.regla) => actual.si_no_habil,
+        None => regla.si_no_habil_por_defecto(),
+    };
+    let misma_regla = regla == actual.regla && si_no_habil == actual.si_no_habil;
+    let inicio = if misma_regla {
+        limites.primera_siguiente
+    } else {
+        desde
+    };
     let fin = pedido.fecha_fin.unwrap_or(actual.fecha_fin);
     // Como en el alta, `unica` no usa `fecha_fin`.
     let fin = if regla == Regla::Unica { None } else { fin };
+    // La nueva empezaría después de su fin: todo lo que quedaba ya tocó antes de `desde`.
+    if fin.is_some_and(|fin| (desde..inicio).contains(&fin)) {
+        return Err(validacion(MENSAJE_SIN_FECHAS, "desde"));
+    }
+    // Las pausas siguen a la fecha que toca: se recortan a `desde`, no al inicio de la nueva.
     let pausas_que_siguen = actual
         .pausas
         .iter()
@@ -391,21 +429,50 @@ pub fn planear_corte(
         .collect();
     let serie = Serie::nueva(
         regla,
-        desde,
+        inicio,
         fin,
         pausas_que_siguen,
         pedido.arrastrar.unwrap_or(actual.arrastrar),
     )?
     // El plazo que no viene se hereda, y debe caber en la regla resultante.
-    .con_plazo(pedido.plazo_dias.unwrap_or(actual.plazo_dias))?;
+    .con_plazo(pedido.plazo_dias.unwrap_or(actual.plazo_dias))?
+    .con_habiles(si_no_habil, Arc::clone(festivos));
     Ok(SerieCortada {
         en_sitio,
         fin_anterior,
+        limite,
         serie,
         hora,
         duracion_min,
         a_cargo: pedido.a_cargo.clone().unwrap_or(actual_a_cargo),
     })
+}
+
+/// La primera original que deja de ser de la serie actual al cortarla en `desde` (`limites` son los
+/// de ese corte): el día siguiente a `fin_anterior` o, en sitio, el inicio de la serie.
+fn limite_de(actual: &Serie, desde: NaiveDate, limites: &LimitesDeCorte) -> NaiveDate {
+    match limites.fin_anterior.and_then(|fin| fin.succ_opt()) {
+        Some(limite) if desde > actual.fecha_inicio => limite,
+        _ => actual.fecha_inicio,
+    }
+}
+
+/// El primer día posterior a `desde` en que se puede cortar sin quitarle a la serie su fila más
+/// reciente, la de la original `ultima`. `None` si no hay.
+fn primer_corte_posible(actual: &Serie, desde: NaiveDate, ultima: NaiveDate) -> Option<NaiveDate> {
+    // Una fecha se aleja de su original `TOPE_DIAS`, como mucho: antes o después no hace falta mirar.
+    let primero = ultima
+        .checked_sub_days(Days::new(TOPE_DIAS))
+        .map_or(desde, |dia| dia.max(desde))
+        .succ_opt()?;
+    primero
+        .iter_days()
+        .take_while(|dia| {
+            ultima
+                .checked_add_days(Days::new(2 * TOPE_DIAS))
+                .is_none_or(|t| *dia <= t)
+        })
+        .find(|dia| limite_de(actual, *dia, &limites_de_corte(actual, *dia)) > ultima)
 }
 
 /// Pausa nueva ya validada; `hasta` en `None` es indefinida.

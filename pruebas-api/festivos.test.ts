@@ -214,6 +214,30 @@ describe("ausencias y equipos", () => {
     }
   }, LENTA);
 
+  it("al_cortar_el_tramo_se_parte_en_el_dia_pedido", async () => {
+    // Laura falta del 10 al 21 y Ana la cubre; desde el lunes 17 cambia la hora.
+    const s = mensual("Cubierta y cortada", 15, { fechaInicio: "2027-04-01" });
+    const ausencia = await exigir<{ id: number }>(await como(jefa, "POST", "/api/ausencias", {
+      usuario_id: laura.id, desde: "2027-05-10", hasta: "2027-05-21",
+      suplencias: [{ serie_id: s, suplente_id: ana.id }],
+    }), 201);
+    try {
+      const nueva = await exigir<{ id: number; fecha_inicio: string }>(
+        await como(laura, "POST", `/api/series/${s}/cortar`, { desde: LUNES, hora: "09:00" }), 201);
+      expect(nueva.fecha_inicio).toBe(SABADO);
+      expect(sql(`SELECT serie_id, desde, hasta FROM suplencias WHERE ausencia_id = ${lit(ausencia.id)} ORDER BY serie_id`))
+        .toEqual([
+          { serie_id: s, desde: "2027-05-10", hasta: "2027-05-16" },
+          { serie_id: nueva.id, desde: LUNES, hasta: "2027-05-21" },
+        ]);
+      expect(resumidas(await calendario(ana, nueva.id, "2027-05-01", "2027-05-31"))).toEqual([[SABADO, LUNES, "sábado"]]);
+      expect(await calendario(laura, nueva.id, "2027-05-01", "2027-05-31")).toEqual([]);
+      expect(await calendario(ana, s, "2027-05-01", "2027-05-31")).toEqual([]);
+    } finally {
+      borrarAusencia(ausencia.id);
+    }
+  }, LENTA);
+
   it("ausencia_cuenta_las_que_tocan", async () => {
     // Terminó el sábado 15, pero esa fecha toca el 17, ya en la ausencia.
     const s = mensual("Última en la ausencia", 15, { fechaFin: SABADO });

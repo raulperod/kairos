@@ -201,8 +201,8 @@ pub fn trae_comentario_anterior(cuerpo: &Value) -> bool {
     }
 }
 
-/// El campo `regla_*` del cuerpo al que se atribuye el error, si viene alguno (aunque sea
-/// `null`): `regla_tipo` si viene; si no, el primero.
+/// El campo de la regla (`regla_*` o `si_no_habil`) del cuerpo al que se atribuye el error, si
+/// viene alguno (aunque sea `null`): `regla_tipo` si viene; si no, el primero.
 pub fn campo_de_regla(cuerpo: &Value) -> Option<String> {
     let campos = cuerpo.as_object()?;
     if campos.contains_key("regla_tipo") {
@@ -210,7 +210,7 @@ pub fn campo_de_regla(cuerpo: &Value) -> Option<String> {
     }
     campos
         .keys()
-        .find(|campo| campo.starts_with("regla_"))
+        .find(|campo| campo.starts_with("regla_") || campo.as_str() == "si_no_habil")
         .cloned()
 }
 
@@ -895,6 +895,10 @@ mod pruebas {
         assert_eq!(
             campo_de_regla(&json!({ "regla_intervalo": null })),
             Some("regla_intervalo".to_string())
+        );
+        assert_eq!(
+            campo_de_regla(&json!({ "desde": "2026-11-10", "si_no_habil": "saltar" })),
+            Some("si_no_habil".to_string())
         );
         assert_eq!(campo_de_regla(&json!([1])), None);
     }

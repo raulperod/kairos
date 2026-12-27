@@ -6,7 +6,7 @@ use chrono::{Datelike, Days, NaiveDate, Weekday};
 use std::collections::BTreeMap;
 
 /// Días que se buscan, como mucho, para hallar un día hábil.
-pub(super) const TOPE_DIAS: u64 = 31;
+pub const TOPE_DIAS: u64 = 31;
 
 /// Día en que la oficina no abre.
 #[derive(Debug, Clone, PartialEq)]

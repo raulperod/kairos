@@ -89,6 +89,42 @@ pub fn saltadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<NaiveD
         .collect()
 }
 
+/// Una original de la serie y a dónde va.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Recorrida {
+    pub original: NaiveDate,
+    /// El día al que va sin mirar los choques; `None` si se salta.
+    pub destino: Option<NaiveDate>,
+    /// El día en que toca; `None` si se salta o choca con otra.
+    pub toca: Option<NaiveDate>,
+}
+
+/// Las originales de [desde, hasta], ascendentes, con el día al que van. No mira `fecha_fin` ni
+/// las pausas.
+pub(super) fn recorridas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<Recorrida> {
+    // Hasta 31 días a su destino y otros 31 a las que compiten por él.
+    let margen = 2 * margen(serie);
+    let cercanas = originales(serie, restar(desde, margen), sumar(hasta, margen));
+    con_destino(serie, &cercanas)
+        .filter(|(original, _)| (desde..=hasta).contains(original))
+        .map(|(original, toca)| Recorrida {
+            original,
+            destino: match destino(
+                &serie.regla,
+                serie.si_no_habil,
+                &serie.festivos,
+                serie.fecha_inicio,
+                original,
+            ) {
+                Destino::Queda => Some(original),
+                Destino::Salta => None,
+                Destino::Pasa(dia) => Some(dia),
+            },
+            toca,
+        })
+        .collect()
+}
+
 /// Si la serie puede saltarse o mover alguna fecha.
 pub(super) fn puede_mover(serie: &Serie) -> bool {
     serie.si_no_habil != SiNoHabil::Igual
@@ -121,13 +157,13 @@ fn ultima_original(serie: &Serie) -> NaiveDate {
 }
 
 /// `dia` menos `dias`, sin salirse del calendario.
-fn restar(dia: NaiveDate, dias: u64) -> NaiveDate {
+pub(super) fn restar(dia: NaiveDate, dias: u64) -> NaiveDate {
     dia.checked_sub_days(Days::new(dias))
         .unwrap_or(NaiveDate::MIN)
 }
 
 /// `dia` más `dias`, sin salirse del calendario.
-fn sumar(dia: NaiveDate, dias: u64) -> NaiveDate {
+pub(super) fn sumar(dia: NaiveDate, dias: u64) -> NaiveDate {
     dia.checked_add_days(Days::new(dias))
         .unwrap_or(NaiveDate::MAX)
 }

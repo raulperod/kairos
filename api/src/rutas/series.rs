@@ -244,14 +244,14 @@ pub async fn editar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado
 }
 
 /// `POST /api/series/:id/cortar {desde, regla_*?, fecha_fin?, hora?, duracion_min?,
-/// a_cargo? | responsable_id?, arrastrar?, plazo_dias?}` → 201 con la serie nueva, o 200 con la
-/// misma si `desde` es su inicio (en sitio). Orden: ruta (404) → [`cargar_editable`] (404, 403, 409) →
+/// a_cargo? | responsable_id?, arrastrar?, plazo_dias?, si_no_habil?}` → 201 con la serie nueva, o
+/// 200 con la misma si nada toca antes de `desde` (en sitio). Orden: ruta (404) → [`cargar_editable`] (404, 403, 409) →
 /// cuerpo (422) → si `a_cargo` cambia (la misma lista en otro orden no es un cambio),
 /// [`autorizar_a_cargo`] como en el alta (403 / 422) → plan del corte (422 en `desde`, o en
 /// `plazo_dias` si el plazo, el pedido o el guardado, no cabe en la regla resultante). Si
 /// otra petición cambió la serie entre la carga y el lote, 409.
 /// En modo MCP: la carga ya exige tenerla a cargo (404); tras ella, serie personal (403); sin
-/// `regla_*` (422); `a_cargo`, si viene,
+/// `regla_*` ni `si_no_habil` (422); `a_cargo`, si viene,
 /// solo el usuario (403), y corte en el inicio o en una `unica` (422 en `hora`).
 pub async fn cortar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
@@ -285,7 +285,8 @@ pub async fn cortar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado
         })
         .transpose()?;
     let pausas: Vec<&FilaPausa> = cargada.pausas.iter().collect();
-    let cortada = actividades::planear_corte(&cargada.serie, &pausas, &pedido, ultima)?;
+    let cortada =
+        actividades::planear_corte(&cargada.serie, &pausas, &cargada.festivos, &pedido, ultima)?;
     let desde = pedido.desde.to_string();
     // En una partición, `datos` completa el detalle con el id de la serie nueva. Los
     // responsables de antes y de después sirven a los avisos de asignación.

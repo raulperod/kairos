@@ -323,6 +323,105 @@ describe("POST /api/series/:id/cortar", () => {
   }, LENTA);
 });
 
+// El 15 de mayo de 2027 es sábado: con `siguiente` toca el lunes 17; con `anterior`, el viernes 14.
+describe("cortar con fechas movidas por un día no hábil", () => {
+  const SABADO = "2027-05-15";
+  const LUNES = "2027-05-17";
+
+  function del15(titulo: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      titulo, regla_tipo: "mensual_dia", regla_intervalo: 1, regla_dia_mes: 15, fecha_inicio: "2027-01-01", ...extra,
+    };
+  }
+
+  function fila(id: number): Record<string, unknown> {
+    return sql(`SELECT fecha_inicio, fecha_fin, si_no_habil FROM series WHERE id = ${lit(id)}`)[0];
+  }
+
+  /** `[serie, fecha original, fecha en que toca]` de esas series en el calendario de mayo de `quien`. */
+  async function mayo(quien: SesionSembrada, ...series: number[]): Promise<unknown[]> {
+    return (await calendario(quien, "2027-05-01", "2027-05-31")).items
+      .filter((i) => series.includes(i.serie_id))
+      .map((i) => [i.serie_id, i.fecha_original, i.fecha_efectiva]);
+  }
+
+  it("desde el lunes 17, otra persona se lleva también la del sábado 15", async () => {
+    const [nueva] = await personas([{ nombre: "Quien sigue", equipoId: c.equipo1 }]);
+    const s = await crearSerie(c.jefe1, del15("Reporte que cambia de manos", { responsable_id: c.miembro1.id }));
+    // Empieza después de `desde`: pasa a la nueva.
+    sembrarPausa(s.id, "2027-06-14", "2027-06-16");
+    const cortada = await exigir(await cortar(c.jefe1, s.id, { desde: LUNES, a_cargo: { personas: [nueva.id] } }), 201);
+    expect(cortada).toMatchObject({ fecha_inicio: SABADO, si_no_habil: "siguiente", serie_origen_id: s.id });
+    expect(fila(s.id)).toMatchObject({ fecha_fin: "2027-04-15", si_no_habil: "siguiente" });
+    expect(await mayo(nueva, s.id, cortada.id)).toEqual([[cortada.id, SABADO, LUNES]]);
+    expect(await mayo(c.miembro1, s.id, cortada.id)).toEqual([]);
+    const delEquipo = await como(c.jefe1, "GET", `/api/calendario?desde=${LUNES}&hasta=${LUNES}&equipo=${c.equipo1}`);
+    expect(delEquipo.status).toBe(200);
+    const items = ((await delEquipo.json()) as VistaCalendario).items;
+    expect(items.filter((i) => [s.id, cortada.id].includes(i.serie_id))).toHaveLength(1);
+    expect(sql(`SELECT serie_id, desde, hasta FROM pausas WHERE serie_id IN (${lit(s.id)}, ${lit(cortada.id)})`))
+      .toEqual([{ serie_id: cortada.id, desde: "2027-06-14", hasta: "2027-06-16" }]);
+    // La bitácora (y el aviso de asignación) dicen el día que se pidió.
+    expect(JSON.parse(String(auditoria(s.id, "serie.cortar")[0].detalle))).toMatchObject({ desde: LUNES });
+  }, LENTA);
+
+  it("con la del 15 ya completada, desde el 17 → 422; desde el 18, se queda en la anterior", async () => {
+    const s = await crearSerie(c.miembro1, del15("Reporte ya hecho"));
+    sembrarOcurrencia({
+      serieId: s.id, fechaOriginal: SABADO, estado: "completada", completadaEn: "2027-05-17T16:00:00Z",
+      completadaPor: c.miembro1.id, fechaTocaba: LUNES,
+    });
+    const mensaje = await esperarError(
+      await cortar(c.miembro1, s.id, { desde: LUNES, hora: "09:00" }), 422, "validacion", "desde");
+    expect(mensaje).toBe("Ya hay fechas resueltas desde ese día. La primera fecha posible es el 2027-05-18");
+    expect(fila(s.id).fecha_fin).toBeNull();
+    const nueva = await exigir(await cortar(c.miembro1, s.id, { desde: "2027-05-18", hora: "09:00" }), 201);
+    expect(await mayo(c.miembro1, s.id, nueva.id)).toEqual([[s.id, SABADO, LUNES]]);
+  }, LENTA);
+
+  it("la que se adelantó y ya se completó no impide cortar desde su fecha original", async () => {
+    const s = await crearSerie(c.miembro1, del15("Reporte adelantado", { si_no_habil: "anterior" }));
+    sembrarOcurrencia({
+      serieId: s.id, fechaOriginal: SABADO, estado: "completada", completadaEn: "2027-05-14T16:00:00Z",
+      completadaPor: c.miembro1.id, fechaTocaba: "2027-05-14",
+    });
+    const nueva = await exigir(await cortar(c.miembro1, s.id, { desde: SABADO, hora: "09:00" }), 201);
+    expect(fila(s.id).fecha_fin).toBe(SABADO);
+    expect(await mayo(c.miembro1, s.id, nueva.id)).toEqual([[s.id, SABADO, "2027-05-14"]]);
+  }, LENTA);
+
+  it("conserva si_no_habil al cambiar otra cosa y lo cambia si viene; el PATCH no lo admite", async () => {
+    const s = await crearSerie(c.jefe1, del15("Conserva su valor", { responsable_id: c.miembro1.id }));
+    await exigir(await editar(c.jefe1, s.id, { titulo: "Conserva su valor, renombrada" }), 200);
+    expect(fila(s.id).si_no_habil).toBe("siguiente");
+    const deOtra = await exigir(
+      await cortar(c.jefe1, s.id, { desde: "2027-03-01", a_cargo: { personas: [c.jefe1.id] } }), 201);
+    expect([deOtra.si_no_habil, fila(deOtra.id).si_no_habil]).toEqual(["siguiente", "siguiente"]);
+    // Como único cambio, partiendo y en sitio.
+    const saltada = await exigir(await cortar(c.jefe1, deOtra.id, { desde: LUNES, si_no_habil: "saltar" }), 201);
+    expect(fila(saltada.id)).toEqual({ fecha_inicio: LUNES, fecha_fin: null, si_no_habil: "saltar" });
+    expect(await mayo(c.jefe1, deOtra.id, saltada.id)).toEqual([]);
+    const enSitio = await exigir(await cortar(c.jefe1, saltada.id, { desde: LUNES, si_no_habil: "igual" }), 200);
+    expect([enSitio.id, fila(saltada.id).si_no_habil]).toEqual([saltada.id, "igual"]);
+    // Un cambio de tipo toma el valor del tipo nuevo.
+    const semanal = await exigir(await cortar(c.jefe1, saltada.id, {
+      desde: LUNES, regla_tipo: "semanal", regla_intervalo: 1, regla_dias_semana: 1,
+    }), 200);
+    expect(semanal.si_no_habil).toBe("saltar");
+    await esperarError(await editar(c.jefe1, s.id, { si_no_habil: "saltar" }), 422, "validacion", "si_no_habil");
+    await esperarError(
+      await cortar(c.jefe1, saltada.id, { desde: "2027-06-01", si_no_habil: "nunca" }), 422, "validacion", "si_no_habil");
+  }, LENTA);
+
+  it("si nada toca antes de desde, cambia la misma serie (200)", async () => {
+    const s = await crearSerie(c.miembro1, del15("Empieza movida", { fecha_inicio: "2027-05-01" }));
+    const misma = await exigir(await cortar(c.miembro1, s.id, { desde: LUNES, hora: "09:00" }), 200);
+    expect(misma).toMatchObject({ id: s.id, fecha_inicio: SABADO, hora: "09:00", si_no_habil: "siguiente" });
+    expect(await mayo(c.miembro1, s.id)).toEqual([[s.id, SABADO, LUNES]]);
+    expect(JSON.parse(String(auditoria(s.id, "serie.cortar")[0].detalle))).toMatchObject({ serie_nueva_id: s.id });
+  }, LENTA);
+});
+
 describe("plazo_dias", () => {
   /** Semanal de los lunes desde el lunes 2 de noviembre. */
   function lunes(titulo: string, extra: Record<string, unknown> = {}): Record<string, unknown> {

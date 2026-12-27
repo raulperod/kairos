@@ -678,12 +678,14 @@ struct Cuantas {
 }
 
 /// Una serie (de cualquier responsable, con categoría y nombres) con sus pausas y subtareas, y
-/// la mayor `fecha_original` con fila: lo que necesitan la edición y el corte.
+/// la mayor `fecha_original` con fila, y los festivos: lo que necesitan la edición y el corte.
 pub struct ParaEditar {
     pub serie: FilaSerie,
     pub pausas: Vec<FilaPausa>,
     pub subtareas: Vec<FilaSubtarea>,
     pub ultima_registrada: Option<String>,
+    /// La lista de festivos.
+    pub festivos: Arc<Festivos>,
 }
 
 /// Resultado de `SELECT max(fecha_original) AS ultima`.
@@ -715,6 +717,7 @@ pub async fn para_editar(bd: &D1Database, id: i64) -> Resultado<Option<ParaEdita
         pausas: carga.pausas,
         subtareas: carga.subtareas,
         ultima_registrada: ultima.into_iter().next().and_then(|u| u.ultima),
+        festivos: carga.festivos,
     }))
 }
 
@@ -873,6 +876,8 @@ pub async fn editar(
 pub struct Corte<'a> {
     /// La serie tal como se cargó (su `fecha_fin` es la condición contra carreras).
     pub anterior: &'a FilaSerie,
+    /// El día pedido: desde ahí, las pausas y los tramos (que siguen a la fecha que toca) son de la
+    /// serie nueva. Las fechas originales se parten en `cortada.limite`.
     pub desde: NaiveDate,
     pub cortada: &'a SerieCortada,
     /// Equipo de los responsables de la serie resultante (el equipo si es de equipo).
@@ -900,7 +905,8 @@ fn categoria_si_es_del_equipo(tabla: &str) -> String {
 
 /// Aplica el corte en un lote (una transacción) y devuelve el id de la serie resultante (la
 /// misma si es en sitio); `None` si no escribió nada (otra petición cambió la serie entre la
-/// carga y el lote: la eliminó, la cortó o registró una ocurrencia desde `desde`).
+/// carga y el lote: la eliminó, la cortó o registró una ocurrencia de una fecha original que ya no
+/// sería de la anterior, desde `cortada.limite`).
 ///
 /// Todas las sentencias llevan la condición [`sin_cambios_desde`], que nada del lote cambia
 /// hasta la última. En sitio: auditoría y un `UPDATE` de la misma serie (sus pausas no
@@ -927,6 +933,7 @@ pub async fn cortar(
     } = *corte;
     let id = anterior.id;
     let desde = desde.to_string();
+    let fecha_inicio = cortada.serie.fecha_inicio.to_string();
     let campos = cortada.serie.regla.a_campos();
     let (responsable_id, para_equipo, personas) =
         columnas_a_cargo(&cortada.a_cargo, anterior.creador_id)?;
@@ -939,10 +946,10 @@ pub async fn cortar(
     let condicion = [
         entero(id),
         texto_o_nulo(anterior.fecha_fin.as_deref()),
-        texto(&desde),
+        texto(&cortada.limite.to_string()),
     ];
-    // ?1–?3: la condición; ?4–?15: lo nuevo; ?16: el alta (en sitio, `para_equipo`); ?17:
-    // `para_equipo`; ?18: `plazo_dias` (en sitio, ?17).
+    // ?1–?3: la condición; ?4–?15: lo nuevo. Siguen el alta (solo al partir), `para_equipo`,
+    // `plazo_dias`, `fecha_inicio` y `si_no_habil`: ?16–?19 en sitio y ?16–?20 al partir.
     let mut valores = condicion.to_vec();
     valores.extend([
         entero_o_nulo(equipo_id),
@@ -957,8 +964,13 @@ pub async fn cortar(
         entero_o_nulo(campos.mes),
         texto_o_nulo(fecha_fin.as_deref()),
         entero(i64::from(cortada.serie.arrastrar)),
-        texto(&instante_iso(ahora_ms)),
     ]);
+    let del_final = [
+        entero(para_equipo),
+        entero(i64::from(cortada.serie.plazo_dias)),
+        texto(&fecha_inicio),
+        texto(cortada.serie.si_no_habil.como_texto()),
+    ];
     let si = sin_cambios_desde(1, 2, 3);
     // Una sentencia por persona a cargo de `serie` (expresión SQL), con la condición del corte.
     let responsables_de = |serie: &str| -> Resultado<Vec<D1PreparedStatement>> {
@@ -990,22 +1002,20 @@ pub async fn cortar(
             )?,
         ];
         sentencias.extend(responsables_de("?1")?);
-        sentencias.extend(tramos_al_cortar(bd, &condicion, unica, false)?);
-        let mut en_sitio = valores[..15].to_vec();
-        en_sitio.push(entero(para_equipo));
-        en_sitio.push(entero(i64::from(cortada.serie.plazo_dias)));
+        sentencias.extend(tramos_al_cortar(bd, &condicion, &desde, unica, false)?);
+        valores.extend(del_final);
         sentencias.push(sentencia(
             bd,
             &format!(
                 "UPDATE series SET equipo_id = ?4, responsable_id = ?5, categoria_id = {}, \
                    hora = ?6, duracion_min = ?7, regla_tipo = ?8, regla_intervalo = ?9, \
                    regla_dias_semana = ?10, regla_dia_mes = ?11, regla_posicion = ?12, \
-                   regla_mes = ?13, fecha_inicio = ?3, fecha_fin = ?14, arrastrar = ?15, \
-                   para_equipo = ?16, plazo_dias = ?17 \
+                   regla_mes = ?13, fecha_fin = ?14, arrastrar = ?15, para_equipo = ?16, \
+                   plazo_dias = ?17, fecha_inicio = ?18, si_no_habil = ?19 \
                  WHERE id = ?1 AND {si}",
                 categoria_si_es_del_equipo("series")
             ),
-            &en_sitio,
+            &valores,
         )?);
         let resultados = lote(bd, sentencias).await?;
         let escrita = resultados
@@ -1013,8 +1023,8 @@ pub async fn cortar(
             .ok_or_else(|| ErrorApi::Interno("lote sin resultados".to_string()))?;
         return Ok((filas_cambiadas(escrita)? > 0).then_some(id));
     }
-    valores.push(entero(para_equipo));
-    valores.push(entero(i64::from(cortada.serie.plazo_dias)));
+    valores.push(texto(&instante_iso(ahora_ms)));
+    valores.extend(del_final);
     let fin_anterior = cortada
         .fin_anterior
         .ok_or_else(|| ErrorApi::Interno("corte sin fin de la anterior".to_string()))?
@@ -1027,9 +1037,10 @@ pub async fn cortar(
                 "INSERT INTO series (equipo_id, creador_id, responsable_id, categoria_id, titulo, \
                    descripcion, prioridad, hora, duracion_min, regla_tipo, regla_intervalo, \
                    regla_dias_semana, regla_dia_mes, regla_posicion, regla_mes, fecha_inicio, \
-                   fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo, plazo_dias) \
+                   fecha_fin, arrastrar, serie_origen_id, creado_en, para_equipo, plazo_dias, \
+                   si_no_habil) \
                  SELECT ?4, s.creador_id, ?5, {}, s.titulo, s.descripcion, s.prioridad, ?6, ?7, \
-                   ?8, ?9, ?10, ?11, ?12, ?13, ?3, ?14, ?15, s.id, ?16, ?17, ?18 \
+                   ?8, ?9, ?10, ?11, ?12, ?13, ?19, ?14, ?15, s.id, ?16, ?17, ?18, ?20 \
                  FROM series s WHERE s.id = ?1 AND {si} \
                  RETURNING id",
                 categoria_si_es_del_equipo("s")
@@ -1070,12 +1081,14 @@ pub async fn cortar(
             &de_la_pausa,
         )?);
     }
+    let mut desde_el_corte = condicion.to_vec();
+    desde_el_corte.push(texto(&desde));
     sentencias.push(sentencia(
         bd,
-        &format!("DELETE FROM pausas WHERE serie_id = ?1 AND desde >= ?3 AND {si}"),
-        &condicion,
+        &format!("DELETE FROM pausas WHERE serie_id = ?1 AND desde >= ?4 AND {si}"),
+        &desde_el_corte,
     )?);
-    sentencias.extend(tramos_al_cortar(bd, &condicion, unica, true)?);
+    sentencias.extend(tramos_al_cortar(bd, &condicion, &desde, unica, true)?);
     let mut terminar = condicion.to_vec();
     terminar.push(texto(&fin_anterior));
     sentencias.push(sentencia(
@@ -1098,32 +1111,35 @@ pub async fn cortar(
         .ok_or_else(|| ErrorApi::Interno("INSERT sin RETURNING".to_string()))
 }
 
-/// Sentencias del corte para los tramos de suplencia de la serie `?1` desde `?3` (con la
-/// condición del corte en `?1`–`?3`; `?4` es `unica`, la persona que lleva sola la serie
+/// Sentencias del corte para los tramos de suplencia de la serie `?1` desde el día `desde`, `?4`
+/// (con la condición del corte en `?1`–`?3`; `?5` es `unica`, la persona que lleva sola la serie
 /// resultante, o `NULL`). Van antes de la última sentencia del corte, que cambia lo que mira su
 /// condición.
 ///
 /// Con `nueva` (partición: la serie nueva es la de id mayor), primero se copian a la nueva los
-/// tramos cuya ausencia es de `unica`, desde `max(desde, ?3)`; después, en la original, todos
-/// los que siguen en `?3` se cierran en la víspera y los que empiezan desde `?3` se borran. En
+/// tramos cuya ausencia es de `unica`, desde `max(desde, ?4)`; después, en la original, todos
+/// los que siguen en `?4` se cierran en la víspera y los que empiezan desde `?4` se borran. En
 /// sitio solo se cierran y borran los de ausencias que no son de `unica`: los demás siguen
 /// valiendo en la misma serie.
 fn tramos_al_cortar(
     bd: &D1Database,
     condicion: &[JsValue; 3],
+    desde: &str,
     unica: Option<i64>,
     nueva: bool,
 ) -> Resultado<Vec<D1PreparedStatement>> {
     let si = sin_cambios_desde(1, 2, 3);
-    let mut con_unica = condicion.to_vec();
+    let mut sin_unica = condicion.to_vec();
+    sin_unica.push(texto(desde));
+    let mut con_unica = sin_unica.clone();
     con_unica.push(entero_o_nulo(unica));
-    // D1 exige tantos valores como parámetros: `?4` solo donde se usa. `IS NOT`: con `?4`
+    // D1 exige tantos valores como parámetros: `?5` solo donde se usa. `IS NOT`: con `?5`
     // NULL, todas las ausencias.
     let (de_otra, valores) = if nueva {
-        ("", &condicion[..])
+        ("", &sin_unica[..])
     } else {
         (
-            " AND ausencia_id IN (SELECT id FROM ausencias WHERE usuario_id IS NOT ?4)",
+            " AND ausencia_id IN (SELECT id FROM ausencias WHERE usuario_id IS NOT ?5)",
             &con_unica[..],
         )
     };
@@ -1134,9 +1150,9 @@ fn tramos_al_cortar(
             &format!(
                 "INSERT INTO suplencias (ausencia_id, serie_id, suplente_id, desde, hasta) \
                  SELECT su.ausencia_id, (SELECT max(id) FROM series), su.suplente_id, \
-                   max(su.desde, ?3), su.hasta \
+                   max(su.desde, ?4), su.hasta \
                  FROM suplencias su JOIN ausencias a ON a.id = su.ausencia_id \
-                 WHERE su.serie_id = ?1 AND su.hasta >= ?3 AND a.usuario_id = ?4 AND {si}"
+                 WHERE su.serie_id = ?1 AND su.hasta >= ?4 AND a.usuario_id = ?5 AND {si}"
             ),
             &con_unica,
         )?);
@@ -1144,14 +1160,14 @@ fn tramos_al_cortar(
     sentencias.push(sentencia(
         bd,
         &format!(
-            "UPDATE suplencias SET hasta = date(?3, '-1 day') \
-             WHERE serie_id = ?1 AND desde < ?3 AND hasta >= ?3{de_otra} AND {si}"
+            "UPDATE suplencias SET hasta = date(?4, '-1 day') \
+             WHERE serie_id = ?1 AND desde < ?4 AND hasta >= ?4{de_otra} AND {si}"
         ),
         valores,
     )?);
     sentencias.push(sentencia(
         bd,
-        &format!("DELETE FROM suplencias WHERE serie_id = ?1 AND desde >= ?3{de_otra} AND {si}"),
+        &format!("DELETE FROM suplencias WHERE serie_id = ?1 AND desde >= ?4{de_otra} AND {si}"),
         valores,
     )?);
     Ok(sentencias)

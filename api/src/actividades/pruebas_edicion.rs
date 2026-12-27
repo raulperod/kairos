@@ -4,13 +4,24 @@ use super::a_cargo::{ACargo, ACargoPedido, ResponsableSerie};
 use super::edicion::*;
 use super::filas::{FilaPausa, FilaSerie, FilaSubtarea};
 use crate::error::ErrorApi;
-use crate::recurrencia::util_pruebas::fechas;
-use crate::recurrencia::{Pausa, Regla};
-use chrono::NaiveDate;
+use crate::recurrencia::util_pruebas::{de_apoyo, fechas, festivos};
+use crate::recurrencia::{DiasSemana, Festivos, Pausa, Posicion, Regla, Serie, SiNoHabil};
+use chrono::{Datelike, NaiveDate, Weekday};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 fn f(texto: &str) -> NaiveDate {
     NaiveDate::parse_from_str(texto, "%Y-%m-%d").expect("fecha de prueba inválida")
+}
+
+/// [`super::edicion::planear_corte`] sin festivos.
+fn planear_corte(
+    fila: &FilaSerie,
+    pausas: &[&FilaPausa],
+    pedido: &PedidoCorte,
+    ultima_registrada: Option<NaiveDate>,
+) -> Result<SerieCortada, ErrorApi> {
+    super::edicion::planear_corte(fila, pausas, &Arc::default(), pedido, ultima_registrada)
 }
 
 /// Campo (y mensaje) de un error de validación; falla si no lo es.
@@ -656,6 +667,395 @@ fn cortar_una_unica_en_sitio_puede_volverla_recurrente() {
         fechas(&cortada.serie, f("2026-11-15"), f("2026-11-17")),
         ["2026-11-15", "2026-11-16", "2026-11-17"].map(f)
     );
+}
+
+// --- Cortes con fechas movidas ---
+
+/// `regla` desde el 1 de enero de 2027, del 7.
+fn con_regla(regla: &Regla, si: SiNoHabil) -> FilaSerie {
+    let campos = regla.a_campos();
+    FilaSerie {
+        regla_tipo: campos.tipo,
+        regla_intervalo: campos.intervalo,
+        regla_dias_semana: campos.dias_semana,
+        regla_dia_mes: campos.dia_mes,
+        regla_posicion: campos.posicion,
+        regla_mes: campos.mes,
+        fecha_inicio: "2027-01-01".to_string(),
+        si_no_habil: si.como_texto().to_string(),
+        ..fila()
+    }
+}
+
+/// Mensual del 15: en 2027, el 15 de mayo es sábado y el 15 de marzo, lunes festivo.
+fn del_15(si: SiNoHabil) -> FilaSerie {
+    con_regla(
+        &Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        },
+        si,
+    )
+}
+
+/// La anterior (`None` si el corte es en sitio) y la nueva de un corte con esos festivos.
+fn partir(
+    fila: &FilaSerie,
+    lista: &Arc<Festivos>,
+    cuerpo: Value,
+) -> Result<(Option<Serie>, SerieCortada), ErrorApi> {
+    let cortada = super::edicion::planear_corte(fila, &[], lista, &corte(cuerpo), None)?;
+    let anterior = cortada.fin_anterior.map(|fin| Serie {
+        fecha_fin: Some(fin),
+        ..fila.serie(&[], lista).unwrap()
+    });
+    assert_eq!(anterior.is_none(), cortada.en_sitio);
+    Ok((anterior, cortada))
+}
+
+/// Las que tocan en 2027.
+fn del_anio(serie: &Serie) -> Vec<NaiveDate> {
+    fechas(serie, f("2027-01-01"), f("2027-12-31"))
+}
+
+/// Las que tocan entre las dos series en [desde, hasta], ordenadas.
+fn juntas(
+    (anterior, cortada): &(Option<Serie>, SerieCortada),
+    desde: &str,
+    hasta: &str,
+) -> Vec<NaiveDate> {
+    let mut todas = fechas(&cortada.serie, f(desde), f(hasta));
+    if let Some(anterior) = anterior {
+        todas.extend(fechas(anterior, f(desde), f(hasta)));
+    }
+    todas.sort();
+    todas
+}
+
+#[test]
+fn corte_en_la_fecha_que_toca_se_la_lleva() {
+    let partes = partir(
+        &del_15(SiNoHabil::Siguiente),
+        &de_apoyo(),
+        json!({ "desde": "2027-05-17", "responsable_id": 8 }),
+    )
+    .unwrap();
+    let (Some(anterior), cortada) = &partes else {
+        panic!("se esperaba una partición");
+    };
+    assert_eq!(cortada.fin_anterior, Some(f("2027-04-15")));
+    assert_eq!(cortada.limite, f("2027-04-16"));
+    assert_eq!(cortada.serie.fecha_inicio, f("2027-05-15"));
+    assert_eq!(cortada.serie.si_no_habil, SiNoHabil::Siguiente);
+    let mayo = |serie: &Serie| fechas(serie, f("2027-05-01"), f("2027-05-31"));
+    assert_eq!(mayo(&cortada.serie), [f("2027-05-17")]);
+    assert_eq!(mayo(anterior), []);
+}
+
+#[test]
+fn corte_con_otra_regla_no_deja_dos() {
+    let partes = partir(
+        &del_15(SiNoHabil::Siguiente),
+        &de_apoyo(),
+        json!({ "desde": "2027-05-17", "regla_tipo": "semanal", "regla_intervalo": 1,
+                "regla_dias_semana": 1 }),
+    )
+    .unwrap();
+    assert_eq!(partes.1.serie.fecha_inicio, f("2027-05-17"));
+    assert_eq!(
+        juntas(&partes, "2027-05-01", "2027-05-23"),
+        [f("2027-05-17")]
+    );
+}
+
+#[test]
+fn corte_que_cruza_por_anterior() {
+    let partes = partir(
+        &del_15(SiNoHabil::Anterior),
+        &de_apoyo(),
+        json!({ "desde": "2027-03-15", "responsable_id": 8 }),
+    )
+    .unwrap();
+    assert_eq!(partes.1.fin_anterior, Some(f("2027-03-15")));
+    assert_eq!(partes.1.limite, f("2027-03-16"));
+    assert_eq!(
+        fechas(&partes.1.serie, f("2027-03-01"), f("2027-04-30")),
+        [f("2027-04-15")]
+    );
+    assert_eq!(
+        juntas(&partes, "2027-03-01", "2027-03-31"),
+        [f("2027-03-12")]
+    );
+}
+
+#[test]
+fn el_choque_no_revive() {
+    let lista = festivos(&["2027-05-14"]);
+    let diaria = con_regla(&Regla::Diaria { intervalo: 1 }, SiNoHabil::Siguiente);
+    for cambio in [
+        json!({ "desde": "2027-05-17", "responsable_id": 8 }),
+        json!({ "desde": "2027-05-17", "si_no_habil": "saltar" }),
+    ] {
+        let partes = partir(&diaria, &lista, cambio.clone()).unwrap();
+        assert_eq!(
+            juntas(&partes, "2027-05-13", "2027-05-18"),
+            [
+                "2027-05-13",
+                "2027-05-15",
+                "2027-05-16",
+                "2027-05-17",
+                "2027-05-18"
+            ]
+            .map(f),
+            "{cambio}"
+        );
+    }
+}
+
+#[test]
+fn cambio_de_tipo_toma_su_valor() {
+    let lunes = con_regla(
+        &Regla::Semanal {
+            intervalo: 1,
+            dias: DiasSemana::de(&[Weekday::Mon]),
+        },
+        SiNoHabil::Saltar,
+    );
+    let queda = |fila: &FilaSerie, cambio: Value| {
+        let mut cuerpo = cambio;
+        cuerpo["desde"] = json!("2027-04-05");
+        partir(fila, &de_apoyo(), cuerpo)
+            .unwrap()
+            .1
+            .serie
+            .si_no_habil
+    };
+    let mensual = json!({ "regla_tipo": "mensual_dia", "regla_intervalo": 1, "regla_dia_mes": 15 });
+    assert_eq!(queda(&lunes, mensual.clone()), SiNoHabil::Siguiente);
+    // Con otro valor que el del tipo, un cambio de solo los días lo conserva.
+    let adelanta = FilaSerie {
+        si_no_habil: "anterior".to_string(),
+        ..lunes.clone()
+    };
+    let martes = json!({ "regla_tipo": "semanal", "regla_intervalo": 1, "regla_dias_semana": 2 });
+    assert_eq!(queda(&adelanta, martes), SiNoHabil::Anterior);
+    // El que viene manda, solo o con otra regla.
+    let mut elegido = mensual;
+    elegido["si_no_habil"] = json!("igual");
+    assert_eq!(queda(&lunes, elegido), SiNoHabil::Igual);
+    assert_eq!(
+        queda(&lunes, json!({ "si_no_habil": "siguiente" })),
+        SiNoHabil::Siguiente
+    );
+}
+
+#[test]
+fn si_no_habil_del_corte_invalido_es_422() {
+    for malo in [json!("nunca"), json!(1)] {
+        assert_eq!(
+            campo_de(pedido_corte(
+                &json!({ "desde": "2027-04-05", "si_no_habil": malo })
+            )),
+            (
+                Some("si_no_habil".to_string()),
+                "Elige qué pasa en un día no hábil: igual, saltar, siguiente o anterior"
+                    .to_string()
+            ),
+            "{malo}"
+        );
+    }
+    let pedido = corte(json!({ "desde": "2026-11-15", "si_no_habil": "saltar" }));
+    assert_eq!(
+        campo_de(planear_corte(&unica(), &[], &pedido, None)),
+        (
+            Some("si_no_habil".to_string()),
+            "Una actividad de una sola vez no cambia de día por un festivo".to_string()
+        )
+    );
+}
+
+#[test]
+fn una_movida_ya_resuelta_impide_llevarsela_y_dice_desde_cuando_se_puede() {
+    let planear = |si, desde: &str, ultima: &str| {
+        let pedido = corte(json!({ "desde": desde, "hora": "09:00" }));
+        super::edicion::planear_corte(&del_15(si), &[], &de_apoyo(), &pedido, Some(f(ultima)))
+    };
+    // El 15 de mayo toca el 17: desde el 16 o el 17 sería de la nueva; desde el 18, ya no.
+    for desde in ["2027-05-16", "2027-05-17"] {
+        let (campo, mensaje) = campo_de(planear(SiNoHabil::Siguiente, desde, "2027-05-15"));
+        assert_eq!(campo.as_deref(), Some("desde"));
+        assert_eq!(
+            mensaje,
+            "Ya hay fechas resueltas desde ese día. La primera fecha posible es el 2027-05-18"
+        );
+    }
+    assert!(planear(SiNoHabil::Siguiente, "2027-05-18", "2027-05-15").is_ok());
+    assert!(planear(SiNoHabil::Siguiente, "2027-05-17", "2027-04-15").is_ok());
+    // El 15 de marzo tocó el 12: desde el 13 ya es de la anterior, aunque su original sea posterior.
+    assert!(planear(SiNoHabil::Anterior, "2027-03-13", "2027-03-15").is_ok());
+    let (_, mensaje) = campo_de(planear(SiNoHabil::Anterior, "2027-03-12", "2027-03-15"));
+    assert!(mensaje.ends_with("es el 2027-03-13"), "{mensaje}");
+}
+
+#[test]
+fn en_sitio_si_ninguna_toca_antes() {
+    let fila = FilaSerie {
+        fecha_inicio: "2027-05-01".to_string(),
+        ..del_15(SiNoHabil::Siguiente)
+    };
+    let (anterior, cortada) = partir(
+        &fila,
+        &de_apoyo(),
+        json!({ "desde": "2027-05-17", "responsable_id": 8 }),
+    )
+    .unwrap();
+    assert!(anterior.is_none());
+    assert_eq!(cortada.limite, f("2027-05-01"));
+    assert_eq!(cortada.serie.fecha_inicio, f("2027-05-15"));
+}
+
+#[test]
+fn corte_en_la_ultima_que_toca_despues_del_fin() {
+    let con_fin = |fin: &str, si| FilaSerie {
+        fecha_fin: Some(fin.to_string()),
+        ..del_15(si)
+    };
+    let termina = con_fin("2027-05-15", SiNoHabil::Siguiente);
+    let cuerpo = |desde: &str| json!({ "desde": desde, "responsable_id": 8 });
+    let partes = partir(&termina, &de_apoyo(), cuerpo("2027-05-17")).unwrap();
+    assert_eq!(partes.1.serie.fecha_fin, Some(f("2027-05-15")));
+    assert_eq!(
+        juntas(&partes, "2027-05-01", "2027-06-30"),
+        [f("2027-05-17")]
+    );
+    assert_eq!(
+        campo_de(partir(&termina, &de_apoyo(), cuerpo("2027-05-18"))).1,
+        "La fecha no puede ser posterior al fin de la serie"
+    );
+    // La última ya tocó el 12: desde el 15 no queda nada que llevarse.
+    let adelantada = con_fin("2027-03-20", SiNoHabil::Anterior);
+    assert_eq!(
+        campo_de(partir(&adelantada, &de_apoyo(), cuerpo("2027-03-15"))),
+        (
+            Some("desde".to_string()),
+            "Desde ese día ya no queda ninguna fecha de la serie".to_string()
+        )
+    );
+}
+
+#[test]
+fn las_pausas_de_la_nueva_empiezan_en_desde() {
+    let abierta = pausa(1, "2027-05-10", Some("2027-05-20"));
+    let cortada = super::edicion::planear_corte(
+        &del_15(SiNoHabil::Siguiente),
+        &[&abierta],
+        &de_apoyo(),
+        &corte(json!({ "desde": "2027-05-17", "responsable_id": 8 })),
+        None,
+    )
+    .unwrap();
+    assert_eq!(cortada.serie.fecha_inicio, f("2027-05-15"));
+    assert_eq!(
+        cortada.serie.pausas,
+        [Pausa {
+            desde: f("2027-05-17"),
+            hasta: Some(f("2027-05-20")),
+        }]
+    );
+}
+
+/// Sin cambiar la regla, las dos series juntas dan las fechas que daba la original, cada una una
+/// sola vez.
+///
+/// El caso raro que se acepta (una semanal que incluye el sábado o el domingo, que no se mueven):
+/// si una fecha pasa por encima de ese día, el corte no puede separarlas y las dos se quedan en la
+/// anterior, aunque una toque en `desde` o después. No se pierde ni se repite ninguna: solo cambia
+/// de qué lado queda.
+#[test]
+fn sin_cambiar_la_regla_no_se_pierde_ni_se_repite_ninguna() {
+    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
+    let semanal = |intervalo, dias: &[Weekday]| Regla::Semanal {
+        intervalo,
+        dias: DiasSemana::de(dias),
+    };
+    let mensual = |intervalo, dia| Regla::MensualDia { intervalo, dia };
+    let posicion = |posicion, dias: &[Weekday]| Regla::MensualPosicion {
+        intervalo: 1,
+        posicion,
+        dias: DiasSemana::de(dias),
+    };
+    let reglas = [
+        Regla::Diaria { intervalo: 1 },
+        semanal(1, &[Mon, Tue, Wed, Thu, Fri]),
+        semanal(1, &[Mon, Wed, Fri]),
+        semanal(1, &[Mon]),
+        semanal(1, &[Fri, Sat]),
+        semanal(1, &[Mon, Sat]),
+        semanal(1, &[Mon, Fri, Sat]),
+        semanal(1, &[Mon, Fri, Sun]),
+        semanal(2, &[Mon]),
+        semanal(2, &[Tue, Fri]),
+        mensual(1, 1),
+        mensual(1, 15),
+        mensual(1, 31),
+        mensual(2, 1),
+        mensual(2, 15),
+        posicion(Posicion::Primero, &[Mon]),
+        posicion(Posicion::Ultimo, &[Mon, Fri]),
+        Regla::Anual { mes: 5, dia: 15 },
+        Regla::Anual { mes: 5, dia: 1 },
+    ];
+    let listas = [
+        festivos(&["2027-04-30", "2027-05-14", "2027-05-31"]),
+        festivos(&["2027-05-03", "2027-05-10", "2027-05-17", "2027-06-01"]),
+        festivos(&["2027-05-13", "2027-05-14", "2027-05-17", "2027-05-18"]),
+    ];
+    let todos = [
+        SiNoHabil::Igual,
+        SiNoHabil::Saltar,
+        SiNoHabil::Siguiente,
+        SiNoHabil::Anterior,
+    ];
+    let (mut cruzaron, mut raros) = (0, 0);
+    for regla in &reglas {
+        let campos = regla.a_campos();
+        let con_fin_de_semana = campos
+            .dias_semana
+            .is_some_and(|bits| bits & 0b110_0000 != 0);
+        for si in todos {
+            for lista in &listas {
+                let fila = con_regla(regla, si);
+                let antes = del_anio(&fila.serie(&[], lista).unwrap());
+                for desde in f("2027-04-25").iter_days().take(42) {
+                    // Con intervalo, un corte en un día que no es de la serie cuenta desde ahí
+                    // (`intervalo_de_la_nueva_cuenta_desde_desde`): se corta en los que tocan.
+                    if campos.intervalo.is_some_and(|n| n > 1) && !antes.contains(&desde) {
+                        continue;
+                    }
+                    let caso = format!("{regla:?} {si:?} {desde}");
+                    let cuerpo = json!({ "desde": desde.to_string(), "responsable_id": 8 });
+                    let (anterior, cortada) = partir(&fila, lista, cuerpo).unwrap();
+                    let conserva = anterior.as_ref().map(del_anio).unwrap_or_default();
+                    let sigue = del_anio(&cortada.serie);
+                    let mut union = [conserva.clone(), sigue.clone()].concat();
+                    union.sort();
+                    assert_eq!(union, antes, "{caso}");
+                    assert!(sigue.iter().all(|dia| *dia >= desde), "{caso}");
+                    if conserva.iter().any(|dia| *dia >= desde) {
+                        assert!(con_fin_de_semana, "{caso}");
+                        raros += 1;
+                    }
+                    if si == SiNoHabil::Igual {
+                        assert_eq!(cortada.fin_anterior, desde.pred_opt(), "{caso}");
+                        assert_eq!(cortada.serie.fecha_inicio, desde, "{caso}");
+                    }
+                    cruzaron += u32::from(cortada.fin_anterior != desde.pred_opt());
+                }
+            }
+        }
+    }
+    assert!(cruzaron > 0 && raros > 0, "{cruzaron} {raros}");
+    assert_eq!(f("2027-05-15").weekday(), Sat);
 }
 
 // --- Pausas ---
