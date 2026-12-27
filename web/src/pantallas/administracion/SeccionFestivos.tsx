@@ -107,12 +107,12 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
 
   /** Abre otro formulario; con algo sin guardar en el abierto o en el alta, pregunta antes. */
   function abrir(que: Abierto) {
-    enLinea.salir(() =>
-      deAlta.salir(() => {
-        if (deAlta.sucio.current) setVueltaAlta((n) => n + 1);
-        setAbierto(que);
-      }),
-    );
+    // Con algo escrito en los dos se pregunta una sola vez: la respuesta vale para ambos.
+    const conPendiente = enLinea.sucio.current ? enLinea : deAlta;
+    conPendiente.salir(() => {
+      if (deAlta.sucio.current) setVueltaAlta((n) => n + 1);
+      setAbierto(que);
+    });
   }
 
   async function reintentar() {

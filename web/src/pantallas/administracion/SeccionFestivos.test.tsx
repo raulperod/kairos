@@ -416,6 +416,18 @@ describe("Administración > Festivos", () => {
       await usuario.click(within(seccion).getByRole("button", { name: "Cambiar nombre de Navidad" }));
       expect(screen.getByRole("alertdialog", { name: "¿Salir sin guardar?" })).toBeInTheDocument();
     });
+
+    it("con algo en el alta y además un nombre a medio cambiar, pregunta una sola vez", async () => {
+      const { usuario, seccion } = await comoAdmin();
+      await usuario.click(await within(seccion).findByRole("button", { name: "Cambiar nombre de Puente" }));
+      await usuario.type(within(seccion).getByLabelText("Nuevo nombre para Puente"), " largo");
+      await usuario.type(campoNombre(seccion), "A medias");
+      await usuario.click(within(seccion).getByRole("button", { name: "Cambiar nombre de Navidad" }));
+      await usuario.click(within(screen.getByRole("alertdialog", { name: "¿Salir sin guardar?" })).getByRole("button", { name: "Salir sin guardar" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(within(seccion).getByLabelText("Nuevo nombre para Navidad")).toBeInTheDocument();
+      expect(campoNombre(seccion)).toHaveValue("");
+    });
   });
 
   it("los pasados van del más reciente al más antiguo", async () => {
