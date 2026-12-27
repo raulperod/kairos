@@ -1,6 +1,6 @@
 //! Ocurrencias de una serie: combina las fechas generadas con los registros guardados.
 
-use super::generar::{fecha_que_toca, generadas, puede_mover};
+use super::generar::{fecha_que_toca, generadas, puede_mover, toca_sin_pausas};
 use super::serie::Serie;
 use chrono::NaiveDate;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -70,16 +70,24 @@ pub struct Ocurrencia {
     pub pospuesta: bool,
 }
 
-/// El día en que toca (o tocaba, si ya se resolvió) la fecha de un registro; la original, si la
-/// serie no la genera.
+/// Si ya se completó u omitió.
+fn resuelta(registro: &Registro) -> bool {
+    matches!(registro.estado, Estado::Completada | Estado::Omitida)
+}
+
+/// El día en que toca la fecha de un registro, sin mirar las pausas; la original, si se salta,
+/// choca o no es de la serie. Una ya resuelta no se recalcula: es la que tocaba entonces y, sin
+/// ese dato, la original.
 pub(super) fn la_que_toca(serie: &Serie, registro: &Registro) -> NaiveDate {
     let original = registro.fecha_original;
-    match registro.tocaba {
-        Some(tocaba) => tocaba,
-        // Sin nada que mover toca en la original, se genere o no: se ahorra el cálculo.
-        None if !puede_mover(serie) => original,
-        None => fecha_que_toca(serie, original).unwrap_or(original),
+    if resuelta(registro) {
+        return registro.tocaba.unwrap_or(original);
     }
+    // Sin nada que mover toca en la original, se genere o no: se ahorra el cálculo.
+    if !puede_mover(serie) {
+        return original;
+    }
+    toca_sin_pausas(serie, original).unwrap_or(original)
 }
 
 /// Ocurrencias cuya fecha efectiva cae en [desde, hasta], ordenadas por fecha efectiva y luego original.
@@ -118,9 +126,7 @@ pub fn ocurrencias(
                 ..
             }) => *nueva,
             // Lo ya resuelto no se mueve.
-            Some(r) if matches!(r.estado, Estado::Completada | Estado::Omitida) => {
-                r.tocaba.unwrap_or(original)
-            }
+            Some(r) if resuelta(r) => la_que_toca(serie, r),
             // Pospuesta sin fecha nueva (dato inconsistente): sale aunque no se genere.
             Some(r) if r.estado == Estado::Pospuesta => {
                 en_rango.unwrap_or_else(|| la_que_toca(serie, r))
@@ -143,11 +149,10 @@ pub fn ocurrencias(
             continue;
         }
         let toca = match registro {
-            Some(r) => r
-                .tocaba
-                .or(en_rango)
-                .unwrap_or_else(|| la_que_toca(serie, r)),
             None => efectiva,
+            Some(r) if resuelta(r) => la_que_toca(serie, r),
+            // El conjunto del rango ahorra el cálculo.
+            Some(r) => en_rango.unwrap_or_else(|| la_que_toca(serie, r)),
         };
         let vence = serie.vence(efectiva);
         let situacion = match registro.map(|r| (r.estado, r.completada_el)) {
@@ -556,6 +561,68 @@ mod pruebas {
         assert_eq!(o.len(), 1);
         assert_eq!(o[0].situacion, Situacion::Completada { a_tiempo: true });
         assert!(en_2027(&dia_15(), &r, "2027-03-16", "2027-03-16").is_empty());
+        for estado in [Estado::Completada, Estado::Omitida] {
+            let r = [reg("2027-05-15", estado, None, Some("2027-05-15"))];
+            let o = en_2027(&dia_15(), &r, "2027-05-01", "2027-05-31");
+            assert_eq!(o.len(), 1);
+            assert_eq!(o[0].fecha_efectiva, f("2027-05-15"));
+            assert_eq!(o[0].toca, f("2027-05-15"));
+        }
+    }
+
+    #[test]
+    fn resuelta_tras_posponer_toca_donde_tocaba() {
+        let completada = reg(
+            "2027-05-15",
+            Estado::Completada,
+            Some("2027-05-20"),
+            Some("2027-05-20"),
+        );
+        for (tocaba, toca) in [(None, "2027-05-15"), (Some("2027-05-17"), "2027-05-17")] {
+            let r = [Registro {
+                tocaba: tocaba.map(f),
+                ..completada.clone()
+            }];
+            let o = en_2027(&dia_15(), &r, "2027-05-01", "2027-05-31");
+            assert_eq!(o.len(), 1);
+            assert_eq!(o[0].fecha_efectiva, f("2027-05-20"));
+            assert_eq!(o[0].toca, f(toca));
+            assert!(o[0].pospuesta);
+        }
+    }
+
+    #[test]
+    fn la_que_toca_a_una_pospuesta_no_mira_las_pausas() {
+        let mut s = dia_15();
+        s.pausas.push(Pausa {
+            desde: f("2027-05-17"),
+            hasta: Some(f("2027-05-17")),
+        });
+        let r = [reg(
+            "2027-05-15",
+            Estado::Pospuesta,
+            Some("2027-05-20"),
+            None,
+        )];
+        let o = en_2027(&s, &r, "2027-05-01", "2027-05-31");
+        assert_eq!(o.len(), 1);
+        assert_eq!(o[0].fecha_efectiva, f("2027-05-20"));
+        assert_eq!(o[0].toca, f("2027-05-17"));
+    }
+
+    #[test]
+    fn la_que_toca_a_una_pospuesta_que_choca_es_la_original() {
+        let s = serie(Regla::Diaria { intervalo: 1 }, "2027-01-01")
+            .con_habiles(SiNoHabil::Siguiente, de_apoyo());
+        let r = [reg(
+            "2027-09-16",
+            Estado::Pospuesta,
+            Some("2027-09-20"),
+            None,
+        )];
+        let o = en_2027(&s, &r, "2027-09-20", "2027-09-20");
+        assert_eq!(o[0].fecha_original, f("2027-09-16"));
+        assert_eq!(o[0].toca, f("2027-09-16"));
     }
 
     #[test]

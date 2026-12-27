@@ -401,4 +401,27 @@ mod pruebas {
         assert_eq!(c.esperadas, 2);
         assert_eq!(c.porcentaje, Some(1.0));
     }
+
+    #[test]
+    fn racha_con_una_movida_en_la_union_de_tramos() {
+        use crate::recurrencia::habiles::SiNoHabil;
+        use crate::recurrencia::util_pruebas::de_apoyo;
+        let regla = Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        };
+        let s = serie(regla, "2027-04-01").con_habiles(SiNoHabil::Siguiente, de_apoyo());
+        let sin_mayo = ["2027-04-15", "2027-06-15", "2027-07-15"].map(|d| completada(d, d));
+        let mut todas = sin_mayo.to_vec();
+        todas.push(Registro {
+            tocaba: Some(f("2027-05-17")),
+            ..completada("2027-05-15", "2027-05-17")
+        });
+        // El 17 de mayo, donde toca la del 15, es el primer día del tramo reciente y luego el
+        // último del siguiente.
+        for hoy in ["2027-08-14", "2027-08-15"] {
+            assert_eq!(racha(&s, &todas, f(hoy)), 4, "{hoy}");
+            assert_eq!(racha(&s, &sin_mayo, f(hoy)), 2, "{hoy}");
+        }
+    }
 }

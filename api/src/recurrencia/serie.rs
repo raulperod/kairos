@@ -43,7 +43,8 @@ pub enum ErrorPlazo {
 }
 
 impl Serie {
-    /// Crea la serie, sin festivos y con `Igual`; `RangoInvalido` si el fin es anterior al inicio o una pausa termina antes de empezar.
+    /// Crea la serie, sin festivos y con `Igual`; `RangoInvalido` si el fin es anterior al inicio
+    /// o una pausa termina antes de empezar.
     pub fn nueva(
         regla: Regla,
         fecha_inicio: NaiveDate,
@@ -78,7 +79,9 @@ impl Serie {
         let maximo = plazo_maximo(&self.regla);
         if plazo_dias > maximo {
             // La segunda fecha desde el inicio: la que chocaría con el plazo de la primera.
-            let siguiente = proximas(&self, self.fecha_inicio, 2).get(1).map(|g| g.toca);
+            let siguiente = proximas(&self, self.fecha_inicio, 2)
+                .get(1)
+                .map(|g| g.original);
             return Err(ErrorPlazo::MayorQueElHueco { maximo, siguiente });
         }
         Ok(Serie { plazo_dias, ..self })
@@ -189,6 +192,25 @@ mod pruebas {
                 true
             )
             .is_ok()
+        );
+    }
+
+    #[test]
+    fn siguiente_es_la_fecha_de_la_regla_aunque_se_mueva() {
+        // El 15 de mayo de 2027 es sábado y pasa al 17.
+        let regla = Regla::MensualDia {
+            intervalo: 1,
+            dia: 15,
+        };
+        let s = Serie::nueva(regla, f("2027-04-01"), None, vec![], true)
+            .unwrap()
+            .con_habiles(SiNoHabil::Siguiente, Arc::default());
+        assert_eq!(
+            s.con_plazo(29).err(),
+            Some(ErrorPlazo::MayorQueElHueco {
+                maximo: 28,
+                siguiente: Some(f("2027-05-15")),
+            })
         );
     }
 }

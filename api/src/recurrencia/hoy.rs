@@ -1,5 +1,6 @@
 //! Vista "Hoy": lo que toca hoy y lo atrasado que se arrastra.
 
+use super::generar::puede_mover;
 use super::ocurrencia::{Ocurrencia, Registro, Situacion, la_que_toca, ocurrencias};
 use super::serie::Serie;
 use chrono::{Days, NaiveDate};
@@ -25,7 +26,7 @@ pub struct Atraso {
     /// El vencimiento de la fecha más vieja de la racha.
     pub desde: NaiveDate,
     /// Cuántas fechas sin resolver hay en la racha. Si la fila es la de hoy, no se cuenta a sí
-    /// misma; si es una fila atrasada, sí se cuenta.
+    /// misma ni a una movida que siga en plazo; si es una fila atrasada, sí se cuenta.
     pub fechas: u32,
 }
 
@@ -56,8 +57,8 @@ fn racha_de<'a>(
     hoy: NaiveDate,
 ) -> Vec<&'a Ocurrencia> {
     // Una fecha pospuesta (con `fecha_nueva`, aunque luego se completara) corta la racha aunque
-    // su fecha nueva caiga fuera de la ventana, en el lugar en que tocaba. Con dos registros de la misma fecha vale el último,
-    // igual que en `ocurrencias()`.
+    // su fecha nueva caiga fuera de la ventana, en el lugar en que tocaba. Con dos registros de
+    // la misma fecha vale el último, igual que en `ocurrencias()`.
     let ultimos: HashMap<NaiveDate, &Registro> =
         registros.iter().map(|r| (r.fecha_original, r)).collect();
     let cortes: Vec<NaiveDate> = ultimos
@@ -130,12 +131,19 @@ pub fn para_hoy(serie: &Serie, registros: &[Registro], hoy: NaiveDate) -> VistaH
         let racha = racha_de(serie, &propias, registros, hoy);
         let mas_vieja = racha.last().copied().unwrap_or(ultima).vence;
         if ultima.vence >= hoy {
+            // Al moverse, una anterior puede seguir en plazo: tiene su fila del día y no es
+            // atraso. Si hay alguna vencida, la más vieja de la racha lo está.
+            let anteriores = if puede_mover(serie) {
+                racha.iter().filter(|o| o.vence < hoy).count()
+            } else {
+                racha.len().saturating_sub(1)
+            };
             // La fila de hoy (aún dentro de su plazo) lleva el atraso; Atrasadas solo trae pospuestas.
-            if sin_resolver(ultima) && racha.len() > 1 {
+            if sin_resolver(ultima) && anteriores > 0 {
                 atraso = Some(Atraso {
                     de: ultima.fecha_original,
                     desde: mas_vieja,
-                    fechas: (racha.len() - 1) as u32,
+                    fechas: anteriores as u32,
                 });
             }
         } else if ultima.situacion == Situacion::Atrasada && !racha.is_empty() {
@@ -738,5 +746,86 @@ mod pruebas {
             [f("2027-05-15")].into()
         );
         assert!(racha_actual(&s, &r, f("2027-05-17")).is_empty());
+    }
+
+    #[test]
+    fn el_corte_de_una_pospuesta_no_mira_las_pausas() {
+        // En pausa el lunes 17, donde tocaba la pospuesta: igual corta ahí la del sábado 15.
+        let mut s = viernes_y_sabado();
+        s.pausas = vec![crate::recurrencia::serie::Pausa {
+            desde: f("2027-05-17"),
+            hasta: Some(f("2027-05-17")),
+        }];
+        let r = [pospuesta("2027-05-14", "2027-05-20")];
+        assert!(racha_actual(&s, &r, f("2027-05-17")).is_empty());
+    }
+
+    #[test]
+    fn la_resuelta_sin_tocaba_corta_en_su_original() {
+        // Dato viejo: el viernes 14 queda antes del sábado 15, que sigue sin resolver.
+        let r = [Registro {
+            estado: Estado::Completada,
+            completada_el: Some(f("2027-05-17")),
+            ..pospuesta("2027-05-14", "2027-05-17")
+        }];
+        assert_eq!(
+            racha_actual(&viernes_y_sabado(), &r, f("2027-05-17")),
+            [f("2027-05-15")].into()
+        );
+    }
+
+    #[test]
+    fn la_movida_en_plazo_no_es_atraso() {
+        // La del lunes 15, festivo, pasa al 16 y con plazo de 7 vence el 22.
+        let s = |inicio| {
+            lunes(inicio)
+                .con_plazo(7)
+                .unwrap()
+                .con_habiles(SiNoHabil::Siguiente, de_apoyo())
+        };
+        let vista = para_hoy(&s("2027-03-15"), &[], f("2027-03-22"));
+        assert_eq!(vista.del_dia.len(), 2);
+        assert!(vista.atrasadas.is_empty());
+        assert_eq!(vista.atraso, None);
+
+        // Al día siguiente ya venció.
+        let atraso = |desde, fechas| {
+            Some(Atraso {
+                de: f("2027-03-22"),
+                desde: f(desde),
+                fechas,
+            })
+        };
+        let vista = para_hoy(&s("2027-03-15"), &[], f("2027-03-23"));
+        assert_eq!(vista.del_dia.len(), 1);
+        assert_eq!(vista.atraso, atraso("2027-03-22", 1));
+
+        // Con otra más vieja: el 22 solo cuenta esa, que venció el 14.
+        let vista = para_hoy(&s("2027-03-08"), &[], f("2027-03-22"));
+        assert_eq!(vista.atraso, atraso("2027-03-14", 1));
+        let vista = para_hoy(&s("2027-03-08"), &[], f("2027-03-23"));
+        assert_eq!(vista.atraso, atraso("2027-03-14", 2));
+    }
+
+    #[test]
+    fn con_igual_el_atraso_cuenta_como_siempre() {
+        // Primer martes (1 de junio) y primer lunes (7) con plazo de 10: el 7 siguen vivas las dos.
+        let regla = Regla::MensualPosicion {
+            intervalo: 1,
+            posicion: crate::recurrencia::Posicion::Primero,
+            dias: DiasSemana::de(&[Weekday::Mon, Weekday::Tue]),
+        };
+        let s = serie(regla, "2027-06-01")
+            .con_plazo(10)
+            .unwrap()
+            .con_habiles(SiNoHabil::Igual, de_apoyo());
+        assert_eq!(
+            para_hoy(&s, &[], f("2027-06-07")).atraso,
+            Some(Atraso {
+                de: f("2027-06-07"),
+                desde: f("2027-06-10"),
+                fechas: 1
+            })
+        );
     }
 }

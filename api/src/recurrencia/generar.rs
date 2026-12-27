@@ -51,23 +51,26 @@ pub fn generadas(serie: &Serie, desde: NaiveDate, hasta: NaiveDate) -> Vec<Fecha
 /// El día en que toca la fecha `original` de la regla; `None` si no se genera (no es de la
 /// regla, se salta, choca con otra o toca en una pausa).
 pub fn fecha_que_toca(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> {
+    toca_sin_pausas(serie, original).filter(|toca| !en_pausa(serie, *toca))
+}
+
+/// Como [`fecha_que_toca`], pero sin mirar las pausas.
+pub(super) fn toca_sin_pausas(serie: &Serie, original: NaiveDate) -> Option<NaiveDate> {
     if original > ultima_original(serie) || originales(serie, original, original).is_empty() {
         return None;
     }
-    let toca = if nada_que_mover(serie, original, original) {
-        original
-    } else {
-        // Su destino y las que compiten por él quedan a 31 días o menos del destino.
-        let cercanas = originales(
-            serie,
-            restar(original, 2 * TOPE_DIAS),
-            sumar(original, 2 * TOPE_DIAS),
-        );
-        con_destino(serie, &cercanas)
-            .find(|(dia, _)| *dia == original)?
-            .1?
-    };
-    (!en_pausa(serie, toca)).then_some(toca)
+    if nada_que_mover(serie, original, original) {
+        return Some(original);
+    }
+    // Hasta 31 días a su destino y otros 31 a las que compiten por él.
+    let cercanas = originales(
+        serie,
+        restar(original, 2 * TOPE_DIAS),
+        sumar(original, 2 * TOPE_DIAS),
+    );
+    con_destino(serie, &cercanas)
+        .find(|(dia, _)| *dia == original)
+        .and_then(|(_, toca)| toca)
 }
 
 /// Las originales de [desde, hasta] que no salen porque se saltan o porque chocan con otra. Las
@@ -214,7 +217,8 @@ fn en_pausa(serie: &Serie, dia: NaiveDate) -> bool {
 }
 
 /// Las próximas `n` que tocan desde `desde` (inclusive). Deja de buscar a los 10 años o en
-/// `fecha_fin`, más lo que se pueda mover la última. Consulta `generadas` por ventanas que se duplican, sin materializar el horizonte completo.
+/// `fecha_fin`, más lo que se pueda mover la última. Consulta `generadas` por ventanas que se
+/// duplican, sin materializar el horizonte completo.
 pub fn proximas(serie: &Serie, desde: NaiveDate, n: usize) -> Vec<FechaGenerada> {
     let limite = desde
         .checked_add_months(Months::new(HORIZONTE_MESES))
@@ -1234,5 +1238,27 @@ mod pruebas {
                 }
             }
         }
+    }
+
+    #[test]
+    fn proximas_en_la_union_de_ventanas() {
+        // La primera ventana termina el 16 de mayo: la del 15 toca en la segunda.
+        assert_eq!(
+            super::proximas(&dia_15(Siguiente), f("2027-03-17"), 3),
+            vec![
+                g("2027-04-15", "2027-04-15"),
+                g("2027-05-15", "2027-05-17"),
+                g("2027-06-15", "2027-06-15")
+            ]
+        );
+        // Termina el 14 de mayo: la del 15, original de la segunda, toca en la primera.
+        assert_eq!(
+            super::proximas(&dia_15(Anterior), f("2027-03-15"), 3),
+            vec![
+                g("2027-04-15", "2027-04-15"),
+                g("2027-05-15", "2027-05-14"),
+                g("2027-06-15", "2027-06-15")
+            ]
+        );
     }
 }
