@@ -53,11 +53,12 @@ pub(super) const PASA_FECHAS: &str = "s.si_no_habil IN ('siguiente', 'anterior')
 
 /// Las resueltas que pueden competir con una fecha de las series de `filtro` (alias `s`) pospuesta a
 /// [`?2`, `?3`]. Una pospuesta entra al rango por su fecha nueva: su original, que decide el día en
-/// que tocaba (y con él, de quién es), puede quedar lejos.
+/// que tocaba (y con él, de quién es), puede quedar lejos. El `+` hace que SQLite empiece por ellas
+/// (`idx_ocurrencias_fecha_nueva`) y no recorra el historial de cada serie.
 fn resueltas_junto_a_pospuestas(filtro: &str) -> String {
     format!(
-        "SELECT {COLUMNAS_RESUELTA} FROM series s \
-         JOIN ocurrencias p ON p.serie_id = s.id AND p.estado = 'pospuesta' \
+        "SELECT DISTINCT {COLUMNAS_RESUELTA} FROM series s \
+         JOIN ocurrencias p ON +p.serie_id = s.id AND p.estado = 'pospuesta' \
            AND p.fecha_nueva BETWEEN ?2 AND ?3 \
          JOIN ocurrencias r ON r.serie_id = s.id AND {ESTA_RESUELTA} \
            AND r.fecha_original BETWEEN date(p.fecha_original, '-62 days') \
