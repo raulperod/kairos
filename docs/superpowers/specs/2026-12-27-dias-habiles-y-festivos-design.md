@@ -108,6 +108,10 @@ No es un tipo nuevo en la base: es `semanal`, intervalo 1, de lunes a viernes (3
     - Si ninguna fecha movida cruza el corte, todo queda como hoy.
     - Excepción aceptada: en una serie que cae en sábado o domingo sin moverse (semanal, diaria cada varios días o mensual por posición), una fecha puede pasar por encima de ese día y el corte no puede separarlas: las dos se quedan en la anterior, aunque una toque en `desde` o después. Pasa con viernes y sábado y `siguiente`, si el viernes pasa al lunes y se corta en ese lunes o el domingo anterior; y con lunes y sábado y `anterior`, si el lunes pasa al viernes y se corta en el sábado. Si solo cambia la persona, esa fecha se queda con la anterior. Si cambia la regla o `si_no_habil`, la nueva empieza el día siguiente a la última retenida, para que no salga doble.
     - Excepciones aceptadas con `anterior`, aunque la regla no cambie: una fecha que no salía por chocar con otra de la serie anterior puede salir el día hábil siguiente; y si el intervalo es mayor que 1 y se corta justo en una fecha adelantada, esa primera fecha puede pasar al día hábil siguiente, o fundirse con otra que ya caiga ese día.
+Además, se aceptan estas dos excepciones:
+
+- Con `anterior`, si un festivo de fin de semana se agrega ese mismo fin de semana, junto a otro festivo, una fecha atrasada que se había adelantado puede pasar al día hábil siguiente.
+- Si dos fechas se mueven al mismo día y la que gana ya se había completado por adelantado en su propio día, la otra no sale.
 
 ### Lista de festivos
 

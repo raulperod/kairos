@@ -1,8 +1,11 @@
 # Recorrido de punta a punta
 
 Recorridos de Playwright que comparten el mismo servidor y la misma base (una por corrida, un
-solo trabajador): `recorrido.spec.ts` (fase 1), `recorrido-fase-2.spec.ts`, `recorrido-fase-3.spec.ts`, `recorrido-fase-4.spec.ts`, `recorrido-fase-5.spec.ts` y `responsables.spec.ts` (abajo). Usan la aplicación como lo harían varias
-personas, en un navegador real, contra el Worker real con la interfaz compilada y una base nueva.
+solo trabajador): `recorrido.spec.ts` (fase 1), `recorrido-fase-2.spec.ts`,
+`recorrido-fase-3.spec.ts`, `recorrido-fase-4.spec.ts`, `recorrido-fase-5.spec.ts`,
+`responsables.spec.ts`, `ausencias.spec.ts`, `avisos-estado.spec.ts`, `mcp.spec.ts`,
+`festivos.spec.ts` y `plazo.spec.ts`. Usan la aplicación como lo harían varias personas, en un
+navegador real, contra el Worker real con la interfaz compilada y una base nueva.
 
 ## Qué cubre
 

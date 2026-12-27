@@ -106,8 +106,10 @@ restricciones (github.com bloqueado; no se garantiza el acceso a Google Fonts).
   Time Travel de D1 sigue cubriendo los errores del día a día.
 - Días hábiles y festivos: la administración lleva la lista de días en que la oficina no abre
   (y puede agregar los descansos obligatorios de México que Kairos le propone). Las actividades
-  diarias y semanales se saltan esa fecha y las mensuales y anuales pasan al día hábil siguiente;
-  se puede cambiar en cada actividad, y existe "Cada día hábil". Una fecha movida dice por qué y
+  diarias y semanales se saltan esa fecha y las mensuales y anuales pasan al día hábil siguiente
+  (las del día fijo del mes y las anuales, también cuando caen en sábado o domingo); se puede
+  cambiar en cada actividad, y existe "Cada día hábil". Las mensuales y anuales que ya existían no
+  se mueven hasta que alguien las edita. Una fecha movida dice por qué y
   no cuenta como pospuesta; lo ya resuelto no se mueve. Se calcula al vuelo. La semana hábil es de
   lunes a viernes y la lista es la misma para todos los equipos.
 - Fuera de alcance: el plazo contado en días hábiles (sigue en días naturales), festivos por

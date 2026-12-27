@@ -93,6 +93,9 @@ fin de semana o festivo**):
 | Pasa al día hábil anterior | `anterior` | Se mueve al último día hábil anterior; si ese ya pasó al agregar el festivo, o es anterior al inicio, pasa al siguiente |
 | Se hace ese día | `igual` | No cambia nada |
 
+Si una fecha movida cae en un día que ya tiene la suya, o si dos llegan al mismo día, solo sale
+una.
+
 | Cómo se repite | Valor por omisión | A qué reacciona |
 |---|---|---|
 | Cada día, cada semana | No toca esa vez | Festivos |
@@ -259,6 +262,9 @@ npm run desplegar:mcp   # despliega el Worker kairos-mcp
 Un cambio en el esquema (una migración nueva) se aplica con `npm run migrar:remoto` **antes** de
 `npm run desplegar`: el Worker nuevo ya espera las columnas nuevas. Si cambió el servidor MCP,
 despliégalo también con `npm run desplegar:mcp`.
+
+Con la migración de los festivos (`0014_festivos.sql`), aplica la migración y despliega seguidos:
+una actividad diaria o semanal que se cree entre los dos pasos queda en «Se hace ese día».
 
 Los tres usan los archivos de producción con `-c`. Un `npx wrangler deploy` a secas tomaría la
 plantilla: no lo uses para desplegar.

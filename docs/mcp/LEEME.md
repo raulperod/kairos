@@ -86,7 +86,7 @@ ocurrencia, también después de posponerla.
 
 Una fecha que no toca en su día por un festivo o un fin de semana no está pospuesta: las lecturas
 traen en `fecha` la original, en `pasa_a` el día en que toca y en `movida_por` el nombre del
-festivo, «sábado» o «domingo». Las tres herramientas piden `fecha`, no `pasa_a`. Al crear,
+festivo, «sábado» o «domingo». Todas las herramientas que piden una fecha usan `fecha`, no `pasa_a`. Al crear,
 `recurrencia.si_no_habil` dice qué hacer en día no hábil (`igual`, `saltar`, `siguiente` o
 `anterior`; en `unica` solo `igual`). La IA no administra la lista de festivos.
 
