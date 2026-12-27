@@ -328,13 +328,6 @@ describe("POST /api/yo/avisos/prueba", () => {
     expect(pruebasRegistradas(m.id)).toBe(1);
   });
 
-  it("prueba_responde_202", async () => {
-    // La ruta no mira AVISOS_ACTIVOS. El Worker de las pruebas los tiene encendidos, así que aquí
-    // no se ejercita el caso apagado.
-    const m = await persona();
-    expect((await api(m, "POST", RUTA_PRUEBA)).status).toBe(202);
-  });
-
   it("el_202_redondea_otra_desde_hacia_arriba_con_segundos", async () => {
     const m = await persona();
     const enSegundos = (ms: number) => ms;

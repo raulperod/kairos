@@ -216,14 +216,6 @@ pub fn alerta(
 mod pruebas {
     use super::*;
 
-    const SECCIONES: [Seccion; 5] = [
-        Seccion::Asignaciones,
-        Seccion::Ausencias,
-        Seccion::Previos,
-        Seccion::Resumenes,
-        Seccion::Semanales,
-    ];
-
     /// 2026-12-25 10:00 de Hermosillo.
     const AHORA: &str = "2026-12-25T17:00:00Z";
 
@@ -270,7 +262,16 @@ mod pruebas {
     #[test]
     fn secciones_en_orden() {
         // El revisor las recorre en este orden.
-        assert_eq!(Seccion::TODAS, SECCIONES);
+        assert_eq!(
+            Seccion::TODAS.map(Seccion::codigo),
+            [
+                "asignaciones",
+                "ausencias",
+                "previos",
+                "resumenes",
+                "semanales"
+            ]
+        );
     }
 
     #[test]
@@ -282,7 +283,7 @@ mod pruebas {
             Problema::CuotaResend,
             Problema::TopeDiario,
         ];
-        todos.extend(SECCIONES.map(Problema::BaseDeDatos));
+        todos.extend(Seccion::TODAS.map(Problema::BaseDeDatos));
         for problema in todos {
             assert_eq!(Problema::desde_codigo(&problema.codigo()), Some(problema));
         }
@@ -292,6 +293,21 @@ mod pruebas {
         );
         assert_eq!(Problema::desde_codigo("otro"), None);
         assert_eq!(Problema::desde_codigo("base_de_datos:otra"), None);
+    }
+
+    #[test]
+    fn codigo_desconocido_no_es_un_problema() {
+        for codigo in [
+            "",
+            "sin_pasadas",
+            "correos_permanentes",
+            "base_de_datos",
+            "base_de_datos:",
+            "base_de_datos:Previos",
+            "CLAVES_VAPID",
+        ] {
+            assert_eq!(Problema::desde_codigo(codigo), None, "{codigo:?}");
+        }
     }
 
     #[test]
@@ -414,6 +430,17 @@ mod pruebas {
         );
         assert_eq!(alerta.desde.as_deref(), Some("2026-12-25T15:15:00Z"));
         assert!(alerta_hoy(Some(AHORA), &[con_problema("2026-12-24")]).is_none());
+    }
+
+    #[test]
+    fn alerta_con_instante_del_problema_ilegible_sale_sin_desde() {
+        let mut hoy = con_problema("2026-12-25");
+        hoy.ultimo_problema_en = Some("hace rato".to_string());
+        let alerta = alerta_hoy(Some(AHORA), &[hoy]).expect("hay alerta");
+        assert_eq!(
+            (alerta.codigo.as_str(), alerta.desde),
+            ("claves_vapid", None)
+        );
     }
 
     #[test]

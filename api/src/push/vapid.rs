@@ -238,8 +238,8 @@ mod pruebas {
                     detalle.ends_with("VAPID_PUBLICA no corresponde a VAPID_PRIVADA"),
                     "{detalle}"
                 );
-                assert!(!detalle.contains(&privada), "{detalle}");
-                assert!(!detalle.contains(&otra_publica), "{detalle}");
+                assert!(!detalle.contains(&privada[..8]), "{detalle}");
+                assert!(!detalle.contains(&otra_publica[..8]), "{detalle}");
             }
             otro => panic!("{otro:?}"),
         }

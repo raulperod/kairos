@@ -69,6 +69,15 @@ describe("GET /api/hoy", () => {
     expect(await hoyDe(jefe)).toHaveProperty("avisos_alerta", null);
   }, LENTA);
 
+  it("un_problema_vigente_no_le_llega_a_una_persona", async () => {
+    const [admin, miembro] = await personas([{ rol: "admin" }, { rol: "miembro" }]);
+    const ahora = new Date(AHORA).toISOString().replace(".000Z", "Z");
+    sql(`INSERT INTO estado_avisos (fecha, pasadas, ultima_pasada_en, ultimo_problema, ultimo_problema_en)
+         VALUES ('2026-11-10', 1, ${lit(ahora)}, 'claves_vapid', ${lit(ahora)})`);
+    expect(await hoyDe(admin)).toHaveProperty("avisos_alerta.codigo", "claves_vapid");
+    expect(await hoyDe(miembro)).toHaveProperty("avisos_alerta", null);
+  }, LENTA);
+
   it("sin series: listas vacías con la fecha de hoy en la zona", async () => {
     const p = await nueva();
     expect(await hoyDe(p)).toEqual({

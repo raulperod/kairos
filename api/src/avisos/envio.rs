@@ -131,8 +131,6 @@ impl Informe {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::avisos::estado::{Problema, Seccion};
-    use crate::correo::resend::FalloEnvio;
 
     fn reintentable() -> FalloEnvio {
         FalloEnvio::Reintentable("502: Bad Gateway".to_string())

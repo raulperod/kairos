@@ -537,6 +537,193 @@ describe("lecturas que fallan", () => {
   }, LENTA);
 });
 
+describe("escrituras que fallan", () => {
+  // Un TRIGGER en la base local hace fallar justo una escritura de la persona de la prueba. El
+  // problema queda en el estado sin contar para el fusible, y el correo de la pasada sale igual.
+
+  /** Instante ISO sin milisegundos, como el de la API. */
+  const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");
+  const MINUTO = 60_000;
+  const PROBLEMA = "base_de_datos:resumenes";
+
+  beforeEach(() => {
+    sql("DELETE FROM estado_avisos");
+  });
+
+  /** Corre `prueba` con un trigger que aborta las escrituras `cuando` (p. ej. `INSERT ON t`). */
+  async function rompiendo(cuando: string, condicion: string, prueba: () => Promise<void>): Promise<void> {
+    sql(`CREATE TRIGGER prueba_romper BEFORE ${cuando} WHEN ${condicion}
+         BEGIN SELECT RAISE(ABORT, 'prueba'); END`);
+    try {
+      await prueba();
+    } finally {
+      sql("DROP TRIGGER prueba_romper");
+    }
+  }
+
+  /** Alguien con resumen a las 07:30 por los canales pedidos, una actividad y un equipo. */
+  function conResumen(nombre: string, canales: Preferencias) {
+    const [u] = sembrar([{ nombre }]);
+    sql(`${sqlPreferencias(u.id, { resumen: "07:30", ...canales })};
+         ${sqlSerie({ responsable: u.id, titulo: nombre, desde: "2026-12-01" })}`);
+    return { u, equipo: suscribir(u.id) };
+  }
+
+  const AMBOS: Preferencias = { resumenCorreo: true, resumenPush: true };
+
+  /** El problema quedó anotado en el día y no hay errores que acerquen el fusible. */
+  function exigirProblema(informe: Informe): void {
+    expect(informe).toMatchObject({ problema: PROBLEMA });
+    expect(informe).not.toHaveProperty("errores_bd");
+    expect(sql("SELECT errores_bd, ultimo_problema FROM estado_avisos"))
+      .toEqual([{ errores_bd: 0, ultimo_problema: PROBLEMA }]);
+  }
+
+  const filas = (usuarioId: number) =>
+    sql(`SELECT tipo, en_curso_hasta FROM avisos_enviados WHERE usuario_id = ${lit(usuarioId)} ORDER BY tipo`);
+
+  it("apartar_la_notificacion_falla", async () => {
+    const { u, equipo } = conResumen("Alma Sin Apartado", AMBOS);
+    await rompiendo("INSERT ON avisos_enviados", `NEW.usuario_id = ${lit(u.id)} AND NEW.tipo = 'resumen_push'`,
+      async () => {
+        const informe = await pasada(local("2026-12-01", "07:30"));
+        exigirProblema(informe);
+        expect(informe).toMatchObject({ enviados: 1, push_enviados: 0 });
+        expect(correosA(u.correo)).toBe(1);
+        expect(aEquipo(equipo)).toHaveLength(0);
+      });
+  }, LENTA);
+
+  it("anotar_el_envio_del_equipo_falla", async () => {
+    const { u, equipo } = conResumen("Marta Sin Marca", AMBOS);
+    await rompiendo("UPDATE ON suscripciones_push", `OLD.usuario_id = ${lit(u.id)}`, async () => {
+      const informe = await pasada(local("2026-12-01", "07:30"));
+      exigirProblema(informe);
+      expect(informe).toMatchObject({ enviados: 1, push_enviados: 1 });
+      expect(correosA(u.correo)).toBe(1);
+      expect(aEquipo(equipo)).toHaveLength(1);
+    });
+  }, LENTA);
+
+  it("borrar_el_equipo_muerto_falla", async () => {
+    const { u, equipo } = conResumen("Benita Sin Borrado", AMBOS);
+    push.programar(410);
+    await rompiendo("DELETE ON suscripciones_push", `OLD.usuario_id = ${lit(u.id)}`, async () => {
+      const informe = await pasada(local("2026-12-01", "07:30"));
+      exigirProblema(informe);
+      expect(informe).toMatchObject({ enviados: 1, push_borradas: 1 });
+      expect(correosA(u.correo)).toBe(1);
+      expect(sql(`SELECT id FROM suscripciones_push WHERE usuario_id = ${lit(u.id)}`))
+        .toEqual([{ id: equipo.id }]);
+    });
+  }, LENTA);
+
+  it("reclamar_el_semanal_vacio_falla", async () => {
+    // El lunes 30 de noviembre: un equipo sin series no tiene nada que contar.
+    const equipoId = sembrarEquipo(`Equipo Mudo ${SUFIJO}`);
+    const [jefe, miembro] = sembrar([
+      { nombre: "Mudo Jefe", rol: "jefe", equipoId },
+      { nombre: "Muda Miembro", rol: "miembro", equipoId },
+    ]);
+    const conCorreo = conResumen("Rita Con Correo", { resumenCorreo: true });
+    sql(`${sqlPreferencias(jefe.id, { semanalPush: true })}; ${sqlPreferencias(miembro.id, {})};
+         UPDATE series SET fecha_inicio = '2026-11-30' WHERE responsable_id = ${lit(conCorreo.u.id)}`);
+    const equipo = suscribir(jefe.id);
+    try {
+      await rompiendo("INSERT ON avisos_enviados", `NEW.usuario_id = ${lit(jefe.id)} AND NEW.tipo = 'semanal_push'`,
+        async () => {
+          const informe = await pasada(local("2026-11-30", "07:30"));
+          expect(informe).toMatchObject({ enviados: 1, push_enviados: 0, problema: "base_de_datos:semanales" });
+          expect(informe).not.toHaveProperty("errores_bd");
+          expect(sql("SELECT errores_bd, ultimo_problema FROM estado_avisos"))
+            .toEqual([{ errores_bd: 0, ultimo_problema: "base_de_datos:semanales" }]);
+          expect(correosA(conCorreo.u.correo)).toBe(1);
+          expect(aEquipo(equipo)).toHaveLength(0);
+          expect(filas(jefe.id)).toEqual([]);
+        });
+    } finally {
+      sql(`UPDATE usuarios SET activo = 0 WHERE id IN (${lit(jefe.id)}, ${lit(miembro.id)})`);
+    }
+  }, LENTA);
+
+  for (const [canal, tipo] of [["correo", "resumen"], ["notificacion", "resumen_push"]] as const) {
+    it(`confirmar_falla_y_el_aviso_se_reintenta_al_vencer (${canal})`, async () => {
+      const { u, equipo } = conResumen(`Confirmar ${canal}`, AMBOS);
+      const ahora = local("2026-12-01", "07:30");
+      const enviados = () => (canal === "correo" ? correosA(u.correo) : aEquipo(equipo).length);
+      await rompiendo(
+        "UPDATE ON avisos_enviados",
+        `OLD.usuario_id = ${lit(u.id)} AND OLD.tipo = ${lit(tipo)} AND NEW.en_curso_hasta IS NULL`,
+        async () => {
+          const informe = await pasada(ahora);
+          exigirProblema(informe);
+          // Los dos canales salen: el fallo es posterior al envío.
+          expect(informe).toMatchObject({ enviados: 1, push_enviados: 1 });
+          expect(correosA(u.correo)).toBe(1);
+          expect(filas(u.id).find((f) => f.tipo === tipo)).toEqual({ tipo, en_curso_hasta: iso(ahora + 15 * MINUTO) });
+        },
+      );
+      // Vigente todavía no se repite; vencido, sí.
+      await pasada(ahora + 5 * MINUTO);
+      expect(enviados()).toBe(1);
+      await pasada(ahora + 20 * MINUTO);
+      expect(enviados()).toBe(2);
+      expect(filas(u.id).find((f) => f.tipo === tipo)).toEqual({ tipo, en_curso_hasta: null });
+    }, LENTA);
+  }
+});
+
+describe("estado de los avisos con todos los contadores", () => {
+  it("dos_pasadas_suman_cada_contador", async () => {
+    sql("DELETE FROM estado_avisos");
+    // Se parte de una fila con un valor distinto por columna: una suma que falte o que tome la
+    // columna equivocada se nota.
+    sql(`INSERT INTO estado_avisos (fecha, pasadas, ultima_pasada_en, correos_enviados,
+           correos_fallidos, correos_permanentes, push_enviados, push_fallidos, push_borradas,
+           errores_bd, por_tope, por_cuota)
+         VALUES ('2026-12-02', 1, '2026-12-02T12:00:00Z', 10, 20, 30, 40, 50, 60, 70, 1, 0)`);
+    // En orden de id: así les tocan las respuestas programadas de cada simulador.
+    const [falla, rechazado, bien, llega, caido, muerto, ilegible] = sembrar(
+      ["Falla", "Rechazado", "Bien", "Llega", "Caído", "Muerto", "Ilegible"].map((n) => ({ nombre: `Suma ${n}` })),
+    );
+    const todos = [falla, rechazado, bien, llega, caido, muerto, ilegible];
+    // La ilegible va por notificación: tras la cuota el correo ya no se revisa.
+    const porCorreo = [falla, rechazado, bien];
+    sql(todos
+      .map((u) => `${sqlPreferencias(u.id, {
+        resumen: "07:30",
+        resumenCorreo: porCorreo.includes(u),
+        resumenPush: !porCorreo.includes(u),
+      })}; ${sqlSerie({ responsable: u.id, titulo: "Para sumar", desde: "2026-12-02" })}`)
+      .join("; "));
+    for (const u of [llega, caido, muerto, ilegible]) suscribir(u.id);
+    sql(`UPDATE series SET titulo = X'41' WHERE responsable_id = ${lit(ilegible.id)}`);
+    try {
+      resend.programar(500, { message: "caído" });
+      resend.programar(403, { statusCode: 403, name: "validation_error", message: "sin verificar" });
+      for (const estado of [201, 500, 410]) push.programar(estado);
+      expect(await pasada(local("2026-12-02", "07:30"))).toMatchObject({
+        enviados: 1, fallidos: 1, permanentes: 1, push_enviados: 1, push_fallidos: 1, push_borradas: 1,
+        errores_bd: 1, por_cuota: false,
+      });
+      // Se reintentan el correo y la notificación soltados; Resend ya no tiene cuota.
+      resend.programar(429, { statusCode: 429, name: "daily_quota_exceeded", message: "cuota" });
+      push.programar(500);
+      expect(await pasada(local("2026-12-02", "07:35"))).toMatchObject({
+        enviados: 0, push_fallidos: 1, errores_bd: 1, por_cuota: true,
+      });
+    } finally {
+      sql(`UPDATE series SET titulo = 'Para sumar' WHERE responsable_id = ${lit(ilegible.id)}`);
+    }
+    expect(sql(`SELECT pasadas, correos_enviados, correos_fallidos, correos_permanentes, push_enviados,
+                  push_fallidos, push_borradas, errores_bd, por_tope, por_cuota
+                FROM estado_avisos WHERE fecha = '2026-12-02'`)).toEqual([{
+      pasadas: 3, correos_enviados: 11, correos_fallidos: 21, correos_permanentes: 31, push_enviados: 41,
+      push_fallidos: 52, push_borradas: 61, errores_bd: 72, por_tope: 1, por_cuota: 1,
+    }]);
+  }, LENTA);
+});
+
 describe("apartados que vencen", () => {
   /** El `en_curso_hasta` de las filas de `usuarioId`. */
   const apartados = (usuarioId: number) =>
