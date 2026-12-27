@@ -93,7 +93,7 @@ No es un tipo nuevo en la base: es `semanal`, intervalo 1, de lunes a viernes (3
 2. **Saltar.** La fecha no se genera. No es esperada, no es omitida y no rompe la racha.
 3. **Siguiente.** Pasa al primer día hábil posterior.
 4. **Anterior.** Pasa al último día hábil anterior. Pasa al **siguiente** en su lugar si el anterior cae antes de `fecha_inicio`, o antes del `agregado_el` más reciente de los festivos que se recorren para llegar. Sin esa regla, agregar el domingo el festivo del lunes mandaría la actividad al viernes, ya atrasada.
-5. **Choques.** Si el día de destino ya es una fecha propia de la serie, la que cayó en día no hábil no se genera. Si dos fechas distintas llegan al mismo destino, queda solo la de `fecha_original` más reciente.
+5. **Choques.** Si el día de destino ya es una fecha propia de la serie, la que cayó en día no hábil no se genera. Si dos fechas distintas llegan al mismo destino, queda solo la de `fecha_original` más reciente. Se mira la regla sin su `fecha_fin`: terminar o cortar la serie justo antes del destino no revive una fecha que ya no salía.
 6. **Tope.** Se buscan hasta 31 días. Si no hay día hábil, la fecha se queda donde estaba.
 7. **Inicio y fin.** `fecha_inicio` y `fecha_fin` se comparan con la fecha de la regla. La última puede terminar después de `fecha_fin` por el movimiento.
 8. **Pausas y ausencias** se comparan con la **fecha que toca**. Si el día 15 pasa al 16 y ese día la persona está ausente, se pausa o la cubre la suplente del 16.
@@ -106,7 +106,6 @@ No es un tipo nuevo en la base: es `semanal`, intervalo 1, de lunes a viernes (3
     - Si la regla y `si_no_habil` no cambian (por ejemplo, solo cambia la persona), la serie nueva empieza en la primera fecha original que toca en `desde` o después. Así, «desde el lunes 17» se lleva también la del sábado 15 que pasó a ese lunes.
     - Si la regla o `si_no_habil` cambian, la serie nueva empieza en `desde`.
     - Si ninguna fecha movida cruza el corte, todo queda como hoy.
-    - Un choque tampoco revive al cortar: si el viernes festivo se quitó porque el lunes ya tocaba, la serie anterior no lo recupera.
 
 ### Lista de festivos
 
