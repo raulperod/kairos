@@ -2,7 +2,7 @@ import { act, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { aCargoDe, atrasada, completado, CONFLICTO, FECHA, HOY_VACIO, item, vistaHoy } from "../pruebas/actividades";
 import { diferida, type Llamada, type Simulada, simularApi, YO } from "../pruebas/api";
-import { renderizarApp, rutaActual } from "../pruebas/aplicacion";
+import { anclaActual, renderizarApp, rutaActual } from "../pruebas/aplicacion";
 import { PERSONAS_ADMIN, PERSONAS_JEFE, YO_ADMIN, YO_JEFE } from "../pruebas/cuentas";
 
 const YO_OK: Simulada = { estado: 200, cuerpo: YO };
@@ -969,6 +969,7 @@ describe("Hoy", () => {
       }
       await usuario.click(enlace);
       expect(rutaActual()).toBe("/administracion");
+      expect(anclaActual()).toBe("#avisos");
     });
 
     it("sin_alerta_sin_franja", async () => {

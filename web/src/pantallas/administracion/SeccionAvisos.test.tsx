@@ -107,10 +107,14 @@ describe("Administración > Avisos", () => {
     expect(within(seccion).getByText("Última pasada: hace 10 h 38 min (23 dic, 23:30)")).toBeInTheDocument();
   });
 
-  it("apagados: sin alerta", async () => {
-    const { seccion } = await abrir(estado({ activos: false }));
+  it("apagados: sin alerta, aunque la respuesta traiga una", async () => {
+    // La API no manda alerta con los avisos apagados; si llegara, la sección tampoco la muestra.
+    const alerta = { codigo: "claves_vapid", mensaje: "Las claves de notificaciones no corresponden", desde: "2026-12-24T15:15:00Z" };
+    const { seccion } = await abrir(estado({ activos: false, alerta }));
     expect(await within(seccion).findByText("Apagados")).toBeInTheDocument();
+    expect(within(seccion).queryByText(/Las claves de notificaciones/)).not.toBeInTheDocument();
     expect(within(seccion).queryByText(/desde/)).not.toBeInTheDocument();
+    expect(within(seccion).queryByText("Con problemas")).not.toBeInTheDocument();
     expect(within(seccion).queryByText("Funcionando")).not.toBeInTheDocument();
   });
 
@@ -139,6 +143,12 @@ describe("Administración > Avisos", () => {
     expect(filas.map((f) => f.classList.contains("avisos-dias__vacio"))).toEqual([false, true, false, true, true, true, true]);
     // En una pantalla angosta se desliza la caja de la tabla, que se alcanza con el teclado.
     expect(within(seccion).getByRole("region", { name: "Avisos de los últimos 7 días" })).toHaveAttribute("tabindex", "0");
+  });
+
+  it("un día con solo errores de la base no se atenúa", async () => {
+    const { seccion } = await abrir(estado({ dias: [dia("2026-12-24", { errores_bd: 2 })] }));
+    await within(seccion).findByRole("table");
+    expect(renglones(seccion)[0]).not.toHaveClass("avisos-dias__vacio");
   });
 
   it("de noche en Hermosillo la tabla empieza en el hoy local, no en el día UTC", async () => {

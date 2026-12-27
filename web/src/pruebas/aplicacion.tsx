@@ -10,7 +10,11 @@ import { ProveedorSesion } from "../sesion/ProveedorSesion";
 /** Muestra la ruta actual: con el enrutador en memoria no hay barra de direcciones que consultar. */
 function MostrarRuta() {
   const ubicacion = useLocation();
-  return <span data-testid="ruta">{ubicacion.pathname}</span>;
+  return (
+    <span data-testid="ruta" data-ancla={ubicacion.hash}>
+      {ubicacion.pathname}
+    </span>
+  );
 }
 
 /** `extra` se monta junto a las rutas, dentro del proveedor (p. ej. una sonda de la sesión). */
@@ -46,4 +50,9 @@ export function esperarHoy(): Promise<HTMLElement> {
 /** Ruta en la que está la aplicación. */
 export function rutaActual(): string | null {
   return screen.getByTestId("ruta").textContent;
+}
+
+/** El ancla (`#…`) de la ruta actual; cadena vacía si no tiene. */
+export function anclaActual(): string | null {
+  return screen.getByTestId("ruta").getAttribute("data-ancla");
 }
