@@ -339,13 +339,24 @@ mod pruebas {
     #[test]
     fn anterior_usa_el_agregado_mas_reciente_del_tramo() {
         let festivos = Festivos::de(vec![
-            festivo("2027-03-15", "2026-12-01"),
-            festivo("2027-03-16", "2027-03-15"),
+            festivo("2027-03-15", "2027-03-14"),
+            festivo("2027-03-16", "2026-12-01"),
         ]);
         let regla = semanal(Weekday::Tue);
         assert_eq!(
             pasa(&regla, SiNoHabil::Anterior, &festivos, "2027-03-16"),
             al("2027-03-17")
+        );
+
+        // Se parte de un sábado que no es festivo: cuenta el del viernes que se recorre.
+        let festivos = Festivos::de(vec![festivo("2027-03-12", "2027-03-12")]);
+        let dia_13 = Regla::MensualDia {
+            intervalo: 1,
+            dia: 13,
+        };
+        assert_eq!(
+            pasa(&dia_13, SiNoHabil::Anterior, &festivos, "2027-03-13"),
+            al("2027-03-15")
         );
     }
 
@@ -355,6 +366,16 @@ mod pruebas {
         assert_eq!(
             destino(&dia_15(), SiNoHabil::Anterior, &de_apoyo(), inicio, inicio),
             al("2027-03-16")
+        );
+        assert_eq!(
+            destino(
+                &dia_15(),
+                SiNoHabil::Anterior,
+                &de_apoyo(),
+                f("2027-03-12"),
+                inicio
+            ),
+            al("2027-03-12")
         );
     }
 
@@ -428,6 +449,40 @@ mod pruebas {
         assert_eq!(
             pasa(&dia_15(), SiNoHabil::Anterior, &festivos, "2027-07-01"),
             al("2027-05-31")
+        );
+    }
+
+    #[test]
+    fn a_32_dias_ya_no_busca() {
+        let seguidos = |primero: &str| {
+            Festivos::de(
+                (0..32)
+                    .map(|n| {
+                        let dia = f(primero) + Days::new(n);
+                        festivo(&dia.to_string(), "2026-12-01")
+                    })
+                    .collect(),
+            )
+        };
+        // Del viernes 4 de junio: el primer día hábil es el martes 6 de julio, a 32 días.
+        assert_eq!(
+            pasa(
+                &dia_15(),
+                SiNoHabil::Siguiente,
+                &seguidos("2027-06-04"),
+                "2027-06-04"
+            ),
+            Destino::Queda
+        );
+        // Al viernes 2 de julio: el día hábil anterior es el lunes 31 de mayo, a 32 días.
+        assert_eq!(
+            pasa(
+                &dia_15(),
+                SiNoHabil::Anterior,
+                &seguidos("2027-06-01"),
+                "2027-07-02"
+            ),
+            Destino::Queda
         );
     }
 
