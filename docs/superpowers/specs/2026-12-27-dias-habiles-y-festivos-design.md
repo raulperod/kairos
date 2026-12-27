@@ -106,6 +106,7 @@ No es un tipo nuevo en la base: es `semanal`, intervalo 1, de lunes a viernes (3
     - Si la regla y `si_no_habil` no cambian (por ejemplo, solo cambia la persona), la serie nueva empieza en la primera fecha original que toca en `desde` o después. Así, «desde el lunes 17» se lleva también la del sábado 15 que pasó a ese lunes.
     - Si la regla o `si_no_habil` cambian, la serie nueva empieza en `desde`.
     - Si ninguna fecha movida cruza el corte, todo queda como hoy.
+    - Un choque tampoco revive al cortar: si el viernes festivo se quitó porque el lunes ya tocaba, la serie anterior no lo recupera.
 
 ### Lista de festivos
 
@@ -122,12 +123,12 @@ No es un tipo nuevo en la base: es `semanal`, intervalo 1, de lunes a viernes (3
 - `POST /api/administracion/festivos` con `{festivos: [{fecha, nombre}]}`, de 1 a 50. Se guardan todos o ninguno. Fecha repetida, pasada o demasiado lejana → 422 con el campo y la fecha en el mensaje.
 - `PATCH /api/administracion/festivos/:fecha` con `{nombre}` → el festivo. 404 si no existe.
 - `DELETE /api/administracion/festivos/:fecha` → 404 si no existe, 422 con el motivo si ya no se puede quitar.
-- Series (`POST`, `PUT`, corte y vista previa) aceptan y devuelven `si_no_habil`. Otro valor, o uno distinto de `igual` con `unica` → 422 en `si_no_habil`.
+- El alta, el corte y la vista previa de series aceptan `si_no_habil`, y toda serie leída lo devuelve. La edición de toda la serie (`PATCH`) no lo acepta, igual que los demás campos de la regla. Otro valor, o uno distinto de `igual` con `unica` → 422 en `si_no_habil`.
 - `Item` gana `movida_por`: el nombre del festivo, `"sábado"`, `"domingo"` o `null`. Es `null` si alguien la pospuso.
 - La vista previa devuelve, por fecha, la original y `movida_por`, además de las próximas fechas que se saltan con su motivo. Lo que ya devuelve no cambia de forma.
 - El calendario devuelve `festivos` del rango.
 - Bitácora: `festivo.agregar` (una entrada por festivo), `festivo.renombrar` y `festivo.quitar`, con fecha y nombre.
-- MCP: `recurrencia` gana `si_no_habil` en `crear_pendiente`, con los mismos valores y omisiones; las lecturas incluyen `movida_por` cuando no es nulo.
+- MCP: `recurrencia` gana `si_no_habil` en `crear_pendiente`, con los mismos valores y omisiones; las lecturas de una fecha movida llevan `pasa_a` (la fecha que toca) y `movida_por`, en vez de `pospuesta_a`.
 
 ## Interfaz
 
