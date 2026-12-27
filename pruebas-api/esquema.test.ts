@@ -1,10 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { RAIZ, lit, sql, sqlVarias } from "./bd";
 
 const TABLAS = [
-  "accesos_mcp", "auditoria", "ausencias", "avisos_enviados", "categorias", "codigos_recuperacion", "conexiones_mcp", "equipos", "estado_avisos", "limites_mcp",
+  "accesos_mcp", "auditoria", "ausencias", "avisos_enviados", "categorias", "codigos_recuperacion", "conexiones_mcp", "equipos", "estado_avisos", "festivos", "limites_mcp",
   "ocurrencias", "pausas", "pertenencias", "preferencias_avisos", "responsables_serie", "series",
   "sesiones", "solicitudes_mcp", "subtareas", "subtareas_hechas", "suplencias", "suscripciones_push", "usuarios",
 ];
@@ -14,12 +15,19 @@ const AHORA = "2026-11-10T12:00:00Z";
 /** Tablas que la migración 0003 reconstruye (ids con `AUTOINCREMENT`). */
 const RECONSTRUIDAS = ["categorias", "ocurrencias", "pausas", "series", "subtareas", "subtareas_hechas"];
 
+/** Tablas cuyas columnas se comprueban: las reconstruidas y las que llegaron después. */
+const CON_COLUMNAS = [...RECONSTRUIDAS, "festivos"];
+
 /** [tabla, columna, tipo, not null, valor por defecto, posición en la clave primaria]. */
 const COLUMNAS_ESPERADAS = [
   ["categorias", "id", "INTEGER", 0, null, 1],
   ["categorias", "equipo_id", "INTEGER", 1, null, 0],
   ["categorias", "nombre", "TEXT", 1, null, 0],
   ["categorias", "color", "TEXT", 1, null, 0],
+  ["festivos", "fecha", "TEXT", 0, null, 1],
+  ["festivos", "nombre", "TEXT", 1, null, 0],
+  ["festivos", "agregado_el", "TEXT", 1, null, 0],
+  ["festivos", "agregado_por", "INTEGER", 1, null, 0],
   ["ocurrencias", "id", "INTEGER", 0, null, 1],
   ["ocurrencias", "serie_id", "INTEGER", 1, null, 0],
   ["ocurrencias", "fecha_original", "TEXT", 1, null, 0],
@@ -31,6 +39,7 @@ const COLUMNAS_ESPERADAS = [
   ["ocurrencias", "completada_por", "INTEGER", 0, null, 0],
   ["ocurrencias", "version", "INTEGER", 1, "0", 0],
   ["ocurrencias", "actualizado_en", "TEXT", 1, null, 0],
+  ["ocurrencias", "fecha_tocaba", "TEXT", 0, null, 0],
   ["pausas", "id", "INTEGER", 0, null, 1],
   ["pausas", "serie_id", "INTEGER", 1, null, 0],
   ["pausas", "desde", "TEXT", 1, null, 0],
@@ -59,6 +68,7 @@ const COLUMNAS_ESPERADAS = [
   ["series", "eliminada_en", "TEXT", 0, null, 0],
   ["series", "para_equipo", "INTEGER", 1, "0", 0],
   ["series", "plazo_dias", "INTEGER", 1, "1", 0],
+  ["series", "si_no_habil", "TEXT", 1, "'igual'", 0],
   ["subtareas", "id", "INTEGER", 0, null, 1],
   ["subtareas", "serie_id", "INTEGER", 1, null, 0],
   ["subtareas", "titulo", "TEXT", 1, null, 0],
@@ -101,6 +111,7 @@ const CHECKS_ESPERADOS = [
   ["series", "CHECK (regla_tipo IN ('unica', 'diaria', 'semanal', 'mensual_dia', 'mensual_posicion', 'anual'))"],
   ["series", "CHECK (arrastrar IN (0, 1))"],
   ["series", "CHECK (para_equipo IN (0, 1))"],
+  ["series", "CHECK (si_no_habil IN ('igual', 'saltar', 'siguiente', 'anterior'))"],
   ["ocurrencias", "CHECK (estado IN ('pendiente', 'completada', 'pospuesta', 'omitida'))"],
 ];
 
@@ -120,7 +131,7 @@ function sembrarSerie(): number {
 }
 
 describe("esquema de D1", () => {
-  it("tiene exactamente las 23 tablas de la especificación", () => {
+  it("tiene exactamente las 24 tablas de la especificación", () => {
     const filas = sql(
       `SELECT name FROM sqlite_master WHERE type = 'table'
        AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' AND name <> 'd1_migrations'
@@ -170,11 +181,38 @@ describe("esquema de D1", () => {
     expect(columnas.map((f) => f.name)).toEqual(["accion", "id"]);
   });
 
+  it("la_0014_pone_saltar_solo_a_diarias_y_semanales", () => {
+    const carpeta = join(RAIZ, "migrations");
+    const archivos = readdirSync(carpeta).filter((n) => n.endsWith(".sql")).sort();
+    const corte = archivos.indexOf("0014_festivos.sql");
+    expect(corte).toBeGreaterThan(0);
+    const bd = new DatabaseSync(":memory:");
+    // En una transacción, como D1: la 0003 difiere las claves foráneas.
+    const aplicar = (nombre: string) =>
+      bd.exec(`BEGIN;\n${readFileSync(join(carpeta, nombre), "utf8")}\n;COMMIT`);
+    archivos.slice(0, corte).forEach(aplicar);
+    bd.exec(`INSERT INTO equipos (nombre, creado_en) VALUES ('Equipo', ${lit(AHORA)});
+             INSERT INTO usuarios (equipo_id, nombre, correo, rol, hash_contrasena, creado_en)
+               VALUES (1, 'Ana', 'ana@example.com', 'jefe', 'x', ${lit(AHORA)})`);
+    for (const tipo of ["unica", "diaria", "semanal", "mensual_dia", "mensual_posicion", "anual"]) {
+      bd.exec(`INSERT INTO series (equipo_id, creador_id, responsable_id, titulo, regla_tipo,
+                                   fecha_inicio, arrastrar, creado_en)
+               VALUES (1, 1, 1, ${lit(tipo)}, ${lit(tipo)}, '2026-11-10', 1, ${lit(AHORA)})`);
+    }
+    aplicar("0014_festivos.sql");
+    const filas = bd.prepare("SELECT regla_tipo AS tipo, si_no_habil AS valor FROM series").all();
+    bd.close();
+    expect(Object.fromEntries(filas.map((f) => [f.tipo, f.valor]))).toEqual({
+      diaria: "saltar", semanal: "saltar", unica: "igual", mensual_dia: "igual",
+      mensual_posicion: "igual", anual: "igual",
+    });
+  });
+
   it("la_migracion_conserva_los_datos: las seis tablas reconstruidas conservan columnas, claves, CHECK e índices", () => {
     const [columnas, claves, indices, tablas, indiceNombre, secuencia] = sqlVarias(
       `SELECT m.name AS t, p.name, p.type, p."notnull" AS nn, p.dflt_value AS d, p.pk
          FROM sqlite_master m, pragma_table_info(m.name) p
-        WHERE m.type = 'table' AND m.name IN (${RECONSTRUIDAS.map(lit).join(", ")}) ORDER BY m.name, p.cid;
+        WHERE m.type = 'table' AND m.name IN (${CON_COLUMNAS.map(lit).join(", ")}) ORDER BY m.name, p.cid;
        SELECT m.name AS t, f."from" AS de, f."table" AS a, f."to" AS hacia, f.on_delete
          FROM sqlite_master m, pragma_foreign_key_list(m.name) f
         WHERE m.type = 'table' AND m.name IN (${RECONSTRUIDAS.map(lit).join(", ")}) ORDER BY m.name, f."from";

@@ -141,6 +141,11 @@ describe("POST /api/respaldo", () => {
          VALUES (${lit(jefe.id)}, '2026-12-01', '2026-12-03', 'aprobada', ${lit(TEXTO_RARO)}, NULL, ${lit(principal.id)},
                  '2026-11-10T12:00:00Z', '2026-11-10T12:00:00Z') RETURNING id`);
 
+    const festivo = { fecha: "2028-05-01", nombre: "Festivo del respaldo", agregado_el: "2026-11-10",
+      agregado_por: principal.id };
+    sql(`INSERT INTO festivos (fecha, nombre, agregado_el, agregado_por)
+         VALUES (${lit(festivo.fecha)}, ${lit(festivo.nombre)}, ${lit(festivo.agregado_el)}, ${lit(festivo.agregado_por)})`);
+
     const { texto } = await bajar(principal);
     const restaurada = restaurar(texto);
     const tablas = tablasDeLaBase();
@@ -175,7 +180,10 @@ describe("POST /api/respaldo", () => {
       { id: number; tipo: string };
     expect(fila.id === serie.id).toBe(true);
     expect(fila.tipo).toBe("integer");
+    expect({ ...restaurada.prepare("SELECT * FROM festivos WHERE fecha = ?").get(festivo.fecha) }).toEqual(festivo);
     restaurada.close();
+    // La base se comparte: un festivo que quede cambiaría las fechas de otras pruebas.
+    sql(`DELETE FROM festivos WHERE fecha = ${lit(festivo.fecha)}`);
   }, LENTA);
 
   it("las tablas que caducan llegan vacías", async () => {
