@@ -1,6 +1,6 @@
 # Recorrido de punta a punta
 
-Seis recorridos de Playwright que comparten el mismo servidor y la misma base (una por corrida, un
+Recorridos de Playwright que comparten el mismo servidor y la misma base (una por corrida, un
 solo trabajador): `recorrido.spec.ts` (fase 1), `recorrido-fase-2.spec.ts`, `recorrido-fase-3.spec.ts`, `recorrido-fase-4.spec.ts`, `recorrido-fase-5.spec.ts` y `responsables.spec.ts` (abajo). Usan la aplicación como lo harían varias
 personas, en un navegador real, contra el Worker real con la interfaz compilada y una base nueva.
 
@@ -237,6 +237,26 @@ Una miembro en su propio equipo ("Equipo Conexiones"). `kairos-mcp` no corre aqu
 
 **No cubre:** el Worker `kairos-mcp` ni sus herramientas (`npm --prefix mcp test` y las pruebas de
 la API).
+
+## Festivos (`festivos.spec.ts`)
+
+Usa a la administradora del recorrido de ausencias (sin equipo, cuentas en
+`E2E_CUENTAS_AUSENCIAS`). El día del festivo se calcula desde hoy: el primero después de hoy que sea
+de lunes a jueves y no pase del 27, para que el día siguiente sea hábil y caiga en la misma semana y
+en el mismo mes, corra cuando corra.
+
+1. Crea por la API una actividad diaria y una mensual cuyo día fijo es el de ese día, sin
+   `si_no_habil`, y las ve las dos en la Semana.
+2. Agrega el festivo desde Administración > Festivos.
+3. En la Semana: el encabezado del día lleva el nombre del festivo, la diaria no sale ese día y sí
+   el siguiente, y la mensual está en el día siguiente con "Pasó del … por …".
+
+La lista de festivos es de toda la base: al terminar, también si falla, quita el festivo y borra las
+dos actividades para que los recorridos que siguen no los vean.
+
+**No cubre:** los descansos obligatorios, cambiar el nombre, el formulario de actividad, `anterior`,
+la vista previa ni las vistas de Día, Mes y Hoy (los cubren las pruebas de la API y de la
+interfaz).
 
 ## Cómo correrlo
 
