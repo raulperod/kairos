@@ -84,4 +84,31 @@ describe("Calendario: Día con festivos y fechas movidas", () => {
     abrir([item({ titulo: "Cerrar la nómina", hora: "10:00", duracion_min: 90, fecha_original: "2026-11-15", fecha_efectiva: DIA, movida_por: "domingo" })]);
     expect(await screen.findByRole("link", { name: /^Cerrar la nómina, de 10:00 a 11:30.*pasó del 15 de noviembre por ser domingo/ })).toBeInTheDocument();
   });
+
+  const movidaDe = (extra: Parameters<typeof item>[0]) => item({ fecha_original: "2026-11-15", fecha_efectiva: DIA, movida_por: "domingo", ...extra });
+  const marcaDe = async (titulo: string) => (await screen.findByRole("link", { name: new RegExp(`^${titulo}`) })).querySelector(".bloque__movida");
+
+  it.each([
+    ["sin duración", null],
+    ["de 30 min", 30],
+    ["de 50 min", 50],
+  ])("una movida %s lo marca con un icono y no con texto que no cabe", async (_, duracion_min) => {
+    abrir([movidaDe({ titulo: "Cerrar", hora: "10:00", duracion_min })]);
+    const marca = await marcaDe("Cerrar");
+    expect(marca).toHaveAttribute("title", "Pasó del 15 de noviembre por ser domingo");
+    expect(marca?.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByText("Pasó del 15 de noviembre por ser domingo")).not.toBeInTheDocument();
+  });
+
+  it("con varios carriles, la movida larga también se marca con el icono", async () => {
+    abrir([movidaDe({ serie_id: 1, titulo: "Uno", hora: "10:00", duracion_min: 90 }), movidaDe({ serie_id: 2, titulo: "Dos", hora: "10:00", duracion_min: 90 })]);
+    expect(await marcaDe("Uno")).not.toBeNull();
+    expect(await marcaDe("Dos")).not.toBeNull();
+  });
+
+  it("un bloque largo y solo lo dice en texto, sin icono", async () => {
+    abrir([movidaDe({ titulo: "Cerrar", hora: "10:00", duracion_min: 90 })]);
+    expect(await marcaDe("Cerrar")).toBeNull();
+    expect(screen.getByText("Pasó del 15 de noviembre por ser domingo")).toBeInTheDocument();
+  });
 });

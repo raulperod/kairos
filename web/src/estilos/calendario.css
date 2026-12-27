@@ -468,6 +468,12 @@
   letter-spacing: normal;
 }
 
+/* La marca de "movida" queda sobre el enlace estirado para que se vea su `title`. */
+.bloque__movida {
+  position: relative;
+  z-index: 1;
+}
+
 .bloque--corto {
   --lineas: 1;
 }
@@ -715,6 +721,15 @@
 @container app (min-width: 64rem) {
   .semana {
     grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-template-rows: auto 1fr;
+  }
+
+  /* Un festivo hace más alta su cabeza: con renglones compartidos, las siete miden lo mismo. */
+  .semana__dia {
+    display: grid;
+    grid-row: span 2;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
   }
 
   .semana__dia + .semana__dia {
@@ -729,15 +744,6 @@
     min-height: var(--semana-cabeza-alto);
     padding: var(--e-3);
     border-bottom: var(--borde) solid var(--regla);
-  }
-
-  /* En columna la cabeza ya apila: no hace falta el salto. */
-  .semana__cabeza:has(.marca-festivo) {
-    flex-wrap: nowrap;
-  }
-
-  .semana__cabeza:has(.marca-festivo)::after {
-    content: none;
   }
 
   .semana__nombre-largo {
@@ -1125,10 +1131,13 @@
 }
 
 /* El festivo en el encabezado de su día: su nombre en una caja de regla continua ("Ausente" la
-   lleva punteada). En la celda del Mes y en la columna de la Semana se corta sin ensancharlas. */
+   lleva punteada). La caja abraza su nombre: a lo ancho completo parecería un campo. En la celda
+   del Mes y en las columnas de la Semana se corta sin ensancharlas. */
 .marca-festivo {
   display: block;
   align-self: flex-start;
+  justify-self: start;
+  width: fit-content;
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -1143,23 +1152,26 @@
   white-space: nowrap;
 }
 
-/* Donde hay sitio (el Día y la lista del día elegido), entero. */
-.marca-festivo--entera {
+/* Donde hay sitio (el Día, la lista del día elegido y la Semana en lista), entero. */
+.marca-festivo--entera,
+.semana__cabeza .marca-festivo {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-/* La caja abraza su nombre (a lo ancho completo parecería un campo). En los encabezados en
-   renglón, un salto la baja al siguiente. */
-.marca-festivo {
-  justify-self: start;
-  width: fit-content;
-}
-
+/* En los encabezados en renglón, un salto baja la caja al siguiente. */
 .semana__cabeza:has(.marca-festivo),
 .mes-lista .separador__pestana:has(.marca-festivo) {
   flex-wrap: wrap;
+}
+
+.semana__cabeza:has(.marca-festivo) {
   row-gap: 0;
+}
+
+.mes-lista .separador__pestana:has(.marca-festivo) {
+  row-gap: var(--e-1);
+  padding-block: var(--e-2);
 }
 
 .semana__cabeza:has(.marca-festivo)::after,
@@ -1167,11 +1179,45 @@
   content: "";
   order: 1;
   flex-basis: 100%;
+  margin-top: calc(var(--e-1) * -1);
 }
 
 .semana__cabeza .marca-festivo,
 .mes-lista .separador__pestana .marca-festivo {
   order: 2;
+}
+
+/* En siete columnas la cabeza ya apila (no hace falta el salto) y el nombre se corta. Va después
+   de las reglas de arriba para ganarles. */
+@container app (min-width: 64rem) {
+  /* Al estirarse para igualar a las del festivo, el número se queda bajo su día. */
+  .semana__cabeza {
+    justify-content: flex-start;
+  }
+
+  .semana__cabeza .marca-festivo {
+    white-space: nowrap;
+  }
+
+  .semana__cabeza:has(.marca-festivo) {
+    flex-wrap: nowrap;
+  }
+
+  .semana__cabeza:has(.marca-festivo)::after {
+    content: none;
+  }
+}
+
+/* La celda angosta del Mes: sin caja ni rellenos, para que un nombre corto se lea entero. */
+@container app (max-width: 47.99rem) {
+  .mes__dia .marca-festivo {
+    align-self: stretch;
+    width: auto;
+    max-width: none;
+    margin-inline: calc(var(--e-1) * -1);
+    padding-inline: 0;
+    border: 0;
+  }
 }
 
 /* La mini tarjeta es una pieza suelta: además del tinte, se hunde un poco. Las celdas y los

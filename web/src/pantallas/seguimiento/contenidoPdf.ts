@@ -89,7 +89,7 @@ function frase(total: Resumen, sujeto: Sujeto): TrozoFrase[] {
   ];
 }
 
-/** Completada (a tiempo o tarde), Omitida, Atrasada, Sin resolver o Pendiente; con la fecha original si se pospuso. */
+/** Completada (a tiempo o tarde), Omitida, Atrasada, Sin resolver o Pendiente; con la fecha original si se pospuso o la movió el calendario. */
 function estado(f: FilaSeguimiento): string {
   let base: string;
   if (f.situacion === "completada") base = `Completada, ${f.a_tiempo ? "a tiempo" : "tarde"}`;
@@ -97,7 +97,9 @@ function estado(f: FilaSeguimiento): string {
   else if (f.situacion === "atrasada") base = "Atrasada";
   else if (f.situacion === "sin_resolver") base = "Sin resolver";
   else base = "Pendiente";
-  return f.pospuesta && f.fecha_original !== f.fecha_efectiva ? `${base} (pospuesta del ${ddMm(f.fecha_original)})` : base;
+  if (f.fecha_original === f.fecha_efectiva) return base;
+  // En la columna no cabe el porqué: basta de qué día viene (una movida no está pospuesta).
+  return `${base} (${f.pospuesta ? "pospuesta" : "pasó"} del ${ddMm(f.fecha_original)})`;
 }
 
 function filaDeTabla(f: FilaSeguimiento): string[] {

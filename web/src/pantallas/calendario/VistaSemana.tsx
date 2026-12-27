@@ -7,7 +7,7 @@ import { Icono } from "../../componentes/Icono";
 import { useCelular } from "../../componentes/useCelular";
 import { diaDeLaSemana, diaSemanaCorto, diaYMes, fechaLarga, hastaEnPalabras, sumarDias, textoHasta } from "../../fechas";
 import { claveDe } from "../useVistaHoy";
-import { textoMovida } from "../detalle/fechasEnTexto";
+import { textoMovida, textoMovidaEnFrase } from "../detalle/fechasEnTexto";
 import { MarcaFestivo } from "./MarcaFestivo";
 import type { PropsVista } from "./VistaDia";
 import { cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, soloQuienMira, textoCubre } from "../../componentes/aCargo";
@@ -94,14 +94,13 @@ function DiaDeLaSemana({ fecha, esHoy, deAusencia, festivo, items, conResponsabl
  */
 function nombreMini(item: Item, conResponsable: boolean, yoId?: number): string {
   const hechas = item.subtareas.filter((s) => s.hecha).length;
-  const movida = textoMovida(item);
   return [
     item.hora ?? "Sin hora",
     item.titulo,
     item.plazo_dias > 1 && hastaEnPalabras(item.vence),
     item.cubre_a && fraseCubre(item.cubre_a, item.cubierta_por_nombre, conResponsable),
     !(item.cubre_a && cubreDiceQuien(item.cubierta_por_nombre, conResponsable)) && (conResponsable || !soloQuienMira(item.a_cargo, yoId)) && fraseACargo(item.a_cargo, yoId),
-    movida && `${movida[0].toLocaleLowerCase("es")}${movida.slice(1)}`,
+    textoMovidaEnFrase(item),
     item.categoria && `categoría ${item.categoria.nombre}`,
     item.situacion === "completada" && hechaEnPalabras(item, yoId),
     item.situacion === "omitida" && "omitida",

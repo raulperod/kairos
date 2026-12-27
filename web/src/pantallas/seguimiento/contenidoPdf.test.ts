@@ -23,6 +23,7 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     situacion: "completada",
     a_tiempo: true,
     pospuesta: false,
+    movida_por: null,
     a_cargo: aCargoDe(7, "Andrés Valdez"),
     equipo_nombre: "Sistemas",
     categoria: { id: 3, nombre: "Respaldos", color: "petroleo" },
@@ -89,6 +90,15 @@ describe("contenidoPdf", () => {
     expect(c.filas).toEqual([["01/09/2026", "Verificar el respaldo nocturno", "Andrés Valdez", "Respaldos", "Completada, a tiempo", "01/09 08:09", "—"]]);
     expect(c.vacio).toBeNull();
     expect(nombrePdf(reporte())).toBe("kairos-2026-09-01-a-2026-11-17.pdf");
+  });
+
+  it("una fecha movida lo dice en corto junto al estado; una pospuesta, no", () => {
+    const filas = [
+      fila({ fecha_original: "2026-08-30", movida_por: "domingo" }),
+      fila({ fecha_original: "2026-08-30", pospuesta: true }),
+      fila(),
+    ];
+    expect(contenidoPdf(reporte({ filas })).filas.map((f) => f[4])).toEqual(["Completada, a tiempo (pasó del 30/08)", "Completada, a tiempo (pospuesta del 30/08)", "Completada, a tiempo"]);
   });
 
   it("filtros_vacios_frase_de_quien_y_filas_con_estados", () => {

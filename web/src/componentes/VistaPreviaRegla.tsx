@@ -25,10 +25,7 @@ function renglones({ detalle, saltadas }: VistaPrevia): Renglon[] {
 
 const seMovio = (r: Renglon) => r.original !== undefined && r.original !== r.fecha;
 
-/**
- * La fecha de un renglón movido o saltado: sin año salvo que difiera del primero de la lista
- * (`anio`).
- */
+/** Toda fecha de la lista va sin año salvo que difiera del de la primera (`anio`). */
 const fechaBreve = (fecha: string, anio: string) => (fecha.startsWith(anio) ? `${diaSemanaCorto(fecha)} ${fechaSinAnio(fecha)}` : fechaCorta(fecha));
 
 /** " · pasa del sáb 15" (con su mes si es otro) o " · no toca: Navidad"; `""` si toca en su día. */
@@ -41,8 +38,7 @@ function nota({ fecha, original, motivo }: Renglon): string {
 
 /** Lo que dice un renglón con un día de plazo (también para el lector de pantalla). */
 function enTexto(r: Renglon, anio: string): string {
-  const aparte = seMovio(r) || r.motivo !== undefined;
-  return `${aparte ? fechaBreve(r.fecha, anio) : fechaCorta(r.fecha)}${nota(r)}`;
+  return `${fechaBreve(r.fecha, anio)}${nota(r)}`;
 }
 
 /** El resultado completo en una frase. */
@@ -187,7 +183,7 @@ function Lista({ renglones, plazo, vieja = false }: { renglones: Renglon[]; plaz
         const movida = seMovio(r);
         return (
           <li key={r.fecha} className={movida ? "previa__aparte" : undefined}>
-            {movida && !(plazo > 1) ? <time dateTime={r.fecha}>{fechaBreve(r.fecha, anio)}</time> : <ConPlazo fecha={r.fecha} plazo={plazo} />}
+            <ConPlazo fecha={r.fecha} plazo={plazo} anio={anio} />
             {nota(r)}
           </li>
         );
@@ -196,16 +192,16 @@ function Lista({ renglones, plazo, vieja = false }: { renglones: Renglon[]; plaz
   );
 }
 
-/** "lun 14 dic 2026" o, con plazo, "lun 14 dic → mié 16 dic 2026" (el año del inicio solo si cambia). */
-function ConPlazo({ fecha, plazo }: { fecha: string; plazo: number }) {
-  if (!(Number.isInteger(plazo) && plazo > 1)) return <time dateTime={fecha}>{fechaCorta(fecha)}</time>;
+/** "lun 14 dic" o, con plazo, "lun 14 dic → mié 16 dic". */
+function ConPlazo({ fecha, plazo, anio }: { fecha: string; plazo: number; anio: string }) {
+  const inicio = <time dateTime={fecha}>{fechaBreve(fecha, anio)}</time>;
+  if (!(Number.isInteger(plazo) && plazo > 1)) return inicio;
   const vence = sumarDias(fecha, plazo - 1);
-  const mismoAnio = fecha.slice(0, 4) === vence.slice(0, 4);
   return (
     <>
-      <time dateTime={fecha}>{mismoAnio ? `${diaSemanaCorto(fecha)} ${fechaSinAnio(fecha)}` : fechaCorta(fecha)}</time>
+      {inicio}
       {" → "}
-      <time dateTime={vence}>{fechaCorta(vence)}</time>
+      <time dateTime={vence}>{fechaBreve(vence, anio)}</time>
     </>
   );
 }

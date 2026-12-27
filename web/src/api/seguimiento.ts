@@ -36,6 +36,8 @@ export interface FilaSeguimiento {
   /** Solo si está completada; `null` en otro caso. */
   a_tiempo: boolean | null;
   pospuesta: boolean;
+  /** Por qué toca en otro día que el de la regla ("sábado", "domingo" o el festivo); `null` si no se sabe o no se movió. */
+  movida_por: string | null;
   a_cargo: ACargo;
   equipo_nombre: string | null;
   categoria: CategoriaItem | null;

@@ -107,6 +107,8 @@ const TRAZOS = {
       <path d="M15 17.5h6M18.5 15l2.5 2.5-2.5 2.5" />
     </>
   ),
+  // Fecha que movió el calendario (un festivo o el fin de semana): desde una raya, hacia otro día.
+  movida: <path d="M5 5v14M9 12h11M15 7l5 5-5 5" />,
   omitir: (
     <>
       <circle cx="12" cy="12" r="8.5" />

@@ -220,13 +220,15 @@ function Detalle({ detalle, fecha, aviso, lista }: PropsDetalle) {
                 {detalle.proximas_detalle.map((proxima) => {
                   const movida = textoMovida({ fecha_original: proxima.original, fecha_efectiva: proxima.fecha, pospuesta: false, movida_por: proxima.movida_por });
                   const cubierta = coberturaDeProxima(detalle, proxima.original);
+                  // Movida: su porqué (y quién la cubre) va en otro renglón, dentro del mismo enlace.
+                  const nota = movida && [movida, cubierta].filter(Boolean).join(" · ");
                   return (
                     <li key={proxima.original} className={movida ? "previa__aparte" : undefined}>
-                      <Link className="detalle__fecha" to={`/actividad/${serie.id}?fecha=${proxima.original}`} state={{ volver }}>
+                      <Link className={nota ? "detalle__fecha detalle__fecha--movida" : "detalle__fecha"} to={`/actividad/${serie.id}?fecha=${proxima.original}`} state={{ volver }}>
                         <time dateTime={proxima.fecha}>{fechaLegible(proxima.fecha, fechaHoy)}</time>
+                        {nota && <span className="detalle__nota-fecha">{nota}</span>}
                       </Link>
-                      {movida && ` · ${movida}`}
-                      {cubierta && ` · ${cubierta}`}
+                      {!nota && cubierta && ` · ${cubierta}`}
                     </li>
                   );
                 })}

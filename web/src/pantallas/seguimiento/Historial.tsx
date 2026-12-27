@@ -4,6 +4,7 @@ import { useEstadoHaciaDetalle } from "../../componentes/volver";
 import type { CategoriaItem, QuienCompleto, Situacion } from "../../api/actividades";
 import type { Busqueda, FilaSeguimiento, FiltrosSeguimiento } from "../../api/seguimiento";
 import { rutaDetalle } from "../../componentes/AccionesFila";
+import { textoMovida } from "../detalle/fechasEnTexto";
 import { Boton } from "../../componentes/Boton";
 import { Fallo, Vacio } from "../../componentes/EstadoVista";
 import { type EstadoGlifo, Glifo } from "../../componentes/Glifo";
@@ -126,6 +127,7 @@ function Renglon({ fila, texto, conResponsable, yoId }: { fila: FilaSeguimiento;
   const omitida = fila.situacion === "omitida";
   const clases = ["hist", CLASES[fila.situacion], fila.categoria ? claseColor(fila.categoria.color) : "hist--sin-categoria"].join(" ");
   const titulo = resaltar(fila.titulo, texto);
+  const movida = textoMovida(fila);
   return (
     <li className={clases}>
       <span className="hist__jinete" aria-hidden="true" />
@@ -182,6 +184,7 @@ function Renglon({ fila, texto, conResponsable, yoId }: { fila: FilaSeguimiento;
         <ul className="tira__datos">
           {/* Con la fecha siempre, aunque sea hoy: el historial no habla de hoy. */}
           {fila.plazo_dias > 1 && <li>{textoVence(fila.vence)}</li>}
+          {movida && <li className="tira__movida">{movida}</li>}
           {fila.categoria && (
             <li className="categoria">
               <span className="solo-lector">Categoría: </span>

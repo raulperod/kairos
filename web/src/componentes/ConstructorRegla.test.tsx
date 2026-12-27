@@ -160,8 +160,8 @@ describe("ConstructorRegla", () => {
       await esperar(300);
       const lista = await screen.findByRole("list", { name: "Próximas fechas" });
       expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-        "vie 27 nov 2026",
-        "vie 25 dic 2026",
+        "vie 27 nov",
+        "vie 25 dic",
         "vie 29 ene 2027",
         "vie 26 feb 2027",
         "vie 26 mar 2027",
@@ -192,10 +192,10 @@ describe("ConstructorRegla", () => {
       await esperar(300);
       await usuario.selectOptions(tipo(), "Cada día");
       await esperar(300);
-      expect(await screen.findByText("mié 11 nov 2026")).toBeInTheDocument();
+      expect(await screen.findByText("mié 11 nov")).toBeInTheDocument();
       await act(async () => vieja.resolver(previa(["2030-01-01"])));
       expect(screen.queryByText("mar 1 ene 2030")).not.toBeInTheDocument();
-      expect(screen.getByText("mié 11 nov 2026")).toBeInTheDocument();
+      expect(screen.getByText("mié 11 nov")).toBeInTheDocument();
     });
 
     it("un error con campo regla_intervalo se pinta junto a ese control", async () => {
@@ -231,10 +231,10 @@ describe("ConstructorRegla", () => {
       await esperar(300);
       await usuario.selectOptions(tipo(), "Cada día");
       await esperar(300);
-      expect(await screen.findByText("mié 11 nov 2026")).toBeInTheDocument();
+      expect(await screen.findByText("mié 11 nov")).toBeInTheDocument();
       await act(async () => vieja.resolver(validacion("El intervalo debe estar entre 1 y 1000.", "regla_intervalo")));
       expect(screen.queryByText("El intervalo debe estar entre 1 y 1000.")).not.toBeInTheDocument();
-      expect(screen.getByText("mié 11 nov 2026")).toBeInTheDocument();
+      expect(screen.getByText("mié 11 nov")).toBeInTheDocument();
     });
 
     it("la vieja responde tarde y la nueva falla: queda el error de la nueva", async () => {
@@ -268,7 +268,7 @@ describe("ConstructorRegla", () => {
       expect(vivas()[0]).toHaveTextContent(/^$/);
       await esperar(300);
       await screen.findByRole("list", { name: "Próximas fechas" });
-      expect(vivas()[0]).toHaveTextContent("Próximas fechas: vie 27 nov 2026, vie 25 dic 2026, vie 29 ene 2027, vie 26 feb 2027, vie 26 mar 2027");
+      expect(vivas()[0]).toHaveTextContent("Próximas fechas: vie 27 nov, vie 25 dic, vie 29 ene 2027, vie 26 feb 2027, vie 26 mar 2027");
       await usuario.selectOptions(tipo(), "Cada día");
       expect(vivas()[0]).not.toHaveTextContent("Calculando");
       await esperar(300);
@@ -330,7 +330,7 @@ describe("ConstructorRegla", () => {
       ],
       saltadas: [{ fecha: "2027-09-16", motivo: "Día de la Independencia" }],
     });
-    const ESPERADAS = ["lun 17 may · pasa del sáb 15", "jue 16 sep · no toca: Día de la Independencia", "vie 15 oct 2027"];
+    const ESPERADAS = ["lun 17 may · pasa del sáb 15", "jue 16 sep · no toca: Día de la Independencia", "vie 15 oct"];
     const textos = () => within(screen.getByRole("list", { name: "Próximas fechas" })).getAllByRole("listitem").map((li) => li.textContent);
 
     it("la vista previa dice de dónde pasa y cuál no toca, en orden de fecha y también para el lector", async () => {

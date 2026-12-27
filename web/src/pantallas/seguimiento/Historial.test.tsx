@@ -45,6 +45,7 @@ function fila(parcial: Partial<FilaSeguimiento> = {}): FilaSeguimiento {
     situacion: "pendiente",
     a_tiempo: null,
     pospuesta: false,
+    movida_por: null,
     a_cargo: aCargoDe(YO.id, YO.nombre),
     equipo_nombre: "Operaciones",
     categoria: null,
@@ -124,6 +125,15 @@ describe("Seguimiento › Historial", () => {
     await usuario.selectOptions(screen.getByRole("combobox", { name: "Estado" }), "Pendiente");
     await waitFor(() => expect(estado).toHaveTextContent("1 fecha de actividad"));
     expect(estado).not.toHaveTextContent(/Excel listo/);
+  });
+
+  it("una fecha movida por el calendario dice «Pasó del…», sin marcarla como pospuesta", async () => {
+    await abrir("/seguimiento", {
+      [BUSQ_30]: busqueda([fila({ titulo: "Cerrar la nómina", fecha_original: "2026-11-15", fecha_efectiva: "2026-11-16", movida_por: "domingo" })]),
+    });
+    await screen.findByRole("link", { name: "Cerrar la nómina" });
+    expect(within(renglon("Cerrar la nómina")).getByText("Pasó del 15 de noviembre por ser domingo")).toBeInTheDocument();
+    expect(within(renglon("Cerrar la nómina")).queryByText("Pospuesta")).not.toBeInTheDocument();
   });
 
   it("con plazo de varios días el renglón dice «vence mié 11»; con plazo 1, nada", async () => {

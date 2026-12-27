@@ -23,3 +23,9 @@ export function textoMovida(item: Pick<Item, "fecha_original" | "fecha_efectiva"
   if (motivo === null) return paso;
   return `${paso} por ${motivo === "sábado" || motivo === "domingo" ? `ser ${motivo}` : motivo}`;
 }
+
+/** `textoMovida` para ir a media frase (un nombre accesible): con minúscula inicial. */
+export function textoMovidaEnFrase(item: Parameters<typeof textoMovida>[0]): string | null {
+  const texto = textoMovida(item);
+  return texto && `${texto[0].toLocaleLowerCase("es")}${texto.slice(1)}`;
+}

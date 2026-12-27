@@ -116,6 +116,30 @@
   min-height: var(--tactil);
 }
 
+/* Una próxima fecha movida: la fecha y, debajo, el porqué en letra de texto. */
+.detalle__seccion li.previa__aparte {
+  flex-basis: 100%;
+}
+
+.detalle__fecha--movida {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.detalle__fecha--movida time {
+  text-decoration: underline;
+}
+
+.detalle__nota-fecha {
+  font-family: var(--fuente-texto);
+  font-size: var(--t-dato);
+  letter-spacing: normal;
+  line-height: var(--interlinea-justa);
+  color: var(--tinta-2);
+}
+
 .ficha-datos {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

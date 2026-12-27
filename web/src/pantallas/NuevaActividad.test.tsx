@@ -224,9 +224,9 @@ describe("NuevaActividad", () => {
       expect(await screen.findByText(/Hasta 7 días\./)).toBeInTheDocument();
       expect(dias()).toHaveAccessibleDescription(/Hasta 7 días\./);
       const lista = screen.getByRole("list", { name: "Próximas fechas" });
-      expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic 2026", "lun 21 dic 2026"]);
+      expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic", "lun 21 dic"]);
       await usuario.type(dias(), "3");
-      expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic → mié 16 dic 2026", "lun 21 dic → mié 23 dic 2026"]);
+      expect(within(lista).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["lun 14 dic → mié 16 dic", "lun 21 dic → mié 23 dic"]);
     });
 
     it("«Una sola vez» muestra «Fecha límite (opcional)» y manda plazo_dias", async () => {

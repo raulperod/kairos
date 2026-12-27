@@ -640,10 +640,12 @@ describe("DetalleActividad: fechas que movió el calendario", () => {
     await abrirMovida();
     const proximas = await screen.findByRole("list", { name: "Próximas fechas" });
     expect(within(proximas).getAllByRole("listitem").map((li) => li.textContent)).toStrictEqual([
-      "lun 16 nov · Pasó del 15 de noviembre por ser domingo · La cubre Ana",
+      "lun 16 novPasó del 15 de noviembre por ser domingo · La cubre Ana",
       "mar 8 dic",
-      "lun 11 ene 2027 · Pasó del 8 de enero",
+      "lun 11 ene 2027Pasó del 8 de enero",
     ]);
+    // La nota va en su renglón, dentro del enlace: un solo objetivo táctil.
+    expect([...proximas.querySelectorAll("a .detalle__nota-fecha")].map((n) => n.textContent)).toStrictEqual(["Pasó del 15 de noviembre por ser domingo · La cubre Ana", "Pasó del 8 de enero"]);
     expect(within(proximas).getAllByRole("link").map((a) => a.getAttribute("href"))).toStrictEqual([
       "/actividad/1?fecha=2026-11-15",
       "/actividad/1?fecha=2026-12-08",

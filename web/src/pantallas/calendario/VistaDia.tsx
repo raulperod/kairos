@@ -12,7 +12,7 @@ import { conQuien, cubreDiceQuien, fraseACargo, fraseCubre, marcadaPorOtra, solo
 import { FichaSoloLectura, hechaPor, iconoACargo, InicialesACargo, tituloFicha } from "../../componentes/QuienLaLleva";
 import { NadaEnElDia } from "./NadaEnElDia";
 import { Casilla } from "../../componentes/Casilla";
-import { textoMovida } from "../detalle/fechasEnTexto";
+import { textoMovida, textoMovidaEnFrase } from "../detalle/fechasEnTexto";
 
 /**
  * Lo que recibe el contenido de cada vista del calendario (Día, Semana, Mes): las actividades
@@ -253,8 +253,8 @@ function nombreDelBloque(item: Item, atrasada: boolean, omitida: boolean, quien:
   const por = item.situacion === "completada" ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const hechaPorOtra = por ? `, ${hechaPor(por, item.completada_hora)}` : "";
   const plazo = item.plazo_dias > 1 ? `, ${hastaEnPalabras(item.vence)}` : "";
-  const movida = textoMovida(item);
-  const paso = movida ? `, ${movida[0].toLocaleLowerCase("es")}${movida.slice(1)}` : "";
+  const movida = textoMovidaEnFrase(item);
+  const paso = movida ? `, ${movida}` : "";
   return `${prefijos}${item.titulo}, ${horarioEnPalabras(item)}${paso}${plazo}${cubre}${aCargo}${hechaPorOtra}`;
 }
 
@@ -283,6 +283,9 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
   const corto = duracion < 45;
   const idTitulo = `bloque-${claveDe(item)}`;
   const movida = textoMovida(item);
+  // Bajo una hora o repartido en carriles, "Pasó del…" no cabe en la línea de la hora: va un icono.
+  const movidaEnIcono = movida !== null && (duracion < 60 || carriles > 1);
+  const movidaEnTexto = movidaEnIcono ? null : movida;
   const por = hecha ? marcadaPorOtra(item.completada_por, item.a_cargo, quien.yoId) : null;
   const quienVisible = diceQuien(item, quien) ? (quien.conResponsable ? textoACargo(item.a_cargo, quien.yoId ?? 0) : conQuien(item.a_cargo, quien.yoId ?? 0)) : null;
   const cubreVisible = item.cubre_a ? textoCubre(item.cubre_a, item.cubierta_por_nombre, quien.conResponsable) : null;
@@ -346,11 +349,17 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
           {iconoACargo(item.a_cargo) !== "cuenta" && <Icono nombre={iconoACargo(item.a_cargo)} chico />}
           {item.pospuesta && <Icono nombre="pospuesta" chico />}
           {item.pospuesta && <span className="solo-lector">Pospuesta: </span>}
+          {/* El nombre del enlace ya lo dice; el `title` lo da al pasar el puntero. */}
+          {movidaEnIcono && (
+            <span className="bloque__movida" title={movida ?? undefined}>
+              <Icono nombre="movida" chico />
+            </span>
+          )}
           {omitida && <span className="solo-lector">Omitida: </span>}
           {item.titulo}
           <span className="solo-lector">, {horarioEnPalabras(item)}</span>
         </Link>
-        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible || omitida || item.pospuesta || movida) && (
+        {(item.duracion_min !== null || item.plazo_dias > 1 || cubreVisible || omitida || item.pospuesta || movidaEnTexto) && (
           <p className="bloque__hora" aria-hidden="true">
             {item.duracion_min !== null && (
               <span>
@@ -360,7 +369,7 @@ function Bloque({ colocado, horaInicio, casilla, quien }: { colocado: Colocado; 
             {item.plazo_dias > 1 && <span>{textoHasta(item.vence)}</span>}
             {omitida && <span className="sello sello--omitida">Omitida</span>}
             {item.pospuesta && <span className="bloque__quien">Pospuesta</span>}
-            {movida && <span className="bloque__quien">{movida}</span>}
+            {movidaEnTexto && <span className="bloque__quien">{movidaEnTexto}</span>}
             {/* Hecha por otra persona: solo el sello, como la maqueta del Día; "por Iván Soto" lo oye
                 el lector en el nombre del bloque (la aprobación lo pone a la vista solo en Hoy y en
                 Seguimiento, y así el nombre no se repite junto a "con Iván, Luis +1"). */}
