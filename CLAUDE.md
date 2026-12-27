@@ -17,10 +17,9 @@ npm run probar:api
 
 - `npm run probar` no incluye `npm --prefix mcp test`, pero sí `probar:e2e`, que necesita
   Microsoft Edge. Por eso la lista de arriba va comando por comando.
-- `probar:api` tarda unos 25 minutos: córrelo en segundo plano. Levanta `wrangler dev` en el
-  puerto 8799 y falla si el puerto está ocupado, así que no corras dos a la vez.
-- Tiene un fallo intermitente conocido: `ECONNRESET` en `categorias.test.ts`. Si es el único
-  fallo, repite ese archivo antes de buscar la causa en tu cambio.
+- `probar:api` tarda unos 4 minutos. Levanta `wrangler dev` en el puerto 8799 y falla si el
+  puerto está ocupado, así que no corras dos a la vez. No tiene fallos intermitentes conocidos:
+  un `ECONNRESET` o un `Network connection lost` es un fallo que hay que investigar.
 - La primera compilación a wasm tarda varios minutos y necesita `worker-build` en el `PATH`.
 
 ## Producción y datos
