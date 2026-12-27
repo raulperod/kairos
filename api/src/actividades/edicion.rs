@@ -176,6 +176,7 @@ pub fn plazo_editado(fila: &FilaSerie, pausas: &[&FilaPausa], plazo_dias: u32) -
     Ok(fila
         .serie(pausas, &Arc::default())?
         .con_habiles(SiNoHabil::Igual, Arc::default())
+        .con_resueltas(Arc::default())
         .con_plazo(plazo_dias)?
         .plazo_dias)
 }

@@ -1,13 +1,15 @@
 //! Corte de una serie: por dónde se parte en dos al cambiarla desde un día.
 //!
 //! El día que se pide se compara con la fecha que toca, pero una serie solo sabe empezar y terminar
-//! en fechas originales. Las pausas no cuentan: no cambian dónde se parte.
+//! en fechas originales. Las pausas no cuentan: no cambian dónde se parte. Una fecha ya resuelta se
+//! compara con el día en que tocaba al resolverla (`Serie::resueltas`).
 
 use super::generar::{Recorrida, puede_mover, recorridas, restar, sumar};
 use super::habiles::TOPE_DIAS;
 use super::regla::ErrorRegla;
 use super::serie::Serie;
 use chrono::NaiveDate;
+use std::sync::Arc;
 
 /// Días de la primera ventana al buscar una fecha hacia atrás o hacia delante; se duplica.
 const VENTANA_DIAS: u64 = 2 * TOPE_DIAS;
@@ -134,6 +136,8 @@ fn inicio_de_la_nueva(
     .find(|inicio| {
         let nueva = Serie {
             fecha_inicio: *inicio,
+            // Lo ya resuelto es de la anterior: la nueva no lo ve.
+            resueltas: Arc::default(),
             ..serie.clone()
         };
         que_tocan(&nueva, *inicio) == esperadas
@@ -202,10 +206,10 @@ pub fn cortar(serie: &Serie, desde: NaiveDate) -> Result<Serie, ErrorRegla> {
 mod pruebas {
     use super::*;
     use crate::recurrencia::regla::{ErrorRegla, Regla};
-    use crate::recurrencia::util_pruebas::{de_apoyo, f, fechas, festivos, serie};
+    use crate::recurrencia::util_pruebas::{de_apoyo, f, fechas, festivos, resueltas, serie};
     use crate::recurrencia::{DiasSemana, Festivos, SiNoHabil};
-    use chrono::Weekday;
-    use std::sync::Arc;
+    use chrono::{Days, Weekday};
+    use std::collections::BTreeSet;
 
     fn mensual(si: SiNoHabil, dia: u32, intervalo: u32) -> Serie {
         serie(Regla::MensualDia { intervalo, dia }, "2027-01-01").con_habiles(si, de_apoyo())
@@ -402,6 +406,197 @@ mod pruebas {
             fechas(&nueva, f("2027-03-01"), f("2027-03-31")),
             ["2027-03-12", "2027-03-29"].map(f)
         );
+    }
+
+    /// Semanal en `dias`, al hábil siguiente, con estos festivos de septiembre de 2027.
+    fn siguiente(dias: &[Weekday], no_habiles: &[&str]) -> Serie {
+        semanal(1, dias, festivos(no_habiles))
+            .con_habiles(SiNoHabil::Siguiente, festivos(no_habiles))
+    }
+
+    #[test]
+    fn una_resuelta_en_su_dia_no_cruza_aunque_hoy_se_moveria() {
+        // El viernes 17 se hizo en su día y luego se volvió festivo.
+        let s = siguiente(&[Weekday::Fri], &["2027-09-17"]);
+        let lunes = f("2027-09-20");
+        assert_eq!(
+            limites_de_corte(&s, lunes),
+            limites("2027-09-10", "2027-09-17")
+        );
+        let s = s.con_resueltas(resueltas(&[("2027-09-17", "2027-09-17")]));
+        assert_eq!(
+            limites_de_corte(&s, lunes),
+            limites("2027-09-19", "2027-09-20")
+        );
+    }
+
+    #[test]
+    fn una_resuelta_donde_tocaba_cruza_aunque_ya_no_haya_festivo() {
+        // Tocaba el lunes 20 al resolverla: es de la nueva, así que el corte la dejaría fuera.
+        let s = siguiente(&[Weekday::Fri], &[]);
+        let lunes = f("2027-09-20");
+        assert_eq!(
+            limites_de_corte(&s, lunes),
+            limites("2027-09-19", "2027-09-20")
+        );
+        let s = s.con_resueltas(resueltas(&[("2027-09-17", "2027-09-20")]));
+        assert_eq!(
+            limites_de_corte(&s, lunes).fin_anterior,
+            Some(f("2027-09-10"))
+        );
+        // Al día siguiente ya no cruza.
+        assert_eq!(
+            limites_de_corte(&s, f("2027-09-21")),
+            limites("2027-09-20", "2027-09-21")
+        );
+    }
+
+    #[test]
+    fn la_retenida_se_cuenta_aunque_la_del_sabado_ya_resuelta_sea_festivo() {
+        // El viernes 17 pasa al lunes 20 por encima del sábado 18, que se hizo en su día y luego se
+        // volvió festivo: el corte del lunes sigue reteniendo las dos.
+        let s = siguiente(&[Weekday::Fri, Weekday::Sat], &["2027-09-17", "2027-09-18"])
+            .con_resueltas(resueltas(&[("2027-09-18", "2027-09-18")]));
+        let lunes = f("2027-09-20");
+        let corte = limites_de_corte(&s, lunes);
+        assert_eq!(corte.fin_anterior, Some(f("2027-09-18")));
+        assert_eq!(
+            inicio_con_otra_regla(&s, lunes, corte.fin_anterior),
+            f("2027-09-21")
+        );
+        assert_eq!(
+            fechas(
+                &cortar(&s, lunes).unwrap(),
+                f("2027-09-13"),
+                f("2027-09-30")
+            ),
+            ["2027-09-18", "2027-09-20"].map(f)
+        );
+    }
+
+    /// Números repetibles para la prueba de abajo.
+    struct Azar(u64);
+
+    impl Azar {
+        fn hasta(&mut self, n: u64) -> u64 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (self.0 >> 33) % n
+        }
+    }
+
+    /// Muchos cortes con fechas resueltas antes de que cambiaran los festivos: la anterior conserva
+    /// todo lo suyo y la nueva da exactamente lo demás. Con `anterior` se admiten las excepciones de
+    /// la especificación.
+    #[test]
+    fn cortes_con_resueltas_ni_duplican_ni_pierden() {
+        let mut azar = Azar(7);
+        let (mut hechos, mut bloqueados, mut excepciones) = (0, 0, 0);
+        let casos: u64 = 3_000;
+        for caso in 0..casos {
+            let dia_de = |azar: &mut Azar, n| f("2027-03-01") + Days::new(azar.hasta(n));
+            let regla = match azar.hasta(4) {
+                0 => Regla::Diaria {
+                    intervalo: 1 + azar.hasta(5) as u32,
+                },
+                1 => Regla::MensualDia {
+                    intervalo: 1,
+                    dia: 1 + azar.hasta(31) as u32,
+                },
+                _ => {
+                    let dias: Vec<Weekday> = (0..7u8)
+                        .filter(|_| azar.hasta(2) == 0)
+                        .map(|n| Weekday::try_from(n).unwrap())
+                        .collect();
+                    Regla::Semanal {
+                        intervalo: 1 + azar.hasta(2) as u32,
+                        dias: DiasSemana::de(if dias.is_empty() {
+                            &[Weekday::Fri]
+                        } else {
+                            &dias
+                        }),
+                    }
+                }
+            };
+            let cada_vez = !matches!(
+                regla,
+                Regla::Diaria { intervalo: 2.. } | Regla::Semanal { intervalo: 2.., .. }
+            );
+            let si = if azar.hasta(2) == 0 {
+                SiNoHabil::Siguiente
+            } else {
+                SiNoHabil::Anterior
+            };
+            let lista = |azar: &mut Azar| {
+                let dias: BTreeSet<String> = (0..azar.hasta(8))
+                    .map(|_| dia_de(azar, 28).to_string())
+                    .collect();
+                festivos(&dias.iter().map(String::as_str).collect::<Vec<_>>())
+            };
+            let base = serie(regla, "2027-02-01").con_habiles(si, lista(&mut azar));
+            // Se resuelven algunas hasta un día y después cambia la lista.
+            let ultimo = dia_de(&mut azar, 28);
+            let ya = recorridas(&base, base.fecha_inicio, ultimo)
+                .into_iter()
+                .filter(|_| azar.hasta(3) == 0)
+                .map(|r| (r.original, r.toca.unwrap_or(r.original)))
+                .collect::<Vec<_>>();
+            let s = base
+                .con_habiles(si, lista(&mut azar))
+                .con_resueltas(Arc::new(crate::recurrencia::Resueltas::de(ya.clone())));
+            let desde = dia_de(&mut azar, 40);
+            let que_tocan = |s: &Serie| -> Vec<(NaiveDate, NaiveDate)> {
+                crate::recurrencia::generadas(s, f("2027-01-01"), f("2027-07-31"))
+                    .into_iter()
+                    .map(|g| (g.original, g.toca))
+                    .collect()
+            };
+            let antes = que_tocan(&s);
+            // Lo ya resuelto nunca cambia de día.
+            assert!(ya.iter().all(|par| antes.contains(par)), "caso {caso}");
+            let corte = limites_de_corte(&s, desde);
+            let limite = corte
+                .fin_anterior
+                .map_or(s.fecha_inicio, |fin| sumar(fin, 1));
+            if let Some(ultima) = ya.last().map(|(o, _)| *o).filter(|o| *o >= limite) {
+                // Solo se bloquea si alguna resuelta tocaba desde ese día.
+                let motivo = ya.iter().any(|(_, toca)| *toca >= desde);
+                assert!(motivo, "caso {caso}: {ultima} bloquea {desde}");
+                bloqueados += 1;
+                continue;
+            }
+            let Ok(anterior) = cortar(&s, desde) else {
+                continue;
+            };
+            hechos += 1;
+            let de_la_anterior = que_tocan(&anterior);
+            let (suyas, demas): (Vec<_>, Vec<_>) =
+                antes.iter().copied().partition(|(o, _)| *o < limite);
+            assert_eq!(de_la_anterior, suyas, "caso {caso}");
+            let nueva = Serie {
+                fecha_inicio: corte.primera_siguiente,
+                resueltas: Arc::default(),
+                ..s.clone()
+            };
+            let de_la_nueva = que_tocan(&nueva);
+            // Con un intervalo mayor, la nueva cuenta sus semanas o días desde su inicio.
+            if cada_vez && de_la_nueva != demas {
+                assert_eq!(si, SiNoHabil::Anterior, "caso {caso}: {s:?} {desde}");
+                excepciones += 1;
+            }
+            // Con otra regla, la nueva empieza después de todo lo de la anterior.
+            let inicio = inicio_con_otra_regla(&s, desde, corte.fin_anterior);
+            assert!(inicio >= desde);
+            assert!(
+                de_la_anterior.iter().all(|(_, toca)| *toca < inicio),
+                "caso {caso}"
+            );
+        }
+        assert!(hechos > casos / 2 && bloqueados > 0);
+        // Con `anterior`, alguna que no salía revive o se corre un día hábil: son rarísimas.
+        assert!(excepciones * 1_000 < hechos);
     }
 
     #[test]
