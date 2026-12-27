@@ -58,13 +58,13 @@ if self.problema.is_none_or(|anotado| problema.gravedad() > anotado.gravedad()) 
 
 ## 6. Un enum para tres casos que antes eran dos
 
-Leer las claves VAPID daba `Ok` o `Err`. `EstadoPush` (`src/rutas/avisos.rs:246`) distingue `Listo(ConfigPush)`, `SinClaves(ErrorApi)` y `NoCorresponden`, porque el último sí es un problema que la administración debe ver y el segundo no. `estado_push` (`:255`) traduce el `Result` de `config_push` y de `par_valido` a esas variantes.
+Leer las claves VAPID daba `Ok` o `Err`. `EstadoPush` (`src/rutas/avisos.rs:246`) distingue `Listo(ConfigPush)`, `SinClaves(ErrorApi)` y `NoCorresponden(ErrorApi)`, porque el último sí es un problema que la administración debe ver y el segundo no. Las dos variantes de falla llevan su error: cada quien decide si lo registra o lo ignora con `_`. `estado_push` (`:255`) traduce el `Result` de `config_push` y de `par_valido` a esas variantes.
 
 `par_valido` es `leer_par(..).map(|_| ())` (`src/push/vapid.rs:24`): la misma revisión que antes de firmar, descartando las claves leídas para que no salgan de la función.
 
 ## 7. El estado compartido de un bucle, en una estructura
 
-Para que el semanal de cada persona fuera un método aparte (y pudiera fallar solo), las tres variables que vivían fuera del bucle pasaron a `CacheSemanal` con `#[derive(Default)]` (`src/rutas/avisos.rs:96`). Se presta como `&mut CacheSemanal` junto a `&mut self` (`:733`) sin pleito con el prestamista, porque no es parte de `Pasada`.
+Para que el semanal de cada persona fuera un método aparte (y pudiera fallar solo), las tres variables que vivían fuera del bucle pasaron a `CacheSemanal` con `#[derive(Default)]` (`src/rutas/avisos.rs:96`). Se presta como `&mut CacheSemanal` junto a `&mut self` (`:763`) sin pleito con el prestamista, porque no es parte de `Pasada`.
 
 # Parte C — D1 y Serde
 
