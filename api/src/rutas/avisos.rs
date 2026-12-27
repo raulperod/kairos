@@ -458,7 +458,8 @@ impl Pasada {
     /// salta si ya no existe o si ya no aplica como está ahora (`al_dia`): la solicitud ya se
     /// decidió o retiró, la decisión ya no es la de la ausencia (aprobada y luego cancelada), o
     /// la suplente ya no cubre nada de hoy en adelante (la suplencia sale con lo que cubre
-    /// ahora).
+    /// ahora). Una ausencia que no se puede leer cuenta un solo error: sus demás avisos se
+    /// saltan sin volver a leerla.
     async fn ausencias(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_ausencias(&self.bd, &desde).await?;
@@ -474,15 +475,21 @@ impl Pasada {
                 equipo_id: d.equipo_id,
             })
             .collect();
+        // Ausencias que ya fallaron en esta pasada.
+        let mut ilegibles = BTreeSet::new();
         for aviso in &avisos {
             if self.informe.fusible_bd() {
                 break;
+            }
+            if ilegibles.contains(&aviso.ausencia_id()) {
+                continue;
             }
             let ausencia = match datos_ausencias::listada(&self.bd, aviso.ausencia_id()).await {
                 Ok(Some(ausencia)) => ausencia,
                 Ok(None) => continue,
                 Err(error) => {
                     self.error_bd(&error);
+                    ilegibles.insert(aviso.ausencia_id());
                     continue;
                 }
             };
@@ -492,6 +499,7 @@ impl Pasada {
                     Ok(tramos) => tramos,
                     Err(error) => {
                         self.error_bd(&error);
+                        ilegibles.insert(aviso.ausencia_id());
                         continue;
                     }
                 }
@@ -1095,10 +1103,10 @@ impl Pasada {
     /// Los equipos de `d` a los que toca notificar el aviso `tipo` (de correo) con `clave`:
     /// vacío si no hay VAPID, si saltó el fusible, si `{tipo}_push` ya está reclamado o si no
     /// tiene equipos. Se consulta antes de calcular el aviso, como `ya_reclamado` en el correo.
-    /// Un error de D1 va a la bitácora y cuenta como vacío: la notificación nunca detiene la
-    /// pasada del correo.
+    /// Un error de D1 va a la bitácora, queda como problema de la sección (sin contar para el
+    /// fusible) y cuenta como vacío: la notificación nunca detiene la pasada del correo.
     async fn equipos_por_notificar(
-        &self,
+        &mut self,
         d: &Destinatario,
         tipo: TipoAviso,
         clave: &str,
@@ -1121,6 +1129,8 @@ impl Pasada {
                     d.id,
                     tipo.como_texto()
                 );
+                self.informe
+                    .anotar_problema(Problema::BaseDeDatos(self.seccion));
                 Vec::new()
             }
         }
@@ -1133,7 +1143,9 @@ impl Pasada {
     /// respuesta a tiempo), el apartado se suelta para la siguiente pasada; en cualquier otro
     /// caso (alguno la recibió, falló de forma permanente o ya no queda ningún equipo) se
     /// confirma.
-    /// Nunca devuelve error: un fallo de push no detiene la pasada del correo.
+    /// Nunca devuelve error: un fallo de push no detiene la pasada del correo. Los errores de D1
+    /// de aquí quedan como problema de la sección sin contar para el fusible (salvo los de
+    /// `soltar`).
     async fn enviar_push(
         &mut self,
         d: &Destinatario,
@@ -1156,6 +1168,8 @@ impl Pasada {
                     "avisos: no se pudo reclamar la notificación ({tipo_texto} del usuario {}): {error:?}",
                     d.id
                 );
+                self.informe
+                    .anotar_problema(Problema::BaseDeDatos(self.seccion));
                 return;
             }
         }
@@ -1183,6 +1197,8 @@ impl Pasada {
                             "avisos: no se pudo anotar el envío de la suscripción {}: {error:?}",
                             s.id
                         );
+                        self.informe
+                            .anotar_problema(Problema::BaseDeDatos(self.seccion));
                     }
                 }
                 ResultadoPush::Muerta => {
@@ -1197,6 +1213,8 @@ impl Pasada {
                             "avisos: no se pudo borrar la suscripción {}: {error:?}",
                             s.id
                         );
+                        self.informe
+                            .anotar_problema(Problema::BaseDeDatos(self.seccion));
                     }
                 }
                 ResultadoPush::Fallo(fallo) => {
@@ -1237,8 +1255,8 @@ impl Pasada {
     }
 
     /// Reclama `tipo` sin enviar nada (el semanal sin nada que contar), para no calcularlo otra
-    /// vez en cada pasada; un error de D1 va a la bitácora.
-    async fn reclamar_sin_enviar(&self, usuario_id: i64, tipo: TipoAviso, clave: &str) {
+    /// vez en cada pasada; un error de D1 va a la bitácora y queda como problema de la sección.
+    async fn reclamar_sin_enviar(&mut self, usuario_id: i64, tipo: TipoAviso, clave: &str) {
         if let Err(error) =
             registro::reclamar(&self.bd, usuario_id, tipo, clave, &self.ahora_iso).await
         {
@@ -1246,6 +1264,8 @@ impl Pasada {
                 "avisos: no se pudo reclamar {} del usuario {usuario_id}: {error:?}",
                 tipo.como_texto()
             );
+            self.informe
+                .anotar_problema(Problema::BaseDeDatos(self.seccion));
         }
     }
 }

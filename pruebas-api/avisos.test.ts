@@ -850,6 +850,64 @@ describe("lecturas que fallan", () => {
     }
   }, LENTA);
 
+  /**
+   * Una ausencia del 23 al 27 aprobada con `suplentes` personas (una serie cada una), con todo
+   * en la ventana de la pasada de las 07:30, y aparte alguien con resumen a esa hora.
+   */
+  async function ausenciaConSuplentes(fecha: string, marca: string, suplentes: number) {
+    const T = local(fecha, "07:00");
+    const equipo = sembrarEquipo(`Equipo ${marca} ${SUFIJO}`);
+    const [jefa, titular, aparte, ...cubren] = sembrar([
+      { nombre: `Jefa ${marca}`, rol: "jefe", equipoId: equipo },
+      { nombre: `Titular ${marca}`, equipoId: equipo },
+      { nombre: `Resumen ${marca}` },
+      ...Array.from({ length: suplentes }, (_, i) => ({ nombre: `Suplente ${i + 1} ${marca}`, equipoId: equipo })),
+    ]);
+    sql([jefa, titular, ...cubren].map((u) => sqlPreferencias(u.id, { asignacion: true })).join("; "));
+    sql(`${sqlPreferencias(aparte.id, { resumen: "07:30" })};
+         ${sqlSerie({ responsable: aparte.id, titulo: "Sigue saliendo", desde: fecha })};
+         ${cubren.map((_, i) => sqlSerie({ responsable: titular.id, titulo: `Por cubrir ${i + 1}`, desde: fecha })).join(";\n")}`);
+    const series = sql(`SELECT id FROM series WHERE responsable_id = ${lit(titular.id)} ORDER BY id`);
+    const m = await conSesion(titular, T);
+    const j = await conSesion(jefa, T);
+    const creada = await exigir<{ id: number; version: number }>(await api(m, "POST", "/api/ausencias", {
+      usuario_id: titular.id, desde: "2026-11-23", hasta: "2026-11-27",
+    }, T), 201);
+    await exigir(await api(j, "PUT", `/api/ausencias/${creada.id}`, {
+      version: creada.version, aprobar: true,
+      suplencias: cubren.map((u, i) => ({ serie_id: series[i].id, suplente_id: u.id })),
+    }, T), 200);
+    return { id: creada.id, titular, aparte, cubren, ahora: local(fecha, "07:30") };
+  }
+
+  it("ausencia_ilegible_con_varios_avisos_cuenta_un_solo_error", async () => {
+    // Solicitud, decisión y dos suplencias: cuatro avisos de la misma ausencia.
+    const a = await ausenciaConSuplentes("2026-11-19", "Varios Avisos", 2);
+    sql(`UPDATE ausencias SET nota = X'41' WHERE id = ${lit(a.id)}`);
+    try {
+      const informe = await pasada(a.ahora);
+      expect(informe).toMatchObject({ enviados: 1, errores_bd: 1, problema: "base_de_datos:ausencias" });
+      expect(correosDe(a.aparte.correo)).toHaveLength(1);
+    } finally {
+      sql(`UPDATE ausencias SET nota = NULL WHERE id = ${lit(a.id)}`);
+    }
+  }, LENTA);
+
+  it("tramos_ilegibles_cuentan_un_solo_error", async () => {
+    // La ausencia se lee bien (la decisión sale); fallan los tramos de las dos suplencias.
+    const a = await ausenciaConSuplentes("2026-11-20", "Tramos Ilegibles", 2);
+    sql(`UPDATE suplencias SET desde = X'41' WHERE ausencia_id = ${lit(a.id)}`);
+    try {
+      const informe = await pasada(a.ahora);
+      expect(informe).toMatchObject({ enviados: 2, errores_bd: 1, problema: "base_de_datos:ausencias" });
+      expect(correosDe(a.titular.correo)).toHaveLength(1);
+      expect(correosDe(a.aparte.correo)).toHaveLength(1);
+      for (const u of a.cubren) expect(correosDe(u.correo)).toHaveLength(0);
+    } finally {
+      sql(`UPDATE suplencias SET desde = '2026-11-23' WHERE ausencia_id = ${lit(a.id)}`);
+    }
+  }, LENTA);
+
   it("semanal_de_un_equipo_ilegible_cuenta_un_solo_error", async () => {
     // Una semana anterior a las series de las demás pruebas del semanal.
     const roto = sembrarEquipo(`Equipo Roto ${SUFIJO}`);

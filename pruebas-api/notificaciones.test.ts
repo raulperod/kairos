@@ -9,7 +9,7 @@
 // `suscripciones_push`.
 import { createPublicKey, verify } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
-import { lit, sql } from "./bd";
+import { APAGAR_AVISOS, lit, sql } from "./bd";
 import * as push from "./push-simulado";
 import * as resend from "./resend-simulado";
 import {
@@ -230,10 +230,7 @@ beforeEach(() => {
   push.limpiar();
   sql(`DELETE FROM avisos_enviados;
        DELETE FROM suscripciones_push;
-       INSERT OR REPLACE INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora,
-         previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo,
-         resumen_push, asignacion_push, previo_push, semanal_push)
-       SELECT id, 0, NULL, 0, NULL, 0, 0, 0, 0, 0, 0 FROM usuarios`);
+       ${APAGAR_AVISOS}`);
 });
 
 describe("asignación", () => {
@@ -517,6 +514,26 @@ describe("fallos por equipo", () => {
     });
     expect(resend.peticiones()).toHaveLength(1);
     for (const e of equipos) expect(notificacionesDe(e)).toHaveLength(1);
+  }, LENTA);
+});
+
+describe("lecturas que fallan", () => {
+  it("equipos_ilegibles_quedan_como_problema_sin_contar_para_el_fusible", async () => {
+    const [u] = sembrar([{ nombre: "Ileana Ilegible" }]);
+    sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenCorreo: true, resumenPush: true })};
+         ${sqlSerie({ responsable: u.id, titulo: "Con equipo roto", desde: "2026-11-17" })}`);
+    const equipo = suscribir(u.id);
+    // Un blob donde se espera texto: la suscripción ya no se puede leer.
+    sql(`UPDATE suscripciones_push SET p256dh = X'41' WHERE id = ${lit(equipo.id)}`);
+    try {
+      const informe = await pasada(local("2026-11-17", "07:30"));
+      // El correo sale igual y no hay errores que acerquen el fusible.
+      expect(informe).toMatchObject({ enviados: 1, push_enviados: 0, problema: "base_de_datos:resumenes" });
+      expect(informe).not.toHaveProperty("errores_bd");
+      expect(correosA(u.correo)).toBe(1);
+    } finally {
+      sql(`DELETE FROM suscripciones_push WHERE id = ${lit(equipo.id)}`);
+    }
   }, LENTA);
 });
 
