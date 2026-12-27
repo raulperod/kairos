@@ -274,7 +274,7 @@ const reabrirPendiente = definir({
   titulo: "Reabrir pendiente",
   descripcion:
     "Deshace el completar o el omitir de la ocurrencia de esa fecha: vuelve a quedar pendiente (o " +
-    "pospuesta, si lo estaba). En una pospuesta sin resolver, la regresa a su fecha original.",
+    "pospuesta, si lo estaba). En una pospuesta sin resolver, la regresa a la fecha que le toca.",
   tipo: "escritura",
   anotaciones: ANOTACIONES_IDEMPOTENTE,
   entrada: z.strictObject({
@@ -305,7 +305,7 @@ const posponerPendiente = definir({
     "Mueve la ocurrencia de una fecha a `fecha_nueva` (AAAA-MM-DD, días de America/Hermosillo, de hoy " +
     "a 366 días), con un motivo obligatorio. `fecha` es siempre la fecha original de la ocurrencia, " +
     "también si ya se pospuso antes (para moverla otra vez). No se pospone algo completado u omitido. " +
-    `${AVISO_EQUIPO} Para volver a la fecha original, usa reabrir_pendiente.`,
+    `${AVISO_EQUIPO} Para volver a la fecha que le toca, usa reabrir_pendiente.`,
   tipo: "escritura",
   anotaciones: ANOTACIONES_REPETIR_ES_ERROR,
   entrada: z.strictObject({

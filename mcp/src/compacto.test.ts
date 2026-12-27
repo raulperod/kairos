@@ -120,6 +120,10 @@ describe("fecha movida por un festivo o un fin de semana", () => {
     expect(compacto).not.toHaveProperty("pospuesta_a");
   });
 
+  it("una movida de plazo de un día lleva vence: el día al que pasó", () => {
+    expect(compactarItem(movida({ vence: "2027-05-17", plazo_dias: 1 })).vence).toBe("2027-05-17");
+  });
+
   it("sin movida_por (se quitó el festivo después de resolverla) conserva pasa_a", () => {
     const compacto = compactarItem(movida({ situacion: "completada", movida_por: null }));
     expect(compacto.pasa_a).toBe("2027-05-17");

@@ -106,7 +106,7 @@ export const recurrencia = z.strictObject({
     .describe(
       "Si la fecha cae en día no hábil: igual (se hace ese día), saltar, siguiente o anterior (día hábil). " +
         "Por omisión, saltar en diaria y semanal, siguiente en mensual y anual. Para “cada día hábil”: " +
-        "semanal con dias_semana 31 y saltar",
+        "semanal con dias_semana 31 y saltar. En una sola vez (unica) solo vale igual",
     ),
 });
 
