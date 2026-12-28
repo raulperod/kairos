@@ -151,7 +151,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
           id={`${id}-equipo`}
           ref={refs("equipo_id")}
           etiqueta="Equipo"
-          ayuda={v.rol === "admin" ? "Opcional para Administrador." : "Obligatorio para Jefe de equipo y Miembro."}
+          ayuda={v.rol === "admin" ? "Opcional." : "Obligatorio."}
           value={v.equipo}
           onChange={(e) => poner({ equipo: e.target.value }, "equipo_id")}
           {...deCampo("equipo_id")}

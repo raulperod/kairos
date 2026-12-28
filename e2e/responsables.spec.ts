@@ -68,7 +68,7 @@ test("la jefa crea una tarea para todo el equipo, una miembro la completa y el o
     // La jefa y sus dos miembros; la lista de personas se esconde.
     await expect(aCargo.getByText("Hoy son 3 personas.", { exact: true })).toBeVisible();
     await expect(aCargo.getByRole("group", { name: `Personas de ${EQUIPO_RESPONSABLES}` })).toHaveCount(0);
-    await expect(jefa.getByText(/^La verá cada día quien esté en el equipo/)).toBeVisible();
+    await expect(jefa.getByText(/^También la verá quien entre después/)).toBeVisible();
 
     await jefa.getByLabel("Se repite").selectOption({ label: "Cada día" });
     await expect(jefa.getByRole("list", { name: "Próximas fechas" }).getByRole("listitem")).toHaveCount(5);

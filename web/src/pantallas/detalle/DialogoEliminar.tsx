@@ -87,7 +87,7 @@ export function DialogoEliminar({ serieId, titulo, conHistorial, puedeBorrarHist
           <div className="opcion__texto">
             <label htmlFor={`${id}-borrar`}>Borrar también el historial</label>
             <p className="campo__ayuda" id={`${id}-borrar-ayuda`}>
-              Solo la administración puede hacerlo. No se puede deshacer.
+              No se puede deshacer.
             </p>
           </div>
         </div>

@@ -67,17 +67,10 @@ export function Vacio({ titulo, texto, accion, plano = false, nivel }: PropsVaci
 }
 
 /** Sin nada atrasado ni para hoy: lo dice y ofrece crear una actividad. */
-export function VistaVacia({
-  titulo = "No tienes actividades para hoy",
-  texto = "Lo que te asignen o captures para esta fecha aparecerá aquí.",
-}: {
-  titulo?: string;
-  texto?: string;
-}) {
+export function VistaVacia({ titulo = "No tienes actividades para hoy" }: { titulo?: string }) {
   return (
     <Vacio
       titulo={titulo}
-      texto={texto}
       accion={
         <Link className="boton boton--secundario" to="/nueva">
           <Icono nombre="mas" />

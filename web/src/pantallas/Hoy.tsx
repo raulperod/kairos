@@ -354,7 +354,7 @@ function SinNada({ propio }: { propio: boolean }) {
       {propio ? (
         <VistaVacia />
       ) : (
-        <VistaVacia titulo="No hay nada para hoy en esta vista" texto="Aquí aparece lo atrasado y lo de hoy de quien estás viendo." />
+        <VistaVacia titulo="No hay nada para hoy en esta vista" />
       )}
     </section>
   );
@@ -368,12 +368,12 @@ function Secciones({ vista, fila }: { vista: VistaHoy; fila: (item: Item, atrasa
   return (
     <>
       {vista.atrasadas.length > 0 && (
-        <SeccionHoy id="hoy-atrasadas" titulo="Atrasadas" cuenta={atrasadas} nota="La más antigua primero" atrasadas={atrasadas > 0}>
+        <SeccionHoy id="hoy-atrasadas" titulo="Atrasadas" cuenta={atrasadas} atrasadas={atrasadas > 0}>
           {vista.atrasadas.map((item) => fila(item, true))}
         </SeccionHoy>
       )}
       {vista.del_dia.length > 0 && (
-        <SeccionHoy id="hoy-del-dia" titulo="Hoy" cuenta={pendientes} nota="Por hora">
+        <SeccionHoy id="hoy-del-dia" titulo="Hoy" cuenta={pendientes}>
           {vista.del_dia.flatMap((item, i) => [
             i === primeraSinHora && i > 0 ? (
               <li key="sin-hora" className="subgrupo" aria-hidden="true">

@@ -239,10 +239,9 @@ export function Pruebas({ anunciar, alNotificacionSinEquipos }: Props) {
     <details className="prueba plegable">
       <summary className="plegable__resumen">
         <span className="plegable__titulo">Pruebas</span>
-        <span className="plegable__texto">Comprueba que tus avisos llegan, sin esperar a mañana.</span>
+        <span className="plegable__texto">Comprueba que tus avisos llegan.</span>
         <Icono nombre="abajo" clase="plegable__flecha" />
       </summary>
-      <p className="prueba__texto">Usan lo último que guardaste.</p>
       <div className="pruebas__botones">
         {correo.boton}
         {notificacion.boton}

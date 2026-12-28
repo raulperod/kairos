@@ -228,14 +228,10 @@ export function Conectar() {
               id="conectar-solo-lectura"
               checked={soloLectura}
               disabled={ocupado}
-              aria-describedby="conectar-solo-lectura-ayuda"
               onChange={(e) => setSoloLectura(e.target.checked)}
             />
             <div className="opcion__texto">
               <label htmlFor="conectar-solo-lectura">Solo lectura</label>
-              <p className="campo__ayuda" id="conectar-solo-lectura-ayuda">
-                Podrá ver tus actividades, pero no cambiarlas.
-              </p>
             </div>
           </div>
         )}
@@ -251,7 +247,7 @@ export function Conectar() {
             autoComplete="one-time-code"
             autoCapitalize="none"
             spellCheck={false}
-            ayuda="El de 6 dígitos de tu aplicación de autenticación. Solo se pide para aceptar."
+            ayuda="El de 6 dígitos de tu aplicación de autenticación."
             value={codigo}
             disabled={ocupado}
             onChange={(e) => {

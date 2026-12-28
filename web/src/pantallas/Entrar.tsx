@@ -137,7 +137,7 @@ export function Entrar() {
             autoComplete="one-time-code"
             autoCapitalize="none"
             spellCheck={false}
-            ayuda="Cambia cada 30 segundos. Si no tienes la aplicación a mano, escribe en su lugar un código de recuperación."
+            ayuda="Si no tienes la aplicación a mano, escribe en su lugar un código de recuperación."
           />
           <Boton type="submit" ancho ocupado={enviando}>
             {enviando ? "Verificando…" : "Verificar"}

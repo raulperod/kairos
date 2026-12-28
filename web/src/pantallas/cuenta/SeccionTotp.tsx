@@ -117,11 +117,11 @@ export function SeccionTotp({ yo, anunciar, codigos, ponerCodigos }: Props) {
         <>
           <p className="cuenta__estado">
             <span className={`etiqueta${yo.totp_activo ? " etiqueta--impresa" : ""}`}>{estado}</span>
-            <span className="cuenta__explicacion">
-              {yo.totp_activo
-                ? "Al entrar te pedimos, además de la contraseña, el código de tu aplicación de autenticación."
-                : "Al entrar te pediremos, además de la contraseña, un código de 6 dígitos de una aplicación de autenticación en tu celular."}
-            </span>
+            {!yo.totp_activo && (
+              <span className="cuenta__explicacion">
+                Al entrar te pediremos, además de la contraseña, un código de 6 dígitos de una aplicación de autenticación en tu celular.
+              </span>
+            )}
           </p>
           {yo.totp_requerido && (
             <Nota icono="candado">

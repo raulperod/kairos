@@ -467,14 +467,13 @@ describe("NuevaActividad", () => {
       abrir({ "GET /api/yo": { estado: 200, cuerpo: yo }, "GET /api/personas": { estado: 200, cuerpo: personas } });
       expect(await screen.findByRole("radio", { name: "Todo Equipo Operaciones" })).toBeInTheDocument();
       expect(screen.getByRole("group", { name: "Personas de Equipo Operaciones" })).toBeInTheDocument();
-      expect(screen.getByText("Tú, una o varias personas de Equipo Operaciones.")).toBeInTheDocument();
     });
 
     it("«Todo Equipo Operaciones» esconde la lista y envía a_cargo.equipo", async () => {
       const { usuario, llamadas } = abrirJefe({ [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy() });
       await usuario.click(await screen.findByRole("radio", { name: "Todo Equipo Operaciones" }));
       expect(screen.queryByRole("group", { name: "Personas de Equipo Operaciones" })).not.toBeInTheDocument();
-      expect(screen.getByText("La verá cada día quien esté en el equipo, también quien entre después. Cualquiera puede marcarla y queda hecha para todo el equipo.")).toBeInTheDocument();
+      expect(screen.getByText("También la verá quien entre después. Cualquiera puede marcarla y queda hecha para todo el equipo.")).toBeInTheDocument();
       await usuario.type(screen.getByLabelText("Título"), "Revisar la cola");
       await usuario.click(screen.getByRole("button", { name: "Asignar actividad" }));
       await vi.waitFor(() => expect(cuerpos(llamadas)).toHaveLength(1));
@@ -531,7 +530,7 @@ describe("NuevaActividad", () => {
       const { usuario, llamadas } = abrirAdmin({ [CREAR]: SERIE_CREADA, "GET /api/hoy": vistaHoy() });
       const equipo = await screen.findByLabelText("Equipo");
       await usuario.selectOptions(equipo, "Equipo Operaciones");
-      expect(screen.getByText("Una o varias personas de Equipo Operaciones.")).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Personas de Equipo Operaciones" })).toBeInTheDocument();
       await usuario.click(screen.getByRole("checkbox", { name: "Diego Robles" }));
       await opcionDeCategoria("Compras");
       await usuario.selectOptions(screen.getByLabelText("Categoría"), "Compras");
@@ -745,7 +744,7 @@ describe("NuevaActividad", () => {
       await usuario.type(await screen.findByLabelText("Título"), "Revisar bitácora");
       await usuario.click(screen.getByRole("link", { name: "Hoy" }));
 
-      expect(dialogo()).toHaveAccessibleDescription("Lo que capturaste aquí todavía no se guardó. Si sales, se pierde.");
+      expect(dialogo()).toHaveAccessibleDescription("Se perderá lo que capturaste.");
       expect(within(dialogo()).getByRole("button", { name: "Seguir aquí" })).toHaveFocus();
       expect(rutaActual()).toBe("/nueva");
 

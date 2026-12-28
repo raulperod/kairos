@@ -699,13 +699,6 @@
   color: var(--tinta-2);
 }
 
-/* La etiqueta "Jefes y administración" va en su propio renglón bajo el nombre. */
-.aviso__solo {
-  display: flex;
-  width: fit-content;
-  margin-top: var(--e-1);
-}
-
 
 /* ---------- Avisos con dos canales (fase 5, docs/maqueta/fase-5) ----------
    Una columna fija por canal, compartida por el encabezado y los renglones. */
@@ -957,12 +950,6 @@
 .prueba__titulo {
   font-size: var(--t-cuerpo);
   font-weight: var(--peso-fuerte);
-}
-
-.prueba__texto {
-  max-width: 56ch;
-  color: var(--tinta-2);
-  font-size: var(--t-dato);
 }
 
 .prueba__acciones {

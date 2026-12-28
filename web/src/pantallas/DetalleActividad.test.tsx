@@ -345,7 +345,7 @@ describe("DetalleActividad", () => {
       const pausada = ok(detalleSerie({ ocurrencia: null, pausas: [{ id: 3, desde: FECHA, hasta: null }] }));
       await abrir(pausada, { ruta: `/actividad/1?fecha=${FECHA}`, rutas: { [`GET /api/series/1?fecha=${FECHA}`]: pausada } });
       expect(await screen.findByRole("heading", { level: 1, name: "Revisar el correo del turno" })).toBeInTheDocument();
-      expect(screen.getByText("Esta actividad no tiene nada el martes 10 de noviembre.")).toBeInTheDocument();
+      expect(screen.getByText("Nada para este día")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Reanudar" })).toBeInTheDocument();
       for (const nombre of ["Marcar como hecha", "Posponer…", "Omitir…", "Comentar", "Reabrir"]) {
         expect(screen.queryByRole("button", { name: nombre })).not.toBeInTheDocument();
@@ -362,7 +362,7 @@ describe("DetalleActividad", () => {
       await usuario.click(await screen.findByRole("button", { name: "Pausar" }));
       await usuario.click(within(screen.getByRole("dialog", { name: "Pausar la actividad" })).getByRole("button", { name: "Pausar" }));
       expect(await screen.findByRole("button", { name: "Reanudar" })).toBeInTheDocument();
-      expect(screen.getByText("Esta actividad no tiene nada el martes 10 de noviembre.")).toBeInTheDocument();
+      expect(screen.getByText("Nada para este día")).toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Marcar como hecha" })).not.toBeInTheDocument();
     });
   });

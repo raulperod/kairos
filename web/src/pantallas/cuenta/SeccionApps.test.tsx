@@ -36,7 +36,7 @@ describe("SeccionApps", () => {
     montar({ estado: 200, cuerpo: [CLAUDE, CHATGPT] });
     await within(seccion()).findByText("Claude");
     expect(seccion()).toHaveTextContent(
-      "Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran actividades.",
+      "Las IA que conectaste ven tus pendientes y, si se lo permitiste, los modifican. No borran actividades.",
     );
     const [claude, chatgpt] = filas();
     expect(within(claude).getByText("Lectura y escritura")).toBeInTheDocument();
@@ -62,7 +62,6 @@ describe("SeccionApps", () => {
     montar({ estado: 200, cuerpo: [] }, undefined, null);
     const vacio = await within(seccion()).findByText(/Ninguna IA conectada/);
     expect(vacio).toHaveTextContent("Ninguna IA conectada todavía.");
-    expect(vacio).not.toHaveTextContent("Abajo dice");
     expect(within(seccion()).queryByRole("group", { name: "Conectar una IA" })).not.toBeInTheDocument();
   });
 

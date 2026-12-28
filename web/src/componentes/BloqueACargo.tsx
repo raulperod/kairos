@@ -114,14 +114,10 @@ export function BloqueACargo({ yo, personas, valores: v, poner, error, refFoco, 
                 id={`${ID}-personas`}
                 checked={conLista}
                 onChange={() => poner({ paraEquipo: false }, "a_cargo")}
-                aria-describedby={`${ID}-personas-texto`}
               />
               <label className="alternativa__titulo" htmlFor={`${ID}-personas`}>
                 Personas
               </label>
-              <p className="alternativa__texto" id={`${ID}-personas-texto`}>
-                {yoEnEquipo ? `Tú, una o varias personas de ${equipoTexto}.` : `Una o varias personas de ${equipoTexto}.`}
-              </p>
               {conLista && (
                 <div className="alternativa__extra">
                   <fieldset className="a-cargo__lista" aria-describedby={idError}>
@@ -216,7 +212,7 @@ export function BloqueACargo({ yo, personas, valores: v, poner, error, refFoco, 
 /** La ayuda bajo el bloque, con el icono de lo que describe (decisión 4 de la maqueta). */
 function ayudaDe(v: Valores, yoId: number, personas: Persona[]): { texto: string; icono?: "varias" | "todoEquipo" } | null {
   if (v.paraEquipo) {
-    return { texto: "La verá cada día quien esté en el equipo, también quien entre después. Cualquiera puede marcarla y queda hecha para todo el equipo.", icono: "todoEquipo" };
+    return { texto: "También la verá quien entre después. Cualquiera puede marcarla y queda hecha para todo el equipo.", icono: "todoEquipo" };
   }
   if (v.responsables.length >= 2) {
     return { texto: `Cualquiera de las ${v.responsables.length} personas puede marcarla y queda hecha para todas. Editarla o eliminarla, solo tú.`, icono: "varias" };

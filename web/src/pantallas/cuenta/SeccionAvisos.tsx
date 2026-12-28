@@ -393,7 +393,7 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
               <Renglon
                 id={`${id}-resumen`}
                 nombre="Resumen del día"
-                ayuda="Lo atrasado y lo de hoy, cada mañana. Si no tienes nada, no llega."
+                ayuda="Lo atrasado y lo de hoy. Si no tienes nada, no llega."
                 correo={eleccion.resumen_activo}
                 notificacion={eleccion.resumen_push}
                 alCambiarCorreo={(v) => cambiar({ resumen_activo: v })}
@@ -410,7 +410,6 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
               <Renglon
                 id={`${id}-asignacion`}
                 nombre="Nueva asignación"
-                ayuda="Cuando alguien te deja una actividad a tu cargo."
                 correo={eleccion.asignacion_activo}
                 notificacion={eleccion.asignacion_push}
                 alCambiarCorreo={(v) => cambiar({ asignacion_activo: v })}
@@ -419,7 +418,7 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
               <Renglon
                 id={`${id}-previo`}
                 nombre="Antes de una actividad"
-                ayuda="Solo para las que tienen hora, un aviso por cada una."
+                ayuda="Solo para las que tienen hora."
                 correo={eleccion.previo_activo}
                 notificacion={eleccion.previo_push}
                 alCambiarCorreo={(v) => cambiar({ previo_activo: v })}
@@ -437,7 +436,6 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
                 <Renglon
                   id={`${id}-semanal`}
                   nombre="Resumen semanal del equipo"
-                  etiqueta="Jefes y administración"
                   ayuda={
                     <>
                       Los lunes a las <span className="registro">07:30</span>, cómo le fue a {yo.rol === "admin" ? "cada equipo" : "tu equipo"} la semana
@@ -481,11 +479,11 @@ export function SeccionAvisos({ anunciar, alTerminarDeCargar }: Props) {
   );
 }
 
-/** "Por correo a … y como notificación en los navegadores donde las actives." (el mismo texto en `AvisosDiferidos`). */
+/** "Por correo a …." (el mismo texto en `AvisosDiferidos`). */
 function DestinoDeAvisos({ correo }: { correo: string }) {
   return (
     <p className="avisos__destino">
-      Por correo a <span className="registro">{correo}</span>, y como notificación en los navegadores donde las actives.
+      Por correo a <span className="registro">{correo}</span>.
     </p>
   );
 }
@@ -493,9 +491,7 @@ function DestinoDeAvisos({ correo }: { correo: string }) {
 interface PropsRenglon {
   id: string;
   nombre: string;
-  /** Etiqueta apagada bajo el nombre (p. ej. a quién le aparece). */
-  etiqueta?: string;
-  ayuda: ReactNode;
+  ayuda?: ReactNode;
   correo: boolean;
   notificacion: boolean;
   alCambiarCorreo(encendido: boolean): void;
@@ -506,21 +502,14 @@ interface PropsRenglon {
 
 /**
  * Un aviso: nombre, cuándo llega y sus dos interruptores en columnas. Cada interruptor se nombra
- * con el aviso y su columna ("Resumen del día, Correo"); la etiqueta y la ayuda lo describen.
+ * con el aviso y su columna ("Resumen del día, Correo"); la ayuda, si la hay, lo describe.
  */
-function Renglon({ id, nombre, etiqueta, ayuda, correo, notificacion, alCambiarCorreo, alCambiarNotificacion, children }: PropsRenglon) {
+function Renglon({ id, nombre, ayuda, correo, notificacion, alCambiarCorreo, alCambiarNotificacion, children }: PropsRenglon) {
   const encendido = correo || notificacion;
-  const descripcion = etiqueta ? `${id}-etiqueta ${id}-ayuda` : `${id}-ayuda`;
+  const descripcion = ayuda ? `${id}-ayuda` : undefined;
   return (
     <li className={encendido ? "aviso aviso--dos" : "aviso aviso--dos aviso--apagado"}>
-      <span className="aviso__nombre">
-        {nombre}
-        {etiqueta && (
-          <span className="etiqueta etiqueta--apagada aviso__solo" id={`${id}-etiqueta`}>
-            {etiqueta}
-          </span>
-        )}
-      </span>
+      <span className="aviso__nombre">{nombre}</span>
       <span className="aviso__canal aviso__canal--correo">
         <Interruptor
           id={`${id}-correo`}
@@ -539,9 +528,11 @@ function Renglon({ id, nombre, etiqueta, ayuda, correo, notificacion, alCambiarC
           onChange={(e) => alCambiarNotificacion(e.target.checked)}
         />
       </span>
-      <p className="aviso__ayuda" id={`${id}-ayuda`}>
-        {ayuda}
-      </p>
+      {ayuda && (
+        <p className="aviso__ayuda" id={`${id}-ayuda`}>
+          {ayuda}
+        </p>
+      )}
       {encendido && children && <div className="aviso__ajuste">{children}</div>}
     </li>
   );
@@ -599,7 +590,7 @@ function HoraResumen({ id, hora, error, refHora, alCambiar }: PropsHora) {
         </span>
       </div>
       <p className="campo__ayuda" id={idAyuda}>
-        Vale para el correo y la notificación. Puede llegar hasta 5 minutos después.
+        Puede llegar hasta 5 minutos después.
       </p>
       {error && (
         <p className="campo__error" id={idError} role="alert">

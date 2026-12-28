@@ -254,7 +254,7 @@ function CategoriasDelEquipo({ equipoId, nombreEquipo, esAdmin, selector, inicia
   const lleno = lista.length >= MAXIMO;
   const contador = lleno
     ? `${lista.length} de ${MAXIMO} categorías. Es el máximo de un equipo. Elimina una para crear otra.`
-    : `${lista.length} de ${MAXIMO} categorías. Al borrar una, sus actividades quedan sin categoría.`;
+    : `${lista.length} de ${MAXIMO} categorías.`;
 
   return (
     <>

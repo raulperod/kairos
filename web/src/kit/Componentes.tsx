@@ -225,7 +225,7 @@ export function Componentes() {
 
       <Pieza nombre="Vacio" cuando="No hay nada que mostrar: se dice, y si se puede se ofrece qué hacer. «plano» dentro de una charola o sección." importar={'import { Vacio } from "../componentes/EstadoVista";'}>
         <Estado rotulo="con acción" ancho>
-          <Vacio titulo="No tienes actividades para hoy" texto="Lo que te asignen o captures para esta fecha aparecerá aquí." accion={<Boton variante="secundario">Nueva actividad</Boton>} />
+          <Vacio titulo="No tienes actividades para hoy" accion={<Boton variante="secundario">Nueva actividad</Boton>} />
         </Estado>
         <Estado rotulo="sin acción, plano" ancho>
           <Vacio plano titulo="Aún no hay equipos." />

@@ -45,7 +45,7 @@ function valoresIniciales(yo: Yo, inicio: string, para: Partial<Valores>): Valor
 function preseleccion(yo: Yo, personas: Persona[], para: string | null, alcance: Alcance): { valores: Partial<Valores>; nota: string | null } {
   const de = (p: Persona) => ({
     valores: { responsables: [p.id], equipo: p.equipo_id },
-    nota: `Queda a cargo de ${p.nombre}. Puedes cambiarlo en «A cargo de».`,
+    nota: `Queda a cargo de ${p.nombre}.`,
   });
   const persona = (id: number) => personas.find((p) => p.id === id && p.id !== yo.id && p.equipo_id !== null);
   if (para !== null) {
@@ -59,7 +59,7 @@ function preseleccion(yo: Yo, personas: Persona[], para: string | null, alcance:
   }
   if (alcance.tipo === "equipo") {
     const nombre = personas.find((p) => p.equipo_id === alcance.id)?.equipo_nombre;
-    if (nombre) return { valores: { paraEquipo: true, equipo: alcance.id }, nota: `Queda a cargo de todo ${nombreDeEquipo(nombre)}. Puedes cambiarlo en «A cargo de».` };
+    if (nombre) return { valores: { paraEquipo: true, equipo: alcance.id }, nota: `Queda a cargo de todo ${nombreDeEquipo(nombre)}.` };
   }
   return { valores: {}, nota: null };
 }

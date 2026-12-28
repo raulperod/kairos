@@ -252,10 +252,10 @@ test("la jefa asigna y gestiona actividades y su miembro las lleva en Hoy y en e
     await expect(jefa.getByRole("heading", { level: 1, name: TITULO_OTRA })).toBeVisible();
     await expect(pausas.getByRole("listitem").filter({ hasText: "Vigente" })).toBeVisible();
     await expect(pausas.getByRole("button", { name: "Reanudar" })).toBeVisible();
-    const nota = jefa.getByText(/^Esta actividad no tiene nada el .+\.$/);
-    await expect(nota).toBeVisible();
-    // La fecha en palabras es la de hoy (sin el punto final, que el patrón no admite).
-    expect((await nota.textContent())?.replace(/\.$/, "")).toMatch(patronDeFechaLarga(hoy));
+    const dia = jefa.getByRole("region", { name: /^Hoy, / });
+    await expect(dia.getByText("Nada para este día")).toBeVisible();
+    // La fecha en palabras de la pestaña es la de hoy.
+    expect((await dia.getByRole("heading", { level: 2 }).textContent())?.trim()).toMatch(patronDeFechaLarga(hoy));
     await expect(jefa.getByText("No se encontró la actividad")).toHaveCount(0);
   });
 

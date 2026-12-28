@@ -13,7 +13,7 @@ import { claseColor } from "../../componentes/Jinete";
 import { Nota } from "../../componentes/Nota";
 import { diaSemanaCorto, fechaSinAnio, textoVence } from "../../fechas";
 import { cifra } from "../../cifras";
-import { agruparPorDia, capital, fechaDeDia, nombreEstado } from "./textos";
+import { agruparPorDia, fechaDeDia, nombreEstado } from "./textos";
 import type { ResultadoSeguimiento } from "./useSeguimiento";
 import { conQuien, cubreDiceQuien, marcadaPorOtra, soloQuienMira, textoACargo, textoCubre } from "../../componentes/aCargo";
 import { DatoACargo, PorQuien } from "../../componentes/QuienLaLleva";
@@ -27,9 +27,6 @@ interface Props {
   esPropio: boolean;
   /** Quien mira: sus renglones dicen "Tú". */
   yoId?: number;
-  /** "del lunes 2 al domingo 8 de febrero" y "no te tocó nada", para el vacío sin filtros. */
-  periodo: string;
-  nada: string;
   /** El periodo no es el de los últimos 30 días: el vacío ofrece volver a ellos. */
   alVerUltimos30?: () => void;
   alQuitarFiltros(): void;
@@ -39,13 +36,13 @@ interface Props {
  * La pestaña Historial (dentro de la charola): la lista agrupada por fecha efectiva, de lo más
  * reciente a lo más antiguo, con el aviso de "más de 500", o su carga, vacío o fallo.
  */
-export function Historial({ resultado, filtros, categorias, esPropio, yoId, periodo, nada, alVerUltimos30, alQuitarFiltros }: Props) {
+export function Historial({ resultado, filtros, categorias, esPropio, yoId, alVerUltimos30, alQuitarFiltros }: Props) {
   const { estado, datos, error, recargar } = resultado;
   // El periodo o un filtro no se pueden pedir: el error está en su campo.
   if (estado === "inactiva" || (estado === "error" && error?.estado === 422)) {
     return (
       <Charola>
-        <Vacio plano titulo="Revisa el periodo o los filtros" texto="El historial aparece en cuanto el campo marcado sea válido." />
+        <Vacio plano titulo="Revisa el periodo o los filtros" />
       </Charola>
     );
   }
@@ -55,7 +52,7 @@ export function Historial({ resultado, filtros, categorias, esPropio, yoId, peri
   if (estado !== "lista" || !datos) return <HistorialCargando />;
   if (datos.filas.length === 0) {
     const hayFiltros = filtros.texto !== undefined || filtros.categoria !== undefined || filtros.estado !== undefined;
-    return <Charola>{hayFiltros ? <VacioConFiltros filtros={filtros} categorias={categorias} alQuitar={alQuitarFiltros} /> : <VacioSinFiltros periodo={periodo} nada={nada} alVerUltimos30={alVerUltimos30} />}</Charola>;
+    return <Charola>{hayFiltros ? <VacioConFiltros filtros={filtros} categorias={categorias} alQuitar={alQuitarFiltros} /> : <VacioSinFiltros alVerUltimos30={alVerUltimos30} />}</Charola>;
   }
 
   const dias = agruparPorDia(datos.filas, (fila) => fila.fecha_efectiva);
@@ -299,12 +296,11 @@ export function resaltar(texto: string, busca?: string): ReactNode {
 }
 
 /** Sin nada en el periodo, sin filtros: lo dice y, si el periodo es otro, ofrece los últimos 30 días. */
-function VacioSinFiltros({ periodo, nada, alVerUltimos30 }: { periodo: string; nada: string; alVerUltimos30?: () => void }) {
+function VacioSinFiltros({ alVerUltimos30 }: { alVerUltimos30?: () => void }) {
   return (
     <Vacio
       plano
       titulo="No hay actividades en este periodo"
-      texto={`${capital(periodo)} ${nada}.`}
       accion={
         alVerUltimos30 && (
           <Boton variante="secundario" onClick={alVerUltimos30}>

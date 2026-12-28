@@ -507,12 +507,6 @@
   color: var(--tinta-2);
 }
 
-.separador__nota {
-  padding-bottom: var(--e-1);
-  font-size: var(--t-dato);
-  color: var(--tinta-3);
-}
-
 .charola {
   border: var(--borde) solid var(--regla);
   border-radius: 0 var(--radio-l) var(--radio-l) var(--radio-l);

@@ -138,8 +138,6 @@ export function Seguimiento() {
           categorias={categorias.lista}
           esPropio={esPropio}
           yoId={yo?.id}
-          periodo={periodo}
-          nada={nadaParaElAlcance(alcance, personas)}
           alVerUltimos30={enUltimos30 ? undefined : () => f.ponerAtajo("ultimos30")}
           alQuitarFiltros={f.quitarFiltros}
         />

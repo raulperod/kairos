@@ -20,7 +20,7 @@ function Marco({ children }: { children: ReactNode }) {
       </h2>
       {yo && (
         <p className="avisos__destino">
-          Por correo a <span className="registro">{yo.correo}</span>, y como notificación en los navegadores donde las actives.
+          Por correo a <span className="registro">{yo.correo}</span>.
         </p>
       )}
       {children}

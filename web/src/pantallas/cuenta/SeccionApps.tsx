@@ -97,8 +97,7 @@ export function SeccionApps({ urlMcp, conEquipo = false, anunciar }: { urlMcp?: 
         Apps conectadas
       </h2>
       <p className="cuenta__explicacion">
-        Las IA que conectaste ven tus pendientes y, si se lo permitiste, los crean, editan, completan, reabren, posponen, omiten y comentan. No borran
-        actividades.
+        Las IA que conectaste ven tus pendientes y, si se lo permitiste, los modifican. No borran actividades.
       </p>
       {conEquipo && <p className="cuenta__explicacion">También ven las cifras de cumplimiento del equipo.</p>}
 
@@ -121,7 +120,7 @@ export function SeccionApps({ urlMcp, conEquipo = false, anunciar }: { urlMcp?: 
         </div>
       )}
 
-      {apps !== null && apps.length === 0 && <Vacio plano titulo="Ninguna IA conectada todavía." texto={urlMcp ? "Abajo dice cómo conectar una." : undefined} />}
+      {apps !== null && apps.length === 0 && <Vacio plano titulo="Ninguna IA conectada todavía." />}
 
       {apps !== null && apps.length > 0 && (
         <ul className="lista" aria-label="Tus apps conectadas">

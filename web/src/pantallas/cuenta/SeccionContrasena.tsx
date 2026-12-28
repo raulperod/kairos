@@ -45,7 +45,7 @@ export function SeccionContrasena({ anunciar, bloqueada }: { anunciar(mensaje: s
       </h3>
       {!abierta && (
         <>
-          {hecho ? <Nota icono="check">{HECHO}</Nota> : <p className="cuenta__explicacion">Al cambiarla se cierran tus otras sesiones.</p>}
+          {hecho && <Nota icono="check">{HECHO}</Nota>}
           {bloqueada && <Nota icono="candado">Guarda primero tus códigos de recuperación.</Nota>}
           <div className="cuenta__acciones">
             <Boton

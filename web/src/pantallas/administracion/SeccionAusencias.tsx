@@ -340,7 +340,7 @@ function AusenciasDelEquipo({ equipoId, yoId, selector, alContar, anunciar, alLi
         <details className="plegable ausencias__anteriores">
           <summary className="plegable__resumen">
             <span className="plegable__titulo">Anteriores</span>
-            <span className="plegable__texto">{anteriores.length === 1 ? "1 ausencia terminada, rechazada o cancelada." : `${anteriores.length} ausencias terminadas, rechazadas o canceladas.`}</span>
+            <span className="plegable__texto">{anteriores.length === 1 ? "1 ausencia" : `${anteriores.length} ausencias`}</span>
             <Icono nombre="abajo" clase="plegable__flecha" />
           </summary>
           <ul className="lista" aria-label="Anteriores">

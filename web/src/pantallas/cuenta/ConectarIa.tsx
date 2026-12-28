@@ -97,11 +97,11 @@ export function ConectarIa({ url, anunciar }: { url: string; anunciar(mensaje: s
             Agrega un servidor remoto de tipo <strong>Streamable HTTP</strong> con la dirección del servidor.
           </li>
           <li>
-            Elige autenticación <strong>OAuth</strong>. No hace falta registrar un cliente propio ni una llave: Kairos se presenta solo.
+            Elige autenticación <strong>OAuth</strong>. No hace falta registrar un cliente propio ni una llave.
           </li>
           <li>El cliente abre Kairos en el navegador: entra si te lo pide y acepta.</li>
         </ol>
-        <p className="conectar-ia__nota">La IA debe aceptar servidores MCP remotos con OAuth; sin eso no puede conectarse, porque Kairos no da llaves de API.</p>
+        <p className="conectar-ia__nota">La IA debe aceptar servidores MCP remotos con OAuth.</p>
       </details>
 
       <p className="conectar-ia__texto">

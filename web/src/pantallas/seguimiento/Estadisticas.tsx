@@ -35,7 +35,7 @@ export function Estadisticas({ resultado, filtros, sujeto, nada }: Props) {
   if (estado === "inactiva" || (estado === "error" && error?.estado === 422)) {
     return (
       <Charola>
-        <Vacio plano titulo="Revisa el periodo o los filtros" texto="Las estadísticas aparecen en cuanto el campo marcado sea válido." />
+        <Vacio plano titulo="Revisa el periodo o los filtros" />
       </Charola>
     );
   }
@@ -422,7 +422,7 @@ function Rachas({ rachas }: { rachas: Racha[] }) {
           Rachas de actividades diarias
         </h3>
       </div>
-      <p className="grafica__nota">Días seguidos completados, contando hacia atrás desde hoy. Las 10 más largas.</p>
+      {rachas.length > 0 && <p className="grafica__nota">Las 10 más largas, contando hacia atrás desde hoy.</p>}
       {rachas.length === 0 ? (
         <p className="grafica__nota">Ninguna actividad diaria lleva racha en este momento.</p>
       ) : (

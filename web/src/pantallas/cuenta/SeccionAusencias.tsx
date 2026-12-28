@@ -124,7 +124,7 @@ export function SeccionAusencias({ yoId, anunciar, arribaLista = false }: { yoId
       <h2 className="seccion__titulo" id="cuenta-ausencias-titulo" ref={titulo} tabIndex={-1}>
         Mis ausencias
       </h2>
-      <p className="cuenta__explicacion">Pide los días que no estarás. Tu jefe de equipo la revisa y decide quién cubre tus actividades.</p>
+      <p className="cuenta__explicacion">Tu jefe de equipo revisa cada solicitud y decide quién cubre tus actividades.</p>
 
       {carga.estado === "cargando" && <Cargando texto="Cargando tus ausencias…" />}
 

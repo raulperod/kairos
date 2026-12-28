@@ -55,7 +55,7 @@ describe("AvisosDiferidos", () => {
     const seccion = () => screen.getByRole("region", { name: "Avisos" });
     expect(await screen.findByText("No se pudo cargar esta sección.", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(within(seccion()).getByText("No se pudo cargar esta sección.")).toBeInTheDocument();
-    expect(seccion()).toHaveTextContent(`Por correo a ${YO.correo}, y como notificación en los navegadores donde las actives.`);
+    expect(seccion()).toHaveTextContent(`Por correo a ${YO.correo}.`);
     expect(within(seccion()).queryByRole("switch", { name: "Resumen del día, Correo" })).not.toBeInTheDocument();
     // El resto de Mi cuenta sigue en pie.
     expect(screen.getByRole("region", { name: "Tus datos" })).toBeInTheDocument();

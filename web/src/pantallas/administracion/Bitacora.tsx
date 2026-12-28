@@ -52,7 +52,7 @@ export function Bitacora() {
             {f.filtros.grupo === "cambios" && ", sin sesiones, consultas ni respaldos"}, lo más reciente primero.
           </p>
           {carga.estado === "inactiva" || Object.keys(deApi).length > 0 ? (
-            <Vacio plano titulo="Revisa el periodo o los filtros" texto="La bitácora aparece en cuanto el campo marcado sea válido." />
+            <Vacio plano titulo="Revisa el periodo o los filtros" />
           ) : carga.estado === "error" ? (
             <Fallo plano titulo="No se pudo cargar la bitácora." error={carga.error} alReintentar={() => void recargar()} />
           ) : carga.estado === "cargando" ? (
@@ -324,7 +324,7 @@ function SinEntradas({ filtros, cuentas, hayFiltros, alQuitar, alVerUltimos30 }:
       <Vacio
         plano
         titulo="No hay entradas en este periodo"
-        texto="Nadie entró ni cambió nada en estas fechas. Prueba con un periodo más largo."
+        texto="Prueba con un periodo más largo."
         accion={
           alVerUltimos30 && (
             <Boton variante="secundario" onClick={alVerUltimos30}>

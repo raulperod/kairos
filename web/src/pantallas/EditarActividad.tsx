@@ -436,7 +436,7 @@ function Edicion({ detalle, fechaDetalle, volver, recargar }: PropsEdicion) {
         // "Cambiar" con cambios sin guardar: lo dice antes de descartarlos.
         <DialogoDescartar
           titulo="¿Descartar los cambios?"
-          texto="Lo que cambiaste aquí todavía no se guardó. Si eliges otra cosa que cambiar, se pierde."
+          texto="Se perderá lo que cambiaste aquí."
           quedarse="Seguir aquí"
           descartar="Descartar cambios"
           alQuedarse={() => setDescartando(false)}

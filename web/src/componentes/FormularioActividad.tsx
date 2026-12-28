@@ -581,7 +581,7 @@ export function FormularioActividad({ titulo, valoresIniciales, grupos, textoBot
       {bloqueo.state === "blocked" && (
         <DialogoDescartar
           titulo="¿Salir sin guardar?"
-          texto="Lo que capturaste aquí todavía no se guardó. Si sales, se pierde."
+          texto="Se perderá lo que capturaste."
           quedarse="Seguir aquí"
           descartar="Salir sin guardar"
           alQuedarse={() => bloqueo.reset()}

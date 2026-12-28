@@ -207,7 +207,7 @@ describe("Administración > Festivos", () => {
     it("sin festivos, el vacío explica para qué sirven y ofrece el botón (uno solo)", async () => {
       const { seccion } = await comoAdmin({ [`GET ${RUTA}`]: lista([], PROPUESTOS) });
       const vacio = (await within(seccion).findByText("Aún no hay festivos.")).closest(".vacio") as HTMLElement;
-      expect(vacio).toHaveTextContent("para que no se pidan actividades en ellos");
+      expect(vacio).toHaveTextContent("las actividades se saltan o pasan a un día hábil");
       expect(within(vacio).getByRole("button", { name: "Agregar descansos obligatorios" })).toBeInTheDocument();
       expect(within(seccion).getAllByRole("button", { name: "Agregar descansos obligatorios" })).toHaveLength(1);
     });

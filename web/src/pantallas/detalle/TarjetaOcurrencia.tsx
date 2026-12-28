@@ -182,7 +182,7 @@ export function SinOcurrencia({ fecha, fechaHoy }: { fecha: string; fechaHoy: st
         </h2>
       </div>
       <div className="charola">
-        <Vacio plano titulo="Nada para este día" texto={`Esta actividad no tiene nada el ${enMinuscula(fechaLarga(fecha))}.`} />
+        <Vacio plano titulo="Nada para este día" />
       </div>
     </section>
   );

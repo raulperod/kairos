@@ -22,6 +22,9 @@ export const ANCLA_FESTIVOS = "festivos";
 /** Máximo del nombre (lo fija la API). */
 const NOMBRE_MAXIMO = 80;
 
+/** Qué pasa en un festivo; se dice igual con la lista vacía y con festivos. */
+const EN_UN_FESTIVO = "En un festivo, las actividades se saltan o pasan a un día hábil, según cada una.";
+
 type Carga = { estado: "cargando" } | { estado: "error"; error: ErrorApi } | ({ estado: "lista" } & ListaFestivos);
 /** Lo abierto, uno a la vez: la lista propuesta, el nombre de un festivo (su fecha) o nada. */
 type Abierto = "descansos" | { fecha: string } | null;
@@ -235,12 +238,12 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
             <Vacio
               plano
               titulo="Aún no hay festivos."
-              texto="Agrega los días en que la oficina no abre para que no se pidan actividades en ellos: se saltan o pasan a un día hábil."
+              texto={EN_UN_FESTIVO}
               accion={carga.propuestos.length > 0 && botonDescansos}
             />
           ) : (
             <>
-              <p className="cuenta__explicacion">Los días en que la oficina no abre. Ese día las actividades se saltan o pasan a un día hábil, según cada una.</p>
+              <p className="cuenta__explicacion">{EN_UN_FESTIVO}</p>
               {carga.propuestos.length > 0 && <div className="admin__cabeza">{botonDescansos}</div>}
             </>
           )}
@@ -292,7 +295,7 @@ export function SeccionFestivos({ arribaListo = true, alListar }: Props) {
             <details className="plegable">
               <summary className="plegable__resumen">
                 <span className="plegable__titulo">Pasados</span>
-                <span className="plegable__texto">{pasados.length === 1 ? "1 festivo que ya pasó." : `${pasados.length} festivos que ya pasaron.`}</span>
+                <span className="plegable__texto">{pasados.length === 1 ? "1 festivo" : `${pasados.length} festivos`}</span>
                 <Icono nombre="abajo" clase="plegable__flecha" />
               </summary>
               <ul className="lista" aria-label="Pasados">

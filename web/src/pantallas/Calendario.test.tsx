@@ -282,7 +282,6 @@ describe("Calendario", () => {
   it("un día sin nada muestra «Nada para este día»", async () => {
     await abrir("/calendario?vista=dia&fecha=2026-11-22", { [cal("2026-11-22")]: vistaCalendario([], "2026-11-22", "2026-11-22") });
     expect(await screen.findByText("Nada para este día")).toBeInTheDocument();
-    expect(screen.getByText("No hay actividades el domingo 22 de noviembre.")).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Por hora" })).not.toBeInTheDocument();
   });
 

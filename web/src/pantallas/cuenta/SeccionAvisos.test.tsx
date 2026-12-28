@@ -118,17 +118,15 @@ describe("SeccionAvisos", () => {
     expect(seccion()).toHaveAttribute("id", "avisos");
 
     expect(within(seccion()).getByText(YO.correo)).toBeInTheDocument();
-    expect(seccion()).toHaveTextContent(`Por correo a ${YO.correo}, y como notificación en los navegadores donde las actives.`);
+    expect(seccion()).toHaveTextContent(`Por correo a ${YO.correo}.`);
     expect(interruptor("Resumen del día, Correo")).toBeChecked();
-    expect(interruptor("Resumen del día, Correo")).toHaveAccessibleDescription("Lo atrasado y lo de hoy, cada mañana. Si no tienes nada, no llega.");
+    expect(interruptor("Resumen del día, Correo")).toHaveAccessibleDescription("Lo atrasado y lo de hoy. Si no tienes nada, no llega.");
     expect(interruptor("Nueva asignación, Correo")).toBeChecked();
     expect(interruptor("Antes de una actividad, Correo")).not.toBeChecked();
     expect(interruptor(`${SEMANAL}, Correo`)).toBeChecked();
-    // La etiqueta "Jefes y administración" va en la descripción, junto a la ayuda.
-    expect(interruptor(`${SEMANAL}, Correo`)).toHaveAccessibleDescription(expect.stringContaining("Jefes y administración"));
     expect(interruptor(`${SEMANAL}, Correo`)).toHaveAccessibleDescription(expect.stringContaining("a tu equipo"));
     const hora = within(seccion()).getByRole("group", { name: "Hora del resumen" });
-    expect(hora).toHaveAccessibleDescription("Vale para el correo y la notificación. Puede llegar hasta 5 minutos después.");
+    expect(hora).toHaveAccessibleDescription("Puede llegar hasta 5 minutos después.");
     expect(within(hora).getByRole("combobox", { name: "Hora" })).toHaveValue("07");
     expect(within(hora).getByRole("combobox", { name: "Minutos" })).toHaveValue("30");
     expect(within(hora).getAllByRole("option", { name: /^\d\d$/ })).toHaveLength(24 + 12);
@@ -334,16 +332,14 @@ describe("SeccionAvisos", () => {
   it("semanal_solo_si_esta_disponible", async () => {
     await enAvisos(YO);
     expect(within(seccion()).queryByRole("switch", { name: /Resumen semanal/ })).not.toBeInTheDocument();
-    expect(within(seccion()).queryByText("Jefes y administración")).not.toBeInTheDocument();
     expect(within(seccion()).getAllByRole("switch")).toHaveLength(6);
   });
 
-  it("semanal de la administración: «a cada equipo», con su etiqueta", async () => {
+  it("semanal de la administración: «a cada equipo»", async () => {
     await enAvisos(YO_ADMIN);
     expect(interruptor(`${SEMANAL}, Correo`)).toHaveAccessibleDescription(
-      "Jefes y administración Los lunes a las 07:30, cómo le fue a cada equipo la semana anterior.",
+      "Los lunes a las 07:30, cómo le fue a cada equipo la semana anterior.",
     );
-    expect(within(seccion()).getByText("Jefes y administración")).toBeInTheDocument();
   });
 
   it("error_422_en_su_campo", async () => {
@@ -752,7 +748,7 @@ describe("SeccionAvisos", () => {
       const { usuario } = await enAvisos(YO);
       const resumen = within(seccion()).getByText("Pruebas").closest("summary");
       expect(resumen).not.toBeNull();
-      expect(resumen).toHaveTextContent("Comprueba que tus avisos llegan, sin esperar a mañana.");
+      expect(resumen).toHaveTextContent("Comprueba que tus avisos llegan.");
       const plegable = resumen?.closest("details");
       expect(plegable?.open).toBe(false);
       await usuario.click(resumen as HTMLElement);

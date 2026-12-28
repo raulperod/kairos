@@ -453,7 +453,6 @@ describe("Seguimiento › Historial", () => {
     expect(consulta().get("texto")).toBeNull();
     expect(consulta().get("categoria")).toBeNull();
     expect(await screen.findByText("No hay actividades en este periodo")).toBeInTheDocument();
-    expect(within(charola()).getByText("Del lunes 19 de octubre al martes 17 de noviembre no te tocó nada.")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Buscar" })).toHaveValue("");
   });
 
@@ -463,7 +462,7 @@ describe("Seguimiento › Historial", () => {
       ["hasta", "2026-02-08"],
     ];
     const { usuario } = await abrir(`/seguimiento?${new URLSearchParams(febrero)}`, { [busq(febrero)]: busqueda([], { desde: "2026-02-02", hasta: "2026-02-08" }), [BUSQ_30]: busqueda([]) });
-    expect(await screen.findByText("Del lunes 2 al domingo 8 de febrero no te tocó nada.")).toBeInTheDocument();
+    expect(await screen.findByText("No hay actividades en este periodo")).toBeInTheDocument();
     await usuario.click(within(charola()).getByRole("button", { name: "Ver los últimos 30 días" }));
     expect(consulta().get("desde")).toBe(DESDE_30);
     expect(consulta().get("hasta")).toBe(HOY);

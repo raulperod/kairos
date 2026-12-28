@@ -533,12 +533,12 @@ describe("MiCuenta", () => {
     it("la contraseña empieza plegada: «Cambiar contraseña» la abre y «Cancelar» la vuelve a plegar", async () => {
       const { usuario } = await enCuenta(YO);
       const s = seccion("Contraseña");
-      expect(within(s).getByText("Al cambiarla se cierran tus otras sesiones.")).toBeInTheDocument();
       expect(within(s).queryByLabelText("Contraseña actual")).not.toBeInTheDocument();
       const abrir = within(s).getByRole("button", { name: "Cambiar contraseña" });
 
       await usuario.click(abrir);
       expect(within(s).getByLabelText("Contraseña actual")).toHaveFocus();
+      expect(within(s).getByLabelText("Nueva contraseña")).toHaveAccessibleDescription(expect.stringContaining("Se cerrarán tus otras sesiones."));
       expect(within(s).queryByRole("button", { name: "Cambiar contraseña" })).not.toBeInTheDocument();
 
       await usuario.type(within(s).getByLabelText("Contraseña actual"), ACTUAL);
