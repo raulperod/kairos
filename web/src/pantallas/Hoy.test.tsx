@@ -41,11 +41,17 @@ async function montar(rutas: Parameters<typeof simularApi>[0]) {
 /** El párrafo del resumen con exactamente ese texto (lleva negritas dentro). */
 const resumen = (texto: string) => (_: string, el: Element | null) => el?.classList.contains("dia__resumen") === true && el.textContent === texto;
 
-/** La evidencia se ofrece plegada: toca la línea y da el formulario. */
-async function abrirEvidencia(usuario: Awaited<ReturnType<typeof montar>>["usuario"]) {
-  await usuario.click(await screen.findByRole("button", { name: /^(Agregar|Editar) comentario$/ }));
-  return screen.getByRole("form", { name: "Comentario de evidencia" });
+/** Tras marcar, «Comentar» del aviso trae la fila de vuelta con su caja; da el formulario. */
+async function comentarDesdeElAviso(usuario: Awaited<ReturnType<typeof montar>>["usuario"]) {
+  await usuario.click(await screen.findByRole("button", { name: "Comentar" }));
+  return screen.getByRole("form", { name: "Comentario" });
 }
+
+/** El campo del comentario abierto. */
+const campoComentario = () => screen.getByRole("textbox", { name: "Comentario" });
+
+/** La fila de esa actividad ya no está en la lista (el aviso sí puede nombrarla). */
+const sinFila = (nombre: string) => vi.waitFor(() => expect(screen.queryByRole("checkbox", { name: titulo(nombre) })).not.toBeInTheDocument());
 
 const llamadasA = (llamadas: Llamada[], clave: string) => llamadas.filter((l) => `${l.metodo} ${l.ruta}` === clave);
 
@@ -168,55 +174,109 @@ describe("Hoy", () => {
       // Mientras tanto, el sello no inventa una hora: solo "Hecha".
       expect(within(fila("Revisar el correo del turno")).getByText(/^Hecha/)).toHaveTextContent(/^Hecha$/);
       await act(async () => respuesta.resolver({ estado: 200, cuerpo: completado(correo) }));
-      expect(within(fila("Revisar el correo del turno")).queryByText("Guardando…")).not.toBeInTheDocument();
-      // Con la respuesta, la hora del servidor.
-      expect(within(fila("Revisar el correo del turno")).getByText(/^Hecha/)).toHaveTextContent("Hecha 08:41");
+      // Guardada, se va de la lista.
+      await sinFila("Revisar el correo del turno");
     });
 
-    it("con éxito adopta la versión nueva, ofrece el comentario y «Guardar comentario» envía esa versión", async () => {
+    it("guardada, se va de Hoy, el foco pasa a la que sigue y un aviso ofrece «Deshacer» y «Comentar»", async () => {
+      const { usuario } = await montar({ "GET /api/hoy": vistaHoy([correo, reunion, archivo]), [PUT(correo)]: { estado: 200, cuerpo: completado(correo) } });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
+      expect(await screen.findByText("«Revisar el correo del turno»: hecha.")).toBeInTheDocument();
+      await sinFila("Revisar el correo del turno");
+      expect(casilla("Reunión diaria")).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Deshacer" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Comentar" })).toBeInTheDocument();
+      // El resumen la sigue contando.
+      expect(screen.getByText("1 de 3 de hoy ya está hecha.")).toBeInTheDocument();
+    });
+
+    it("al marcar la última no queda ninguna lista: el resumen dice que todo está hecho", async () => {
+      const { usuario } = await montar({ "GET /api/hoy": vistaHoy([correo]), [PUT(correo)]: { estado: 200, cuerpo: completado(correo) } });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
+      await sinFila("Revisar el correo del turno");
+      expect(screen.getByText(resumen("Todo lo de hoy está hecho."))).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /^Hoy/ })).not.toBeInTheDocument();
+      expect(screen.queryByText("No tienes actividades para hoy")).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    });
+
+    it("lo que ya llega hecho u omitido no se lista, ni en Hoy ni en Atrasadas", async () => {
+      await montar({ "GET /api/hoy": vistaHoy([completado(correo), { ...archivo, situacion: "omitida", motivo: "No aplica" }, reunion], [completado(minuta), bandeja]) });
+      await screen.findByRole("checkbox", { name: titulo("Reunión diaria") });
+      expect(screen.getAllByRole("listitem").filter((li) => li.classList.contains("tira"))).toHaveLength(2);
+      expect(casilla("Revisar la bandeja")).toBeInTheDocument();
+      for (const t of ["Revisar el correo del turno", "Archivar documentos", "Enviar la minuta"]) expect(screen.queryByText(t)).not.toBeInTheDocument();
+      expect(screen.getByText("1 de 3 de hoy ya está hecha; 1 omitida.")).toBeInTheDocument();
+    });
+
+    it("«Deshacer» la reabre con la versión que dio el servidor y la fila vuelve con el foco", async () => {
+      const { usuario, llamadas } = await montar({
+        "GET /api/hoy": vistaHoy([correo, reunion]),
+        [PUT(correo)]: [
+          { estado: 200, cuerpo: completado(correo, { version: 4 }) },
+          { estado: 200, cuerpo: { ...correo, version: 5 } },
+        ],
+      });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
+      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 4 });
+      await vi.waitFor(() => expect(casilla("Revisar el correo del turno")).toHaveFocus());
+      expect(casilla("Revisar el correo del turno")).not.toBeChecked();
+      expect(screen.queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument();
+    });
+
+    it("si «Deshacer» falla por la red, lo dice, la fila sigue hecha y se puede reintentar", async () => {
+      const { usuario } = await montar({
+        "GET /api/hoy": vistaHoy([correo, reunion]),
+        [PUT(correo)]: [{ estado: 200, cuerpo: completado(correo) }, "red", { estado: 200, cuerpo: { ...correo, version: 2 } }],
+      });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
+      expect(await screen.findByText("No se pudo conectar con el servidor. Inténtalo de nuevo.", { selector: ":not([role=status])" })).toBeInTheDocument();
+      await sinFila("Revisar el correo del turno");
+      await usuario.click(screen.getByRole("button", { name: "Deshacer" }));
+      await vi.waitFor(() => expect(casilla("Revisar el correo del turno")).not.toBeChecked());
+    });
+
+    it("«Comentar» trae la fila con su caja, envía la versión nueva y, guardado, la fila se va otra vez", async () => {
       const hecho = completado(correo, { version: 1 });
       const { usuario, llamadas } = await montar({
-        "GET /api/hoy": vistaHoy([correo]),
+        "GET /api/hoy": vistaHoy([correo, reunion]),
         [PUT(correo)]: [
           { estado: 200, cuerpo: hecho },
           { estado: 200, cuerpo: { ...hecho, comentario: "Asignadas 6 solicitudes", version: 2 } },
         ],
       });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      const formulario = await abrirEvidencia(usuario);
+      const formulario = await comentarDesdeElAviso(usuario);
+      expect(fila("Revisar el correo del turno")).toContainElement(formulario);
+      expect(campoComentario()).toHaveFocus();
       // El aviso de datos sensibles de la especificación, como ayuda del campo (se lee al enfocarlo).
-      expect(within(formulario).getByLabelText("Comentario de evidencia (opcional)")).toHaveAccessibleDescription(
-        "Lo verá tu jefe de equipo y queda en el historial: no captures datos sensibles.",
-      );
-      expect(await screen.findByText(/marcada como hecha/)).toBeInTheDocument();
-
-      await usuario.type(within(formulario).getByLabelText("Comentario de evidencia (opcional)"), "Asignadas 6 solicitudes");
+      expect(campoComentario()).toHaveAccessibleDescription("Lo verá tu jefe de equipo y queda en el historial: no captures datos sensibles.");
+      await usuario.type(campoComentario(), "Asignadas 6 solicitudes");
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar comentario" }));
-
-      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "completar", comentario: "Asignadas 6 solicitudes", version: 1 });
-      expect(await within(fila("Revisar el correo del turno")).findByText("Asignadas 6 solicitudes")).toBeInTheDocument();
-      expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
-      expect(casilla("Revisar el correo del turno")).toHaveFocus();
-
-      // La siguiente operación usa la versión 2 que devolvió el comentario.
-      await usuario.click(casilla("Revisar el correo del turno"));
-      expect(llamadasA(llamadas, PUT(correo))[2].cuerpo).toStrictEqual({ accion: "reabrir", version: 2 });
+      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "comentar", comentario: "Asignadas 6 solicitudes", version: 1 });
+      await sinFila("Revisar el correo del turno");
+      expect(region()).toHaveTextContent("comentario guardado");
+      expect(casilla("Reunión diaria")).toHaveFocus();
     });
 
-    it("«Sin comentario» cierra el comentario sin llamar a la API", async () => {
-      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), [PUT(correo)]: { estado: 200, cuerpo: completado(correo) } });
+    it("«Cancelar» cierra el comentario sin llamar a la API y la fila se va", async () => {
+      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo, reunion]), [PUT(correo)]: { estado: 200, cuerpo: completado(correo) } });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      await abrirEvidencia(usuario);
-      await usuario.click(await screen.findByRole("button", { name: "Sin comentario" }));
-      expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
+      await comentarDesdeElAviso(usuario);
+      await usuario.click(screen.getByRole("button", { name: "Cancelar" }));
+      expect(screen.queryByRole("form", { name: "Comentario" })).not.toBeInTheDocument();
+      await sinFila("Revisar el correo del turno");
       expect(llamadasA(llamadas, PUT(correo))).toHaveLength(1);
-      expect(casilla("Revisar el correo del turno")).toHaveFocus();
+      expect(casilla("Reunión diaria")).toHaveFocus();
     });
 
     it("el contador de caracteres aparece solo cuando faltan pocos", async () => {
       const { usuario } = await montar({ "GET /api/hoy": vistaHoy([correo]), [PUT(correo)]: { estado: 200, cuerpo: completado(correo) } });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      const campo = within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)");
+      await comentarDesdeElAviso(usuario);
+      const campo = campoComentario();
       expect(campo).toHaveAttribute("maxLength", "1000");
       expect(screen.queryByText(/Quedan/)).not.toBeInTheDocument();
       await usuario.click(campo);
@@ -261,37 +321,43 @@ describe("Hoy", () => {
       expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(1);
     });
 
-    it("desmarcar una hecha llama a reabrir y quita el sello, pero conserva el comentario (como la API)", async () => {
+    it("desmarcarla con su comentario abierto llama a reabrir y conserva la nota (como la API)", async () => {
       const hecho = completado(correo, { version: 4, comentario: "Listo" });
       const reabierta = diferida<Simulada>();
       const { usuario, llamadas } = await montar({
-        "GET /api/hoy": vistaHoy([hecho]),
-        [PUT(correo)]: () => reabierta.promesa,
+        "GET /api/hoy": vistaHoy([{ ...correo, version: 3, comentario: "Listo" }]),
+        [PUT(correo)]: [{ estado: 200, cuerpo: hecho }, () => reabierta.promesa],
       });
-      expect(await screen.findByText("Listo")).toBeInTheDocument();
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
+      await comentarDesdeElAviso(usuario);
+      expect(campoComentario()).toHaveValue("Listo");
       await usuario.click(casilla("Revisar el correo del turno"));
       expect(casilla("Revisar el correo del turno")).not.toBeChecked();
       // Ya en lo optimista (antes de que responda): reabrir no borra la nota.
       expect(within(fila("Revisar el correo del turno")).getByText("Listo")).toBeInTheDocument();
-      expect(llamadasA(llamadas, PUT(correo))[0].cuerpo).toStrictEqual({ accion: "reabrir", version: 4 });
+      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 4 });
       await act(async () => reabierta.resolver({ estado: 200, cuerpo: { ...correo, comentario: "Listo", version: 5 } }));
       expect(await screen.findByText(/vuelve a pendiente/)).toBeInTheDocument();
       expect(within(fila("Revisar el correo del turno")).queryByText(/^Hecha/)).not.toBeInTheDocument();
       expect(within(fila("Revisar el correo del turno")).getByText("Listo")).toBeInTheDocument();
     });
 
-    it("una atrasada completada se queda en su sección y el resumen se recalcula", async () => {
+    it("una atrasada completada se va de su sección, el resumen se recalcula y «Deshacer» la devuelve ahí", async () => {
       const { usuario } = await montar({
         "GET /api/hoy": vistaHoy([reunion], [minuta, bandeja]),
-        [PUT(bandeja)]: { estado: 200, cuerpo: completado(bandeja) },
+        [PUT(bandeja)]: [
+          { estado: 200, cuerpo: completado(bandeja) },
+          { estado: 200, cuerpo: { ...bandeja, version: 9 } },
+        ],
       });
       await screen.findByText(resumen("Traes 2 atrasadas y 1 pendiente para hoy."));
       await usuario.click(casilla("Revisar la bandeja"));
-      const atrasadas = screen.getByRole("region", { name: /Atrasadas/ });
-      expect(within(atrasadas).getByRole("checkbox", { name: titulo("Revisar la bandeja") })).toBeChecked();
       expect(screen.getByText(resumen("Traes 1 atrasada y 1 pendiente para hoy."))).toBeInTheDocument();
-      await abrirEvidencia(usuario);
-      expect(within(atrasadas).getByRole("checkbox", { name: titulo("Revisar la bandeja") })).toBeChecked();
+      await sinFila("Revisar la bandeja");
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
+      const atrasadas = screen.getByRole("region", { name: /Atrasadas/ });
+      await vi.waitFor(() => expect(within(atrasadas).getByRole("checkbox", { name: titulo("Revisar la bandeja") })).not.toBeChecked());
+      expect(screen.getByText(resumen("Traes 2 atrasadas y 1 pendiente para hoy."))).toBeInTheDocument();
     });
   });
 
@@ -338,12 +404,6 @@ describe("Hoy", () => {
       expect(screen.queryByText("Cargando tus actividades…")).not.toBeInTheDocument();
     });
   });
-  it("una fila que llega completada muestra la hora del servidor en el sello (y sin ella, solo «Hecha»)", async () => {
-    await montar({ "GET /api/hoy": vistaHoy([completado(correo, { completada_hora: "07:55" }), completado(reunion, { completada_hora: null })]) });
-    await screen.findByText("Revisar el correo del turno");
-    expect(within(fila("Revisar el correo del turno")).getByText(/^Hecha/)).toHaveTextContent("Hecha 07:55");
-    expect(within(fila("Reunión diaria")).getByText(/^Hecha/)).toHaveTextContent(/^Hecha$/);
-  });
 
   it("dos atrasadas del mismo título se distinguen por el nombre accesible de su casilla", async () => {
     const a = atrasada("2026-11-02", { serie_id: 8, titulo: "Actualizar el tablero" });
@@ -389,7 +449,7 @@ describe("Hoy", () => {
       expect(casilla("Preparar la auditoria")).toHaveAccessibleName("Preparar la auditoria sin hora, vence hoy");
     });
 
-    it("marcarla y desmarcarla dentro de su plazo no la vuelve atrasada ni pide otra recarga", async () => {
+    it("marcarla y deshacerlo dentro de su plazo no la vuelve atrasada ni pide otra recarga", async () => {
       const hecha = completado(inventario, { version: 2 });
       const desmarcar = diferida<Simulada>();
       const { usuario, llamadas } = await montar({
@@ -398,9 +458,8 @@ describe("Hoy", () => {
       });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Cerrar el inventario") }));
       await vi.waitFor(() => expect(llamadasA(llamadas, PUT(inventario))).toHaveLength(1));
-      await act(() => new Promise((r) => setTimeout(r, 50)));
-      expect(casilla("Cerrar el inventario")).toBeChecked();
-      await usuario.click(casilla("Cerrar el inventario"));
+      await sinFila("Cerrar el inventario");
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
       // Lo optimista: sigue pendiente dentro de su plazo ("vence mié 11"), no atrasada.
       expect(registro(fila("Cerrar el inventario"))).toHaveTextContent(/^vence mié 11$/);
       await act(async () => desmarcar.resolver({ estado: 200, cuerpo: { ...inventario, version: 3 } }));
@@ -413,10 +472,15 @@ describe("Hoy", () => {
     it("reabrir una omitida dentro de su plazo la deja pendiente («vence mié 11»), no atrasada, y sin recarga", async () => {
       const omitida = { ...inventario, situacion: "omitida" as const, motivo: "Feriado", version: 3 };
       const reabrir = diferida<Simulada>();
-      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([omitida]), [PUT(inventario)]: () => reabrir.promesa });
+      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([inventario]), [PUT(inventario)]: [{ estado: 200, cuerpo: omitida }, () => reabrir.promesa] });
       await screen.findByText("Cerrar el inventario");
-      await usuario.click(within(screen.getByText("Cerrar el inventario").closest("li") as HTMLElement).getByRole("button", { name: "Reabrir" }));
-      expect(llamadasA(llamadas, PUT(inventario))[0].cuerpo).toStrictEqual({ accion: "reabrir", version: 3 });
+      await usuario.click(within(fila("Cerrar el inventario")).getByRole("button", { name: /^Acciones de «/ }));
+      await usuario.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Omitir…" }));
+      const cuadro = screen.getByRole("dialog", { name: "Omitir esta fecha" });
+      await usuario.type(within(cuadro).getByLabelText("Motivo"), "Feriado");
+      await usuario.click(within(cuadro).getByRole("button", { name: "Omitir" }));
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
+      expect(llamadasA(llamadas, PUT(inventario))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 3 });
       expect(registro(fila("Cerrar el inventario"))).toHaveTextContent(/^vence mié 11$/);
       await act(async () => reabrir.resolver({ estado: 200, cuerpo: { ...inventario, version: 4 } }));
       await act(() => new Promise((r) => setTimeout(r, 50)));
@@ -565,8 +629,8 @@ describe("Hoy", () => {
         await screen.findByText("Revisar alertas del firewall");
         await usuario.click(casilla("Revisar alertas del firewall"));
         await screen.findByText(/hecha la de hoy/);
-        expect(anotacion(fila("Revisar alertas del firewall"))).not.toBeInTheDocument();
-        await usuario.click(casilla("Revisar alertas del firewall"));
+        await sinFila("Revisar alertas del firewall");
+        await usuario.click(screen.getByRole("button", { name: "Deshacer" }));
         await screen.findByText(/vuelve a pendiente/);
         expect(casilla("Revisar alertas del firewall")).not.toBeChecked();
         expect(anotacion(fila("Revisar alertas del firewall"))).toHaveTextContent(/^Atrasada desde vie 6 nov\s*·\s*4 fechas sin hacer$/);
@@ -582,7 +646,9 @@ describe("Hoy", () => {
     expect(screen.getAllByRole("status")).toHaveLength(2);
     expect(document.querySelectorAll("[aria-live]")).toHaveLength(0);
     await act(async () => respuesta.resolver({ estado: 200, cuerpo: completado(correo) }));
-    expect(region()).toHaveTextContent("Revisar el correo del turno, 08:30 · 15 min: marcada como hecha");
+    // Lo dice solo el aviso.
+    expect(region()).toBeEmptyDOMElement();
+    expect(screen.getByText("«Revisar el correo del turno»: hecha.").closest("[role=status]")).not.toBeNull();
   });
 
   describe("recargas que se cruzan con cambios de fila", () => {
@@ -611,15 +677,15 @@ describe("Hoy", () => {
       await usuario.click(casilla("Reunión diaria"));
       await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2));
       await act(async () => putA.resolver({ estado: 200, cuerpo: hechoA }));
-      expect(casilla("Revisar el correo del turno")).toBeChecked();
-      // Llega la recarga que salió ANTES de la respuesta del PUT, con A todavía pendiente.
+      await sinFila("Revisar el correo del turno");
+      // Llega la recarga que salió ANTES de la respuesta del PUT, con A todavía pendiente: no vuelve.
       await act(async () => gets.soltar(vistaHoy([correo, { ...reunion, version: 5 }])));
-      expect(casilla("Revisar el correo del turno")).toBeChecked();
+      expect(screen.queryByRole("checkbox", { name: titulo("Revisar el correo del turno") })).not.toBeInTheDocument();
       // Se conservó una fila: UNA recarga más para converger, y ninguna después.
       await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(3));
       await act(() => new Promise((r) => setTimeout(r, 50)));
       expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(3);
-      await usuario.click(casilla("Revisar el correo del turno"));
+      await usuario.click(screen.getByRole("button", { name: "Deshacer" }));
       expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 1 });
     });
 
@@ -634,9 +700,9 @@ describe("Hoy", () => {
       act(() => document.dispatchEvent(new Event("visibilitychange")));
       expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2);
       await usuario.click(casilla("Revisar el correo del turno"));
-      await vi.waitFor(() => expect(within(fila("Revisar el correo del turno")).getByText(/^Hecha/)).toHaveTextContent("Hecha 08:41"));
+      await sinFila("Revisar el correo del turno");
       await act(async () => gets.soltar(vistaHoy([correo])));
-      expect(casilla("Revisar el correo del turno")).toBeChecked();
+      expect(screen.queryByRole("checkbox", { name: titulo("Revisar el correo del turno") })).not.toBeInTheDocument();
       await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(3));
     });
 
@@ -672,14 +738,15 @@ describe("Hoy", () => {
     it("una atrasada reabierta mientras sale un GET que ya no la trae sigue en su lugar y luego queda como diga el servidor", async () => {
       const ahora = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
       const hecha = completado(minuta);
-      const gets = getsEnOrden([vistaHoy([reunion], [hecha, bandeja]), null, vistaHoy([reunion], [{ ...minuta, version: 2 }, bandeja])]);
+      const gets = getsEnOrden([vistaHoy([reunion], [minuta, bandeja]), null, vistaHoy([reunion], [{ ...minuta, version: 2 }, bandeja])]);
       const putA = diferida<Simulada>();
-      const { usuario, llamadas } = await montar({ "GET /api/hoy": gets.manejador, [PUT(minuta)]: () => putA.promesa });
-      expect(await screen.findByRole("checkbox", { name: titulo("Enviar la minuta") })).toBeChecked();
+      const { usuario, llamadas } = await montar({ "GET /api/hoy": gets.manejador, [PUT(minuta)]: [{ estado: 200, cuerpo: hecha }, () => putA.promesa] });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Enviar la minuta") }));
+      await sinFila("Enviar la minuta");
       recargarAlVolver(ahora);
       expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2);
-      await usuario.click(casilla("Enviar la minuta"));
-      expect(llamadasA(llamadas, PUT(minuta))[0].cuerpo).toStrictEqual({ accion: "reabrir", version: 1 });
+      await usuario.click(screen.getByRole("button", { name: "Deshacer" }));
+      expect(llamadasA(llamadas, PUT(minuta))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 1 });
       // La recarga salió antes del cambio y ya no la trae (en el servidor estaba resuelta).
       await act(async () => gets.soltar(vistaHoy([reunion], [bandeja])));
       expect(casilla("Enviar la minuta")).not.toBeChecked();
@@ -690,10 +757,10 @@ describe("Hoy", () => {
       await vi.waitFor(() => expect(atrasadasEnPantalla()).toEqual(["Enviar la minuta", "Revisar la bandeja"]));
       expect(casilla("Enviar la minuta")).not.toBeChecked();
       await usuario.click(casilla("Enviar la minuta"));
-      expect(llamadasA(llamadas, PUT(minuta))[1].cuerpo).toStrictEqual({ accion: "completar", version: 2 });
+      expect(llamadasA(llamadas, PUT(minuta))[2].cuerpo).toStrictEqual({ accion: "completar", version: 2 });
     });
 
-    it("una atrasada completada que el GET ya no trae sigue visible con su comentario ofrecido hasta la convergencia", async () => {
+    it("una atrasada completada que el GET ya no trae sigue visible con su comentario abierto hasta la convergencia", async () => {
       const ahora = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
       const segunda = diferida<Simulada>();
       const convergencia = diferida<Simulada>();
@@ -704,21 +771,33 @@ describe("Hoy", () => {
       await screen.findByRole("checkbox", { name: titulo("Enviar la minuta") });
       recargarAlVolver(ahora);
       await usuario.click(casilla("Enviar la minuta"));
-      await abrirEvidencia(usuario);
+      await comentarDesdeElAviso(usuario);
       await act(async () => segunda.resolver(vistaHoy([reunion], [])));
       expect(casilla("Enviar la minuta")).toBeChecked();
-      expect(screen.getByRole("form", { name: "Comentario de evidencia" })).toBeInTheDocument();
+      expect(screen.getByRole("form", { name: "Comentario" })).toBeInTheDocument();
       // Se conservó: hay recarga de convergencia; mientras no responde, todo sigue igual.
       await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(3));
-      expect(screen.getByRole("form", { name: "Comentario de evidencia" })).toBeInTheDocument();
+      expect(screen.getByRole("form", { name: "Comentario" })).toBeInTheDocument();
       await act(async () => convergencia.resolver(vistaHoy([reunion], [])));
       await vi.waitFor(() => expect(screen.queryByRole("checkbox", { name: titulo("Enviar la minuta") })).not.toBeInTheDocument());
-      expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("form", { name: "Comentario" })).not.toBeInTheDocument();
+    });
+
+    it("si una recarga ya no trae la atrasada hecha, «Comentar» abre su detalle", async () => {
+      const ahora = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+      const { usuario, llamadas } = await montar({ "GET /api/hoy": [vistaHoy([reunion], [minuta]), vistaHoy([reunion], [])], [PUT(minuta)]: { estado: 200, cuerpo: completado(minuta) } });
+      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Enviar la minuta") }));
+      await sinFila("Enviar la minuta");
+      recargarAlVolver(ahora);
+      await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2));
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      await usuario.click(screen.getByRole("button", { name: "Comentar" }));
+      expect(rutaActual()).toBe("/actividad/4");
     });
   });
 
-  describe("comentario de evidencia", () => {
-    it("marcar una fila con nota no manda comentario y la nota sigue a la vista antes y después de la respuesta", async () => {
+  describe("comentar lo recién hecho", () => {
+    it("marcar una fila con nota no manda comentario y la nota sigue ahí antes y después de la respuesta", async () => {
       const conNota = { ...correo, comentario: "Falta el respaldo", version: 1 };
       const respuesta = diferida<Simulada>();
       const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([conNota]), [PUT(correo)]: () => respuesta.promesa });
@@ -729,16 +808,14 @@ describe("Hoy", () => {
       expect(within(fila("Revisar el correo del turno")).getByText("Falta el respaldo")).toBeInTheDocument();
       // La API conserva la nota al completar sin comentario.
       await act(async () => respuesta.resolver({ estado: 200, cuerpo: completado(correo, { comentario: "Falta el respaldo", version: 2 }) }));
-      // El comentario de evidencia ocupa el lugar de la nota y se ofrece con ella, para editarla o quitarla.
-      const formulario = await abrirEvidencia(usuario);
-      expect(within(formulario).getByLabelText("Comentario de evidencia (opcional)")).toHaveValue("Falta el respaldo");
-      // Con nota, cerrar la conserva: el botón no promete "Sin comentario".
-      await usuario.click(within(formulario).getByRole("button", { name: "Cerrar" }));
-      expect(within(fila("Revisar el correo del turno")).getByText("Falta el respaldo")).toBeInTheDocument();
+      // La caja empieza con la nota, para editarla o quitarla.
+      const formulario = await comentarDesdeElAviso(usuario);
+      expect(campoComentario()).toHaveValue("Falta el respaldo");
+      await usuario.click(within(formulario).getByRole("button", { name: "Cancelar" }));
       expect(llamadasA(llamadas, PUT(correo))).toHaveLength(1);
     });
 
-    it("vaciar el comentario de evidencia de una fila con nota y guardar manda comentario vacío y la borra", async () => {
+    it("vaciar el comentario de una fila con nota y guardar manda comentario vacío y la borra", async () => {
       const conNota = completado(correo, { comentario: "Falta el respaldo", version: 2 });
       const { usuario, llamadas } = await montar({
         "GET /api/hoy": vistaHoy([{ ...correo, comentario: "Falta el respaldo", version: 1 }]),
@@ -748,22 +825,21 @@ describe("Hoy", () => {
         ],
       });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      const campo = within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)");
-      await usuario.clear(campo);
+      await comentarDesdeElAviso(usuario);
+      await usuario.clear(campoComentario());
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
-      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "completar", comentario: "", version: 2 });
-      await vi.waitFor(() => expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument());
-      expect(within(fila("Revisar el correo del turno")).queryByText("Falta el respaldo")).not.toBeInTheDocument();
+      expect(llamadasA(llamadas, PUT(correo))[1].cuerpo).toStrictEqual({ accion: "comentar", comentario: "", version: 2 });
+      await vi.waitFor(() => expect(screen.queryByRole("form", { name: "Comentario" })).not.toBeInTheDocument());
       expect(region()).toHaveTextContent("comentario borrado");
-      expect(casilla("Revisar el correo del turno")).toBeChecked();
     });
 
-    it("guardar vacío el comentario de evidencia de una fila sin nota solo lo cierra, sin llamar a la API", async () => {
+    it("guardar vacío el comentario de una fila sin nota solo lo cierra, sin llamar a la API", async () => {
       const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), [PUT(correo)]: { estado: 200, cuerpo: completado(correo) } });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      expect(within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)")).toHaveValue("");
+      await comentarDesdeElAviso(usuario);
+      expect(campoComentario()).toHaveValue("");
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
-      expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("form", { name: "Comentario" })).not.toBeInTheDocument();
       expect(llamadasA(llamadas, PUT(correo))).toHaveLength(1);
     });
 
@@ -772,14 +848,15 @@ describe("Hoy", () => {
       const hecho = completado(correo);
       const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), [PUT(correo)]: [{ estado: 200, cuerpo: hecho }, () => guardado.promesa] });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      await usuario.type(within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)"), "Listo");
+      await comentarDesdeElAviso(usuario);
+      await usuario.type(campoComentario(), "Listo");
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
       expect(await within(fila("Revisar el correo del turno")).findByText("Guardando…", { selector: ".tira__guardando" })).toBeInTheDocument();
       await usuario.click(casilla("Revisar el correo del turno"));
       expect(casilla("Revisar el correo del turno")).toBeChecked();
       expect(llamadasA(llamadas, PUT(correo))).toHaveLength(2);
       await act(async () => guardado.resolver({ estado: 200, cuerpo: { ...hecho, comentario: "Listo", version: 2 } }));
-      expect(await screen.findByText("Listo")).toBeInTheDocument();
+      await sinFila("Revisar el correo del turno");
     });
 
     it("con 409 al guardar: aviso junto a la fila, recarga y se conserva lo escrito", async () => {
@@ -789,21 +866,23 @@ describe("Hoy", () => {
         [PUT(correo)]: [{ estado: 200, cuerpo: hecho }, CONFLICTO],
       });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      await usuario.type(within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)"), "Revisado");
+      await comentarDesdeElAviso(usuario);
+      await usuario.type(campoComentario(), "Revisado");
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
       expect(await within(fila("Revisar el correo del turno")).findByText("Alguien más cambió esta actividad. Se actualizó la lista.")).toBeInTheDocument();
       await vi.waitFor(() => expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(2));
-      expect(screen.getByLabelText("Comentario de evidencia (opcional)")).toHaveValue("Revisado");
+      expect(campoComentario()).toHaveValue("Revisado");
       expect(casilla("Revisar el correo del turno")).toBeChecked();
     });
 
     it("con fallo de red al guardar: aviso junto a la fila y se conserva lo escrito, sin recargar", async () => {
       const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([correo]), [PUT(correo)]: [{ estado: 200, cuerpo: completado(correo) }, "red"] });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      await usuario.type(within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)"), "Revisado");
+      await comentarDesdeElAviso(usuario);
+      await usuario.type(campoComentario(), "Revisado");
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
       expect(await within(fila("Revisar el correo del turno")).findByText("No se pudo conectar con el servidor. Inténtalo de nuevo.")).toBeInTheDocument();
-      expect(screen.getByLabelText("Comentario de evidencia (opcional)")).toHaveValue("Revisado");
+      expect(campoComentario()).toHaveValue("Revisado");
       expect(llamadasA(llamadas, "GET /api/hoy")).toHaveLength(1);
     });
 
@@ -812,16 +891,17 @@ describe("Hoy", () => {
       const guardado = diferida<Simulada>();
       const hecho = completado(correo);
       const { usuario } = await montar({
-        "GET /api/hoy": vistaHoy([correo, reunion]),
+        "GET /api/hoy": vistaHoy([correo, reunion, archivo]),
         [PUT(correo)]: [{ estado: 200, cuerpo: hecho }, () => guardado.promesa],
         [PUT(reunion)]: { estado: 200, cuerpo: completado(reunion) },
       });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      await usuario.type(within(await abrirEvidencia(usuario)).getByLabelText("Comentario de evidencia (opcional)"), "Listo");
+      await comentarDesdeElAviso(usuario);
+      await usuario.type(campoComentario(), "Listo");
       await usuario.click(screen.getByRole("button", { name: "Guardar comentario" }));
       await usuario.click(casilla("Reunión diaria"));
-      await vi.waitFor(() => expect(within(fila("Reunión diaria")).getByRole("button", { name: "Agregar comentario" })).toBeInTheDocument());
-      const textoA = () => within(fila("Revisar el correo del turno")).queryByLabelText("Comentario de evidencia (opcional)");
+      await sinFila("Reunión diaria");
+      const textoA = () => screen.queryByRole("textbox", { name: "Comentario" });
       return { guardado, hecho, textoA };
     }
 
@@ -835,29 +915,28 @@ describe("Hoy", () => {
 
     it("si el guardado termina bien mientras la persona está en otra fila, el foco no se mueve", async () => {
       const { guardado, hecho, textoA } = await guardarAyMarcarB();
-      expect(casilla("Reunión diaria")).toHaveFocus();
+      // B se fue al guardarse: el foco quedó en la que sigue.
+      expect(casilla("Archivar documentos")).toHaveFocus();
       await act(async () => guardado.resolver({ estado: 200, cuerpo: { ...hecho, comentario: "Listo", version: 2 } }));
-      expect(await within(fila("Revisar el correo del turno")).findByText("Listo")).toBeInTheDocument();
+      await sinFila("Revisar el correo del turno");
       expect(textoA()).not.toBeInTheDocument();
-      expect(casilla("Reunión diaria")).toHaveFocus();
-      // El comentario ofrecido en B sigue ahí.
-      expect(within(fila("Reunión diaria")).getByRole("button", { name: "Agregar comentario" })).toBeInTheDocument();
+      expect(casilla("Archivar documentos")).toHaveFocus();
+      // El aviso de B sigue ahí.
+      expect(screen.getByText("«Reunión diaria»: hecha.")).toBeInTheDocument();
     });
 
-    it("se cierra si, tras una recarga, su fila ya no está completada", async () => {
+    it("se cierra si, tras una recarga, la fila ya no es de quien mira", async () => {
       const ahora = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
       const { usuario } = await montar({
-        "GET /api/hoy": [vistaHoy([correo]), vistaHoy([{ ...correo, version: 2 }])],
+        "GET /api/hoy": [vistaHoy([correo]), vistaHoy([{ ...completado(correo), puede_resolver: false }])],
         [PUT(correo)]: { estado: 200, cuerpo: completado(correo) },
       });
       await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      await abrirEvidencia(usuario);
-      // Al volver a la pestaña, la lista dice que otra persona la reabrió.
+      await comentarDesdeElAviso(usuario);
       ahora.mockReturnValue(1_000_000 + 6 * 60_000);
       Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      await vi.waitFor(() => expect(casilla("Revisar el correo del turno")).not.toBeChecked());
-      expect(screen.queryByRole("form", { name: "Comentario de evidencia" })).not.toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.queryByRole("form", { name: "Comentario" })).not.toBeInTheDocument());
     });
   });
 
@@ -1045,28 +1124,30 @@ describe("Hoy", () => {
       await usuario.click(casilla("Conciliar"));
       expect(await screen.findByText("«Conciliar»: hecha la del lun 9 nov. 13 fechas quedaron sin resolver.")).toBeInTheDocument();
       expect(screen.queryByText(/^Marcar salda/)).not.toBeInTheDocument();
-      // Hecha: el margen dice su fecha, sin "desde".
-      expect(within(fila("Conciliar")).queryByText("desde")).not.toBeInTheDocument();
-      expect(screen.getByRole("region", { name: /Atrasadas 0/ })).not.toHaveClass("separador--atrasadas");
+      await sinFila("Conciliar");
+      expect(screen.queryByRole("region", { name: /Atrasadas/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Deshacer" })).toBeInTheDocument();
       await usuario.click(screen.getByRole("button", { name: "Verlas" }));
       expect(rutaActual()).toBe("/seguimiento");
     });
 
-    it("la evidencia se ofrece en una línea; lo escrito no se pierde al marcar otra fila", async () => {
+    it("lo escrito no se pierde al marcar otra fila ni al marcar esa misma", async () => {
       const { usuario } = await montar({
         "GET /api/hoy": vistaHoy([correo, reunion]),
         [PUT(correo)]: { estado: 200, cuerpo: completado(correo) },
         [PUT(reunion)]: { estado: 200, cuerpo: completado(reunion) },
       });
-      await usuario.click(await screen.findByRole("checkbox", { name: titulo("Revisar el correo del turno") }));
-      expect(screen.queryByRole("form")).not.toBeInTheDocument();
-      const formulario = await abrirEvidencia(usuario);
-      const campo = within(formulario).getByLabelText("Comentario de evidencia (opcional)");
-      expect(campo).toHaveFocus();
-      await usuario.type(campo, "A medias");
+      await screen.findByRole("heading", { level: 1 });
+      await usuario.click(within(fila("Revisar el correo del turno")).getByRole("button", { name: /^Acciones de «/ }));
+      await usuario.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Comentar" }));
+      await usuario.type(campoComentario(), "A medias");
       await usuario.click(casilla("Reunión diaria"));
-      expect(within(fila("Revisar el correo del turno")).getByLabelText("Comentario de evidencia (opcional)")).toHaveValue("A medias");
-      expect(within(fila("Reunión diaria")).getByRole("button", { name: "Agregar comentario" })).toBeInTheDocument();
+      await sinFila("Reunión diaria");
+      expect(campoComentario()).toHaveValue("A medias");
+      await usuario.click(casilla("Revisar el correo del turno"));
+      expect(await screen.findByText("«Revisar el correo del turno»: hecha.")).toBeInTheDocument();
+      expect(casilla("Revisar el correo del turno")).toBeChecked();
+      expect(campoComentario()).toHaveValue("A medias");
     });
 
     it.each([

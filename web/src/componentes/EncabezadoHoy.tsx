@@ -1,15 +1,18 @@
 import type { ReactNode, Ref } from "react";
-import type { VistaHoy } from "../api/actividades";
+import type { Item, VistaHoy } from "../api/actividades";
 import { fechaLarga } from "../fechas";
 
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** Ya no pide nada: está hecha u omitida. */
+export const resuelta = (item: Item) => item.situacion === "completada" || item.situacion === "omitida";
 
 /**
  * Cuentas del resumen con el estado EN PANTALLA (lo marcado en esta sesión cuenta ya). Lo
  * omitido no es pendiente ni atrasado: ya se resolvió.
  */
 export function contar(vista: VistaHoy) {
-  const atrasadas = vista.atrasadas.filter((i) => i.situacion !== "completada" && i.situacion !== "omitida").length;
+  const atrasadas = vista.atrasadas.filter((i) => !resuelta(i)).length;
   const total = vista.del_dia.length;
   const hechas = vista.del_dia.filter((i) => i.situacion === "completada").length;
   const omitidas = vista.del_dia.filter((i) => i.situacion === "omitida").length;

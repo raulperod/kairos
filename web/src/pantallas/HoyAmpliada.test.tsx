@@ -48,6 +48,14 @@ async function abrirMenu(usuario: ReturnType<typeof renderizarApp>["usuario"], t
   return screen.getByRole("menu");
 }
 
+/** Omite «Revisar los permisos» desde su menú. */
+async function omitirPermisos(usuario: ReturnType<typeof renderizarApp>["usuario"]) {
+  await usuario.click(within(await abrirMenu(usuario, "Revisar los permisos")).getByRole("menuitem", { name: "Omitir…" }));
+  const cuadro = screen.getByRole("dialog", { name: "Omitir esta fecha" });
+  await usuario.type(within(cuadro).getByLabelText("Motivo"), "No aplica");
+  await usuario.click(within(cuadro).getByRole("button", { name: "Omitir" }));
+}
+
 describe("Hoy ampliada", () => {
   it("el nombre de la categoría es texto accesible en la fila", async () => {
     await montar({ "GET /api/hoy": vistaHoy([inventario, permisos]) });
@@ -227,7 +235,7 @@ describe("Hoy ampliada", () => {
   });
 
   describe("omitir y reabrir", () => {
-    it("omitir pide motivo y deja la fila en su lugar con «Omitida» y el motivo", async () => {
+    it("omitir pide motivo, la fila se va de Hoy y el foco pasa a la que queda", async () => {
       const omitida: Item = { ...permisos, situacion: "omitida", motivo: "Servidor en mantenimiento", version: 3 };
       const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([inventario, permisos]), [PUT(permisos)]: { estado: 200, cuerpo: omitida } });
       await usuario.click(within(await abrirMenu(usuario, "Revisar los permisos")).getByRole("menuitem", { name: "Omitir…" }));
@@ -238,29 +246,21 @@ describe("Hoy ampliada", () => {
       await usuario.click(boton);
       expect(llamadasA(llamadas, PUT(permisos))[0].cuerpo).toStrictEqual({ accion: "omitir", motivo: "Servidor en mantenimiento", version: 2 });
       await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      const li = fila("Revisar los permisos");
-      expect(within(li).getByText("Omitida")).toBeInTheDocument();
-      expect(within(li).getByText("Servidor en mantenimiento")).toBeInTheDocument();
-      expect(within(li).queryByRole("checkbox")).not.toBeInTheDocument();
-      // Conserva su lugar (después del inventario).
-      const titulos = [...document.querySelectorAll(".tira__titulo")].map((t) => t.textContent);
-      expect(titulos).toEqual(["Actualizar el inventario", "Revisar los permisos"]);
-      expect(region()).toHaveTextContent("Revisar los permisos, 12:30: omitida.");
+      expect(screen.queryByText("Revisar los permisos", { selector: ".tira__enlace" })).not.toBeInTheDocument();
+      expect(screen.getByText("«Revisar los permisos» omitida.")).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: /^Actualizar el inventario / })).toHaveFocus();
     });
 
-    it("«Reabrir» en una omitida la devuelve a pendiente con su casilla", async () => {
+    it("«Deshacer» tras omitir la devuelve a pendiente con su casilla y el foco", async () => {
       const omitida: Item = { ...permisos, situacion: "omitida", motivo: "Servidor en mantenimiento", version: 3 };
-      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([omitida]), [PUT(permisos)]: { estado: 200, cuerpo: { ...permisos, version: 4 } } });
-      const menu = await abrirMenu(usuario, "Revisar los permisos");
-      // Reabrir va fuera del menú; dentro, ni Posponer ni Omitir.
-      expect(within(menu).queryByRole("menuitem", { name: /Reabrir|Posponer|Omitir/ })).not.toBeInTheDocument();
-      await usuario.keyboard("{Escape}");
-      await usuario.click(within(fila("Revisar los permisos")).getByRole("button", { name: "Reabrir" }));
-      expect(llamadasA(llamadas, PUT(permisos))[0].cuerpo).toStrictEqual({ accion: "reabrir", version: 3 });
+      const { usuario, llamadas } = await montar({ "GET /api/hoy": vistaHoy([permisos]), [PUT(permisos)]: [{ estado: 200, cuerpo: omitida }, { estado: 200, cuerpo: { ...permisos, version: 4 } }] });
+      await omitirPermisos(usuario);
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
+      expect(llamadasA(llamadas, PUT(permisos))[1].cuerpo).toStrictEqual({ accion: "reabrir", version: 3 });
       const casilla = await screen.findByRole("checkbox", { name: /^Revisar los permisos / });
       expect(casilla).not.toBeChecked();
-      expect(within(fila("Revisar los permisos")).queryByText("Omitida")).not.toBeInTheDocument();
       await vi.waitFor(() => expect(casilla).toHaveFocus());
+      expect(screen.queryByRole("button", { name: "Deshacer" })).not.toBeInTheDocument();
     });
 
     it("una omitida no cuenta como pendiente en el resumen", async () => {
@@ -400,12 +400,14 @@ describe("Hoy ampliada", () => {
       expect(llamadasA(llamadas, PUT(pospuesta))).toHaveLength(0);
     });
 
-    it("si la API rechaza reabrir una omitida, el foco vuelve a un control de la fila", async () => {
+    it("si la API rechaza deshacer una omitida, sigue fuera de la lista, lo dice y se puede reintentar", async () => {
       const omitida: Item = { ...permisos, situacion: "omitida", motivo: "No aplica", version: 3 };
-      const { usuario } = await montar({ "GET /api/hoy": vistaHoy([omitida]), [PUT(permisos)]: "red" });
-      await usuario.click(within(fila("Revisar los permisos")).getByRole("button", { name: "Reabrir" }));
-      await vi.waitFor(() => expect(within(fila("Revisar los permisos")).getByText("Omitida")).toBeInTheDocument());
-      await vi.waitFor(() => expect(within(fila("Revisar los permisos")).getByRole("button", { name: /^Acciones de «/ })).toHaveFocus());
+      const { usuario } = await montar({ "GET /api/hoy": vistaHoy([permisos]), [PUT(permisos)]: [{ estado: 200, cuerpo: omitida }, "red"] });
+      await omitirPermisos(usuario);
+      await usuario.click(await screen.findByRole("button", { name: "Deshacer" }));
+      expect(await screen.findByText("No se pudo conectar con el servidor. Inténtalo de nuevo.")).toHaveClass("alerta__titulo");
+      expect(screen.queryByText("Revisar los permisos", { selector: ".tira__enlace" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Deshacer" })).toBeInTheDocument();
     });
 
     it("al cambiar de alcance no quedan los mensajes de fallo de la vista anterior", async () => {
@@ -519,23 +521,6 @@ describe("Hoy ampliada", () => {
       expect(dato("Lo mío")).toBeNull();
     });
 
-    it("hecha por otra persona: «por Iván» junto al sello y el lector oye «hecha a las 08:05 por Iván Soto»; la propia, no", async () => {
-      const compartida = item({ serie_id: 37, titulo: "Verificar respaldo", hora: "07:30", duracion_min: 30, a_cargo: aCargoDeVarias(ANA_YO, IVAN, LUIS), asignada: true });
-      await montar({
-        "GET /api/hoy": vistaHoy([
-          completado(compartida, { completada_hora: "08:05", completada_por: IVAN }),
-          completado(item({ serie_id: 38, titulo: "Hecha por mí", a_cargo: aCargoDeVarias(ANA_YO, IVAN) }), { completada_hora: "09:00", completada_por: ANA_YO }),
-        ]),
-      });
-      const respaldo = fila("Verificar respaldo");
-      const firma = respaldo.querySelector(".sello-firma") as HTMLElement;
-      expect(firma.querySelector(".sello")).toHaveTextContent("Hecha 08:05");
-      expect(within(firma).getByText("por Iván")).toHaveAttribute("aria-hidden", "true");
-      expect(within(respaldo).getByRole("checkbox")).toHaveAccessibleName("Verificar respaldo 07:30 · 30 min; hecha a las 08:05 por Iván Soto");
-      const mia = fila("Hecha por mí");
-      expect(mia.querySelector(".sello-firma__por")).toBeNull();
-      expect(within(mia).getByRole("checkbox")).toHaveAccessibleName("Hecha por mí sin hora");
-    });
 
     it("la del equipo entero dice el equipo con su icono", async () => {
       await montar({ "GET /api/hoy": vistaHoy([item({ serie_id: 33, titulo: "Revisar la cola", a_cargo: aCargoDelEquipo(1, "Soporte"), asignada: true })]) });

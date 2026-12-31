@@ -16,7 +16,7 @@ const filaOcupada = () => new ErrorApi(0, "ocupada", MENSAJE_OCUPADA);
  * `completar`); `comentar`: el que se abre desde el menú (acción `comentar`, en cualquier estado).
  * Marcar no manda comentario: la API conserva la nota que la fila ya tuviera.
  */
-export type Comentarios = Record<string, { modo: ModoComentario; guardando: boolean; sucio?: boolean; abierto?: boolean }>;
+export type Comentarios = Record<string, { modo: ModoComentario; guardando: boolean; sucio?: boolean }>;
 export type ModoComentario = "evidencia" | "comentar";
 
 /** Lo que `useMarcado` necesita de la lista (`useVistaHoy`) y de la pantalla. */
@@ -40,11 +40,6 @@ interface Opciones {
   enfocar(clave: string): void;
   /** Lo mismo, pero solo si el foco sigue en su comentario o en ningún control (al terminar de guardarlo). */
   enfocarSiLibre(clave: string): void;
-  /**
-   * El comentario de evidencia se ofrece plegado (una línea; `abrirEvidencia` lo abre): así la
-   * oferta no empuja la lista y puede quedarse en varias filas a la vez.
-   */
-  ofertasPlegadas?: boolean;
 }
 
 const quitar = <T>(registro: Record<string, T>, clave: string) => {
@@ -55,15 +50,9 @@ const quitar = <T>(registro: Record<string, T>, clave: string) => {
 
 /**
  * Al marcar otra fila se cierran los comentarios sin cambios: el que se está guardando y el que
- * tiene algo escrito se quedan. Con `plegadas`, las ofertas de evidencia vuelven a su línea.
+ * tiene algo escrito se quedan.
  */
-const alSeguir = (comentarios: Comentarios, plegadas: boolean): Comentarios =>
-  Object.fromEntries(
-    Object.entries(comentarios).flatMap(([clave, c]): [string, Comentarios[string]][] => {
-      if (c.guardando || c.sucio) return [[clave, c]];
-      return plegadas && c.modo === "evidencia" ? [[clave, { ...c, abierto: false }]] : [];
-    }),
-  );
+const alSeguir = (comentarios: Comentarios): Comentarios => Object.fromEntries(Object.entries(comentarios).filter(([, c]) => c.guardando || c.sucio));
 
 /** Con estos fallos el cuadro de posponer u omitir se cierra (la lista se recarga o la sesión cayó). */
 export const cierraElCuadro = (error: ErrorApi) => error.estado === 409 || error.estado === 404 || error.estado === 401;
@@ -83,10 +72,11 @@ export const cierraElCuadro = (error: ErrorApi) => error.estado === 409 || error
  * Comentarios: uno por fila. Marcar otra fila cierra los que no tienen cambios; el que tiene algo
  * escrito (`marcarSucio`) o se está guardando sigue abierto con su texto (si falla, también).
  * `alternar` ofrece por defecto el comentario de evidencia al completar; con `ofrecerEvidencia`
- * en `false` (una casilla sin lugar para él) solo anuncia que quedó hecha.
+ * en `false` (una casilla sin lugar para él, o Hoy, donde la fila se va) solo anuncia que quedó
+ * hecha. Los cambios optimistas dan `null` si se guardaron y el error si no, como `resolver`.
  * Todo se anuncia por UNA región viva (`anuncio`), nombrando la fila (`etiqueta`).
  */
-export function useMarcado({ modificar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar, recargar, enfocar, enfocarSiLibre, ofertasPlegadas = false }: Opciones) {
+export function useMarcado({ modificar, colocar, generacion, vigente, delServidor, ocupada, empezar, terminar, recargar, enfocar, enfocarSiLibre }: Opciones) {
   const [guardando, setGuardando] = useState<Record<string, true>>({});
   const [mensajes, setMensajes] = useState<Record<string, string>>({});
   const [comentarios, setComentarios] = useState<Comentarios>({});
@@ -126,23 +116,26 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
    * vuelve a lo último del servidor. `alTerminar` recibe la respuesta (solo si la vista sigue).
    */
   const optimista = useCallback(
-    async (item: Item, cambio: Item, enviar: () => Promise<Item>, etiqueta: string, alTerminar: (respuesta: Item) => void, alFallar?: () => void, cambiaOtras = true) => {
+    async (item: Item, cambio: Item, enviar: () => Promise<Item>, etiqueta: string, alTerminar: (respuesta: Item) => void, alFallar?: () => void, cambiaOtras = true): Promise<ErrorApi | null> => {
       const clave = claveDe(item);
-      if (ocupada(clave)) return;
+      if (ocupada(clave)) return filaOcupada();
       const gen = generacion();
       empezarFila(clave);
       modificar(clave, cambio, "local");
       try {
         const respuesta = await enviar();
-        if (!vigente(gen)) return;
+        if (!vigente(gen)) return null;
         colocar(clave, respuesta, cambiaOtras);
         alTerminar(respuesta);
+        return null;
       } catch (causa) {
-        if (!vigente(gen)) return;
+        if (!vigente(gen)) return null;
         // Vuelve a lo que hay "debajo" de lo optimista: lo último conocido del servidor.
         modificar(clave, delServidor(clave) ?? item, "local");
-        tratarFallo(aErrorApi(causa), clave, etiqueta);
+        const error = aErrorApi(causa);
+        tratarFallo(error, clave, etiqueta);
         alFallar?.();
+        return error;
       } finally {
         terminarFila(clave);
       }
@@ -151,17 +144,17 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
   );
 
   const alternar = useCallback(
-    async (item: Item, marcar: boolean, situacionAbierta: Item["situacion"], etiqueta: string, ofrecerEvidencia = true, alGuardarse?: () => void) => {
+    async (item: Item, marcar: boolean, situacionAbierta: Item["situacion"], etiqueta: string, ofrecerEvidencia = true, alGuardarse?: (respuesta: Item) => void) => {
       const clave = claveDe(item);
-      if (ocupada(clave)) return;
+      if (ocupada(clave)) return filaOcupada();
       // Seguir con otra cosa cierra los comentarios sin cambios.
-      setComentarios((c) => alSeguir(c, ofertasPlegadas));
+      setComentarios((c) => alSeguir(c));
       // Optimista: sin hora inventada; la pone el servidor. Completar sin comentario y reabrir
       // conservan el comentario (como la API). Marcar es retomar: el atraso de la serie se va.
       const cambio: Item = marcar
         ? { ...item, situacion: "completada", completada_hora: null, atraso: null }
         : { ...item, situacion: situacionAbierta, a_tiempo: null, completada_hora: null };
-      await optimista(item, cambio, () => resolverOcurrencia(item, { accion: marcar ? "completar" : "reabrir", version: item.version }), etiqueta, () => {
+      return optimista(item, cambio, () => resolverOcurrencia(item, { accion: marcar ? "completar" : "reabrir", version: item.version }), etiqueta, (respuesta) => {
         if (marcar && ofrecerEvidencia) {
           setComentarios((c) => ({ ...c, [clave]: { modo: "evidencia", guardando: false } }));
           setAnuncio(`${etiqueta}: marcada como hecha. Puedes agregar un comentario de evidencia.`);
@@ -171,10 +164,10 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
         } else {
           setAnuncio(`${etiqueta}: vuelve a pendiente.`);
         }
-        alGuardarse?.();
+        alGuardarse?.(respuesta);
       });
     },
-    [ocupada, optimista, ofertasPlegadas],
+    [ocupada, optimista],
   );
 
   /**
@@ -189,9 +182,9 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
       // Si además estaba pospuesta, el motivo es el del posponer y se conserva.
       const cambio: Item = { ...item, situacion, motivo: item.pospuesta ? item.motivo : null };
       const clave = claveDe(item);
-      if (ocupada(clave)) return;
+      if (ocupada(clave)) return filaOcupada();
       enfocar(clave);
-      await optimista(
+      return optimista(
         item,
         cambio,
         () => resolverOcurrencia(item, { accion: "reabrir", version: item.version }),
@@ -268,11 +261,13 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
     [resolver],
   );
 
+  /** Con `alOmitirse`, quien llama dice lo que pasó (con la fila que respondió el servidor). */
   const omitir = useCallback(
-    (item: Item, motivo: string, etiqueta: string) =>
-      resolver(item, () => resolverOcurrencia(item, { accion: "omitir", motivo: motivo.trim(), version: item.version }), etiqueta, () =>
-        setAnuncio(`${etiqueta}: omitida.`),
-      ),
+    (item: Item, motivo: string, etiqueta: string, alOmitirse?: (respuesta: Item) => void) =>
+      resolver(item, () => resolverOcurrencia(item, { accion: "omitir", motivo: motivo.trim(), version: item.version }), etiqueta, (respuesta) => {
+        if (alOmitirse) alOmitirse(respuesta);
+        else setAnuncio(`${etiqueta}: omitida.`);
+      }),
     [resolver],
   );
 
@@ -291,9 +286,6 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
 
   /** Abre el comentario de la fila desde el menú. */
   const abrirComentario = useCallback((clave: string) => setComentarios((c) => (c[clave]?.guardando ? c : { ...c, [clave]: { modo: "comentar", guardando: false } })), []);
-
-  /** Abre la oferta plegada del comentario de evidencia. */
-  const abrirEvidencia = useCallback((clave: string) => setComentarios((c) => (c[clave] ? { ...c, [clave]: { ...c[clave], abierto: true } } : c)), []);
 
   /** El cuadro de comentario de la fila tiene (o ya no) algo escrito sin guardar. */
   const marcarSucio = useCallback(
@@ -362,7 +354,6 @@ export function useMarcado({ modificar, colocar, generacion, vigente, delServido
     omitir,
     deshacerPosponer,
     abrirComentario,
-    abrirEvidencia,
     marcarSucio,
     guardarComentario,
     cerrarComentario,

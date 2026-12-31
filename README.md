@@ -8,7 +8,8 @@
 # Kairos
 
 Gestor de pendientes diarios y recurrentes para un equipo de oficina pequeño. Cada persona
-abre la vista **Hoy**, ve qué trae atrasado y qué le toca, y marca lo terminado con un toque.
+abre la vista **Hoy**, ve qué trae atrasado y qué le toca, y marca lo terminado con un
+toque: lo hecho sale de la lista.
 Muchas actividades son periódicas (diarias, semanales, mensuales) y reaparecen solas; cada
 fecha queda registrada con su hora y, si hace falta, un comentario de evidencia.
 

@@ -5,7 +5,7 @@
 // la verificación en dos pasos ya activa) las deja listas el arranque (`preparacion.ts`). La base
 // es nueva en cada corrida y el equipo es solo de este recorrido: no depende de otros datos.
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { cerrarSesion, contextoDe, entrarConTotp, type Hallazgos, hoyDelEquipo, sumarDias, vigilar } from "./ayudas";
+import { cerrarSesion, contextoDe, entrarConTotp, filaEnElMes, type Hallazgos, hoyDelEquipo, sumarDias, vigilar } from "./ayudas";
 import { BASE, type CuentasAusencias, VARIABLE_CUENTAS_AUSENCIAS } from "./preparacion";
 
 const TITULO = "Conciliar la caja chica";
@@ -107,13 +107,12 @@ test("una miembro pide ausencia, la jefa la aprueba con suplente y la suplente c
     await expect(casilla).not.toBeChecked();
     // La etiqueta de 44 px que envuelve a la casilla (ver `alternar` en recorrido.spec.ts).
     await fila.locator("label.casilla").click();
-    await expect(casilla).toBeChecked();
-    await expect(fila).toContainText(/Hecha\s+\d{2}:\d{2}/);
-
-    // Tras recargar sigue hecha y cubierta.
-    await ana.reload();
-    await expect(filaDeHoy(ana, TITULO).getByRole("checkbox")).toBeChecked();
-    await expect(filaDeHoy(ana, TITULO)).toContainText(`Cubre a ${dePila(ausente.nombre)}`);
+    // Se va de Hoy; en el calendario sigue hecha y cubierta.
+    await expect(fila).toHaveCount(0);
+    const enElMes = await filaEnElMes(ana, TITULO);
+    await expect(enElMes.getByRole("checkbox")).toBeChecked();
+    await expect(enElMes).toContainText(/Hecha\s+\d{2}:\d{2}/);
+    await expect(enElMes).toContainText(`Cubre a ${dePila(ausente.nombre)}`);
   });
 
   await test.step("4. La administradora ve en la bitácora la solicitud, la aprobación y lo que completó la suplente", async () => {

@@ -2,16 +2,17 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAlcance } from "../alcance/ProveedorAlcance";
 import { type Alcance, fechaDeHoy, type Item, type VistaHoy } from "../api/actividades";
+import type { ErrorApi } from "../api/cliente";
 import type { AlertaAvisos } from "../api/estadoAvisos";
 import type { Persona } from "../api/personas";
 import { rutaDetalle } from "../componentes/AccionesFila";
 import { Alerta } from "../componentes/Alerta";
-import { useAvisoAccion } from "../componentes/AvisoAccion";
+import { type AccionAviso, useAvisoAccion } from "../componentes/AvisoAccion";
 import { Boton } from "../componentes/Boton";
 import { ComentarioEvidencia } from "../componentes/ComentarioEvidencia";
 import { DialogoOmitir } from "../componentes/DialogoOmitir";
 import { DialogoPosponer } from "../componentes/DialogoPosponer";
-import { contar, EncabezadoHoy, SUJETO_PROPIO, type Sujeto, sujetoDe } from "../componentes/EncabezadoHoy";
+import { contar, EncabezadoHoy, resuelta, SUJETO_PROPIO, type Sujeto, sujetoDe } from "../componentes/EncabezadoHoy";
 import { VistaCargando, VistaFallo, VistaVacia } from "../componentes/EstadoVista";
 import { FilaActividad, registroTexto } from "../componentes/FilaActividad";
 import { Icono } from "../componentes/Icono";
@@ -49,18 +50,22 @@ function rutaSinResolver(item: Item, desde: string): string {
   return `/seguimiento?${consulta}`;
 }
 
-/** La fila a la que pasa el foco cuando otra sale de Hoy: la que sigue o, si no hay, la anterior. */
+/** La fila a la que pasa el foco cuando otra sale de Hoy: la que sigue abierta o, si no hay, la anterior. */
 function filaVecina(vista: VistaHoy, clave: string): string | null {
   const filas = [...vista.atrasadas, ...vista.del_dia];
   const i = filas.findIndex((f) => claveDe(f) === clave);
-  const vecina = [...filas.slice(i + 1), ...filas.slice(0, Math.max(i, 0)).reverse()].find((f) => f.puede_resolver);
+  const vecina = [...filas.slice(i + 1), ...filas.slice(0, Math.max(i, 0)).reverse()].find((f) => f.puede_resolver && !resuelta(f));
   return vecina ? claveDe(vecina) : null;
 }
 
 /** El cuadro abierto: posponer u omitir una fila. */
 type Cuadro = { tipo: "posponer" | "omitir"; item: Item; etiqueta: string } | null;
 
-/** "Hoy": lo atrasado arriba, lo del día después, y marcar como terminado con un toque. */
+/**
+ * "Hoy": lo atrasado arriba, lo del día después, y marcar como terminado con un toque. Solo se ve
+ * lo que falta: lo hecho y lo omitido se va al guardarse (un aviso ofrece deshacerlo) y queda en el
+ * resumen, el calendario y Seguimiento.
+ */
 export function Hoy() {
   // De quién es la lista: lo propio, una persona o un equipo (solo jefes y administración).
   const { alcance, listo, esPropio, personas } = useAlcance();
@@ -70,19 +75,33 @@ export function Hoy() {
   const { refs, enfocar } = useFoco<string>();
   const [cuadro, setCuadro] = useState<Cuadro>(null);
   const recargar = useCallback(() => void cargar(true), [cargar]);
+  // La lista en pantalla, legible desde lo que responde más tarde.
+  const vistaActual = useRef<VistaHoy | null>(null);
+  useEffect(() => {
+    vistaActual.current = carga.estado === "lista" ? carga.vista : null;
+  }, [carga]);
+  /** El foco a la fila o, si ya no se ve por estar resuelta, a su vecina (sin ninguna, al encabezado). */
+  const enfocarFila = useCallback(
+    (clave: string) => {
+      const vista = vistaActual.current;
+      const fila = vista && [...vista.atrasadas, ...vista.del_dia].find((i) => claveDe(i) === clave);
+      enfocar(vista && fila && resuelta(fila) ? (filaVecina(vista, clave) ?? ENCABEZADO) : clave);
+    },
+    [enfocar],
+  );
   // Al terminar de guardar un comentario, el foco vuelve a su fila solo si la persona no se fue
   // a otro control mientras tanto (sigue en ese formulario o el foco quedó en el documento).
   const enfocarSiLibre = useCallback(
     (clave: string) => {
       const activo = document.activeElement;
       const formulario = document.getElementById(`fila-${clave}-comentario`)?.closest("form");
-      if (!activo || activo === document.body || formulario?.contains(activo)) enfocar(clave);
+      if (!activo || activo === document.body || formulario?.contains(activo)) enfocarFila(clave);
     },
-    [enfocar],
+    [enfocarFila],
   );
-  const marcado = useMarcado({ ...lista, recargar, enfocar, enfocarSiLibre, ofertasPlegadas: true });
+  const marcado = useMarcado({ ...lista, recargar, enfocar: enfocarFila, enfocarSiLibre });
   const enError = carga.estado === "error";
-  // Lo que acaba de pasar (llegada, posponer, racha saldada): se queda hasta cerrarlo y flota, así
+  // Lo que acaba de pasar (llegada, marcar, posponer, omitir): se queda hasta cerrarlo y flota, así
   // la lista no se mueve.
   const { aviso: avisoAccion, mostrar: mostrarAviso, cerrar: cerrarAviso } = useAvisoAccion();
   const aviso = useAvisoDeLlegada(enError, null);
@@ -112,20 +131,17 @@ export function Hoy() {
   useEffect(() => {
     const clave = porEnfocar.current;
     if (!clave || carga.estado !== "lista") return;
-    if (![...carga.vista.atrasadas, ...carga.vista.del_dia].some((i) => claveDe(i) === clave)) return;
+    if (![...carga.vista.atrasadas, ...carga.vista.del_dia].some((i) => claveDe(i) === clave && !resuelta(i))) return;
     porEnfocar.current = null;
     enfocar(clave);
   }, [carga, enfocar]);
 
-  // Un comentario abierto se cierra si su fila desapareció o ya no lo admite (la evidencia, si
-  // ya no está completada; el del menú, si ya no se puede resolver).
+  // Un comentario abierto se cierra si su fila desapareció o ya no se puede resolver.
   useEffect(() => {
     if (carga.estado !== "lista") return;
     const filas = new Map([...carga.vista.atrasadas, ...carga.vista.del_dia].map((i) => [claveDe(i), i]));
-    Object.entries(comentarios).forEach(([clave, { modo }]) => {
-      const fila = filas.get(clave);
-      const admite = modo === "evidencia" ? fila?.situacion === "completada" : fila?.puede_resolver === true;
-      if (!admite) descartarComentario(clave);
+    Object.keys(comentarios).forEach((clave) => {
+      if (!filas.get(clave)?.puede_resolver) descartarComentario(clave);
     });
   }, [carga, comentarios, descartarComentario]);
 
@@ -149,15 +165,51 @@ export function Hoy() {
     void cargar(true).finally(() => setActualizando(false));
   }
 
-  /** Tras marcar una fila con racha: las demás fechas quedaron sin resolver. */
-  function avisarRacha(item: Item, atrasada: boolean, fechaHoy: string) {
-    const { atraso } = item;
-    const restan = atraso ? atraso.fechas - (atrasada ? 1 : 0) : 0;
-    if (!atraso || restan < 1) return;
-    const quedaron = restan === 1 ? "1 fecha quedó" : `${restan} fechas quedaron`;
+  /**
+   * La acción «Deshacer» de una fila que se fue de la lista por quedar resuelta: `reabrir` recibe
+   * su último estado conocido. El aviso se queda solo si falló y se puede volver a intentar.
+   */
+  function deshacerResuelta(respuesta: Item, reabrir: (item: Item) => Promise<ErrorApi | null>): AccionAviso {
+    const clave = claveDe(respuesta);
+    let enCurso = false;
+    async function deshacer() {
+      if (enCurso) return;
+      enCurso = true;
+      porEnfocar.current = clave;
+      const error = await reabrir(lista.delServidor(clave) ?? respuesta);
+      enCurso = false;
+      if (error) porEnfocar.current = null;
+      if (!error || cierraElCuadro(error)) cerrarAviso();
+    }
+    return { texto: "Deshacer", alActivar: () => void deshacer() };
+  }
+
+  /** Abre el comentario de una fila ya hecha: vuelve a verse, con su caja, hasta guardarlo o cancelar. */
+  function comentarHecha(respuesta: Item) {
+    const clave = claveDe(respuesta);
+    const vista = vistaActual.current;
+    // Una recarga ya no la trajo (una atrasada resuelta): se comenta desde su detalle.
+    if (!vista || ![...vista.atrasadas, ...vista.del_dia].some((i) => claveDe(i) === clave)) return navegar(rutaDetalle(respuesta), { state: haciaDetalle });
+    marcado.abrirComentario(clave);
+    cerrarAviso();
+  }
+
+  /** La fila quedó hecha y se va: cómo deshacerlo y comentarla o, si traía racha, ver lo que sigue sin resolver. */
+  function avisarHecha(item: Item, respuesta: Item, atrasada: boolean, etiqueta: string, fechaHoy: string) {
+    const clave = claveDe(item);
+    // El foco pasa a la vecina solo si estaba en la fila (con un comentario a medias, la fila se queda).
+    const enPantalla = document.getElementById(`fila-${clave}-titulo`)?.closest("li");
+    const activo = document.activeElement;
+    if (!enPantalla?.querySelector("form") && (!activo || activo === document.body || enPantalla?.contains(activo))) enfocarFila(clave);
     // Lo dice el aviso: que la región de filas no anuncie otra cosa a la vez.
     marcado.anunciar("");
+    const deshacer = deshacerResuelta(respuesta, (actual) => marcado.alternar(actual, false, atrasada ? "atrasada" : "pendiente", etiqueta));
+    const { atraso } = item;
+    const restan = atraso ? atraso.fechas - (atrasada ? 1 : 0) : 0;
+    if (!atraso || restan < 1) return mostrarAviso(`«${item.titulo}»: hecha.`, [deshacer, { texto: "Comentar", alActivar: () => comentarHecha(respuesta) }]);
+    const quedaron = restan === 1 ? "1 fecha quedó" : `${restan} fechas quedaron`;
     mostrarAviso(`«${item.titulo}»: hecha la ${cualFecha(item.fecha_efectiva, fechaHoy)}. ${quedaron} sin resolver.`, [
+      deshacer,
       { texto: restan === 1 ? "Verla" : "Verlas", alActivar: () => navegar(rutaSinResolver(item, atraso.desde)) },
     ]);
   }
@@ -183,17 +235,18 @@ export function Hoy() {
   }
 
   function lectura(vista: VistaHoy): ReactNode {
-    const presentes = new Set([...vista.atrasadas, ...vista.del_dia].map(claveDe));
-    // Avisos de filas que ya no están (p. ej. la serie se borró): se ven arriba.
+    // Lo resuelto no se ve, salvo mientras se guarda o con su comentario abierto.
+    const falta = (item: Item) => !resuelta(item) || Boolean(marcado.guardando[claveDe(item)]) || claveDe(item) in comentarios;
+    const atrasadas = vista.atrasadas.filter(falta);
+    const delDia = vista.del_dia.filter(falta);
+    const presentes = new Set([...atrasadas, ...delDia].map(claveDe));
+    // Avisos de filas que ya no se ven (p. ej. la serie se borró): van arriba.
     const huerfanos = Object.entries(marcado.mensajes).filter(([clave]) => !presentes.has(clave));
 
     const guardando = (clave: string) => Boolean(marcado.guardando[clave]);
     const fila = (item: Item, atrasada: boolean) => {
       const clave = claveDe(item);
       const comentario = comentarios[clave];
-      const abierto = comentario && (comentario.modo === "comentar" || item.situacion === "completada");
-      // La oferta de evidencia es una línea hasta que se toca: no empuja la lista.
-      const plegado = abierto && comentario.modo === "evidencia" && !comentario.abierto && !comentario.sucio && !comentario.guardando;
       const etiqueta = `${item.titulo}, ${registroTexto(item, atrasada, vista.fecha)}`;
       return (
         <FilaActividad
@@ -207,9 +260,8 @@ export function Hoy() {
           refFoco={refs(clave)}
           conResponsable={!esPropio}
           yoId={yo?.id}
-          ocultarComentario={Boolean(abierto && !plegado)}
           alAlternar={(marcar) =>
-            void marcado.alternar(item, marcar, atrasada ? "atrasada" : "pendiente", etiqueta, true, marcar ? () => avisarRacha(item, atrasada, vista.fecha) : undefined)
+            void marcado.alternar(item, marcar, atrasada ? "atrasada" : "pendiente", etiqueta, false, marcar ? (respuesta) => avisarHecha(item, respuesta, atrasada, etiqueta, vista.fecha) : undefined)
           }
           alReabrir={() => void marcado.reabrirOmitida(item, vista.fecha, etiqueta)}
           alMarcarSubtarea={(id, hecha) => void marcado.alternarSubtarea(item, id, hecha, etiqueta)}
@@ -218,26 +270,17 @@ export function Hoy() {
           alOmitir={() => setCuadro({ tipo: "omitir", item, etiqueta })}
           alDeshacerPosponer={() => void marcado.deshacerPosponer(item, etiqueta)}
         >
-          {abierto &&
-            (plegado ? (
-              <p className="tira__oferta">
-                <Boton variante="texto" aria-describedby={`fila-${clave}-titulo`} onClick={() => marcado.abrirEvidencia(clave)}>
-                  <Icono nombre="comentario" chico />
-                  {item.comentario ? "Editar comentario" : "Agregar comentario"}
-                </Boton>
-              </p>
-            ) : (
-              <ComentarioEvidencia
-                id={`fila-${clave}`}
-                modo={comentario.modo}
-                inicial={item.comentario ?? ""}
-                guardando={comentario.guardando}
-                enfocar={comentario.abierto}
-                alCambiarSucio={(sucio) => marcado.marcarSucio(clave, sucio)}
-                alGuardar={(texto) => void marcado.guardarComentario(item, texto, etiqueta, comentario.modo)}
-                alOmitir={() => marcado.cerrarComentario(clave)}
-              />
-            ))}
+          {comentario && (
+            <ComentarioEvidencia
+              id={`fila-${clave}`}
+              modo={comentario.modo}
+              inicial={item.comentario ?? ""}
+              guardando={comentario.guardando}
+              alCambiarSucio={(sucio) => marcado.marcarSucio(clave, sucio)}
+              alGuardar={(texto) => void marcado.guardarComentario(item, texto, etiqueta, comentario.modo)}
+              alOmitir={() => marcado.cerrarComentario(clave)}
+            />
+          )}
         </FilaActividad>
       );
     };
@@ -271,7 +314,7 @@ export function Hoy() {
         {vista.atrasadas.length === 0 && vista.del_dia.length === 0 ? (
           <SinNada propio={esPropio} />
         ) : (
-          <Secciones vista={vista} fila={fila} />
+          <Secciones vista={vista} filasAtrasadas={atrasadas} filasDelDia={delDia} fila={fila} />
         )}
         <Recordatorios ausencias={vista.ausencias_por_revisar} atraso={vista.respaldo_atrasado} />
         {cuadro && enPantalla && cuadro.tipo === "posponer" && (
@@ -290,7 +333,19 @@ export function Hoy() {
           />
         )}
         {cuadro && enPantalla && cuadro.tipo === "omitir" && (
-          <DialogoOmitir item={enPantalla} filaGuardando={guardando(claveDe(enPantalla))} alCerrar={cerrarCuadro} alOmitir={(motivo) => marcado.omitir(enPantalla, motivo, cuadro.etiqueta)} />
+          <DialogoOmitir
+            item={enPantalla}
+            filaGuardando={guardando(claveDe(enPantalla))}
+            alCerrar={cerrarCuadro}
+            alOmitir={async (motivo) => {
+              const vecina = filaVecina(vista, claveDe(enPantalla));
+              const error = await marcado.omitir(enPantalla, motivo, cuadro.etiqueta, (respuesta) =>
+                mostrarAviso(`«${respuesta.titulo}» omitida.`, [deshacerResuelta(respuesta, (actual) => marcado.reabrirOmitida(actual, vista.fecha, cuadro.etiqueta))]),
+              );
+              if (!error) enfocar(vecina ?? ENCABEZADO);
+              return error;
+            }}
+          />
         )}
       </>
     );
@@ -360,21 +415,22 @@ function SinNada({ propio }: { propio: boolean }) {
   );
 }
 
-function Secciones({ vista, fila }: { vista: VistaHoy; fila: (item: Item, atrasada: boolean) => ReactNode }) {
+/** Las filas a la vista de cada sección; sin ninguna, la sección no sale (el resumen dice que ya está todo). */
+function Secciones({ vista, filasAtrasadas, filasDelDia, fila }: { vista: VistaHoy; filasAtrasadas: Item[]; filasDelDia: Item[]; fila: (item: Item, atrasada: boolean) => ReactNode }) {
   // Las dos pestañas cuentan lo mismo: lo que sigue abierto.
   const { atrasadas, pendientes } = contar(vista);
   // "Sin hora" separa lo que no tiene hora; el orden es el de la API, sin tocarlo.
-  const primeraSinHora = vista.del_dia.findIndex((i) => i.hora === null);
+  const primeraSinHora = filasDelDia.findIndex((i) => i.hora === null);
   return (
     <>
-      {vista.atrasadas.length > 0 && (
+      {filasAtrasadas.length > 0 && (
         <SeccionHoy id="hoy-atrasadas" titulo="Atrasadas" cuenta={atrasadas} atrasadas={atrasadas > 0}>
-          {vista.atrasadas.map((item) => fila(item, true))}
+          {filasAtrasadas.map((item) => fila(item, true))}
         </SeccionHoy>
       )}
-      {vista.del_dia.length > 0 && (
+      {filasDelDia.length > 0 && (
         <SeccionHoy id="hoy-del-dia" titulo="Hoy" cuenta={pendientes}>
-          {vista.del_dia.flatMap((item, i) => [
+          {filasDelDia.flatMap((item, i) => [
             i === primeraSinHora && i > 0 ? (
               <li key="sin-hora" className="subgrupo" aria-hidden="true">
                 Sin hora

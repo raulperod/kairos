@@ -1,7 +1,7 @@
 // Ayudas del recorrido: contextos por persona, vigilancia de errores y los pasos de acceso.
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, type Page, expect } from "@playwright/test";
+import { type Browser, type BrowserContext, type Locator, type Page, expect } from "@playwright/test";
 import { codigoTotp, PASO_TOTP_MS } from "../pruebas-api/semillas";
 import { BASE, DIRECTORIO_DATOS, RAIZ } from "./preparacion";
 
@@ -117,6 +117,16 @@ export async function cambiarContrasenaObligatoria(pagina: Page, actual: string,
 }
 
 /** "Hoy" sin actividades: la navegación marca Hoy y aparece el estado vacío. */
+/**
+ * Abre el Mes en hoy y da la fila de esa actividad en la lista del día: ahí sigue lo hecho y lo
+ * omitido, que Hoy ya no lista.
+ */
+export async function filaEnElMes(pagina: Page, titulo: string): Promise<Locator> {
+  const hoy = hoyDelEquipo();
+  await pagina.goto(`/calendario?vista=mes&fecha=${hoy}`);
+  return pagina.getByRole("region", { name: patronDeFechaLarga(hoy) }).getByRole("listitem").filter({ hasText: titulo });
+}
+
 export async function esperarHoyVacio(pagina: Page): Promise<void> {
   await expect(pagina.getByRole("link", { name: "Hoy" })).toHaveAttribute("aria-current", "page");
   await expect(pagina.getByText("No tienes actividades para hoy")).toBeVisible();

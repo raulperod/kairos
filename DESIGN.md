@@ -247,7 +247,7 @@ Franja en `tarjeta` con regla inferior, entre la barra y el contenido, solo para
 
 ### Tira (signature)
  El título es el enlace al detalle (en su tinta, sin subrayado; subrayado al pasar el cursor y con el anillo de foco en cada línea); la casilla y "⋯" son blancos aparte. El botón "⋯" se nombra "Acciones de «título»". En el detalle, "Volver" regresa a donde se estaba, con su vista y filtros ("Volver al calendario", "Volver al seguimiento", "Volver a la bitácora"), y si no se sabe, "Volver a Hoy".
-`li.tira` con jinete de categoría en el canto superior, casilla, registro y cuerpo. Estados: pendiente, `--atrasada`, `--hecha` (sello y tinta-3 en el título), `--guardando` (giro en la casilla, "Guardando…"). El comentario de evidencia se ofrece dentro de la tira recién marcada.
+`li.tira` con jinete de categoría en el canto superior, casilla, registro y cuerpo. Estados: pendiente, `--atrasada`, `--hecha` (sello y tinta-3 en el título), `--guardando` (giro en la casilla, "Guardando…"). Hoy solo lista lo que falta: al guardarse, lo hecho y lo omitido se va y lo dice el aviso con acciones. En el detalle y el calendario, el comentario de evidencia se ofrece dentro de la tira recién marcada.
 
 #### Tira en la fase 2
 
@@ -258,7 +258,7 @@ Franja en `tarjeta` con regla inferior, entre la barra y el contenido, solo para
 - **Asignada** (crítica 2): solo un icono (persona con la flecha de "Pospuesta"), en tinta 3 y primero en los datos (tras las marcas de atraso); `span role="img"` con nombre accesible y `title` "Asignada por {nombre}" (se oye una vez). El nombre visible queda en el detalle. **Responsable**: dato con icono de persona (en alcance de equipo, en todas las filas; las propias dicen "Tú").
 - **Movida por el calendario** (`tira__movida`): un dato más en la línea de datos, sin color de aviso ni marca de "Pospuesta": "Pasó del 15 de mayo por ser sábado", "… por Día del Trabajo" o, sin motivo conocido, "Pasó del 15 de mayo". También va en la tarjeta, las próximas fechas y el historial del detalle, y en la mini tarjeta de la Semana y el bloque del Día (con el mismo texto en su nombre accesible). En un bloque de menos de una hora o repartido en carriles va el icono `movida` con el texto en su `title`. En las próximas fechas va en su renglón, en letra de texto; en el PDF, "(pasó del 15/05)".
 - **Pospuesta** (`tira__antes` + `anotacion`): fecha original tachada al margen; debajo del título, icono de calendario con flecha, "**Pospuesta** desde jue 12 nov" y el motivo.
-- **A cargo de varias o del equipo** (varios responsables, aprobación 2026-12-02): el dato lleva el icono de dos o tres cabezas y el texto compacto (hasta 3 nombres de pila; desde 4, dos y "+N"); se parte entre palabras, nunca desborda. El equipo se nombra **"Todo {Equipo X}"** en el formulario y en las frases (aviso al crear, bitácora: "A cargo de: todo Equipo Soporte."), **"{Equipo X}"** en los datos de las filas, y en el detalle "Todo el equipo · Equipo X". La palabra es siempre "A cargo de", nunca "Responsable". "por Iván" junto al sello va a la vista solo en Hoy y en Seguimiento; en el Día y la Semana, solo el sello, y "por …" en el nombre accesible.
+- **A cargo de varias o del equipo** (varios responsables, aprobación 2026-12-02): el dato lleva el icono de dos o tres cabezas y el texto compacto (hasta 3 nombres de pila; desde 4, dos y "+N"); se parte entre palabras, nunca desborda. El equipo se nombra **"Todo {Equipo X}"** en el formulario y en las frases (aviso al crear, bitácora: "A cargo de: todo Equipo Soporte."), **"{Equipo X}"** en los datos de las filas, y en el detalle "Todo el equipo · Equipo X". La palabra es siempre "A cargo de", nunca "Responsable". "por Iván" junto al sello va a la vista solo en Seguimiento y en la lista del día del Mes; en el Día y la Semana, solo el sello, y "por …" en el nombre accesible.
 - **Omitida** (`tira--omitida`): título tachado en `tinta-3`, `sello--omitida` (borde punteado, tinta), casilla anulada (`anulada`) y "Reabrir" visible; el motivo con el icono de omitir.
 - **Solo lectura** (`tira--lectura`): en lugar de la casilla, la ficha con las iniciales del responsable (mono, regla fuerte, fondo charola); en lugar del menú, una flecha a "Ver detalle".
 - **Atraso de la serie** (`anotacion--atraso`, crítica 2): una serie atrasada ocupa una sola fila y lo dice con la misma anotación bajo el título, en ámbar (`aviso`), con el reloj hacia atrás; fechas y cifra en mono. En la fila de hoy: "**Atrasada** desde jue 26 nov · 4 fechas sin hacer" ("1 fecha" en singular; en celular, en dos líneas y sin el día de la semana); su casilla y su hora no cambian, porque marcarla es retomar y el atraso se va. En Atrasadas, el margen dice "desde 17 nov · 14 días" con `atraso.desde` y la anotación solo "14 **fechas sin hacer**". La anotación va `aria-hidden`: el lector oye la frase entera en el registro de la casilla ("atrasada desde 17 nov · 14 fechas sin hacer"). Sin atraso, la fila no cambia.
@@ -297,7 +297,7 @@ Tinte de tinta impresa, icono de información, texto en tinta. Lleva el aviso de
 
 ### Aviso con acciones
 
-Lo que acaba de pasar, en una nota a la vista, sin autocierre: se queda hasta que se cierra o lo reemplaza otro. Hasta dos acciones de texto y el botón de cerrar. Al posponer en Hoy: "«título» pospuesta al …" con **Deshacer** y **Ver**. En Hoy y en el calendario flota al pie (sobre la barra en celular); en Administración, uno por sección.
+Lo que acaba de pasar, en una nota a la vista, sin autocierre: se queda hasta que se cierra o lo reemplaza otro. Hasta dos acciones de texto y el botón de cerrar. Al posponer en Hoy: "«título» pospuesta al …" con **Deshacer** y **Ver**; al marcar, "«título»: hecha." con **Deshacer** y **Comentar** (con fechas anteriores sin resolver, **Deshacer** y **Verlas**); al omitir, **Deshacer**. En Hoy y en el calendario flota al pie (sobre la barra en celular); en Administración, uno por sección.
 
 ### Filtros de seguimiento (fase 3)
 
@@ -377,7 +377,7 @@ El catálogo vivo de lo anterior, con los componentes reales de la aplicación y
 | `Jinete`, `DatoCategoria` | La categoría en una fila. |
 | `Nota` | Informar sin alarmar, o decir junto a lo hecho que salió bien (icono de palomita). |
 | `Alerta` | Falló un formulario o una acción de la pantalla. |
-| `AvisoAccion` | Lo que acaba de pasar en una lista, con Deshacer o Ver. |
+| `AvisoAccion` | Lo que acaba de pasar en una lista, con Deshacer, Ver o Comentar. |
 | `Fallo`, `Vacio`, `Cargando` (`EstadoVista`) | No se pudo cargar; no hay nada; se está cargando. Hoy, calendario, detalle y Seguimiento usan esqueleto con su forma. |
 | `Giro` | El único indicador de "en curso", siempre junto al texto que dice qué pasa. |
 | `Dialogo` (`useConfirmacion`), `DialogoDescartar`, `Modal` | Confirmar algo delicado; antes de perder lo escrito; un cuadro propio. |

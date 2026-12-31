@@ -978,21 +978,6 @@
   color: var(--tinta-2);
 }
 
-/* La oferta de comentario, plegada: una línea dentro de la fila hecha. */
-.tira__oferta {
-  grid-column: 2 / -1;
-}
-
-.tira__oferta .boton {
-  font-size: var(--t-dato);
-}
-
-@container app (min-width: 48rem) {
-  .tira__oferta {
-    grid-column: 3;
-  }
-}
-
 /* Comentario de evidencia que se ofrece al completar. */
 .evidencia {
   grid-column: 3;

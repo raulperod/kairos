@@ -5,7 +5,7 @@
 // para cada persona del equipo. Las cuentas (equipo, jefa y miembros, con su pertenencia abierta y
 // su verificación en dos pasos ya activa) las deja listas el arranque (`preparacion.ts`).
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { cerrarSesion, contextoDe, entrarConTotp, esperarHoyVacio, type Hallazgos, vigilar } from "./ayudas";
+import { cerrarSesion, contextoDe, entrarConTotp, esperarHoyVacio, filaEnElMes, type Hallazgos, vigilar } from "./ayudas";
 import { type CuentasResponsables, EQUIPO_RESPONSABLES, VARIABLE_CUENTAS_RESPONSABLES } from "./preparacion";
 
 const TITULO = "Revisar respaldos";
@@ -93,19 +93,22 @@ test("la jefa crea una tarea para todo el equipo, una miembro la completa y el o
 
     // La etiqueta de 44 px que envuelve a la casilla (ver `alternar` en recorrido.spec.ts).
     await fila.locator("label.casilla").click();
-    await expect(casilla).toBeChecked();
-    await expect(fila).toContainText(/Hecha\s+\d{2}:\d{2}/);
-    horaDelSello = /Hecha\s+(\d{2}:\d{2})/.exec((await fila.textContent()) ?? "")?.[1] ?? "";
+    // Se va de Hoy; el sello queda en el calendario.
+    await expect(fila).toHaveCount(0);
+    const enElMes = await filaEnElMes(ivan, TITULO);
+    await expect(enElMes).toContainText(/Hecha\s+\d{2}:\d{2}/);
+    horaDelSello = /Hecha\s+(\d{2}:\d{2})/.exec((await enElMes.textContent()) ?? "")?.[1] ?? "";
     expect(horaDelSello, "hora del sello").toMatch(/^\d{2}:\d{2}$/);
     // La marcó ella misma: no dice "por".
-    await expect(fila).not.toContainText(`por ${dePila(miembroA.nombre)}`);
-    await expect(casilla).not.toHaveAccessibleName(/ por /);
+    await expect(enElMes).not.toContainText(`por ${dePila(miembroA.nombre)}`);
+    await expect(enElMes.getByRole("checkbox")).not.toHaveAccessibleName(/ por /);
   });
 
-  await test.step("3. El otro miembro la ve hecha, con la hora y por quién", async () => {
+  await test.step("3. Al otro miembro ya no le sale en Hoy; en el calendario la ve hecha, con la hora y por quién", async () => {
     await entrarConTotp(nora, miembroB.correo, miembroB.contrasena, miembroB.secreto);
-    const fila = filaDeHoy(nora, TITULO);
-    await expect(fila).toBeVisible();
+    await expect(nora.getByText("Todo lo de hoy está hecho.")).toBeVisible();
+    await expect(filaDeHoy(nora, TITULO)).toHaveCount(0);
+    const fila = await filaEnElMes(nora, TITULO);
     await expect(fila).toContainText(EQUIPO_RESPONSABLES);
     // Una sola tarea compartida: hecha también para él, sin haberla tocado.
     const casilla = fila.getByRole("checkbox");
@@ -114,11 +117,6 @@ test("la jefa crea una tarea para todo el equipo, una miembro la completa y el o
     await expect(fila).toContainText(`por ${dePila(miembroA.nombre)}`);
     // El lector oye el nombre completo en el registro de la casilla.
     await expect(casilla).toHaveAccessibleName(new RegExp(`hecha a las ${horaDelSello} por ${miembroA.nombre}`));
-
-    // Tras recargar sigue igual.
-    await nora.reload();
-    await expect(filaDeHoy(nora, TITULO).getByRole("checkbox")).toBeChecked();
-    await expect(filaDeHoy(nora, TITULO)).toContainText(`por ${dePila(miembroA.nombre)}`);
   });
 
   await test.step("4. En las Estadísticas del equipo cuenta una vez en el total y para cada persona del equipo", async () => {

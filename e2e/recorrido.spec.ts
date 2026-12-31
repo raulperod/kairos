@@ -3,7 +3,7 @@
 // arranca como en producción: la verificación en dos pasos es obligatoria para los tres roles,
 // así que cada persona la activa en su primer ingreso y después entra con contraseña y código.
 import { expect, type Page, test } from "@playwright/test";
-import { activarTotpEnPantalla, cambiarContrasenaObligatoria, cerrarSesion, contextoDe, entrar, entrarConTotp, esperarHoyVacio, type Hallazgos, vigilar } from "./ayudas";
+import { activarTotpEnPantalla, cambiarContrasenaObligatoria, cerrarSesion, contextoDe, entrar, entrarConTotp, esperarHoyVacio, filaEnElMes, type Hallazgos, vigilar } from "./ayudas";
 import { CORREO_ADMIN, VARIABLE_TEMPORAL } from "./preparacion";
 
 const CORREO_MIEMBRO = "miembro.e2e@ejemplo.mx";
@@ -146,38 +146,33 @@ test("la administradora crea una cuenta y la miembro lleva una actividad de prin
     await expect(fila(miembro)).toContainText(HORA_DE_LA_SERIE);
   });
 
-  let horaDelSello = "";
-
   await test.step("5. La miembro la marca como terminada y guarda un comentario de evidencia", async () => {
     await alternar(miembro, true);
-    await expect(casilla(miembro)).toBeChecked();
-    await expect(fila(miembro)).toContainText(/Hecha\s+\d{2}:\d{2}/);
-    horaDelSello = /Hecha\s+(\d{2}:\d{2})/.exec((await fila(miembro).textContent()) ?? "")?.[1] ?? "";
-    expect(horaDelSello).toMatch(/^\d{2}:\d{2}$/);
-
-    // La oferta de evidencia llega plegada en una línea: se toca para escribir.
-    await fila(miembro).getByRole("button", { name: "Agregar comentario" }).click();
-    await fila(miembro).getByLabel("Comentario de evidencia (opcional)").fill(COMENTARIO);
+    // Guardada, se va de la lista; el aviso ofrece comentarla y la trae de vuelta con su caja.
+    await expect(fila(miembro)).toHaveCount(0);
+    await miembro.getByRole("button", { name: "Comentar", exact: true }).click();
+    await fila(miembro).getByRole("textbox", { name: "Comentario" }).fill(COMENTARIO);
     await fila(miembro).getByRole("button", { name: "Guardar comentario" }).click();
-    await expect(fila(miembro)).toContainText(COMENTARIO);
-    await expect(fila(miembro).getByRole("button", { name: "Guardar comentario" })).toHaveCount(0);
+    await expect(fila(miembro)).toHaveCount(0);
   });
 
-  await test.step("6. Al recargar, la actividad sigue terminada, con su sello y su comentario", async () => {
+  await test.step("6. Al recargar no vuelve a Hoy; en el calendario sigue terminada, con su sello y su comentario", async () => {
     await miembro.reload();
-    await expect(fila(miembro)).toBeVisible();
-    await expect(casilla(miembro)).toBeChecked();
-    await expect(fila(miembro)).toContainText(`Hecha ${horaDelSello}`);
-    await expect(fila(miembro)).toContainText(COMENTARIO);
+    await expect(miembro.getByText("Todo lo de hoy está hecho.")).toBeVisible();
+    await expect(fila(miembro)).toHaveCount(0);
+    const enElMes = await filaEnElMes(miembro, TITULO);
+    await expect(enElMes.getByRole("checkbox")).toBeChecked();
+    await expect(enElMes).toContainText(/Hecha\s+\d{2}:\d{2}/);
+    await expect(enElMes).toContainText(COMENTARIO);
   });
 
-  await test.step("7. La miembro la desmarca: vuelve a estar pendiente (con su comentario), también tras recargar", async () => {
+  await test.step("7. La miembro la desmarca en el calendario: vuelve a Hoy, pendiente y con su comentario", async () => {
     // Reabrir conserva el comentario (fase 2): solo "Comentar" con el texto vacío lo borra.
-    await alternar(miembro, false);
-    await expect(casilla(miembro)).not.toBeChecked();
-    await expect(fila(miembro)).not.toContainText("Hecha");
-    await expect(fila(miembro)).toContainText(COMENTARIO);
-    await miembro.reload();
+    const enElMes = await filaEnElMes(miembro, TITULO);
+    await enElMes.locator("label.casilla").click();
+    await expect(enElMes.getByRole("checkbox")).not.toBeChecked();
+    await expect(enElMes).not.toHaveAttribute("aria-busy", "true");
+    await miembro.goto("/");
     await expect(fila(miembro)).toBeVisible();
     await expect(casilla(miembro)).not.toBeChecked();
     await expect(fila(miembro)).not.toContainText("Hecha");

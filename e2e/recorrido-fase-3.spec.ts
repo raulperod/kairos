@@ -114,13 +114,12 @@ test("la miembro busca, mide y descarga su seguimiento; la jefa ve al equipo y l
     const hecha = filaDeHoy(lucia, TITULO_HECHA);
     // La etiqueta de 44 px que envuelve a la casilla (ver `alternar` en recorrido.spec.ts).
     await hecha.locator("label.casilla").click();
-    await expect(hecha.getByRole("checkbox")).toBeChecked();
-    await expect(hecha).toContainText(/Hecha\s+\d{2}:\d{2}/);
-    // La oferta de evidencia llega plegada en una línea: se toca para escribir.
-    await hecha.getByRole("button", { name: "Agregar comentario" }).click();
-    await hecha.getByLabel("Comentario de evidencia (opcional)").fill(COMENTARIO);
+    // Guardada, se va de Hoy; el aviso ofrece comentarla y la trae de vuelta con su caja.
+    await expect(hecha).toHaveCount(0);
+    await lucia.getByRole("button", { name: "Comentar", exact: true }).click();
+    await hecha.getByRole("textbox", { name: "Comentario" }).fill(COMENTARIO);
     await hecha.getByRole("button", { name: "Guardar comentario" }).click();
-    await expect(hecha).toContainText(COMENTARIO);
+    await expect(hecha).toHaveCount(0);
 
     const omitida = filaDeHoy(lucia, TITULO_OMITIDA);
     await omitida.getByRole("button", { name: /^Acciones de «/ }).click();
@@ -129,7 +128,7 @@ test("la miembro busca, mide y descarga su seguimiento; la jefa ve al equipo y l
     await cuadro.getByLabel("Motivo").fill(MOTIVO_OMITIR);
     await cuadro.getByRole("button", { name: "Omitir", exact: true }).click();
     await expect(cuadro).toBeHidden();
-    await expect(omitida).toContainText("Omitida");
+    await expect(omitida).toHaveCount(0);
   });
 
   await test.step("2. En el Historial busca \"revision\" (sin acento) y la encuentra", async () => {
@@ -317,7 +316,7 @@ test("la miembro busca, mide y descarga su seguimiento; la jefa ve al equipo y l
     await sinDesborde(adriana, "Bitácora");
   });
 
-  await test.step("10b. Una serie que arrastra y lleva 5 fechas sin hacer es una sola fila en Hoy, y al marcar la de hoy desaparece el atraso", async () => {
+  await test.step("10b. Una serie que arrastra y lleva 5 fechas sin hacer es una sola fila en Hoy, y al marcar la de hoy se va", async () => {
     await lucia.setViewportSize({ width: 1280, height: 720 });
     const hoy = hoyDelEquipo();
     // Por la API con la sesión de la miembro: es más directo que el formulario para un inicio pasado.
@@ -336,9 +335,11 @@ test("la miembro busca, mide y descarga su seguimiento; la jefa ve al equipo y l
     await expect(fila).toContainText(/Atrasada desde .*5 fechas sin hacer/);
 
     await fila.locator("label.casilla").click();
-    await expect(fila.getByRole("checkbox")).toBeChecked();
-    await expect(fila).not.toContainText("sin hacer");
-    await expect(fila).not.toContainText("Atrasada desde");
+    await expect(filas).toHaveCount(0);
+    await expect(lucia.getByText(/hecha la de hoy\. 5 fechas quedaron sin resolver\./)).toBeVisible();
+    await lucia.reload();
+    await expect(lucia.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(filas).toHaveCount(0);
   });
 
   await test.step("10c. En el Calendario, una serie que no arrastra dice \"Sin resolver\" en una fecha pasada, y nada dice \"Atrasada\"", async () => {

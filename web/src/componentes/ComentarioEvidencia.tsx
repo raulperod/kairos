@@ -23,15 +23,13 @@ interface Props {
   alOmitir(): void;
   /** Avisa si lo escrito difiere de lo guardado (para no cerrar el cuadro y perderlo). */
   alCambiarSucio?(sucio: boolean): void;
-  /** La evidencia se abrió a mano: el foco va al campo. */
-  enfocar?: boolean;
 }
 
 /**
  * Comentario de evidencia opcional que se ofrece en la fila recién marcada como hecha; la misma
  * caja sirve para comentar desde el menú de la fila.
  */
-export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guardando, alGuardar, alOmitir, alCambiarSucio, enfocar = false }: Props) {
+export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guardando, alGuardar, alOmitir, alCambiarSucio }: Props) {
   const [texto, setTexto] = useState(inicial);
   const evidencia = modo === "evidencia";
   const nombre = evidencia ? "Comentario de evidencia" : "Comentario";
@@ -48,7 +46,7 @@ export function ComentarioEvidencia({ id, modo = "evidencia", inicial = "", guar
         id={`${id}-comentario`}
         etiqueta={evidencia ? "Comentario de evidencia (opcional)" : "Comentario"}
         // Desde el menú se abre para escribir: el foco va al campo.
-        autoFocus={!evidencia || enfocar}
+        autoFocus={!evidencia}
         rows={2}
         maxLength={COMENTARIO_MAXIMO}
         placeholder="Por ejemplo: respaldo verificado"
