@@ -205,6 +205,13 @@ pub fn puede_intentar_descarga(ultimo_intento_ms: Option<u64>, ahora_ms: u64) ->
 /// no se puedan descargar las nuevas. Pasado ese plazo se falla cerrado.
 pub const MAXIMO_CLAVES_ANTERIORES_MS: u64 = 24 * 60 * 60 * 1000;
 
+/// Si una petición que no encontró claves vigentes debe descargarlas. Sin otras de respaldo,
+/// siempre: esperar los 60 s negaría a quien llega mientras otra petición aún las descarga (al
+/// abrir la app salen dos a la vez) y su sesión parecería cerrada.
+pub fn debe_descargar(hay_respaldo: bool, ultimo_intento_ms: Option<u64>, ahora_ms: u64) -> bool {
+    !hay_respaldo || puede_intentar_descarga(ultimo_intento_ms, ahora_ms)
+}
+
 /// `true` si las claves descargadas en `descargadas_ms` aún pueden usarse de respaldo.
 pub fn claves_anteriores_utilizables(descargadas_ms: u64, ahora_ms: u64) -> bool {
     // Un reloj que retrocede cuenta como "recién descargadas".
@@ -750,6 +757,22 @@ mod pruebas {
         assert!(!puede_intentar_descarga(Some(1_000), 60_999));
         // Un reloj que retrocede no habilita descargas seguidas.
         assert!(!puede_intentar_descarga(Some(5_000), 1_000));
+    }
+
+    // --- debe_descargar ---
+
+    #[test]
+    fn sin_respaldo_descarga_aunque_otra_peticion_acabe_de_empezar() {
+        assert!(debe_descargar(false, None, 1_000));
+        assert!(debe_descargar(false, Some(1_000), 1_000));
+        assert!(debe_descargar(false, Some(1_000), 1_017));
+    }
+
+    #[test]
+    fn con_respaldo_descarga_una_vez_cada_60_s() {
+        assert!(debe_descargar(true, None, 1_000));
+        assert!(!debe_descargar(true, Some(1_000), 60_999));
+        assert!(debe_descargar(true, Some(1_000), 61_000));
     }
 
     // --- claves_anteriores_utilizables ---

@@ -2,11 +2,13 @@
 //! caché, correo), la sesión propia (cookie, vigencia, usuario activo, modo restringido) y el
 //! modo interno MCP (conexión, usuario, límites diarios).
 //!
-//! Falla cerrado: cualquier problema es `NoAutenticado`; el motivo solo va a la bitácora.
+//! Falla cerrado: cualquier problema es `NoAutenticado`; el motivo solo va a la bitácora. Si no
+//! se pudieron descargar las claves de Access tampoco pasa nadie, pero es `Interno`: no se sabe
+//! si la sesión vale, y un 401 mandaría a iniciar sesión a quien la tiene activa.
 
 use crate::auth::access::{
     ClaveAccess, ConfigAccess, FalloAccess, claves_anteriores_utilizables, claves_desde_json,
-    modo_dev, puede_intentar_descarga, verificar,
+    debe_descargar, modo_dev, puede_intentar_descarga, verificar,
 };
 pub use crate::auth::mcp::ContextoMcp;
 use crate::auth::mcp::{self, Permiso};
@@ -19,7 +21,6 @@ use crate::reloj;
 use chrono::NaiveDate;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::thread::LocalKey;
 use worker::{D1Database, Date, Env, Fetch, Request, Url, console_error, console_warn};
 
 /// Encabezado con el JWT que Access agrega a cada petición (no se usa la cookie).
@@ -315,7 +316,7 @@ pub async fn correo_de_access(req: &Request, env: &Env) -> Resultado<String> {
     let resultado = match verificar(&token, &claves, &cfg, ahora_seg) {
         // Quizá rotaron las claves: se descargan de nuevo una sola vez y se reintenta.
         Err(FalloAccess::KidDesconocido) if !recien_descargadas => {
-            match redescarga_forzada(dominio, ahora_ms).await {
+            match redescarga_forzada(dominio, ahora_ms).await? {
                 Some(nuevas) => verificar(&token, &nuevas, &cfg, ahora_seg),
                 None => Err(FalloAccess::KidDesconocido),
             }
@@ -351,7 +352,7 @@ fn variable(env: &Env, nombre: &str) -> Option<String> {
 /// Claves en caché si siguen vigentes; si no, se descargan. El `bool` dice si se acaban de descargar.
 ///
 /// Si la descarga falla se siguen usando las anteriores hasta 24 h después de descargadas;
-/// sin ninguna, o pasado ese plazo, `NoAutenticado`.
+/// sin ninguna, o pasado ese plazo, `Interno`.
 async fn claves_vigentes(dominio: &str, ahora_ms: u64) -> Resultado<(Rc<Vec<ClaveAccess>>, bool)> {
     // El préstamo del `RefCell` termina aquí: no cruza el `.await` de la descarga.
     let anterior = CACHE.with_borrow(|cache| {
@@ -365,49 +366,51 @@ async fn claves_vigentes(dominio: &str, ahora_ms: u64) -> Resultado<(Rc<Vec<Clav
     {
         return Ok((Rc::clone(claves), false));
     }
-    // Si la descarga falló hace menos de 60 s no se reintenta en cada petición.
-    if permitir_intento(&ULTIMO_INTENTO_MS, ahora_ms)
-        && let Some(claves) = descargar_y_guardar(dominio, ahora_ms).await
-    {
-        return Ok((claves, true));
+    let respaldo = anterior
+        .filter(|(_, descargadas_ms)| claves_anteriores_utilizables(*descargadas_ms, ahora_ms))
+        .map(|(claves, _)| claves);
+    // Con respaldo, un intento cada 60 s: se anota antes de descargar y las peticiones
+    // concurrentes usan las anteriores. Sin respaldo, cada petición las descarga por su cuenta
+    // (un Worker no puede esperar la descarga que empezó otra).
+    if debe_descargar(respaldo.is_some(), ULTIMO_INTENTO_MS.get(), ahora_ms) {
+        ULTIMO_INTENTO_MS.set(Some(ahora_ms));
+        if let Some(claves) = descargar_y_guardar(dominio, ahora_ms).await {
+            return Ok((claves, true));
+        }
     }
-    match anterior {
-        Some((claves, descargadas_ms))
-            if claves_anteriores_utilizables(descargadas_ms, ahora_ms) =>
-        {
+    match respaldo {
+        Some(claves) => {
             console_warn!("access: se siguen usando las claves anteriores");
             Ok((claves, false))
         }
-        Some(_) => {
-            console_error!("access: claves anteriores con más de 24 h; se rechaza la petición");
-            Err(ErrorApi::NoAutenticado)
-        }
-        None => Err(ErrorApi::NoAutenticado),
+        None => Err(sin_claves()),
     }
 }
 
-/// Si ya pasaron 60 s desde el último intento, lo anota (antes de descargar: las peticiones
-/// concurrentes ya no lo repiten) y devuelve `true`.
-fn permitir_intento(ultimo: &'static LocalKey<Cell<Option<u64>>>, ahora_ms: u64) -> bool {
-    ultimo.with(|ultimo| {
-        let permitido = puede_intentar_descarga(ultimo.get(), ahora_ms);
-        if permitido {
-            ultimo.set(Some(ahora_ms));
-        }
-        permitido
-    })
+/// No hay claves de Access con qué verificar el token.
+fn sin_claves() -> ErrorApi {
+    ErrorApi::Interno("access: sin claves públicas para verificar el token".to_string())
 }
 
 /// Descarga forzada por `kid` desconocido, limitada a una cada 60 s para que `kid`
-/// inventados no conviertan cada petición en una descarga.
-async fn redescarga_forzada(dominio: &str, ahora_ms: u64) -> Option<Rc<Vec<ClaveAccess>>> {
-    if !permitir_intento(&ULTIMA_FORZADA_MS, ahora_ms) {
+/// inventados no conviertan cada petición en una descarga. El límite (`None`) cuenta desde la
+/// última que terminó bien: quien llega mientras otra petición descarga las claves nuevas
+/// también las descarga, en vez de quedar rechazado. Si no se pueden descargar, `Interno`.
+async fn redescarga_forzada(
+    dominio: &str,
+    ahora_ms: u64,
+) -> Resultado<Option<Rc<Vec<ClaveAccess>>>> {
+    if !puede_intentar_descarga(ULTIMA_FORZADA_MS.get(), ahora_ms) {
         console_warn!(
             "access: kid desconocido; re-descarga omitida (hubo otra hace menos de 60 s)"
         );
-        return None;
+        return Ok(None);
     }
-    descargar_y_guardar(dominio, ahora_ms).await
+    let claves = descargar_y_guardar(dominio, ahora_ms)
+        .await
+        .ok_or_else(sin_claves)?;
+    ULTIMA_FORZADA_MS.set(Some(ahora_ms));
+    Ok(Some(claves))
 }
 
 /// Descarga las claves y, si son válidas, las guarda en la caché. El motivo de un fallo va a la bitácora.
