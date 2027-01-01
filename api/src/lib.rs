@@ -37,7 +37,7 @@ async fn main(
 }
 
 /// Cron Trigger (cada 5 minutos), con la hora programada como "ahora": borra las solicitudes de
-/// autorización MCP vencidas hace más de un día y hace una pasada del revisor de avisos (esta no
+/// autorización MCP vencidas hace más de una hora y hace una pasada del revisor de avisos (esta no
 /// hace nada si `AVISOS_ACTIVOS` no es `"si"`).
 #[cfg(target_arch = "wasm32")]
 #[worker::event(scheduled)]

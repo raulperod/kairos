@@ -75,7 +75,7 @@ name = "LIMITE_USUARIO_ESCRITURA"
 namespace_id = "6004"
 simple = { limit = 30, period = 60 }
 
-# Límites por minuto por IP (llave "<ruta>:<CF-Connecting-IP>") de las rutas públicas sin
+# Límites por minuto por IP (llave "<ruta>:<IPv4 o bloque /48 de IPv6>") de las rutas públicas sin
 # autenticar, antes de tocar D1 o KV: así nadie agota las cuotas que se comparten con Kairos.
 # /autorizar y /registro: 20 por ruta.
 [[ratelimits]]

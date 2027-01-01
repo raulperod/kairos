@@ -77,6 +77,37 @@ describe("GET /autorizar", () => {
     });
   });
 
+  it("el nombre de la app se guarda recortado; un registro enorme → 413", async () => {
+    const solicitud = await pedirAutorizacion(await registrar("N".repeat(5_000)), pkce());
+    const [fila] = sql(`SELECT length(cliente_nombre) AS largo FROM solicitudes_mcp WHERE id = ${lit(solicitud)}`);
+    expect(fila).toEqual({ largo: 80 });
+    const r = await mcp("/registro", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "N".repeat(20_000), redirect_uris: [REDIRECCION] }),
+    });
+    expect(r.status).toBe(413);
+  }, LENTA);
+
+  it("con demasiadas solicitudes vigentes → 503 (las vencidas no cuentan) sin guardar otra; una muy larga → 400", async () => {
+    const clienteId = await registrar();
+    const pedirCon = (extra: Record<string, string> = {}) =>
+      mcp(`/autorizar?${consultaDeAutorizacion(clienteId, { code_challenge: pkce().reto, code_challenge_method: "S256", ...extra })}`);
+    expect((await pedirCon({ state: "s".repeat(9_000) })).status).toBe(400);
+    sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+         INSERT INTO solicitudes_mcp (id, cliente_id, cliente_nombre, redirect_uri, scopes_pedidos, peticion, creada_en, expira_en)
+         SELECT 'lleno-' || i, 'x', 'x', 'x', 'x', '{}', '2026-11-10T19:00:00Z', '2026-11-10T19:10:00Z' FROM n`);
+    try {
+      expect((await pedirCon()).status).toBe(302);
+      sql("UPDATE solicitudes_mcp SET expira_en = '2099-01-01T00:00:00Z' WHERE id LIKE 'lleno-%'");
+      expect((await pedirCon()).status).toBe(503);
+    } finally {
+      sql("DELETE FROM solicitudes_mcp WHERE id LIKE 'lleno-%'");
+    }
+    expect((await pedirCon()).status).toBe(302);
+    expect(sql(`SELECT count(*) AS n FROM solicitudes_mcp WHERE cliente_id = ${lit(clienteId)}`)).toEqual([{ n: 2 }]);
+  }, LENTA);
+
   it("sin PKCE → rechazada con invalid_request y sin solicitud", async () => {
     const clienteId = await registrar();
     const r = await mcp(`/autorizar?${consultaDeAutorizacion(clienteId)}`);
@@ -331,12 +362,12 @@ describe("Cron Trigger de Kairos", () => {
     sql(APAGAR_AVISOS);
   });
 
-  it("borra las solicitudes vencidas hace más de un día y deja las demás", async () => {
+  it("borra las solicitudes vencidas hace más de una hora y deja las demás", async () => {
     const prefijo = `poda-${randomUUID()}`;
     const filas: Array<[string, string]> = [
-      ["vieja", "2026-11-09T11:59:59Z"], // venció hace un día y un segundo → se borra
-      ["limite", "2026-11-09T12:00:00Z"], // venció hace justo un día → se queda
-      ["reciente", "2026-11-10T11:00:00Z"], // venció hace una hora → se queda
+      ["vieja", "2026-11-10T10:59:59Z"], // venció hace una hora y un segundo → se borra
+      ["limite", "2026-11-10T11:00:00Z"], // venció hace justo una hora → se queda
+      ["reciente", "2026-11-10T11:30:00Z"], // venció hace media hora → se queda
       ["vigente", "2026-11-10T12:05:00Z"],
     ];
     sql(

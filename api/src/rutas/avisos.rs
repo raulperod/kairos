@@ -19,14 +19,15 @@ use crate::actividades::{
     personas_del_alcance, repeticion, resumen_dia, semana_de_las_ausencias, semanal_equipo,
 };
 use crate::ausencias::filas::EstadoAusencia;
+use crate::ausencias::filas::Tramo;
 use crate::avisos::asignaciones::{Asignacion, Para, VENTANA_ASIGNACION_MINUTOS, asignaciones};
 use crate::avisos::ausencias::{
     AvisoAusencia, Cuenta, al_dia, avisos_de_ausencia, destinatarios_de_solicitud,
 };
 use crate::avisos::calendario::{
     Cupo, ESPERA_PRUEBA_MINUTOS, TipoAviso, avisos_activos, clave_idempotencia, clave_previo, cupo,
-    inicio_dia_utc, libre_para_prueba_ms, previo_cruza_medianoche, toca_previo, toca_resumen,
-    toca_semanal,
+    inicio_dia_utc, libre_para_prueba_ms, previo_cruza_medianoche, siguiente_dia_utc_ms,
+    toca_previo, toca_resumen, toca_semanal,
 };
 pub use crate::avisos::envio::Informe;
 use crate::avisos::envio::se_suelta;
@@ -35,12 +36,14 @@ use crate::avisos::preferencias::{CAMPOS_PUSH, Preferencias};
 use crate::correo::resend::{self, ConfigCorreo, FalloEnvio};
 use crate::correo::{self, Correo};
 use crate::datos::ausencias::{self as datos_ausencias, AusenciaListada};
+use crate::datos::avisos::Reclamados;
 use crate::datos::avisos::{self as registro, Destinatario};
 use crate::datos::notificaciones::{self as suscripciones, Suscripcion};
 use crate::datos::{self, auditoria, equipos, estado_avisos, personas, series, usuarios};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{Actor, Rol};
 use crate::push::cifrado as push_cifrado;
+use crate::push::endpoints::servicio;
 use crate::push::envio::{
     self as push_envio, ConfigPush, ResultadoPush, TTL_ASIGNACION_S, TTL_PRUEBA_S, TTL_RESUMEN_S,
     TTL_SEMANAL_S, ttl_previo,
@@ -62,6 +65,19 @@ const PAUSA_ENTRE_ENVIOS_MS: u64 = 600;
 /// Cuánto dura un apartado sin confirmar antes de que otra pasada lo retome. Sobra para lo que
 /// dura una pasada.
 const APARTADO_MS: i64 = 15 * MINUTO_MS;
+/// Notificaciones de un tipo a una persona en una pasada. Las que falten salen en la siguiente si
+/// sigue abierta su ventana (con el previo de 5 minutos no hay otra): así miles de actividades a la
+/// misma hora no frenan los avisos de los demás.
+const PUSH_POR_PASADA: u32 = 50;
+/// Servicios de push sin respuesta que se le esperan a una persona en una pasada.
+const COLGADOS_POR_PERSONA: u32 = 2;
+/// Por quien asigna (o pide o decide ausencias) y pasada: cambios por avisar a cada persona (así
+/// quien no los puede recibir no frena los de las demás) y, de las series, cuántas se leen para
+/// saber si su aviso sigue vigente. Lo demás queda para la pasada siguiente.
+const AVISOS_POR_AUTOR: u32 = 25;
+const LECTURAS_POR_AUTOR: u32 = 200;
+/// Hacia atrás, lo que puede haberse apartado de los previos de hoy y de mañana.
+const RECLAMOS_MS: i64 = 48 * 60 * MINUTO_MS;
 /// Días entre la semana revisada y la anterior.
 const SEMANA: Days = Days::new(7);
 
@@ -72,6 +88,30 @@ fn destinatarios_de<'a>(para: &Para, destinatarios: &'a [Destinatario]) -> Vec<&
         .iter()
         .filter(|d| para.alcanza(d.id, d.equipo_id))
         .collect()
+}
+
+/// Lo que lleva en una sección de la pasada quien hizo los cambios que se avisan.
+#[derive(Default)]
+struct Autor {
+    /// Series leídas, hasta [`LECTURAS_POR_AUTOR`].
+    lecturas: u32,
+    /// Cambios vigentes por avisar a cada persona, hasta [`AVISOS_POR_AUTOR`].
+    avisos: HashMap<i64, u32>,
+    /// Ya no tiene parte del tope de correos ([`Cupo::SinParte`]): no se vuelve a consultar.
+    sin_correo: bool,
+}
+
+impl Autor {
+    /// Si todavía le toca avisar a `usuario_id` en esta pasada.
+    fn le_toca(&self, usuario_id: i64) -> bool {
+        self.avisos
+            .get(&usuario_id)
+            .is_none_or(|n| *n < AVISOS_POR_AUTOR)
+    }
+
+    fn anotar(&mut self, usuario_id: i64) {
+        *self.avisos.entry(usuario_id).or_default() += 1;
+    }
 }
 
 /// Lo leído para avisar de una asignación (ver `Pasada::aviso_de_asignacion`): lo mismo para
@@ -130,10 +170,16 @@ struct Pasada {
     intentos: u32,
     /// VAPID; `None` si falta la configuración: la pasada envía solo correos.
     push: Option<ConfigPush>,
-    /// El fusible: un servicio de push no respondió (ver `push::envio::activa_el_fusible`). Las
-    /// notificaciones que quedan ni se intentan ni se reclaman (salen en la pasada siguiente),
-    /// para que los correos no esperen. Los correos siguen.
-    push_suspendido: bool,
+    /// El fusible: los servicios de push que no respondieron (ver `push::envio::activa_el_fusible`).
+    /// A sus equipos ya no se les intenta en esta pasada, para que lo demás no espere; los equipos
+    /// de otros servicios y los correos siguen.
+    sin_respuesta: BTreeSet<String>,
+    /// Notificaciones por persona y tipo en esta pasada, hasta [`PUSH_POR_PASADA`].
+    push_por_persona: HashMap<(i64, &'static str), u32>,
+    /// Servicios que no respondieron, por persona, hasta [`COLGADOS_POR_PERSONA`].
+    colgados: HashMap<i64, u32>,
+    /// Los equipos de cada persona, leídos una vez por pasada (otra si alguno ya no existía).
+    equipos: HashMap<i64, Vec<Suscripcion>>,
 }
 
 /// Una pasada completa: asignaciones, ausencias, previos, resúmenes y semanal, en ese orden. Un
@@ -322,7 +368,10 @@ impl Pasada {
             sin_previos: BTreeSet::new(),
             intentos: 0,
             push,
-            push_suspendido: false,
+            sin_respuesta: BTreeSet::new(),
+            push_por_persona: HashMap::new(),
+            colgados: HashMap::new(),
+            equipos: HashMap::new(),
         })
     }
 
@@ -346,42 +395,55 @@ impl Pasada {
     async fn asignaciones(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_series(&self.bd, &desde).await?;
+        if entradas.is_empty() {
+            return Ok(());
+        }
+        let hechos = self.asignaciones_hechas(&desde).await?;
+        let mut autores: HashMap<i64, Autor> = HashMap::new();
         for a in asignaciones(&entradas) {
+            let autor = autores.entry(a.asignada_por).or_default();
+            if autor.lecturas >= LECTURAS_POR_AUTOR {
+                continue;
+            }
             let mut leida = None;
             for d in destinatarios_de(&a.para, destinatarios) {
                 if self.informe.fusible_bd() {
                     return Ok(());
                 }
-                if let Err(error) = self.asignacion(&a, d, &mut leida).await {
+                if let Err(error) = self.asignacion(&a, d, &hechos, autor, &mut leida).await {
                     self.error_bd(&error);
                 }
             }
+            autor.lecturas += u32::from(leida.is_some());
         }
         Ok(())
     }
 
+    /// Los avisos de asignaciones y ausencias ya reclamados desde `desde`, de todas las personas:
+    /// una consulta por pasada, y no una por persona y cambio.
+    async fn asignaciones_hechas(&self, desde: &str) -> Resultado<Reclamados> {
+        let tipos = [TipoAviso::Asignacion, TipoAviso::AsignacionPush];
+        registro::reclamados(&self.bd, None, tipos, desde, &self.ahora_iso).await
+    }
+
     /// El aviso de una asignación a una persona, por cada canal encendido. `leida` guarda
     /// [`aviso_de_asignacion`](Self::aviso_de_asignacion) entre los destinatarios de `a`: se
-    /// llena con el primero que lo necesita. Si la lectura falla queda en `Some(None)`: el
-    /// error se devuelve una sola vez y los demás destinatarios se saltan.
+    /// llena con el primero que lo necesita. Si la lectura falla queda en `Some(None)`: el error se devuelve una sola vez y los demás destinatarios se saltan.
     async fn asignacion(
         &mut self,
         a: &Asignacion,
         d: &Destinatario,
+        hechos: &Reclamados,
+        autor: &mut Autor,
         leida: &mut Option<Option<AvisoAsignacion>>,
     ) -> Resultado<()> {
-        // Ya se leyó y no hay nada que avisar (o falló).
-        if matches!(leida, Some(None)) {
+        // Ya se leyó y no hay nada que avisar (o falló), o ya van muchos para esta persona.
+        if matches!(leida, Some(None)) || !autor.le_toca(d.id) {
             return Ok(());
         }
         let clave = a.auditoria_id.to_string();
-        let por_correo = !self.detenida && d.preferencias.asignacion_activo;
-        let equipos = if d.preferencias.por_notificacion().asignacion_activo {
-            self.equipos_por_notificar(d, TipoAviso::Asignacion, &clave)
-                .await
-        } else {
-            Vec::new()
-        };
+        let por_correo = self.asignacion_por_correo(d, &clave, hechos, autor);
+        let equipos = self.equipos_de_asignacion(d, &clave, hechos).await;
         if !por_correo && equipos.is_empty() {
             return Ok(());
         }
@@ -400,11 +462,14 @@ impl Pasada {
         if !leida.sigue_a_cargo(d) {
             return Ok(());
         }
+        autor.anotar(d.id);
         let (aviso, asignada_por) = (&leida.aviso, &leida.asignada_por);
         if por_correo {
             let correo = correo::asignacion(aviso, asignada_por, &self.base);
-            self.enviar(d, TipoAviso::Asignacion, &clave, &correo)
-                .await?;
+            autor.sin_correo = self
+                .enviar(d, TipoAviso::Asignacion, &clave, &correo)
+                .await?
+                == Cupo::SinParte;
         }
         let notificacion = mensajes::asignacion(aviso, asignada_por, &self.base);
         let envio = EnvioPush {
@@ -416,6 +481,38 @@ impl Pasada {
         };
         self.enviar_push(d, &envio, &equipos).await;
         Ok(())
+    }
+
+    /// Si a `d` le falta el correo de la asignación o ausencia `clave`, y su autor todavía tiene
+    /// parte del tope.
+    fn asignacion_por_correo(
+        &self,
+        d: &Destinatario,
+        clave: &str,
+        hechos: &Reclamados,
+        autor: &Autor,
+    ) -> bool {
+        !self.detenida
+            && !autor.sin_correo
+            && d.preferencias.asignacion_activo
+            && !hechos.contiene(d.id, TipoAviso::Asignacion, clave)
+    }
+
+    /// Los equipos de `d` a los que les falta la notificación de la asignación o ausencia `clave`.
+    async fn equipos_de_asignacion(
+        &mut self,
+        d: &Destinatario,
+        clave: &str,
+        hechos: &Reclamados,
+    ) -> Vec<Suscripcion> {
+        let tipo = TipoAviso::AsignacionPush;
+        if !d.preferencias.por_notificacion().asignacion_activo
+            || !self.salen_notificaciones(d.id, tipo)
+            || hechos.contiene(d.id, tipo, clave)
+        {
+            return Vec::new();
+        }
+        self.equipos_de(d, tipo).await
     }
 
     /// El aviso de una asignación, quien la hizo y a cargo de quién está hoy la serie; `None`
@@ -470,12 +567,11 @@ impl Pasada {
     }
 
     /// Solicitudes, decisiones y suplencias de ausencias de los últimos 60 minutos, con el
-    /// interruptor de asignaciones (correo y push). La ausencia se lee una vez por aviso; se
+    /// interruptor de asignaciones (correo y push). Las ausencias se leen juntas; un aviso se
     /// salta si ya no existe o si ya no aplica como está ahora (`al_dia`): la solicitud ya se
     /// decidió o retiró, la decisión ya no es la de la ausencia (aprobada y luego cancelada), o
     /// la suplente ya no cubre nada de hoy en adelante (la suplencia sale con lo que cubre
-    /// ahora). Una ausencia que no se puede leer cuenta un solo error: sus demás avisos se
-    /// saltan sin volver a leerla.
+    /// ahora).
     async fn ausencias(&mut self, destinatarios: &[Destinatario]) -> Resultado<()> {
         let desde = reloj::instante_iso(self.ahora_ms - VENTANA_ASIGNACION_MINUTOS * MINUTO_MS);
         let entradas = registro::entradas_de_ausencias(&self.bd, &desde).await?;
@@ -491,42 +587,38 @@ impl Pasada {
                 equipo_id: d.equipo_id,
             })
             .collect();
-        // Ausencias que ya fallaron en esta pasada.
-        let mut ilegibles = BTreeSet::new();
+        let hechos = self.asignaciones_hechas(&desde).await?;
+        let ids: BTreeSet<i64> = avisos.iter().map(AvisoAusencia::ausencia_id).collect();
+        let ids: Vec<i64> = ids.into_iter().collect();
+        let listadas = self.ausencias_listadas(&ids).await;
+        // Los tramos solo hacen falta para saber qué cubre ahora cada suplente.
+        let con_tramos: BTreeSet<i64> = avisos
+            .iter()
+            .filter(|a| matches!(a, AvisoAusencia::Suplencia { .. }))
+            .map(AvisoAusencia::ausencia_id)
+            .filter(|id| listadas.contains_key(id))
+            .collect();
+        let con_tramos: Vec<i64> = con_tramos.into_iter().collect();
+        let tramos = self.tramos_de_ausencias(&con_tramos).await;
+        // Quién hizo cada cambio, para que nadie ocupe la pasada de los demás.
+        let quienes: HashMap<i64, i64> = entradas
+            .iter()
+            .filter_map(|e| Some((e.id, e.usuario_id?)))
+            .collect();
+        let mut autores: HashMap<Option<i64>, Autor> = HashMap::new();
         for aviso in &avisos {
-            if self.informe.fusible_bd() {
-                break;
-            }
-            if ilegibles.contains(&aviso.ausencia_id()) {
+            let autor = autores
+                .entry(quienes.get(&aviso.auditoria_id()).copied())
+                .or_default();
+            let Some(ausencia) = listadas.get(&aviso.ausencia_id()) else {
                 continue;
-            }
-            let ausencia = match datos_ausencias::listada(&self.bd, aviso.ausencia_id()).await {
-                Ok(Some(ausencia)) => ausencia,
-                Ok(None) => continue,
-                Err(error) => {
-                    self.error_bd(&error);
-                    ilegibles.insert(aviso.ausencia_id());
-                    continue;
-                }
-            };
-            // Los tramos solo hacen falta para saber qué cubre ahora cada suplente.
-            let tramos = if matches!(aviso, AvisoAusencia::Suplencia { .. }) {
-                match datos_ausencias::tramos_de_varias(&self.bd, &[ausencia.id]).await {
-                    Ok(tramos) => tramos,
-                    Err(error) => {
-                        self.error_bd(&error);
-                        ilegibles.insert(aviso.ausencia_id());
-                        continue;
-                    }
-                }
-            } else {
-                Vec::new()
             };
             let estado = EstadoAusencia::desde_texto(&ausencia.estado);
-            let Some(aviso) = al_dia(aviso, estado, &tramos, self.ahora.date()) else {
+            let suyos = tramos.get(&ausencia.id).map_or(&[][..], Vec::as_slice);
+            let Some(aviso) = al_dia(aviso, estado, suyos, self.ahora.date()) else {
                 continue;
             };
-            let Some(armado) = armar_aviso_de_ausencia(&aviso, &ausencia, &cuentas, &self.base)
+            let Some(armado) = armar_aviso_de_ausencia(&aviso, ausencia, &cuentas, &self.base)
             else {
                 continue;
             };
@@ -535,12 +627,61 @@ impl Pasada {
                 if self.informe.fusible_bd() {
                     return Ok(());
                 }
-                if let Err(error) = self.aviso_de_ausencia(d, &clave, &armado).await {
+                if let Err(error) = self
+                    .aviso_de_ausencia(d, &clave, &armado, &hechos, autor)
+                    .await
+                {
                     self.error_bd(&error);
                 }
             }
         }
         Ok(())
+    }
+
+    /// Las ausencias `ids`, en una consulta. Si alguna no se puede leer, se leen una por una: esa
+    /// cuenta un error y las demás siguen.
+    async fn ausencias_listadas(&mut self, ids: &[i64]) -> HashMap<i64, AusenciaListada> {
+        if let Ok(juntas) = datos_ausencias::listadas_por_id(&self.bd, ids).await {
+            return juntas.into_iter().map(|a| (a.id, a)).collect();
+        }
+        let mut listadas = HashMap::new();
+        for id in ids {
+            if self.informe.fusible_bd() {
+                break;
+            }
+            match datos_ausencias::listada(&self.bd, *id).await {
+                Ok(Some(ausencia)) => {
+                    listadas.insert(*id, ausencia);
+                }
+                Ok(None) => {}
+                Err(error) => self.error_bd(&error),
+            }
+        }
+        listadas
+    }
+
+    /// Los tramos de las ausencias `ids`, por ausencia, leídos como en
+    /// [`ausencias_listadas`](Self::ausencias_listadas). Sin los suyos, una suplencia no se avisa.
+    async fn tramos_de_ausencias(&mut self, ids: &[i64]) -> HashMap<i64, Vec<Tramo>> {
+        let mut tramos: HashMap<i64, Vec<Tramo>> = HashMap::new();
+        if let Ok(juntos) = datos_ausencias::tramos_de_varias(&self.bd, ids).await {
+            for t in juntos {
+                tramos.entry(t.ausencia_id).or_default().push(t);
+            }
+            return tramos;
+        }
+        for id in ids {
+            if self.informe.fusible_bd() {
+                break;
+            }
+            match datos_ausencias::tramos_de_varias(&self.bd, &[*id]).await {
+                Ok(suyos) => {
+                    tramos.insert(*id, suyos);
+                }
+                Err(error) => self.error_bd(&error),
+            }
+        }
+        tramos
     }
 
     /// Un aviso de ausencia a una persona, por cada canal encendido de asignaciones (se
@@ -550,24 +691,32 @@ impl Pasada {
         d: &Destinatario,
         clave: &str,
         armado: &AvisoAusenciaArmado,
+        hechos: &Reclamados,
+        autor: &mut Autor,
     ) -> Resultado<()> {
-        if !self.detenida && d.preferencias.asignacion_activo {
-            self.enviar(d, TipoAviso::Asignacion, clave, &armado.correo)
-                .await?;
+        if !autor.le_toca(d.id) {
+            return Ok(());
         }
-        if d.preferencias.por_notificacion().asignacion_activo {
-            let equipos = self
-                .equipos_por_notificar(d, TipoAviso::Asignacion, clave)
-                .await;
-            let envio = EnvioPush {
-                tipo: TipoAviso::Asignacion,
-                clave,
-                notificacion: &armado.notificacion,
-                ttl_s: TTL_ASIGNACION_S,
-                urgente: false,
-            };
-            self.enviar_push(d, &envio, &equipos).await;
+        let por_correo = self.asignacion_por_correo(d, clave, hechos, autor);
+        let equipos = self.equipos_de_asignacion(d, clave, hechos).await;
+        if !por_correo && equipos.is_empty() {
+            return Ok(());
         }
+        autor.anotar(d.id);
+        if por_correo {
+            autor.sin_correo = self
+                .enviar(d, TipoAviso::Asignacion, clave, &armado.correo)
+                .await?
+                == Cupo::SinParte;
+        }
+        let envio = EnvioPush {
+            tipo: TipoAviso::Asignacion,
+            clave,
+            notificacion: &armado.notificacion,
+            ttl_s: TTL_ASIGNACION_S,
+            urgente: false,
+        };
+        self.enviar_push(d, &envio, &equipos).await;
         Ok(())
     }
 
@@ -598,6 +747,19 @@ impl Pasada {
         Ok(())
     }
 
+    /// Si en esta pasada todavía pueden salir notificaciones `tipo` (de push) a `usuario_id`.
+    fn salen_notificaciones(&self, usuario_id: i64, tipo: TipoAviso) -> bool {
+        self.push.is_some()
+            && self
+                .colgados
+                .get(&usuario_id)
+                .is_none_or(|n| *n < COLGADOS_POR_PERSONA)
+            && self
+                .push_por_persona
+                .get(&(usuario_id, tipo.como_texto()))
+                .is_none_or(|n| *n < PUSH_POR_PASADA)
+    }
+
     /// Si a `d` todavía le pueden salir previos por correo en esta pasada.
     fn salen_previos(&self, d: &Destinatario) -> bool {
         !self.detenida && !self.sin_previos.contains(&d.id)
@@ -619,6 +781,9 @@ impl Pasada {
         }
         let p = &d.preferencias;
         let p_push = p.por_notificacion();
+        // Lo ya reclamado se lee una vez, con la primera actividad que toca: no una por actividad,
+        // que gastaría las consultas de la pasada de todos.
+        let mut reclamados: Option<Reclamados> = None;
         for item in &vista.del_dia {
             if item.situacion != SituacionItem::Pendiente || item.fecha_efectiva != fecha {
                 continue;
@@ -634,19 +799,28 @@ impl Pasada {
             // La fecha original identifica la ocurrencia (una pospuesta a hoy es otra); si toca
             // otro día, la clave lo lleva para que ese día tenga su aviso.
             let clave = clave_previo(item.serie_id, item.fecha_original, item.fecha_efectiva);
-            let por_correo = self.salen_previos(d)
-                && toca_previo(p, momento, self.ahora)
-                && !registro::ya_reclamado(
-                    &self.bd,
-                    d.id,
-                    TipoAviso::Previo,
-                    &clave,
-                    &self.ahora_iso,
-                )
-                .await?;
-            let equipos = if toca_previo(&p_push, momento, self.ahora) {
-                self.equipos_por_notificar(d, TipoAviso::Previo, &clave)
-                    .await
+            let toca_correo = self.salen_previos(d) && toca_previo(p, momento, self.ahora);
+            let toca_push = self.salen_notificaciones(d.id, TipoAviso::PrevioPush)
+                && toca_previo(&p_push, momento, self.ahora);
+            if !toca_correo && !toca_push {
+                continue;
+            }
+            if reclamados.is_none() {
+                let desde = reloj::instante_iso(self.ahora_ms - RECLAMOS_MS);
+                let tipos = [TipoAviso::Previo, TipoAviso::PrevioPush];
+                reclamados = Some(
+                    registro::reclamados(&self.bd, Some(d.id), tipos, &desde, &self.ahora_iso)
+                        .await?,
+                );
+            }
+            let falta = |tipo: TipoAviso| {
+                reclamados
+                    .as_ref()
+                    .is_some_and(|r| !r.contiene(d.id, tipo, &clave))
+            };
+            let por_correo = toca_correo && falta(TipoAviso::Previo);
+            let equipos = if toca_push && falta(TipoAviso::PrevioPush) {
+                self.equipos_de(d, TipoAviso::PrevioPush).await
             } else {
                 Vec::new()
             };
@@ -691,7 +865,8 @@ impl Pasada {
             // El correo se detuvo y no hay notificación que mandar: lo que queda no envía nada.
             if self.informe.fusible_bd()
                 || (!self.salen_previos(d)
-                    && (self.push.is_none() || self.push_suspendido || !p_push.previo_activo))
+                    && (!self.salen_notificaciones(d.id, TipoAviso::PrevioPush)
+                        || !p_push.previo_activo))
             {
                 break;
             }
@@ -995,19 +1170,19 @@ impl Pasada {
         vista
     }
 
-    /// Envía un aviso si el reparto del tope lo permite ([`cupo`]) y nadie lo apartó antes. Entregado o con fallo
-    /// permanente: confirma el apartado. Por cuota o sin respuesta a tiempo: lo suelta y
+    /// Envía un aviso si el reparto del tope lo permite ([`cupo`]) y nadie lo apartó antes.
+    /// Entregado o con fallo permanente: confirma el apartado. Por cuota o sin respuesta a tiempo: lo suelta y
     /// detiene la pasada; reintentable: lo suelta y sigue. Si no se puede soltar, vence solo
-    /// (ver `Pasada::soltar`).
+    /// (ver `Pasada::soltar`). Devuelve el cupo que encontró.
     async fn enviar(
         &mut self,
         d: &Destinatario,
         tipo: TipoAviso,
         clave: &str,
         correo: &Correo,
-    ) -> Resultado<()> {
+    ) -> Resultado<Cupo> {
         if self.detenida {
-            return Ok(());
+            return Ok(Cupo::Agotado);
         }
         let desde = inicio_dia_utc(self.ahora_ms);
         let consumo = registro::consumo_desde(&self.bd, &desde, d.id, tipo, clave).await?;
@@ -1024,7 +1199,7 @@ impl Pasada {
                 if tipo == TipoAviso::Previo {
                     self.sin_previos.insert(d.id);
                 }
-                return Ok(());
+                return Ok(Cupo::SinParte);
             }
             Cupo::Agotado => {
                 console_error!(
@@ -1035,11 +1210,11 @@ impl Pasada {
                 self.informe.por_tope = true;
                 self.informe.anotar_problema(Problema::TopeDiario);
                 self.detenida = true;
-                return Ok(());
+                return Ok(Cupo::Agotado);
             }
         }
         if !self.apartar(d.id, tipo, clave).await? {
-            return Ok(());
+            return Ok(Cupo::Hay);
         }
         if self.intentos > 0 {
             // `Delay` es un temporizador del runtime: la espera no consume CPU.
@@ -1051,7 +1226,7 @@ impl Pasada {
         else {
             self.informe.enviados += 1;
             self.confirmar(d.id, tipo, clave).await;
-            return Ok(());
+            return Ok(Cupo::Hay);
         };
         let tipo_texto = tipo.como_texto();
         // El detalle viene de Resend: se le quita el correo de la persona por si lo repite.
@@ -1087,7 +1262,7 @@ impl Pasada {
         if self.informe.anotar_fallo(&fallo, sin_soltar) {
             self.detenida = true;
         }
-        Ok(())
+        Ok(Cupo::Hay)
     }
 
     /// Aparta el aviso durante [`APARTADO_MS`] (ver `registro::apartar`).
@@ -1155,29 +1330,43 @@ impl Pasada {
         tipo: TipoAviso,
         clave: &str,
     ) -> Vec<Suscripcion> {
-        if self.push.is_none() || self.push_suspendido {
+        let tipo = tipo.en_push();
+        if !self.salen_notificaciones(d.id, tipo) {
             return Vec::new();
         }
-        let tipo = tipo.en_push();
-        let consulta = async {
-            if registro::ya_reclamado(&self.bd, d.id, tipo, clave, &self.ahora_iso).await? {
-                return Ok(Vec::new());
-            }
-            suscripciones::de_usuario(&self.bd, d.id).await
-        };
-        match consulta.await {
-            Ok(lista) => lista,
-            Err(error) => {
-                console_error!(
-                    "avisos: no se pudieron leer los equipos del usuario {} ({}): {error:?}",
-                    d.id,
-                    tipo.como_texto()
-                );
-                self.informe
-                    .anotar_problema(Problema::BaseDeDatos(self.seccion));
-                Vec::new()
-            }
+        match registro::ya_reclamado(&self.bd, d.id, tipo, clave, &self.ahora_iso).await {
+            Ok(true) => Vec::new(),
+            Ok(false) => self.equipos_de(d, tipo).await,
+            Err(error) => self.equipos_ilegibles(d, tipo, &error),
         }
+    }
+
+    /// Los equipos de `d`, leídos una vez por pasada.
+    async fn equipos_de(&mut self, d: &Destinatario, tipo: TipoAviso) -> Vec<Suscripcion> {
+        if let Some(lista) = self.equipos.get(&d.id) {
+            return lista.clone();
+        }
+        match suscripciones::de_usuario(&self.bd, d.id).await {
+            Ok(lista) => self.equipos.entry(d.id).or_insert(lista).clone(),
+            Err(error) => self.equipos_ilegibles(d, tipo, &error),
+        }
+    }
+
+    /// Anota que no se pudieron leer los equipos de `d`; cuentan como ninguno.
+    fn equipos_ilegibles(
+        &mut self,
+        d: &Destinatario,
+        tipo: TipoAviso,
+        error: &ErrorApi,
+    ) -> Vec<Suscripcion> {
+        console_error!(
+            "avisos: no se pudieron leer los equipos del usuario {} ({}): {error:?}",
+            d.id,
+            tipo.como_texto()
+        );
+        self.informe
+            .anotar_problema(Problema::BaseDeDatos(self.seccion));
+        Vec::new()
     }
 
     /// Aparta `{tipo}_push` y manda la notificación a cada equipo de `equipos` (sin la pausa
@@ -1199,7 +1388,12 @@ impl Pasada {
         let Some(config) = &self.push else {
             return;
         };
-        if equipos.is_empty() || self.push_suspendido || self.informe.fusible_bd() {
+        // Con todos sus servicios sin responder no se aparta: sale en la pasada siguiente.
+        let responde = |s: &Suscripcion| !self.sin_respuesta.contains(&servicio(&s.endpoint));
+        if !equipos.iter().any(responde)
+            || !self.salen_notificaciones(d.id, envio.tipo.en_push())
+            || self.informe.fusible_bd()
+        {
             return;
         }
         let tipo = envio.tipo.en_push();
@@ -1219,7 +1413,14 @@ impl Pasada {
         }
         let ahora_s = self.ahora_ms.div_euclid(1000);
         let (mut entregadas, mut reintentables, mut permanentes) = (0_u32, 0_u32, 0_u32);
+        *self.push_por_persona.entry((d.id, tipo_texto)).or_default() += 1;
         for s in equipos {
+            let servicio = servicio(&s.endpoint);
+            let colgados = self.colgados.get(&d.id).copied().unwrap_or(0);
+            if colgados >= COLGADOS_POR_PERSONA || self.sin_respuesta.contains(&servicio) {
+                reintentables += 1;
+                continue;
+            }
             let resultado = push_envio::enviar(
                 config,
                 s,
@@ -1247,6 +1448,8 @@ impl Pasada {
                 }
                 ResultadoPush::Muerta => {
                     self.informe.push_borradas += 1;
+                    // Se leen otra vez para no insistirle.
+                    self.equipos.remove(&d.id);
                     console_log!(
                         "avisos: la suscripción {} del usuario {} ya no existe; se borra",
                         s.id,
@@ -1282,12 +1485,13 @@ impl Pasada {
                 }
             }
             if fusible {
-                // Los equipos que quedan no se intentan: cuentan como reintentables.
-                self.push_suspendido = true;
+                // Sus equipos que quedan no se intentan: cuentan como reintentables.
                 console_log!(
-                    "avisos: un servicio de push no respondió; esta pasada ya no envía notificaciones"
+                    "avisos: el servicio de push de la suscripción {} no respondió; esta pasada ya no le envía",
+                    s.id
                 );
-                break;
+                self.sin_respuesta.insert(servicio);
+                *self.colgados.entry(d.id).or_default() += 1;
             }
         }
         if entregadas == 0 && permanentes == 0 && reintentables > 0 {
@@ -1711,7 +1915,8 @@ pub async fn enviar_prueba_push(
 
 /// `POST /api/yo/avisos/prueba`: manda `correo::prueba` al correo de la sesión, con las
 /// preferencias guardadas. Funciona con `AVISOS_ACTIVOS = "no"` y no cuenta para el tope
-/// diario. Como mucho uno cada 10 minutos (429 con las horas); si Resend falla, 502 y el
+/// diario, pero tiene su propio máximo al día (`quedan_pruebas`). Como mucho uno cada 10 minutos
+/// (429 con las horas); si Resend falla, 502 y el
 /// reclamo se suelta para poder reintentar enseguida. Solo trabaja con la persona de la sesión.
 pub async fn enviar_prueba(_req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let sesion = contexto(&ctx)?;
@@ -1723,6 +1928,13 @@ pub async fn enviar_prueba(_req: Request, ctx: RouteContext<DatosRuta>) -> Resul
         && let Some(error) = demasiadas(&ultima, sesion.ahora_ms, &zona)?
     {
         return Err(error);
+    }
+    let hoy = inicio_dia_utc(sesion.ahora_ms);
+    if !registro::quedan_pruebas(&bd, usuario.id, &hoy).await? {
+        let libre = reloj::instante_iso(siguiente_dia_utc_ms(sesion.ahora_ms));
+        return Err(ErrorApi::PruebasAgotadas {
+            otra_desde: reloj::hora_local(&libre, &zona)?,
+        });
     }
     // Toda la configuración se lee ANTES de reclamar: si falta algo (por ejemplo la clave de
     // Resend, aún sin guardar como secreto) no queda ningún reclamo que bloquee a la persona.

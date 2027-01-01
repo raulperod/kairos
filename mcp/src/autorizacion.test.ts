@@ -7,6 +7,7 @@ import {
   hashTicket,
   instante,
   redireccionDeRechazo,
+  recortar,
   scopesPedidos,
   urlDeConsentimiento,
 } from "./autorizacion";
@@ -71,6 +72,14 @@ describe("grantIdDelCodigo", () => {
   it("sin código o con otra forma → null", () => {
     expect(grantIdDelCodigo("https://ia.example/cb?state=s")).toBeNull();
     expect(grantIdDelCodigo("https://ia.example/cb?code=solo-una-parte")).toBeNull();
+  });
+});
+
+describe("recortar", () => {
+  it("solo toca lo que pasa del máximo, sin partir emojis", () => {
+    expect(recortar("Claude", 6)).toBe("Claude");
+    expect(recortar("Claude Desktop", 7)).toBe("Claude…");
+    expect(recortar("🎯🎯🎯", 2)).toBe("🎯…");
   });
 });
 

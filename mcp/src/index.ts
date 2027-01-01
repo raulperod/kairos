@@ -26,7 +26,7 @@ import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 import { SCOPES, autorizar, finalizar } from "./autorizacion";
 import { emisor, recurso } from "./direccion";
 import { atenderInterno, esRutaInterna } from "./interno";
-import { limitarPorIp } from "./limite-ip";
+import { acotarRegistro, limitarPorIp } from "./limite-ip";
 import { atenderMcp } from "./servidor";
 import type { Env } from "./tipos";
 
@@ -88,9 +88,12 @@ function proveedorDe(env: Env) {
   return proveedorActual.proveedor;
 }
 
-/** Antes del proveedor: los límites por IP de las rutas públicas (sin tocar D1 ni KV). */
+/** Antes del proveedor, sin tocar D1 ni KV: los límites por IP de las rutas públicas y el tamaño de un registro. */
 export default {
   async fetch(request, env, ctx) {
-    return (await limitarPorIp(request, env)) ?? proveedorDe(env).fetch(request, env, ctx);
+    const limite = await limitarPorIp(request, env);
+    if (limite) return limite;
+    const acotada = await acotarRegistro(request);
+    return acotada instanceof Response ? acotada : proveedorDe(env).fetch(acotada, env, ctx);
   },
 } satisfies ExportedHandler<Env>;

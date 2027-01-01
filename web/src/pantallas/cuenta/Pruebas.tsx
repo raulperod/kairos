@@ -118,7 +118,7 @@ function usePrueba<T extends PruebaEnviada>(clase: Clase<T>, anunciar: (mensaje:
         setResultado({ tipo: "demasiadas", horas });
         anunciar(`Ya te enviamos ${clase.uno} a las ${horas.enviado_a_las}. Puedes pedir ${clase.otro} desde las ${horas.otra_desde}.`);
         bloquearHasta(horas, MINIMO_TRAS_429_MS, () => setResultado(null));
-      } else if (fallo.estado === 409) {
+      } else if (fallo.estado === 409 || fallo.estado === 429) {
         setResultado({ tipo: "aviso", mensaje: fallo.mensaje });
         anunciar(fallo.mensaje);
       } else if (fallo.estado !== 401) {

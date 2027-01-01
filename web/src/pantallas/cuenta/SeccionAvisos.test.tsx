@@ -834,6 +834,15 @@ describe("SeccionAvisos", () => {
       expect(within(seccion()).queryByRole("alert")).not.toBeInTheDocument();
     });
 
+    it("429 sin horas de envío (se acabaron las de hoy): el mensaje de la API, sin alerta", async () => {
+      const mensaje = "Ya no quedan correos de prueba por hoy. Puedes pedir otro desde las 17:00.";
+      const agotadas = { estado: 429, cuerpo: { error: { codigo: "demasiadas", mensaje } } };
+      const { usuario } = await enAvisos(YO, { "POST /api/yo/avisos/prueba": agotadas });
+      await usuario.click(probar());
+      expect(await within(seccion()).findByText(mensaje)).toBeInTheDocument();
+      expect(within(seccion()).queryByRole("alert")).not.toBeInTheDocument();
+    });
+
     it("409: el mensaje de la API", async () => {
       const { usuario } = await enAvisos(YO, { "POST /api/yo/avisos/prueba": EN_CURSO });
       await usuario.click(probar());

@@ -54,6 +54,10 @@ pub enum ErrorApi {
     LimiteMcp {
         reintentar_en_seg: u64,
     },
+    /// 429: ya no quedan correos de prueba hoy; habrá desde esa hora local.
+    PruebasAgotadas {
+        otra_desde: String,
+    },
     /// 409: otra petición está enviando el correo de prueba de esta persona.
     PruebaEnCurso,
     /// 502: el servicio de correo (Resend) no pudo enviar.
@@ -85,7 +89,9 @@ impl ErrorApi {
             | ErrorApi::PruebaPushEnCurso => 409,
             ErrorApi::Validacion { .. } => 422,
             ErrorApi::Bloqueado => 423,
-            ErrorApi::Demasiadas { .. } | ErrorApi::LimiteMcp { .. } => 429,
+            ErrorApi::Demasiadas { .. }
+            | ErrorApi::LimiteMcp { .. }
+            | ErrorApi::PruebasAgotadas { .. } => 429,
             ErrorApi::Interno(_) | ErrorApi::LecturaRespaldo(_) => 500,
             ErrorApi::ServicioCorreo | ErrorApi::ServicioPush => 502,
         }
@@ -103,7 +109,7 @@ impl ErrorApi {
             | ErrorApi::PruebaPushEnCurso => "conflicto",
             ErrorApi::Validacion { .. } => "validacion",
             ErrorApi::Bloqueado => "bloqueado",
-            ErrorApi::Demasiadas { .. } => "demasiadas",
+            ErrorApi::Demasiadas { .. } | ErrorApi::PruebasAgotadas { .. } => "demasiadas",
             ErrorApi::LimiteMcp { .. } => "limite",
             ErrorApi::ServicioCorreo => "servicio_correo",
             ErrorApi::ServicioPush => "servicio_push",
@@ -131,6 +137,9 @@ impl ErrorApi {
                 otra_desde,
             } => format!(
                 "Ya te enviamos uno a las {enviado_a_las}. Puedes pedir otro desde las {otra_desde}."
+            ),
+            ErrorApi::PruebasAgotadas { otra_desde } => format!(
+                "Ya no quedan correos de prueba por hoy. Puedes pedir otro desde las {otra_desde}."
             ),
             ErrorApi::LimiteMcp { reintentar_en_seg } => format!(
                 "Llegaste al límite de uso; intenta de nuevo en {reintentar_en_seg} segundos"
@@ -249,6 +258,13 @@ mod pruebas {
             (demasiadas(), 429, "demasiadas"),
             (ErrorApi::Interno("x".to_string()), 500, "interno"),
             (ErrorApi::LecturaRespaldo("x".to_string()), 500, "interno"),
+            (
+                ErrorApi::PruebasAgotadas {
+                    otra_desde: "17:00".to_string(),
+                },
+                429,
+                "demasiadas",
+            ),
             (ErrorApi::PruebaEnCurso, 409, "conflicto"),
             (ErrorApi::ServicioCorreo, 502, "servicio_correo"),
             (ErrorApi::PruebaPushEnCurso, 409, "conflicto"),

@@ -270,7 +270,7 @@ fn url_mcp(env: &Env) -> Resultado<String> {
         .ok_or_else(|| ErrorApi::Interno("falta URL_MCP".to_string()))
 }
 
-/// Cron Trigger: borra las solicitudes de autorización vencidas hace más de un día, las llamadas
+/// Cron Trigger: borra las solicitudes de autorización vencidas hace más de una hora, las llamadas
 /// de `accesos_mcp` de hace más de 90 días y los contadores diarios de antes de anteayer (UTC).
 /// Corre siempre (no depende de `AVISOS_ACTIVOS`); cada poda es independiente y un fallo solo va
 /// a los registros.

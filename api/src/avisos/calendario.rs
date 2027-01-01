@@ -190,6 +190,17 @@ pub fn inicio_dia_utc(ahora_ms: i64) -> String {
 /// Minutos que deben pasar entre un correo de prueba y el siguiente.
 pub const ESPERA_PRUEBA_MINUTOS: i64 = 10;
 
+/// Correos de prueba al día (UTC, como la cuota de Resend) por persona y entre todas. Con los
+/// `AVISOS_TOPE_DIARIO` (60) quedan por debajo de los 100 diarios del plan gratuito de Resend.
+pub const PRUEBAS_POR_PERSONA: u32 = 5;
+pub const PRUEBAS_ENTRE_TODAS: u32 = 20;
+
+/// Instante (ms) en que empieza el siguiente día UTC.
+pub fn siguiente_dia_utc_ms(ahora_ms: i64) -> i64 {
+    const MS_POR_DIA: i64 = 86_400_000;
+    (ahora_ms.div_euclid(MS_POR_DIA) + 1) * MS_POR_DIA
+}
+
 /// Instante (ms) desde el que se puede pedir otra prueba tras una enviada en `enviado_ms`:
 /// 10 minutos después, redondeado hacia arriba al minuto, para que la hora que se muestra
 /// ya no sea rechazada.

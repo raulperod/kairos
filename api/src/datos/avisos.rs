@@ -2,13 +2,16 @@
 
 use super::{entero, entero_o_nulo, error_bd, filas_cambiadas, sentencia, texto};
 use crate::avisos::asignaciones::EntradaBitacoraSerie;
-use crate::avisos::calendario::{Consumo, TIPOS_DEL_TOPE, TipoAviso};
+use crate::avisos::calendario::{
+    Consumo, PRUEBAS_ENTRE_TODAS, PRUEBAS_POR_PERSONA, TIPOS_DEL_TOPE, TipoAviso,
+};
 use crate::avisos::preferencias::{HORA_RESUMEN, MINUTOS_PREVIO, Notificaciones, Preferencias};
 use crate::datos::usuarios::Usuario;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::Rol;
 use chrono::{NaiveTime, Timelike};
 use serde::Deserialize;
+use std::collections::HashSet;
 use worker::{D1Database, console_error};
 
 /// Minutos del previo cuando la fila no los trae (los mismos de `Preferencias::por_defecto`).
@@ -239,6 +242,84 @@ pub async fn guardar_preferencias(
     .await
     .map_err(error_bd)?;
     Ok(())
+}
+
+/// `true` si hoy (desde `desde_iso`) todavía queda un correo de prueba para `usuario_id`:
+/// [`PRUEBAS_POR_PERSONA`] y [`PRUEBAS_ENTRE_TODAS`]. Dos personas que pidan el último a la vez
+/// pueden pasarse por uno; el margen con la cuota de Resend lo cubre.
+pub async fn quedan_pruebas(bd: &D1Database, usuario_id: i64, desde_iso: &str) -> Resultado<bool> {
+    #[derive(Deserialize)]
+    struct Fila {
+        todas: u32,
+        suyas: u32,
+    }
+    let fila: Option<Fila> = sentencia(
+        bd,
+        "SELECT count(*) AS todas, count(CASE WHEN usuario_id = ?1 THEN 1 END) AS suyas \
+         FROM avisos_enviados WHERE tipo = ?2 AND enviado_en >= ?3",
+        &[
+            entero(usuario_id),
+            texto(TipoAviso::Prueba.como_texto()),
+            texto(desde_iso),
+        ],
+    )?
+    .first(None)
+    .await
+    .map_err(error_bd)?;
+    Ok(fila.is_none_or(|f| f.suyas < PRUEBAS_POR_PERSONA && f.todas < PRUEBAS_ENTRE_TODAS))
+}
+
+/// Avisos hechos, o apartados y vigentes: persona, tipo y clave.
+pub struct Reclamados(HashSet<(i64, String, String)>);
+
+impl Reclamados {
+    pub fn contiene(&self, usuario_id: i64, tipo: TipoAviso, clave: &str) -> bool {
+        self.0
+            .contains(&(usuario_id, tipo.como_texto().to_string(), clave.to_string()))
+    }
+}
+
+/// Los avisos `tipos` de `usuario_id` (o de todas las personas) hechos, o apartados y vigentes en
+/// `ahora_iso`, desde `desde_iso`: lo de [`ya_reclamado`] para muchos avisos con una sola consulta.
+pub async fn reclamados(
+    bd: &D1Database,
+    usuario_id: Option<i64>,
+    tipos: [TipoAviso; 2],
+    desde_iso: &str,
+    ahora_iso: &str,
+) -> Resultado<Reclamados> {
+    #[derive(Deserialize)]
+    struct Fila {
+        usuario_id: i64,
+        tipo: String,
+        clave: String,
+    }
+    let [a, b] = tipos.map(|t| texto(t.como_texto()));
+    let mut valores = vec![a, b, texto(desde_iso), texto(ahora_iso)];
+    let de_quien = usuario_id.map_or("", |id| {
+        valores.push(entero(id));
+        "AND usuario_id = ?5"
+    });
+    let filas: Vec<Fila> = sentencia(
+        bd,
+        &format!(
+            "SELECT usuario_id, tipo, clave FROM avisos_enviados \
+             WHERE tipo IN (?1, ?2) AND enviado_en >= ?3 \
+               AND (en_curso_hasta IS NULL OR en_curso_hasta >= ?4) {de_quien}"
+        ),
+        &valores,
+    )?
+    .all()
+    .await
+    .map_err(error_bd)?
+    .results()
+    .map_err(error_bd)?;
+    Ok(Reclamados(
+        filas
+            .into_iter()
+            .map(|f| (f.usuario_id, f.tipo, f.clave))
+            .collect(),
+    ))
 }
 
 /// Reclama el aviso y lo deja hecho (sin vencimiento): inserta la fila, o toma una cuyo

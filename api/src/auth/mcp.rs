@@ -352,10 +352,11 @@ pub fn segundos_hasta_medianoche_utc(ahora_ms: i64) -> u64 {
 }
 
 /// Instante (`YYYY-MM-DDTHH:MM:SSZ`) antes del cual una solicitud de autorización vencida ya
-/// se borra: un día después de su `expira_en`. `/autorizar` es público y guarda una fila por
+/// se borra: una hora después de su `expira_en`. `/autorizar` es público y guarda una fila por
 /// petición; el Cron Trigger las poda para que no crezcan sin fin.
 pub fn limite_poda_solicitudes(ahora_ms: i64) -> String {
-    crate::reloj::instante_iso(ahora_ms.saturating_sub(DIA_MS))
+    const HORA_MS: i64 = 60 * 60 * 1000;
+    crate::reloj::instante_iso(ahora_ms.saturating_sub(HORA_MS))
 }
 
 /// Días que se guarda el registro de llamadas (`accesos_mcp`).
@@ -989,12 +990,12 @@ mod pruebas {
     }
 
     #[test]
-    fn la_poda_de_solicitudes_deja_un_dia_tras_el_vencimiento() {
-        // 2026-11-11T02:00:00Z → se borran las que vencieron antes de 2026-11-10T02:00:00Z.
+    fn la_poda_de_solicitudes_deja_una_hora_tras_el_vencimiento() {
+        // 2026-11-11T02:00:00Z → se borran las que vencieron antes de 2026-11-11T01:00:00Z.
         let ahora = 1_794_362_400_000;
-        assert_eq!(limite_poda_solicitudes(ahora), "2026-11-10T02:00:00Z");
+        assert_eq!(limite_poda_solicitudes(ahora), "2026-11-11T01:00:00Z");
         // Los milisegundos se descartan, como en `expira_en`.
-        assert_eq!(limite_poda_solicitudes(ahora + 999), "2026-11-10T02:00:00Z");
+        assert_eq!(limite_poda_solicitudes(ahora + 999), "2026-11-11T01:00:00Z");
     }
 
     #[test]

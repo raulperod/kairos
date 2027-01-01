@@ -339,6 +339,35 @@ describe("POST /api/yo/avisos/prueba", () => {
     expect((await api(m, "POST", RUTA_PRUEBA, undefined, A_LAS_1042 + 11 * MINUTO)).status).toBe(202);
   });
 
+  it("las_pruebas_tienen_un_maximo_al_dia_por_persona_y_entre_todas", async () => {
+    const [m, otra, tercera] = [await persona(), await persona(), await persona()];
+    // Hoy en UTC empezó a las 17:00 de ayer; A_LAS_1042 es de la mañana.
+    const hora = new Date(A_LAS_1042 - 5 * 60 * MINUTO).toISOString().slice(0, 19) + "Z";
+    const sembrar = (id: number, n: number) =>
+      sql(`INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) VALUES ${Array.from({ length: n },
+        (_, i) => `(${lit(id)}, 'prueba', ${lit(`sembrada-${i}`)}, ${lit(hora)})`).join(", ")}`);
+    const agotadas = async (quien: typeof m) => {
+      const r = await api(quien, "POST", RUTA_PRUEBA);
+      expect(r.status).toBe(429);
+      expect((await r.json()).error).toEqual({
+        codigo: "demasiadas", mensaje: "Ya no quedan correos de prueba por hoy. Puedes pedir otro desde las 17:00.",
+      });
+    };
+    sql("DELETE FROM avisos_enviados WHERE tipo = 'prueba'");
+    try {
+      sembrar(m.id, 5);
+      await agotadas(m);
+      expect((await api(otra, "POST", RUTA_PRUEBA)).status).toBe(202);
+      sembrar(otra.id, 14);
+      await agotadas(tercera);
+      expect(resend.peticiones()).toHaveLength(1);
+      // Al empezar el siguiente día UTC vuelve a haber.
+      expect((await api(m, "POST", RUTA_PRUEBA, undefined, A_LAS_1042 + 7 * 60 * MINUTO)).status).toBe(202);
+    } finally {
+      sql("DELETE FROM avisos_enviados WHERE tipo = 'prueba'");
+    }
+  });
+
   it("la_prueba_no_cuenta_para_el_tope_diario", async () => {
     // wrangler.toml fija AVISOS_TOPE_DIARIO = 60. Con 59 avisos de hoy y la prueba ya enviada,
     // si la prueba contara, el revisor se detendría por el tope en vez de enviar el resumen.

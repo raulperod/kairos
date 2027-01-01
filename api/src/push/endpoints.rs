@@ -45,11 +45,26 @@ pub fn endpoint_permitido(endpoint: &str, modo_dev: bool) -> bool {
 
 /// El `endpoint` como se guarda y se compara: el texto de la URL ya analizada (esquema y host
 /// en minúsculas, sin el puerto por defecto). Así el mismo equipo escrito de otra forma no crea
-/// otra fila. `None` si no es una URL.
+/// otra fila. Sin el fragmento (`#...`), que nunca se envía. `None` si no es una URL.
 pub fn normalizar(endpoint: &str) -> Option<String> {
+    let mut url = Url::parse(endpoint).ok()?;
+    url.set_fragment(None);
+    Some(url.into())
+}
+
+/// El servicio de `endpoint` (su host, con el puerto si lo trae), para no seguir esperando a uno
+/// que no responde. Una dirección ilegible es su propio servicio.
+pub fn servicio(endpoint: &str) -> String {
     Url::parse(endpoint)
         .ok()
-        .map(|url| url.as_str().to_string())
+        .and_then(|url| {
+            let host = url.host_str()?;
+            Some(match url.port() {
+                Some(puerto) => format!("{host}:{puerto}"),
+                None => host.to_string(),
+            })
+        })
+        .unwrap_or_else(|| endpoint.to_string())
 }
 
 /// `host` (ya en minúsculas) es uno de la lista o termina en `.` + uno de la lista, sin punto
@@ -164,6 +179,27 @@ mod pruebas {
             esperado
         );
         assert_eq!(normalizar("no es una url"), None);
+    }
+
+    #[test]
+    fn el_fragmento_no_da_otro_equipo() {
+        assert_eq!(
+            normalizar("https://fcm.googleapis.com/fcm/send/abc#2"),
+            normalizar("https://fcm.googleapis.com/fcm/send/abc")
+        );
+    }
+
+    #[test]
+    fn el_servicio_es_el_host_con_su_puerto() {
+        assert_eq!(
+            servicio("https://fcm.googleapis.com/fcm/send/abc"),
+            "fcm.googleapis.com"
+        );
+        assert_eq!(servicio("http://127.0.0.1:8795/a"), "127.0.0.1:8795");
+        assert_ne!(
+            servicio("https://a.notify.windows.com/w"),
+            servicio("https://b.notify.windows.com/w")
+        );
     }
 
     #[test]

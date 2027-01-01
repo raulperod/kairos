@@ -70,8 +70,9 @@ const SIN_RESPUESTA: &str = "sin respuesta";
 pub const LIMITE_PUSH_MS: u64 = 5_000;
 
 /// Puro: `true` si el servicio de push no respondió (`Vencido`, o la red falló). Entonces la
-/// pasada deja de intentar notificaciones (el fusible): las que quedan salen en la siguiente y
-/// los correos no esperan. Si el servicio respondió, aunque sea con error, no salta.
+/// pasada deja de intentarle a ese servicio (el fusible): lo demás no espera. Un aviso que
+/// ningún equipo recibió sale en la siguiente; si otro equipo de la persona sí lo recibió, al de ese
+/// servicio ya no le llega. Si el servicio respondió, aunque sea con error, no salta.
 pub fn activa_el_fusible(resultado: &ResultadoPush) -> bool {
     match resultado {
         ResultadoPush::Fallo(FalloEnvio::Vencido(_)) => true,

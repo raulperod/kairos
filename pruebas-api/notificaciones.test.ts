@@ -480,6 +480,103 @@ describe("fallos por equipo", () => {
     ]);
   }, LENTA);
 
+  it("un_servicio_colgado_no_frena_a_los_demas_servicios", async () => {
+    const [uno, dos] = sembrar([{ nombre: "Uno Colgado" }, { nombre: "Dos En Otro Servicio" }]);
+    for (const u of [uno, dos]) {
+      sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenPush: true })};
+           ${sqlSerie({ responsable: u.id, titulo: "Otro servicio", desde: "2026-12-01" })}`);
+    }
+    suscribir(uno.id);
+    const equipoDos = suscribir(dos.id);
+    // El mismo simulador con otro nombre de host: para la pasada es otro servicio.
+    sql(`UPDATE suscripciones_push SET endpoint = replace(endpoint, '127.0.0.1', 'localhost') WHERE id = ${lit(equipoDos.id)}`);
+    push.programar(201, 7_000);
+    expect(await pasada(local("2026-12-01", "07:30"))).toMatchObject({ push_enviados: 1, push_fallidos: 1 });
+    expect(aEquipo(equipoDos)).toHaveLength(1);
+    expect(reclamados(uno.id)).toEqual([]);
+  }, LENTA);
+
+  it("muchas_actividades_a_la_misma_hora_salen_en_varias_pasadas_y_no_frenan_a_los_demas", async () => {
+    const [una, otra] = sembrar([{ nombre: "Una Con Muchas" }, { nombre: "Otra Con Una" }]);
+    const previo = (id: number) => sqlPreferencias(id, { previo: 60, previoPush: true });
+    sql([previo(una.id), previo(otra.id), ...Array.from({ length: 55 }, (_, i) =>
+      sqlSerie({ responsable: una.id, titulo: `Muchas ${i}`, hora: "08:30", desde: "2026-12-01" })),
+      sqlSerie({ responsable: otra.id, titulo: "La única", hora: "08:30", desde: "2026-12-01" })].join(";\n"));
+    const [equipoUna, equipoOtra] = [suscribir(una.id), suscribir(otra.id)];
+    expect(await pasada(local("2026-12-01", "07:35"))).toMatchObject({ push_enviados: 51 });
+    expect(aEquipo(equipoOtra)).toHaveLength(1);
+    expect(await pasada(local("2026-12-01", "07:40"))).toMatchObject({ push_enviados: 5 });
+    // Cada una llegó una vez.
+    expect(aEquipo(equipoUna)).toHaveLength(55);
+    expect(await pasada(local("2026-12-01", "07:45"))).toMatchObject({ push_enviados: 0 });
+  }, LENTA);
+
+  it("muchas_asignaciones_de_una_persona_no_frenan_las_de_otra_ni_los_previos", async () => {
+    const T = local("2026-12-01", "07:30");
+    const equipo = sembrarEquipo(`Equipo Muchas ${SUFIJO}`);
+    const [jefa, otra, miembro] = sembrar([
+      { nombre: "Jefa De Muchas", rol: "jefe", equipoId: equipo },
+      { nombre: "Otra Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Recibe Muchas", equipoId: equipo },
+    ]);
+    sql(`${sqlPreferencias(miembro.id, { asignacionPush: true, previo: 5, previoPush: true })};
+         ${sqlSerie({ responsable: miembro.id, titulo: "Con previo", hora: "07:40", desde: "2026-12-01" })}`);
+    const suyo = suscribir(miembro.id);
+    const crear = async (quien: typeof jefa, titulo: string) => crearSerie(await conSesion(quien, T), {
+      titulo, regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-12-02", responsable_id: miembro.id,
+    }, T);
+    const primera = await crear(jefa, "Muchas");
+    // Otras 29 altas de la misma jefa, antes que la de la otra.
+    sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 29)
+         INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id, detalle, creado_en)
+         SELECT a.usuario_id, a.accion, a.entidad, a.entidad_id, a.detalle, a.creado_en FROM auditoria a, n
+         WHERE a.accion = 'serie.crear' AND a.entidad_id = ${lit(primera.id)}`);
+    await crear(otra, "Una");
+    // 25 de la primera jefa, la de la otra y el previo.
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ push_enviados: 27 });
+    expect(reclamados(miembro.id).filter((r) => r.tipo === "previo_push")).toHaveLength(1);
+    expect(await pasada(T + 10 * 60_000)).toMatchObject({ push_enviados: 5 });
+    expect(await pasada(T + 15 * 60_000)).toMatchObject({ push_enviados: 0 });
+    expect(aEquipo(suyo)).toHaveLength(32);
+  }, LENTA);
+
+  it("quien_no_puede_recibir_no_frena_los_avisos_de_la_misma_jefa_a_otros", async () => {
+    const T = local("2026-12-01", "11:00");
+    const equipo = sembrarEquipo(`Equipo Colgado ${SUFIJO}`);
+    const [jefa, colgado, sano] = sembrar([
+      { nombre: "Jefa De Ambos", rol: "jefe", equipoId: equipo },
+      { nombre: "No Responde", equipoId: equipo },
+      { nombre: "Si Responde", equipoId: equipo },
+    ]);
+    sql([colgado, sano].map((u) => sqlPreferencias(u.id, { asignacionPush: true })).join(";\n"));
+    suscribir(colgado.id);
+    const suyo = suscribir(sano.id);
+    sql(`UPDATE suscripciones_push SET endpoint = replace(endpoint, '127.0.0.1', 'localhost') WHERE id = ${lit(suyo.id)}`);
+    const j = await conSesion(jefa, T);
+    const crear = (responsable_id: number) => crearSerie(j, {
+      titulo: "De la jefa", regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-12-02", responsable_id,
+    }, T);
+    const primera = await crear(colgado.id);
+    sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 29)
+         INSERT INTO auditoria (usuario_id, accion, entidad, entidad_id, detalle, creado_en)
+         SELECT a.usuario_id, a.accion, a.entidad, a.entidad_id, a.detalle, a.creado_en FROM auditoria a, n
+         WHERE a.accion = 'serie.crear' AND a.entidad_id = ${lit(primera.id)}`);
+    await crear(sano.id);
+    push.programar(201, 7_000);
+    expect(await pasada(T + 5 * 60_000)).toMatchObject({ push_enviados: 1, push_fallidos: 1 });
+    expect(aEquipo(suyo)).toHaveLength(1);
+  }, LENTA);
+
+  it("un_equipo_muerto_no_se_reintenta_en_el_siguiente_previo", async () => {
+    const [u] = sembrar([{ nombre: "Con Equipo Muerto" }]);
+    sql([sqlPreferencias(u.id, { previo: 60, previoPush: true }), ...["Uno", "Dos"].map((titulo) =>
+      sqlSerie({ responsable: u.id, titulo, hora: "08:30", desde: "2026-12-01" }))].join(";\n"));
+    suscribir(u.id);
+    push.programar(410);
+    expect(await pasada(local("2026-12-01", "07:35"))).toMatchObject({ push_enviados: 0, push_borradas: 1 });
+    expect(push.peticiones()).toHaveLength(1);
+  }, LENTA);
+
   it("muerta_y_reintentable_borra_la_muerta_y_suelta", async () => {
     const [u] = sembrar([{ nombre: "Mora Muerta" }]);
     sql(`${sqlPreferencias(u.id, { resumen: "07:30", resumenPush: true })};
@@ -1153,6 +1250,21 @@ describe("POST y DELETE /api/yo/notificaciones/suscripcion", () => {
       expect((await r.json()).error).toMatchObject({ codigo: "validacion", campo });
     }
     expect(suscripcionesDe(u.id)).toEqual([]);
+  }, LENTA);
+
+  it("una_cuenta_conserva_solo_diez_equipos_y_el_fragmento_no_da_otro", async () => {
+    const T = local("2026-12-05", "10:00");
+    const [u] = sembrar([{ nombre: "Muchos Equipos" }]);
+    const s = await conSesion(u, T);
+    const equipos = Array.from({ length: 12 }, () => equipoNuevo());
+    for (const [i, e] of equipos.entries()) {
+      expect((await api(s, "POST", RUTA_SUSCRIPCION, cuerpoSuscripcion(e), T + i * 60_000)).status).toBe(201);
+    }
+    const ultimo = cuerpoSuscripcion(equipos[11]);
+    const r = await api(s, "POST", RUTA_SUSCRIPCION, { ...ultimo, endpoint: `${ultimo.endpoint}#otro` }, T);
+    expect(await r.json()).toMatchObject({ equipos_con_notificaciones: 10 });
+    const quedan = sql(`SELECT endpoint FROM suscripciones_push WHERE usuario_id = ${lit(u.id)} ORDER BY id`);
+    expect(quedan.map((f) => f.endpoint)).toEqual(equipos.slice(2).map((e) => cuerpoSuscripcion(e).endpoint));
   }, LENTA);
 
   it("mismo_endpoint_con_el_host_en_mayusculas_no_crea_otra_fila", async () => {

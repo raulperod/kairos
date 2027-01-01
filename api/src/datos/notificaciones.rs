@@ -32,6 +32,10 @@ struct Cuenta {
     n: i64,
 }
 
+/// Equipos con notificaciones por cuenta: la pasada les manda uno por uno y la comparten todas las
+/// personas.
+pub const MAXIMO_EQUIPOS: i64 = 10;
+
 /// Suscribe el equipo `endpoint` a `usuario_id`, en un solo lote:
 /// - sin fila en `preferencias_avisos`, la crea con los valores de correo por defecto de su rol;
 /// - si los cuatro `*_push` siguen en `NULL` (la primera vez en la vida de la cuenta), los copia
@@ -39,6 +43,9 @@ struct Cuenta {
 /// - UPSERT por `endpoint` (normalizado, ver `push::endpoints::normalizar`): si ya era de otra
 ///   persona, pasa a esta (y la otra deja de recibir en ese equipo); si era de esta, solo se
 ///   renuevan las claves.
+///
+/// - si la cuenta pasa de [`MAXIMO_EQUIPOS`], se borran los que llevan más tiempo sin recibir nada
+///   (nunca el de ahora).
 ///
 /// Todo solo si la sesión `sesion_id` sigue abierta: un alta en camino no sobrevive a cerrar en
 /// todos ni a recuperar la cuenta. Si ya no está, no cambia nada y devuelve `false`.
@@ -130,20 +137,37 @@ pub async fn suscribir(
             texto(sesion_id),
         ],
     )?;
-    let resultados = lote(bd, vec![crear_preferencias, inicializar, guardar]).await?;
+    let recortar = sentencia(
+        bd,
+        "DELETE FROM suscripciones_push WHERE usuario_id = ?1 \
+           AND EXISTS (SELECT 1 FROM sesiones WHERE id = ?3 AND usuario_id = ?1) \
+           AND id NOT IN (SELECT id FROM suscripciones_push WHERE usuario_id = ?1 \
+                          ORDER BY endpoint = ?2 DESC, \
+                                   COALESCE(ultimo_envio_en, creada_en) DESC, id DESC \
+                          LIMIT ?4)",
+        &[
+            entero(usuario_id),
+            texto(&endpoint),
+            texto(sesion_id),
+            entero(MAXIMO_EQUIPOS),
+        ],
+    )?;
+    let resultados = lote(bd, vec![crear_preferencias, inicializar, guardar, recortar]).await?;
     let alta = resultados
         .get(2)
         .ok_or_else(|| ErrorApi::Interno("lote sin resultados".to_string()))?;
     Ok(filas_cambiadas(alta)? > 0)
 }
 
-/// Suscripciones de `usuario_id`, por id.
+/// Suscripciones de `usuario_id`, por id; a lo más [`MAXIMO_EQUIPOS`], las mismas que conserva [`suscribir`].
 pub async fn de_usuario(bd: &D1Database, usuario_id: i64) -> Resultado<Vec<Suscripcion>> {
     sentencia(
         bd,
-        "SELECT id, usuario_id, endpoint, p256dh, auth FROM suscripciones_push \
-         WHERE usuario_id = ?1 ORDER BY id",
-        &[entero(usuario_id)],
+        "SELECT id, usuario_id, endpoint, p256dh, auth FROM \
+           (SELECT * FROM suscripciones_push WHERE usuario_id = ?1 \
+            ORDER BY COALESCE(ultimo_envio_en, creada_en) DESC, id DESC LIMIT ?2) \
+         ORDER BY id",
+        &[entero(usuario_id), entero(MAXIMO_EQUIPOS)],
     )?
     .all()
     .await

@@ -311,6 +311,20 @@ pub async fn listada(bd: &D1Database, id: i64) -> Resultado<Option<AusenciaLista
     .next())
 }
 
+/// Las ausencias `ids` como [`listada`], en una sola consulta.
+pub async fn listadas_por_id(bd: &D1Database, ids: &[i64]) -> Resultado<Vec<AusenciaListada>> {
+    let lista = serde_json::to_string(ids).map_err(|e| ErrorApi::Interno(format!("JSON: {e}")))?;
+    filas(
+        bd,
+        &format!(
+            "SELECT {COLUMNAS_LISTADA} {DESDE_LISTADA} \
+             WHERE a.id IN (SELECT value FROM json_each(?1))"
+        ),
+        &[texto(&lista)],
+    )
+    .await
+}
+
 /// Datos de una cuenta para registrar o pedir su ausencia.
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct PersonaAusente {

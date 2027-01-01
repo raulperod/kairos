@@ -13,6 +13,16 @@ export const SCOPE_ESCRIBIR = "pendientes:escribir";
 export const SCOPES = [SCOPE_LEER, SCOPE_ESCRIBIR];
 /** Una solicitud de autorización vence a los 10 minutos. */
 export const VIGENCIA_SOLICITUD_MS = 10 * 60 * 1000;
+/** Máximo de caracteres del nombre de la app que se guarda y se enseña. */
+const MAXIMO_NOMBRE = 80;
+/** Máximo de caracteres de la petición OAuth que se guarda. */
+const MAXIMO_PETICION = 8_000;
+/**
+ * Máximo de solicitudes vigentes a la vez: las escribe cualquiera desde internet en la base de
+ * Kairos. Las vencidas no cuentan, para que un solo origen (unas 200 por su límite por IP) no
+ * bloquee a los demás; el cron de Kairos las borra una hora después.
+ */
+const MAXIMO_SOLICITUDES = 20_000;
 
 // ── Funciones puras ─────────────────────────────────────────────────────────────────────────────
 
@@ -76,6 +86,12 @@ export function scopesPedidos(pedidos: string[]): string {
   return SCOPES.filter((s) => s === "pendientes:leer" || conocidos.includes(s)).join(" ");
 }
 
+/** `texto` con a lo más `maximo` caracteres; si sobra, termina en «…». */
+export function recortar(texto: string, maximo: number): string {
+  const letras = [...texto];
+  return letras.length > maximo ? `${letras.slice(0, maximo - 1).join("")}…` : texto;
+}
+
 /** Instante ISO UTC sin milisegundos (`AAAA-MM-DDTHH:MM:SSZ`), como `instante_iso` de Kairos. */
 export function instante(ms: number): string {
   return `${new Date(ms).toISOString().slice(0, 19)}Z`;
@@ -125,17 +141,20 @@ export async function autorizar(request: Request, env: Env): Promise<Response> {
   try {
     const cliente = await env.OAUTH_PROVIDER.lookupClient(peticion.clientId);
     if (!cliente) return paginaDeError("La app de IA no está registrada.");
-    nombre = cliente.clientName?.trim() || peticion.clientId;
+    nombre = recortar(cliente.clientName?.trim() || peticion.clientId, MAXIMO_NOMBRE);
   } catch (error) {
     console.error("mcp: no se pudo resolver el cliente", error);
     return paginaDeError("No se pudieron leer los datos de la app de IA. Intenta de nuevo.");
   }
+  const guardada = JSON.stringify(peticion);
+  if (guardada.length > MAXIMO_PETICION) return paginaDeError("La solicitud de conexión es demasiado larga.");
   const id = idAleatorio();
   const ahora = Date.now();
-  await env.DB.prepare(
+  const alta = await env.DB.prepare(
     `INSERT INTO solicitudes_mcp (id, cliente_id, cliente_nombre, redirect_uri, scopes_pedidos,
                                   peticion, creada_en, expira_en)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?
+     WHERE (SELECT count(*) FROM solicitudes_mcp WHERE expira_en > ?) < ?`,
   )
     .bind(
       id,
@@ -143,11 +162,17 @@ export async function autorizar(request: Request, env: Env): Promise<Response> {
       nombre,
       peticion.redirectUri,
       scopesPedidos(peticion.scope),
-      JSON.stringify(peticion),
+      guardada,
       instante(ahora),
       instante(ahora + VIGENCIA_SOLICITUD_MS),
+      instante(ahora),
+      MAXIMO_SOLICITUDES,
     )
     .run();
+  if (alta.meta.changes !== 1) {
+    console.error("mcp: se llegó al máximo de solicitudes de conexión vigentes");
+    return paginaDeError("Hay demasiadas solicitudes de conexión. Intenta de nuevo más tarde.", 503);
+  }
   return redirigir(urlDeConsentimiento(env.URL_KAIROS, id));
 }
 
