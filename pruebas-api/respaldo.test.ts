@@ -19,6 +19,7 @@ import {
   sembrarUsuario,
 } from "./semillas";
 import { AHORA, como, crearSerie, errorDe, personas } from "./actividades";
+import { sembrarConexion } from "./mcp";
 
 const LENTA = 60_000;
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -146,6 +147,8 @@ describe("POST /api/respaldo", () => {
     sql(`INSERT INTO festivos (fecha, nombre, agregado_el, agregado_por)
          VALUES (${lit(festivo.fecha)}, ${lit(festivo.nombre)}, ${lit(festivo.agregado_el)}, ${lit(festivo.agregado_por)})`);
 
+    const conexion = sembrarConexion(jefe.id);
+
     // La base se comparte: un festivo que quede cambiaría las fechas de otras pruebas.
     try {
       const { texto } = await bajar(principal);
@@ -183,6 +186,10 @@ describe("POST /api/respaldo", () => {
       expect(fila.id === serie.id).toBe(true);
       expect(fila.tipo).toBe("integer");
       expect({ ...restaurada.prepare("SELECT * FROM festivos WHERE fecha = ?").get(festivo.fecha) }).toEqual(festivo);
+      // Las apps de IA no vuelven conectadas en la base nueva; en la de siempre siguen igual.
+      const revocada = "SELECT revocada_en FROM conexiones_mcp WHERE id = ";
+      expect(restaurada.prepare(`${revocada}?`).get(conexion)).not.toMatchObject({ revocada_en: null });
+      expect(sql(revocada + lit(conexion))).toEqual([{ revocada_en: null }]);
       restaurada.close();
     } finally {
       sql(`DELETE FROM festivos WHERE fecha = ${lit(festivo.fecha)}`);

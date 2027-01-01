@@ -252,9 +252,10 @@ pub fn detalle_edicion(guardado: &EstadoCuenta, final_: &EstadoCuenta) -> Value 
     Value::Object(detalle)
 }
 
-/// Cuerpo de `POST /api/usuarios/:id/restablecer`: `{que: "contrasena" | "totp"}`.
+/// Cuerpo de `POST /api/usuarios/:id/restablecer`: `{que: "contrasena" | "totp"}`. Admite además
+/// `contrasena` y `codigo`, que la ruta exige solo para quitar el TOTP propio.
 pub fn que_restablecer(cuerpo: &Value) -> Resultado<Restablecer> {
-    solo_campos(objeto(cuerpo)?, &["que"])?;
+    solo_campos(objeto(cuerpo)?, &["que", "contrasena", "codigo"])?;
     match cuerpo.get("que").and_then(Value::as_str) {
         Some("contrasena") => Ok(Restablecer::Contrasena),
         Some("totp") => Ok(Restablecer::Totp),

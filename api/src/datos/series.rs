@@ -20,11 +20,12 @@ use crate::actividades::{
     ACargoPedido, Alcance, CargaDetalle, Cargado, EdicionSerie, FilaHecha, FilaHistorial,
     FilaOcurrencia, FilaPausa, FilaPertenencia, FilaResponsable, FilaSerie, FilaSubtarea,
     NuevaSerie, SALTOS_MAXIMOS_ORIGEN, SerieCortada, desde_ventana, llenar_a_cargo,
-    llenar_resueltas, periodos_de, recortar, solo_equipos_actuales,
+    llenar_resueltas, periodos_de, recortar, solo_equipos_actuales, solo_las_que_ve,
 };
 use crate::ausencias::cobertura::cubre_alguna;
 use crate::ausencias::filas::{Ausencia, Tramo};
 use crate::error::{ErrorApi, Resultado};
+use crate::permisos::Actor;
 use crate::recurrencia::Festivos;
 use crate::reloj::instante_iso;
 use chrono::NaiveDate;
@@ -292,6 +293,13 @@ pub struct CargaAlcance {
 }
 
 impl CargaAlcance {
+    /// Lo que `actor` puede ver de esta carga (`actividades::solo_las_que_ve`). Toda ruta que
+    /// responde con el alcance de otra persona la usa antes de armar su vista o filtrar.
+    pub fn para(mut self, actor: &Actor) -> Self {
+        solo_las_que_ve(&mut self.series, actor, self.alcance);
+        self
+    }
+
     /// Vista prestada para armar "Hoy" o el calendario.
     pub fn cargado(&self) -> Cargado<'_> {
         Cargado {

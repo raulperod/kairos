@@ -48,6 +48,13 @@ describe("pedirKairos", () => {
     expect(await p.json()).toEqual({ titulo: "x" });
   });
 
+  it("manda la fecha de la autorización si el permiso la trae", async () => {
+    const { env, peticiones } = entorno(() => Response.json({}));
+    await pedirKairos(env, { ...PROPS, autorizada_en: "2026-12-31T10:00:00Z" }, "pendientes_de_hoy", "GET", "/api/hoy");
+    await pedirKairos(env, PROPS, "pendientes_de_hoy", "GET", "/api/hoy");
+    expect(peticiones.map((p) => p.headers.get("X-Mcp-Autorizada"))).toEqual(["2026-12-31T10:00:00Z", null]);
+  });
+
   it("sin cuerpo no manda Content-Type ni cuerpo", async () => {
     const { env, peticiones } = entorno(() => Response.json({ fecha: "2026-11-10" }));
     await pedirKairos(env, PROPS, "pendientes_de_hoy", "GET", "/api/hoy");

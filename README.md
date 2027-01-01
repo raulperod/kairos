@@ -274,7 +274,9 @@ plantilla: no lo uses para desplegar.
 
 Para los errores del día a día (un despliegue o una migración que sale mal) está Time Travel de
 D1, que regresa la base a cualquier minuto de los últimos 30 días (7 en el plan gratuito). Sigue
-siendo la primera red. El respaldo cubre lo que Time Travel no cubre: que se pierda la cuenta de
+siendo la primera red. También regresa las cuentas: las contraseñas, la verificación en dos pasos,
+las sesiones y las apps conectadas vuelven a ese minuto, así que después revisa las cuentas dadas de
+baja o restablecidas desde entonces. El respaldo cubre lo que Time Travel no cubre: que se pierda la cuenta de
 Cloudflare, que se borre la base completa o que haya que mudarse a otra plataforma.
 
 ### Bajar el respaldo
@@ -312,14 +314,26 @@ estructura y la tabla `d1_migrations`.
 2. Pon el `database_id` que te da en `wrangler.produccion.toml` y en
    `mcp/wrangler.produccion.toml` (el servidor MCP usa la misma base). wrangler busca la base
    por su nombre en esa configuración, así que este paso va antes de cargar el archivo.
-3. Carga el respaldo:
+3. Crea un KV nuevo para el servidor MCP y pon su `id` en el enlace `OAUTH_KV` de
+   `mcp/wrangler.produccion.toml`. El anterior conserva los permisos de las apps de IA que se
+   autorizaron antes:
+
+   ```sh
+   npx wrangler kv namespace create OAUTH_KV_NUEVO
+   ```
+
+4. Carga el respaldo:
 
    ```sh
    npx wrangler d1 execute kairos --remote -c wrangler.produccion.toml --file kairos-respaldo-AAAA-MM-DD.sql
    ```
 
-4. Después, `npm run migrar:remoto` solo aplica las migraciones que sean más nuevas que el
+5. Después, `npm run migrar:remoto` solo aplica las migraciones que sean más nuevas que el
    respaldo.
+6. Despliega los dos Workers (`npm run desplegar` y `npm run desplegar:mcp`): hasta entonces
+   siguen con la base y el KV de antes.
+7. Repite en **Administración** lo que cambió después del respaldo: las cuentas dadas de baja
+   vuelven activas, y los roles y equipos, como estaban ese día.
 
 ### Abrirlo en SQLite
 

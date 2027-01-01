@@ -92,6 +92,25 @@ pub fn valor_de_json(v: &Value) -> Valor {
     }
 }
 
+/// Marca como revocadas las conexiones MCP que seguían vigentes: sus permisos viven en el KV de
+/// `kairos-mcp` y no deben valer en la base restaurada, donde una cuenta dada de baja después del
+/// respaldo vuelve a estar activa. Cada quien conecta su IA otra vez.
+pub fn revocar_conexiones(lectura: &mut Lectura, ahora_iso: &str) {
+    for tabla in &mut lectura.tablas {
+        if tabla.nombre != "conexiones_mcp" {
+            continue;
+        }
+        let Some(columna) = tabla.columnas.iter().position(|c| c == "revocada_en") else {
+            continue;
+        };
+        for valor in tabla.filas.iter_mut().filter_map(|f| f.get_mut(columna)) {
+            if *valor == Valor::Nulo {
+                *valor = Valor::Texto(ahora_iso.to_string());
+            }
+        }
+    }
+}
+
 /// El nombre de la última migración aplicada: la fila de `d1_migrations` con el mayor `id`, de la
 /// misma lectura que el resto del archivo. `None` si la tabla no está o no tiene filas.
 pub fn ultima_migracion(lectura: &Lectura) -> Option<String> {

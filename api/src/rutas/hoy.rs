@@ -24,7 +24,9 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
     let alcance = alcance_autorizado(&req, &bd, &contexto.actor).await?;
     let zona = zona_horaria(&ctx.env)?;
     let hoy = contexto.hoy;
-    let carga = series::del_alcance_presente(&bd, alcance, desde_ventana(hoy), hoy, None).await?;
+    let carga = series::del_alcance_presente(&bd, alcance, desde_ventana(hoy), hoy, None)
+        .await?
+        .para(&contexto.actor);
     let mut vista = armar_hoy(&carga.cargado(), &contexto.actor, hoy, &zona);
     if matches!(contexto.actor.rol, Rol::Admin | Rol::Jefe) {
         vista.ausencias_por_revisar =

@@ -33,6 +33,47 @@ pub const TIPOS_DEL_TOPE: [TipoAviso; 4] = [
     TipoAviso::Semanal,
 ];
 
+/// Lo que una actividad o una solicitud de cualquier cuenta puede disparar: previos y
+/// asignaciones. Los resúmenes y semanales son a lo más uno por persona.
+pub const TIPOS_A_PEDIDO: [TipoAviso; 2] = [TipoAviso::Previo, TipoAviso::Asignacion];
+
+/// Correos del día UTC, para repartir `AVISOS_TOPE_DIARIO`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Consumo {
+    /// Todos los [`TIPOS_DEL_TOPE`].
+    pub total: u32,
+    /// Los [`TIPOS_A_PEDIDO`].
+    pub a_pedido: u32,
+    /// Cuántos avisos distintos de [`TIPOS_A_PEDIDO`] causó la misma cuenta, sin contar el que se va
+    /// a enviar: una asignación a un equipo es uno, aunque salga un correo por persona.
+    pub de_la_cuenta: u32,
+}
+
+/// Si un correo cabe en el reparto del tope diario.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cupo {
+    Hay,
+    /// Este no sale, pero los de otros tipos o de otras cuentas pueden salir.
+    SinParte,
+    /// Ya no sale ninguno.
+    Agotado,
+}
+
+/// Reparte `tope`: un tercio queda reservado para resúmenes y semanales, y una sola cuenta causa a
+/// lo más la mitad de los previos y asignaciones. Así nadie deja sin avisos a los demás.
+pub fn cupo(tope: u32, tipo: TipoAviso, consumo: &Consumo) -> Cupo {
+    if consumo.total >= tope {
+        return Cupo::Agotado;
+    }
+    let parte = tope - tope / 3;
+    if TIPOS_A_PEDIDO.contains(&tipo)
+        && (consumo.a_pedido >= parte || consumo.de_la_cuenta >= parte.div_ceil(2))
+    {
+        return Cupo::SinParte;
+    }
+    Cupo::Hay
+}
+
 impl TipoAviso {
     /// Nombre guardado en la bitácora de avisos.
     pub fn como_texto(self) -> &'static str {
@@ -167,6 +208,29 @@ mod pruebas {
     use super::*;
     use crate::permisos::Rol;
     use chrono::NaiveTime;
+
+    #[test]
+    fn el_tope_se_reparte_y_una_cuenta_no_se_lo_acaba() {
+        let uso = |total, a_pedido, de_la_cuenta| Consumo {
+            total,
+            a_pedido,
+            de_la_cuenta,
+        };
+        for tipo in TIPOS_A_PEDIDO {
+            assert_eq!(cupo(60, tipo, &uso(39, 39, 19)), Cupo::Hay);
+            // Una sola cuenta: 20 de los 40.
+            assert_eq!(cupo(60, tipo, &uso(20, 20, 20)), Cupo::SinParte);
+            // Entre todas: los otros 20 quedan para resúmenes y semanales.
+            assert_eq!(cupo(60, tipo, &uso(40, 40, 0)), Cupo::SinParte);
+            assert_eq!(cupo(60, tipo, &uso(60, 0, 0)), Cupo::Agotado);
+            assert_eq!(cupo(1, tipo, &uso(0, 0, 0)), Cupo::Hay);
+        }
+        for tipo in [TipoAviso::Resumen, TipoAviso::Semanal] {
+            assert_eq!(cupo(60, tipo, &uso(59, 40, 40)), Cupo::Hay);
+            assert_eq!(cupo(60, tipo, &uso(60, 40, 40)), Cupo::Agotado);
+        }
+        assert_eq!(cupo(0, TipoAviso::Resumen, &uso(0, 0, 0)), Cupo::Agotado);
+    }
 
     #[test]
     fn libre_para_prueba_redondea_hacia_arriba_al_minuto() {

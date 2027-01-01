@@ -24,7 +24,7 @@ use crate::avisos::ausencias::{
     AvisoAusencia, Cuenta, al_dia, avisos_de_ausencia, destinatarios_de_solicitud,
 };
 use crate::avisos::calendario::{
-    ESPERA_PRUEBA_MINUTOS, TipoAviso, avisos_activos, clave_idempotencia, clave_previo,
+    Cupo, ESPERA_PRUEBA_MINUTOS, TipoAviso, avisos_activos, clave_idempotencia, clave_previo, cupo,
     inicio_dia_utc, libre_para_prueba_ms, previo_cruza_medianoche, toca_previo, toca_resumen,
     toca_semanal,
 };
@@ -123,6 +123,9 @@ struct Pasada {
     /// fusible de la base). Las notificaciones siguen, salvo que sea el fusible de la base
     /// (`Informe::fusible_bd`).
     detenida: bool,
+    /// A quién ya no le salen previos por correo en esta pasada (ver [`Cupo::SinParte`]): no se
+    /// vuelve a consultar por cada actividad que le quede.
+    sin_previos: BTreeSet<i64>,
     /// Correos intentados en esta pasada (para la pausa entre uno y otro).
     intentos: u32,
     /// VAPID; `None` si falta la configuración: la pasada envía solo correos.
@@ -316,6 +319,7 @@ impl Pasada {
             informe,
             seccion: Seccion::Asignaciones,
             detenida: false,
+            sin_previos: BTreeSet::new(),
             intentos: 0,
             push,
             push_suspendido: false,
@@ -581,7 +585,7 @@ impl Pasada {
             let por_push = self.push.is_some() && d.preferencias.por_notificacion().previo_activo;
             for (fecha, es_manana) in std::iter::once((hoy, false)).chain(manana.map(|m| (m, true)))
             {
-                let por_correo = !self.detenida && d.preferencias.previo_activo;
+                let por_correo = self.salen_previos(d) && d.preferencias.previo_activo;
                 if !por_correo && !por_push {
                     break;
                 }
@@ -592,6 +596,11 @@ impl Pasada {
             }
         }
         Ok(())
+    }
+
+    /// Si a `d` todavía le pueden salir previos por correo en esta pasada.
+    fn salen_previos(&self, d: &Destinatario) -> bool {
+        !self.detenida && !self.sin_previos.contains(&d.id)
     }
 
     async fn previos_del_dia(
@@ -625,7 +634,7 @@ impl Pasada {
             // La fecha original identifica la ocurrencia (una pospuesta a hoy es otra); si toca
             // otro día, la clave lo lleva para que ese día tenga su aviso.
             let clave = clave_previo(item.serie_id, item.fecha_original, item.fecha_efectiva);
-            let por_correo = !self.detenida
+            let por_correo = self.salen_previos(d)
                 && toca_previo(p, momento, self.ahora)
                 && !registro::ya_reclamado(
                     &self.bd,
@@ -681,7 +690,7 @@ impl Pasada {
             self.enviar_push(d, &envio, &equipos).await;
             // El correo se detuvo y no hay notificación que mandar: lo que queda no envía nada.
             if self.informe.fusible_bd()
-                || (self.detenida
+                || (!self.salen_previos(d)
                     && (self.push.is_none() || self.push_suspendido || !p_push.previo_activo))
             {
                 break;
@@ -986,7 +995,7 @@ impl Pasada {
         vista
     }
 
-    /// Envía un aviso si el tope lo permite y nadie lo apartó antes. Entregado o con fallo
+    /// Envía un aviso si el reparto del tope lo permite ([`cupo`]) y nadie lo apartó antes. Entregado o con fallo
     /// permanente: confirma el apartado. Por cuota o sin respuesta a tiempo: lo suelta y
     /// detiene la pasada; reintentable: lo suelta y sigue. Si no se puede soltar, vence solo
     /// (ver `Pasada::soltar`).
@@ -1000,16 +1009,34 @@ impl Pasada {
         if self.detenida {
             return Ok(());
         }
-        let enviados = registro::enviados_desde(&self.bd, &inicio_dia_utc(self.ahora_ms)).await?;
-        if enviados >= self.tope {
-            console_error!(
-                "avisos: se alcanzó el tope diario ({enviados} de {}); la pasada se detiene",
-                self.tope
-            );
-            self.informe.por_tope = true;
-            self.informe.anotar_problema(Problema::TopeDiario);
-            self.detenida = true;
-            return Ok(());
+        let desde = inicio_dia_utc(self.ahora_ms);
+        let consumo = registro::consumo_desde(&self.bd, &desde, d.id, tipo, clave).await?;
+        match cupo(self.tope, tipo, &consumo) {
+            Cupo::Hay => {}
+            Cupo::SinParte => {
+                console_error!(
+                    "avisos: un correo ({}) no salió: su parte del tope diario se acabó ({} de {})",
+                    tipo.como_texto(),
+                    consumo.a_pedido,
+                    self.tope
+                );
+                self.informe.anotar_problema(Problema::TopeDiario);
+                if tipo == TipoAviso::Previo {
+                    self.sin_previos.insert(d.id);
+                }
+                return Ok(());
+            }
+            Cupo::Agotado => {
+                console_error!(
+                    "avisos: se alcanzó el tope diario ({} de {}); la pasada se detiene",
+                    consumo.total,
+                    self.tope
+                );
+                self.informe.por_tope = true;
+                self.informe.anotar_problema(Problema::TopeDiario);
+                self.detenida = true;
+                return Ok(());
+            }
         }
         if !self.apartar(d.id, tipo, clave).await? {
             return Ok(());
@@ -1524,7 +1551,19 @@ pub async fn suscribir(mut req: Request, ctx: RouteContext<DatosRuta>) -> Result
     let bd = datos::bd(&ctx.env)?;
     let usuario = usuario_de_sesion(&bd, sesion.actor.id).await?;
     let ahora_iso = reloj::instante_iso(sesion.ahora_ms);
-    suscripciones::suscribir(&bd, usuario.id, endpoint, p256dh, auth, &ahora_iso).await?;
+    let alta = suscripciones::suscribir(
+        &bd,
+        usuario.id,
+        &sesion.sesion_id,
+        endpoint,
+        p256dh,
+        auth,
+        &ahora_iso,
+    )
+    .await?;
+    if !alta {
+        return Err(ErrorApi::NoAutenticado);
+    }
     let p = registro::preferencias(&bd, &usuario).await?;
     let respuesta = cuerpo_preferencias(&ctx.env, &bd, &p, sesion.actor.rol, &usuario).await?;
     Ok(json_ok(&respuesta)?.with_status(201))

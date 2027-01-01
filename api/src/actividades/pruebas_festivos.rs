@@ -8,7 +8,7 @@ use super::alcance::Alcance;
 use super::calendario::armar_calendario;
 use super::cuerpo_ocurrencia::{Accion, PedidoOcurrencia};
 use super::decision::decidir;
-use super::detalle::{CargaDetalle, Detalle, FilaHistorial, armar_detalle};
+use super::detalle::{CargaDetalle, Detalle, FilaHistorial, Lector, armar_detalle};
 use super::edicion::{pedido_corte, planear_corte};
 use super::estadisticas::{PersonaPeriodos, estadisticas};
 use super::filas::{FilaOcurrencia, FilaPausa, FilaSerie, llenar_resueltas, toca_de};
@@ -336,7 +336,7 @@ fn detalle_en(
         suplentes: &[(7, "Ana".to_string())],
         festivos: &festivos,
     };
-    armar_detalle(&carga, actor, Some(f(fecha)), f(hoy), ZONA).unwrap()
+    armar_detalle(&carga, actor, Lector::Persona, Some(f(fecha)), f(hoy), ZONA).unwrap()
 }
 
 #[test]

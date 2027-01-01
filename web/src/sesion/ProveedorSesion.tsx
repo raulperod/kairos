@@ -55,6 +55,10 @@ interface ValorSesion {
    * `recordarRuta` ("No soy yo", en Conectar), quien entre después vuelve a la ruta actual.
    */
   salir(opciones?: { yaCerrada?: boolean; recordarRuta?: boolean }): Promise<void>;
+  /** Al salir, el servidor no confirmó el cierre: la cookie puede seguir abriendo la cuenta. */
+  sinCerrar: boolean;
+  /** Vuelve a pedir el cierre que quedó pendiente; `true` si ya quedó cerrada. */
+  reintentarCierre(): Promise<boolean>;
   /**
    * Vuelve a preguntar `GET /api/yo` y actualiza `yo` sin indicador de carga ni desmontar nada.
    * Si falla (red, servidor), `yo` se conserva y la promesa rechaza con el `ErrorApi` para que lo
@@ -77,6 +81,15 @@ interface ValorSesion {
 
 const ContextoSesion = createContext<ValorSesion | null>(null);
 
+/** `DELETE /api/sesion`. Un 401 cuenta como cerrada: esa sesión ya no existía. */
+async function cerrarEnServidor(endpoint: string | null): Promise<void> {
+  try {
+    await pedir("DELETE", "/api/sesion", endpoint ? { endpoint } : undefined);
+  } catch (error) {
+    if (!(error instanceof ErrorApi && error.estado === 401)) throw error;
+  }
+}
+
 /**
  * Guarda la sesión en memoria (la cookie es `HttpOnly`: nada va a localStorage). Al montarse
  * pregunta `GET /api/yo`; si no puede preguntar (red, servidor), muestra el aviso con
@@ -88,6 +101,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true);
   const [fallo, setFallo] = useState<ErrorApi | null>(null);
   const [recordarRuta, setRecordarRuta] = useState(true);
+  // El cierre que el servidor no confirmó, con el endpoint que había que borrar.
+  const [cierrePendiente, setCierrePendiente] = useState<{ endpoint: string | null } | null>(null);
   // Generación de la sesión: sube al entrar, al salir y al perderla. Una respuesta pedida en
   // una generación anterior llega tarde y se descarta (no repone una sesión ya cerrada).
   const generacion = useRef(0);
@@ -145,6 +160,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     generacion.current += 1;
     fijarYo(respuesta);
     setRecordarRuta(true);
+    setCierrePendiente(null);
     // En segundo plano, sin esperar ni romper la entrada: si este navegador tenía la suscripción
     // de otra persona, se suelta. (Al arrancar con la cookie no hace falta: esa sesión entró por aquí.)
     void soltarSuscripcionAjena();
@@ -153,15 +169,17 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const salir = useCallback(async ({ yaCerrada = false, recordarRuta: recordar = false }: { yaCerrada?: boolean; recordarRuta?: boolean } = {}) => {
     // Al empezar y al terminar: nada pedido antes ni durante el DELETE repone la sesión.
     generacion.current += 1;
+    let endpoint: string | null = null;
     try {
       if (!yaCerrada) {
         // Con notificaciones en este navegador, el servidor borra también su suscripción. Obtener
         // el endpoint tiene un límite corto: nunca frena ni rompe el cierre.
-        const endpoint = await endpointActual();
-        await pedir("DELETE", "/api/sesion", endpoint ? { endpoint } : undefined);
+        endpoint = await endpointActual();
+        await cerrarEnServidor(endpoint);
       }
     } catch {
-      // Aunque falle, aquí la sesión se olvida; la cookie caducará sola.
+      // Aunque falle, aquí la sesión se olvida; Entrar avisa que la cookie sigue sirviendo.
+      setCierrePendiente({ endpoint });
     } finally {
       // Tras el cierre, la suscripción local se suelta en el mejor esfuerzo (sin esperarla).
       if (!yaCerrada) void soltarSuscripcionLocal();
@@ -174,6 +192,16 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       fijarYo(null);
     }
   }, [fijarYo]);
+
+  const reintentarCierre = useCallback(async () => {
+    try {
+      await cerrarEnServidor(cierrePendiente?.endpoint ?? null);
+    } catch {
+      return false;
+    }
+    setCierrePendiente(null);
+    return true;
+  }, [cierrePendiente]);
 
   // Sin sesión (o con otra persona) el cuerpo llegó de una petición anterior: se descarta.
   // Un 403 `sin_permiso` en cualquier pantalla: el servidor pudo poner a la persona en modo
@@ -221,8 +249,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   );
 
   const valor = useMemo<ValorSesion>(
-    () => ({ yo, cargando, recordarRuta, entrar, salir, recargar, actualizar, retenerRecargas }),
-    [yo, cargando, recordarRuta, entrar, salir, recargar, actualizar, retenerRecargas],
+    () => ({ yo, cargando, recordarRuta, entrar, salir, sinCerrar: cierrePendiente !== null, reintentarCierre, recargar, actualizar, retenerRecargas }),
+    [yo, cargando, recordarRuta, entrar, salir, cierrePendiente, reintentarCierre, recargar, actualizar, retenerRecargas],
   );
 
   // "Reintentar" recarga la página entera: si Access caducó, fetch rechaza (redirección a otro

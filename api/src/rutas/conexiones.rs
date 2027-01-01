@@ -206,6 +206,7 @@ async fn aprobar(
         bd,
         &solicitud.id,
         contexto.actor.id,
+        &contexto.sesion_id,
         &scopes,
         ticket_hash,
         contexto.ahora_ms,
@@ -306,6 +307,25 @@ pub async fn podar_programado(env: &Env, instante_ms: f64) {
             Ok(borradas) => console_log!("mcp: {borradas} filas borradas ({que})"),
             Err(error) => console_error!("mcp: no se pudieron borrar las {que}: {error:?}"),
         }
+    }
+}
+
+/// Las conexiones vigentes de `usuario_id`. Las rutas que recuperan una cuenta las leen antes de
+/// su lote, que las revoca, para borrar después sus grants ([`borrar_grants`]).
+pub(super) async fn vigentes(bd: &D1Database, usuario_id: i64) -> Resultado<Vec<Conexion>> {
+    conexiones::conexiones_vigentes(bd, usuario_id).await
+}
+
+/// [`borrar_grant`] de cada conexión, con un solo límite para todas: ya están revocadas en D1 y
+/// las que no alcancen caducan solas.
+pub(super) async fn borrar_grants(env: &Env, revocadas: &[Conexion]) {
+    let todas = async {
+        for conexion in revocadas {
+            borrar_grant(env, conexion).await;
+        }
+    };
+    if con_limite(todas, LIMITE_AVISO_MS).await.is_none() {
+        console_error!("mcp: no alcanzó el tiempo para borrar todos los grants de la cuenta");
     }
 }
 

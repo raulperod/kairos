@@ -9,8 +9,10 @@
 //! `recortar` recibe los vectores de la carga y no `CargaAlcance`: esa vive en `datos`, que solo
 //! compila en wasm32, y esto se prueba en nativo.
 
+use super::alcance::Alcance;
 use super::cuerpo::fecha_estricta;
 use super::filas::{FilaHecha, FilaOcurrencia, FilaPausa, FilaPertenencia, FilaSerie};
+use crate::permisos::{self, Accion, Actor};
 use crate::recurrencia::{Festivos, Serie};
 use chrono::{Days, NaiveDate};
 use std::collections::{HashMap, HashSet};
@@ -114,6 +116,21 @@ pub fn pausas_fuera(periodos: &[Periodo], serie_id: i64) -> Vec<FilaPausa> {
     fuera
 }
 
+/// Quita de `series` las que `actor` no puede ver (`VerSerie`) al mirar a otra persona: las del
+/// equipo entero de un equipo que esa persona ya dejó y las que cubrió como suplente en otro
+/// equipo. Lo propio, lo de un equipo completo y lo que mira la administración no cambian. Las
+/// demás filas cargadas (pausas, ocurrencias) pueden quedarse: las vistas parten de la serie.
+pub fn solo_las_que_ve(series: &mut Vec<FilaSerie>, actor: &Actor, alcance: Alcance) {
+    match alcance {
+        Alcance::Persona(id) if id != actor.id => series.retain(|serie| {
+            serie
+                .datos_permiso()
+                .is_ok_and(|datos| permisos::puede(actor, &Accion::VerSerie(&datos)))
+        }),
+        _ => {}
+    }
+}
+
 /// Recorta lo cargado según la pertenencia de cada equipo. A cada serie con `para_equipo == 1`
 /// le agrega las pausas de [`pausas_fuera`] de su `equipo_id` y le quita de `ocurrencias` y
 /// `ventana` las filas que tocan fuera (por [`FilaOcurrencia::toca`]); las `hechas` se van con su
@@ -198,6 +215,49 @@ mod pruebas {
             desde: desde.to_string(),
             hasta: hasta.map(str::to_string),
         }
+    }
+
+    #[test]
+    fn al_mirar_a_otra_persona_solo_queda_lo_que_el_actor_puede_ver() {
+        use crate::actividades::a_cargo::ACargo;
+        use crate::actividades::pruebas_vista::{a_cargo_de_una, de_laura};
+        use crate::permisos::Rol;
+        // Ana (7) está hoy en el equipo 4; antes, en el 3, cubrió a Laura.
+        let del_equipo = |id, equipo| FilaSerie {
+            para_equipo: 1,
+            equipo_id: Some(equipo),
+            creador_id: 50,
+            a_cargo: Some(ACargo::Equipo {
+                id: equipo,
+                nombre: "Equipo".to_string(),
+            }),
+            ..fila(id)
+        };
+        let de_laura_en_el_3 = FilaSerie {
+            a_cargo: a_cargo_de_una(8, "Laura", Some(3)),
+            ..de_laura(20)
+        };
+        let ids = |rol, actor, equipo_id, alcance| {
+            let mut series = vec![
+                fila(1),
+                de_laura_en_el_3.clone(),
+                del_equipo(30, 3),
+                del_equipo(40, 4),
+            ];
+            let actor = Actor {
+                id: actor,
+                rol,
+                equipo_id,
+            };
+            solo_las_que_ve(&mut series, &actor, alcance);
+            series.iter().map(|s| s.id).collect::<Vec<_>>()
+        };
+        let todas = vec![1, 20, 30, 40];
+        let de_ana = Alcance::Persona(7);
+        assert_eq!(ids(Rol::Jefe, 5, Some(4), de_ana), vec![1, 40]);
+        assert_eq!(ids(Rol::Admin, 1, None, de_ana), todas);
+        assert_eq!(ids(Rol::Miembro, 7, Some(4), de_ana), todas);
+        assert_eq!(ids(Rol::Jefe, 5, Some(4), Alcance::Equipo(4)), todas);
     }
 
     #[test]

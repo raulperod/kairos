@@ -28,7 +28,8 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
         // La racha puede cortarse fuera del rango.
         Some(desde_ventana(contexto.hoy)),
     )
-    .await?;
+    .await?
+    .para(&contexto.actor);
     let calendario = armar_calendario(
         &carga.cargado(),
         &contexto.actor,

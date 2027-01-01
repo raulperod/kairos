@@ -25,7 +25,8 @@ const CAMPOS_DEL_PASO = { credenciales: ["correo", "contrasena"], codigo: ["codi
  * código, también si se vuelve con "Volver".
  */
 export function Entrar() {
-  const { entrar } = useSesion();
+  const { entrar, sinCerrar, reintentarCierre } = useSesion();
+  const [cerrando, setCerrando] = useState(false);
   const [paso, setPaso] = useState<"credenciales" | "codigo">("credenciales");
   const [correo, setCorreo] = useState("");
   const [contrasena, setContrasena] = useState("");
@@ -107,6 +108,13 @@ export function Entrar() {
     enfocar("contrasena");
   }
 
+  async function cerrarPendiente() {
+    setCerrando(true);
+    const cerrada = await reintentarCierre();
+    setCerrando(false);
+    if (cerrada) enfocar("correo");
+  }
+
   /** Propiedades comunes de cada campo: valor, foco y su error (que se borra al corregirlo). */
   const campo = (nombre: NombreCampo, valor: string, cambiar: (v: string) => void) => ({
     id: `entrar-${nombre}`,
@@ -155,6 +163,13 @@ export function Entrar() {
   return (
     <MarcoAcceso titulo="Iniciar sesión">
       <form className="acceso__tarjeta" noValidate onSubmit={enviar}>
+        {sinCerrar && (
+          <Alerta id="entrar-sin-cerrar" titulo="Tu sesión anterior sigue abierta en este navegador." texto="No se pudo cerrar. Inténtalo otra vez antes de dejar el equipo.">
+            <Boton variante="texto" ocupado={cerrando} onClick={() => void cerrarPendiente()}>
+              Cerrar sesión
+            </Boton>
+          </Alerta>
+        )}
         {alerta}
         <Campo
           {...campo("correo", correo, setCorreo)}

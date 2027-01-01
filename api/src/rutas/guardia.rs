@@ -155,7 +155,8 @@ pub fn secreto_interno(env: &Env) -> String {
 }
 
 /// Llamada interna MCP: lee `X-Mcp-Usuario`, `X-Mcp-Conexion` y `X-Mcp-Herramienta` y exige
-/// que la conexión exista, sea de ese usuario, siga vigente y tenga el scope de `permiso`.
+/// que la conexión exista, sea de ese usuario, siga vigente y tenga el scope de `permiso`. Si
+/// viene `X-Mcp-Autorizada`, debe ser la fecha de esa conexión ([`mcp::misma_autorizacion`]).
 /// Cualquier falla es `NoAutenticado`.
 pub async fn conexion_mcp(
     req: &Request,
@@ -175,11 +176,13 @@ pub async fn conexion_mcp(
     let herramienta = encabezado(req, mcp::ENCABEZADO_HERRAMIENTA)
         .filter(|h| mcp::herramienta_valida(h))
         .ok_or(ErrorApi::NoAutenticado)?;
+    let autorizada = encabezado(req, mcp::ENCABEZADO_AUTORIZADA);
     conexiones::conexion_por_id(bd, conexion_id)
         .await?
         .filter(|c| {
             c.usuario_id == usuario_id
                 && c.revocada_en.is_none()
+                && mcp::misma_autorizacion(autorizada.as_deref(), &c.autorizada_en)
                 && mcp::concede(&c.scopes, permiso)
         })
         .ok_or(ErrorApi::NoAutenticado)?;

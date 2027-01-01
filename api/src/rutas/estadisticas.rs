@@ -9,6 +9,7 @@ use crate::actividades::{
 };
 use crate::datos::{self, series, series::CargaAlcance};
 use crate::error::Resultado;
+use crate::permisos::Actor;
 use chrono::{Days, NaiveDate};
 use worker::{D1Database, Request, Response, RouteContext, console_error};
 
@@ -30,7 +31,7 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
     let bd = datos::bd(&ctx.env)?;
     let alcance = alcance_autorizado(&req, &bd, &contexto.actor).await?;
     let zona = zona_horaria(&ctx.env)?;
-    let (periodo, aparte) = cargar(&bd, alcance, &filtros, contexto.hoy).await?;
+    let (periodo, aparte) = cargar(&bd, &contexto.actor, alcance, &filtros, contexto.hoy).await?;
     let para_rachas = aparte.as_ref().unwrap_or(&periodo);
     let personas = personas_del_alcance(alcance, &periodo.pertenencias, &periodo.responsables);
     let estadisticas = estadisticas(
@@ -48,9 +49,11 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
 }
 
 /// Carga el periodo de los filtros y, solo si no contiene `[hoy − 365, hoy]` (los días que
-/// miran las rachas), una segunda carga de esos días; `None` si basta la del periodo.
+/// miran las rachas), una segunda carga de esos días; `None` si basta la del periodo. Las dos,
+/// solo con lo que `actor` puede ver.
 pub(super) async fn cargar(
     bd: &D1Database,
+    actor: &Actor,
     alcance: Alcance,
     filtros: &Filtros,
     hoy: NaiveDate,
@@ -64,13 +67,16 @@ pub(super) async fn cargar(
         filtros.hasta,
         Some(desde_ventana(hoy)),
     )
-    .await?;
+    .await?
+    .para(actor);
     let inicio_rachas = hoy
         .checked_sub_days(Days::new(DIAS_RACHA_MAXIMOS.unsigned_abs() - 1))
         .unwrap_or(NaiveDate::MIN);
     if filtros.desde <= inicio_rachas && hoy <= filtros.hasta {
         return Ok((periodo, None));
     }
-    let para_rachas = series::del_alcance(bd, alcance, inicio_rachas, hoy, None).await?;
+    let para_rachas = series::del_alcance(bd, alcance, inicio_rachas, hoy, None)
+        .await?
+        .para(actor);
     Ok((periodo, Some(para_rachas)))
 }

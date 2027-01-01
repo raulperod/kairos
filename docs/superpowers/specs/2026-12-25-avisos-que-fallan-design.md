@@ -123,7 +123,7 @@ En la misma migración `0013`:
   - `base_de_datos:<seccion>`: «La base de datos falló en ‹asignaciones / ausencias / previos /
     resúmenes / semanales›»
   - `pasada_detenida`: «La pasada se detuvo por errores de la base de datos»
-  - `tope_diario`: «Se alcanzó el tope diario de correos»
+  - `tope_diario`: «El tope diario dejó correos sin enviar»
   - `cuota_resend`: «Resend agotó su cuota»
   - `no_empezo`: «La pasada no pudo empezar»
 

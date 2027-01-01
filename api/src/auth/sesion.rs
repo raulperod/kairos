@@ -217,6 +217,15 @@ pub enum SegundoFactor<'c> {
     Totp(&'c str),
 }
 
+/// El segundo factor que se escribió en el campo del código; `None` si está en blanco.
+pub fn factor_de(codigo: &str) -> Option<SegundoFactor<'_>> {
+    match codigo.trim() {
+        "" => None,
+        c if recuperacion::parece_codigo(c) => Some(SegundoFactor::Recuperacion(c)),
+        c => Some(SegundoFactor::Totp(c)),
+    }
+}
+
 /// Qué hacer con un intento de inicio de sesión de una cuenta activa.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Intento<'c> {
@@ -248,12 +257,9 @@ pub fn intentar<'c>(
         Comprobacion::Bloqueada => Intento::Bloqueada,
         Comprobacion::Incorrecta => Intento::Fallo,
         Comprobacion::Correcta if !totp_activo => Intento::Exito,
-        Comprobacion::Correcta => match codigo.map(str::trim).filter(|c| !c.is_empty()) {
+        Comprobacion::Correcta => match codigo.and_then(factor_de) {
             None => Intento::FaltaCodigo,
-            Some(c) if recuperacion::parece_codigo(c) => {
-                Intento::Codigo(SegundoFactor::Recuperacion(c))
-            }
-            Some(c) => Intento::Codigo(SegundoFactor::Totp(c)),
+            Some(factor) => Intento::Codigo(factor),
         },
     }
 }
@@ -314,13 +320,22 @@ mod pruebas {
     #[test]
     fn valor_de_cookie_entre_varias() {
         assert_eq!(valor_de_cookie(Some("__Host-sesion=abc")), Some("abc"));
-        assert_eq!(valor_de_cookie(Some("a=1; __Host-sesion=abc; b=2")), Some("abc"));
+        assert_eq!(
+            valor_de_cookie(Some("a=1; __Host-sesion=abc; b=2")),
+            Some("abc")
+        );
         assert_eq!(
             valor_de_cookie(Some("otrasesion=x; __Host-sesion=abc")),
             Some("abc")
         );
-        assert_eq!(valor_de_cookie(Some("__Host-sesionx=1;__Host-sesion=abc")), Some("abc"));
-        assert_eq!(valor_de_cookie(Some("  __Host-sesion = abc ;")), Some("abc"));
+        assert_eq!(
+            valor_de_cookie(Some("__Host-sesionx=1;__Host-sesion=abc")),
+            Some("abc")
+        );
+        assert_eq!(
+            valor_de_cookie(Some("  __Host-sesion = abc ;")),
+            Some("abc")
+        );
     }
 
     #[test]

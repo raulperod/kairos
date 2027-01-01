@@ -99,7 +99,7 @@ impl Problema {
                 return format!("La base de datos falló en {}", seccion.nombre());
             }
             Problema::CuotaResend => "Resend agotó su cuota",
-            Problema::TopeDiario => "Se alcanzó el tope diario de correos",
+            Problema::TopeDiario => "El tope diario dejó correos sin enviar",
         };
         texto.to_string()
     }
@@ -341,7 +341,7 @@ mod pruebas {
                 Problema::PasadaDetenida,
                 "La pasada se detuvo por errores de la base de datos",
             ),
-            (Problema::TopeDiario, "Se alcanzó el tope diario de correos"),
+            (Problema::TopeDiario, "El tope diario dejó correos sin enviar"),
             (Problema::CuotaResend, "Resend agotó su cuota"),
             (Problema::NoEmpezo, "La pasada no pudo empezar"),
         ];

@@ -5,8 +5,12 @@ import type { Categoria } from "./categorias";
 import type { OpcionesDePeticion, RespuestaKairos } from "./kairos";
 import type { TipoDeUso } from "./limites";
 
-/** Lo que el proveedor OAuth guarda en cada grant y entrega a `/mcp` en `ctx.props`. */
-export type PropsMcp = { usuario_id: number; conexion_id: number; scopes: string[] };
+/**
+ * Lo que el proveedor OAuth guarda en cada grant y entrega a `/mcp` en `ctx.props`. `autorizada_en`
+ * es la de la conexión: liga el grant con ella aunque sus ids se repitan en una base restaurada. Los
+ * grants anteriores a esa marca no la traen.
+ */
+export type PropsMcp = { usuario_id: number; conexion_id: number; scopes: string[]; autorizada_en?: string };
 
 /** Bindings y variables de `mcp/wrangler.toml`. */
 export interface Env {

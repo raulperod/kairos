@@ -105,6 +105,7 @@ fn historial_con(
         &HashMap::new(),
         &Cubiertas::de(&[], &[], &[], &[], actor, hoy()),
         actor,
+        Lector::Persona,
         hoy(),
         ZONA,
     )
@@ -451,7 +452,16 @@ impl Datos {
     }
 
     fn detalle(&self, actor: &Actor, fecha: Option<&str>) -> Result<Detalle, ErrorApi> {
-        armar_detalle(&self.carga(), actor, fecha.map(f), hoy(), ZONA)
+        self.detalle_para(actor, Lector::Persona, fecha)
+    }
+
+    fn detalle_para(
+        &self,
+        actor: &Actor,
+        lector: Lector,
+        fecha: Option<&str>,
+    ) -> Result<Detalle, ErrorApi> {
+        armar_detalle(&self.carga(), actor, lector, fecha.map(f), hoy(), ZONA)
     }
 }
 
@@ -1136,4 +1146,92 @@ fn proximas_cubiertas_dicen_quien_cubre_cada_fecha() {
             .proximas_cubiertas
             .is_empty()
     );
+}
+
+/// La serie 20 de Laura (8), que Ana (7) cubrió el 5 y hasta `hasta`; hoy es el 10. Trae la fila de
+/// `fecha` y un historial del 4, el 5 y el 9.
+fn cubierta_por_ana(fecha: &str, hasta: &str) -> Datos {
+    let mut datos = Datos::de(de_laura(20));
+    datos.pausas.clear();
+    datos.ausencias = vec![ausencia_de_laura("2026-11-05", hasta)];
+    datos.tramos = vec![cubre_ana(20, "2026-11-05", hasta)];
+    datos.historial = ["2026-11-04", "2026-11-05", "2026-11-09"]
+        .iter()
+        .map(|dia| hecha(20, dia, &format!("{dia}T20:30:00Z"), "Laura"))
+        .collect();
+    datos.ocurrencias = vec![FilaOcurrencia {
+        comentario: Some("Nota".to_string()),
+        completada_en: Some(format!("{fecha}T20:30:00Z")),
+        ..ocurrencia(20, fecha, "completada")
+    }];
+    datos
+}
+
+#[test]
+fn quien_fue_suplente_solo_lee_la_ocurrencia_de_las_fechas_que_cubrio() {
+    let ve = |actor: &Actor, fecha: &str, hasta: &str| {
+        cubierta_por_ana(fecha, hasta)
+            .detalle(actor, Some(fecha))
+            .expect("detalle")
+            .ocurrencia
+            .is_some()
+    };
+    let fin = "2026-11-06";
+    assert!(ve(&ana(), "2026-11-05", fin));
+    assert!(!ve(&ana(), "2026-11-04", fin));
+    assert!(!ve(&ana(), "2026-11-09", fin));
+    // Con la suplencia vigente ve toda la serie, igual que la titular y su jefa.
+    assert!(ve(&ana(), "2026-11-04", "2026-11-12"));
+    assert!(ve(&laura(), "2026-11-09", fin));
+    assert!(ve(&admin(), "2026-11-09", fin));
+}
+
+#[test]
+fn la_ia_de_un_jefe_o_admin_solo_recibe_lo_que_tiene_a_cargo() {
+    let fechas = |detalle: &Detalle| -> Vec<String> {
+        detalle
+            .historial
+            .iter()
+            .map(|e| e.fecha_original.to_string())
+            .collect()
+    };
+    // La serie 9 es suya; su antecesora 3 era de Laura.
+    for actor in [jefa(), admin()] {
+        let mut datos = Datos::de(FilaSerie {
+            a_cargo: a_cargo_de_una(actor.id, "Actual", actor.equipo_id),
+            fecha_inicio: "2026-11-08".to_string(),
+            ..asignada(9)
+        });
+        datos.pausas.clear();
+        datos.antecesoras = vec![de_laura(3)];
+        datos.historial = vec![
+            hecha(9, "2026-11-08", "2026-11-08T20:30:00Z", "Actual"),
+            hecha(3, "2026-11-05", "2026-11-05T20:30:00Z", "Laura"),
+        ];
+        let por_ia = datos
+            .detalle_para(&actor, Lector::Ia, None)
+            .expect("detalle");
+        assert_eq!(fechas(&por_ia), ["2026-11-08"]);
+    }
+    // En la app, la administración sigue viendo todo el historial.
+    let de_la_app = cubierta_por_ana("2026-11-09", "2026-11-06")
+        .detalle(&admin(), None)
+        .expect("detalle");
+    assert_eq!(
+        fechas(&de_la_app),
+        ["2026-11-09", "2026-11-05", "2026-11-04"]
+    );
+
+    // Jefe o admin que fue suplente: solo la fecha que cubrió, también con `?fecha=`.
+    for rol in [Rol::Jefe, Rol::Admin] {
+        let actor = Actor { rol, ..ana() };
+        let pedir = |fecha: &str| {
+            cubierta_por_ana(fecha, "2026-11-06")
+                .detalle_para(&actor, Lector::Ia, Some(fecha))
+                .expect("detalle")
+        };
+        assert_eq!(fechas(&pedir("2026-11-05")), ["2026-11-05"]);
+        assert!(pedir("2026-11-05").ocurrencia.is_some());
+        assert!(pedir("2026-11-09").ocurrencia.is_none());
+    }
 }

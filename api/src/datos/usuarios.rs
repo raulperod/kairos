@@ -1,11 +1,11 @@
 //! Tabla `usuarios` y sus `codigos_recuperacion` (solo wasm32).
 
-use super::{en_lote, entero, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo};
+use super::{entero, error_bd, filas_cambiadas, lote, sentencia, texto, texto_o_nulo};
 use crate::auth::bloqueo::{MAX_INTENTOS, antes_de_la_reserva, vence_bloqueo};
 use crate::error::{ErrorApi, Resultado};
 use crate::reloj::instante_iso;
 use serde::Deserialize;
-use worker::{D1Database, D1PreparedStatement};
+use worker::{D1Database, D1PreparedStatement, D1Result};
 
 /// Columnas que se leen de `usuarios`.
 const COLUMNAS: &str = "id, equipo_id, nombre, correo, rol, hash_contrasena, \
@@ -154,32 +154,65 @@ pub fn reiniciar_intentos_si_hash(
     )
 }
 
-/// Hash nuevo, sin cambio obligatorio pendiente, intentos reiniciados, cierre de las demás
-/// sesiones y fuera todas sus suscripciones push, la de este equipo incluida (juntos).
+/// Hash nuevo, sin cambio obligatorio pendiente, cierre de las demás sesiones y fuera todas sus
+/// suscripciones push, la de este equipo incluida, y todas sus conexiones MCP (juntos). Sin TOTP
+/// activo reinicia también los intentos; con él no: la contraseña sola no puede perdonar los
+/// códigos fallidos (quien llama devuelve el intento de este cambio).
+///
+/// Solo si la cuenta sigue activa y con el `verificado` que esta petición comprobó: un
+/// restablecimiento que llegó mientras tanto gana. Entonces no cambia nada y devuelve `false`.
 pub async fn cambiar_contrasena(
     bd: &D1Database,
     id: i64,
+    verificado: &str,
     hash: &str,
     sesion_actual: &str,
-) -> Resultado<()> {
-    en_lote(
+    ahora_ms: i64,
+) -> Resultado<bool> {
+    // El hash nuevo lleva una sal al azar: solo lo tiene la fila si fue esta petición.
+    const SI_ES_ESTA: &str =
+        "EXISTS (SELECT 1 FROM usuarios WHERE id = ?1 AND hash_contrasena = ?2)";
+    let resultados = lote(
         bd,
         vec![
             sentencia(
                 bd,
-                "UPDATE usuarios SET hash_contrasena = ?, debe_cambiar_contrasena = 0, \
-                 intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?",
-                &[texto(hash), entero(id)],
+                "UPDATE usuarios SET hash_contrasena = ?1, debe_cambiar_contrasena = 0, \
+                   intentos_fallidos = CASE WHEN totp_activo = 1 THEN intentos_fallidos ELSE 0 END, \
+                   bloqueado_hasta = CASE WHEN totp_activo = 1 THEN bloqueado_hasta END \
+                 WHERE id = ?2 AND activo = 1 AND hash_contrasena = ?3",
+                &[texto(hash), entero(id), texto(verificado)],
             )?,
             sentencia(
                 bd,
-                "DELETE FROM sesiones WHERE usuario_id = ? AND id <> ?",
-                &[entero(id), texto(sesion_actual)],
+                &format!("DELETE FROM sesiones WHERE usuario_id = ?1 AND id <> ?3 AND {SI_ES_ESTA}"),
+                &[entero(id), texto(hash), texto(sesion_actual)],
             )?,
-            super::notificaciones::borrar_de_usuario(bd, id)?,
+            sentencia(
+                bd,
+                &format!("DELETE FROM suscripciones_push WHERE usuario_id = ?1 AND {SI_ES_ESTA}"),
+                &[entero(id), texto(hash)],
+            )?,
+            sentencia(
+                bd,
+                &format!(
+                    "UPDATE conexiones_mcp SET revocada_en = ?3 \
+                     WHERE usuario_id = ?1 AND revocada_en IS NULL AND {SI_ES_ESTA}"
+                ),
+                &[entero(id), texto(hash), texto(&instante_iso(ahora_ms))],
+            )?,
         ],
     )
-    .await
+    .await?;
+    primera_cambio(&resultados)
+}
+
+/// `true` si la primera sentencia del lote cambió exactamente una fila.
+fn primera_cambio(resultados: &[D1Result]) -> Resultado<bool> {
+    match resultados.first() {
+        Some(primera) => Ok(filas_cambiadas(primera)? == 1),
+        None => Err(ErrorApi::Interno("lote sin resultados".to_string())),
+    }
 }
 
 /// Guarda un secreto TOTP pendiente de confirmar, solo si TOTP no está activo. El último paso
@@ -199,18 +232,21 @@ pub async fn guardar_totp_pendiente(bd: &D1Database, id: i64, cifrado: &str) -> 
 }
 
 /// Activa TOTP solo si sigue pendiente con el mismo secreto que se verificó (`verificado`,
-/// el valor cifrado leído) y, en el mismo lote, reemplaza los códigos de recuperación por
-/// `hashes` y reinicia los intentos. `false` si no se activó (otra petición cambió el
-/// secreto o ya lo activó): entonces no se toca ningún código.
+/// el valor cifrado leído) y la contraseña es la que se comprobó (`hash_verificado`). En el mismo
+/// lote reemplaza los códigos de recuperación por `hashes`, reinicia los intentos y cierra las
+/// demás sesiones: se abrieron solo con la contraseña. `false` si no se activó (otra petición
+/// cambió el secreto o la contraseña, o ya lo activó): entonces no se toca nada.
 ///
 /// El secreto se guarda recifrado (`marca`, con un nonce nuevo): ese valor es único de esta
 /// petición, y los borrados e inserciones del lote solo se aplican si la fila lo tiene.
 pub async fn activar_totp(
     bd: &D1Database,
     id: i64,
+    hash_verificado: &str,
     verificado: &str,
     marca: &str,
     hashes: &[String],
+    sesion_actual: &str,
 ) -> Resultado<bool> {
     const SI_ES_ESTA: &str =
         "EXISTS (SELECT 1 FROM usuarios WHERE id = ?1 AND totp_secreto_cifrado = ?2)";
@@ -219,8 +255,19 @@ pub async fn activar_totp(
             bd,
             "UPDATE usuarios SET totp_activo = 1, totp_secreto_cifrado = ?1, \
              intentos_fallidos = 0, bloqueado_hasta = NULL \
-             WHERE id = ?2 AND totp_activo = 0 AND totp_secreto_cifrado = ?3",
-            &[texto(marca), entero(id), texto(verificado)],
+             WHERE id = ?2 AND activo = 1 AND totp_activo = 0 AND totp_secreto_cifrado = ?3 \
+               AND hash_contrasena = ?4",
+            &[
+                texto(marca),
+                entero(id),
+                texto(verificado),
+                texto(hash_verificado),
+            ],
+        )?,
+        sentencia(
+            bd,
+            &format!("DELETE FROM sesiones WHERE usuario_id = ?1 AND id <> ?3 AND {SI_ES_ESTA}"),
+            &[entero(id), texto(marca), texto(sesion_actual)],
         )?,
         sentencia(
             bd,
@@ -238,33 +285,33 @@ pub async fn activar_totp(
             &[entero(id), texto(marca), texto(hash)],
         )?);
     }
-    let resultados = lote(bd, sentencias).await?;
-    match resultados.first() {
-        Some(activacion) => Ok(filas_cambiadas(activacion)? == 1),
-        None => Err(ErrorApi::Interno("lote sin resultados".to_string())),
-    }
+    primera_cambio(&lote(bd, sentencias).await?)
 }
 
 /// Desactiva TOTP, borra el secreto (y su último paso aceptado) y los códigos y reinicia los
-/// intentos (juntos).
-pub async fn desactivar_totp(bd: &D1Database, id: i64) -> Resultado<()> {
-    en_lote(
+/// intentos (juntos), solo si la cuenta sigue activa y con el `hash_verificado` que se comprobó;
+/// si no, `false`.
+pub async fn desactivar_totp(bd: &D1Database, id: i64, hash_verificado: &str) -> Resultado<bool> {
+    let resultados = lote(
         bd,
         vec![
             sentencia(
                 bd,
                 "UPDATE usuarios SET totp_activo = 0, totp_secreto_cifrado = NULL, \
-                 totp_ultimo_paso = NULL, intentos_fallidos = 0, bloqueado_hasta = NULL WHERE id = ?",
-                &[entero(id)],
+                 totp_ultimo_paso = NULL, intentos_fallidos = 0, bloqueado_hasta = NULL \
+                 WHERE id = ? AND activo = 1 AND hash_contrasena = ?",
+                &[entero(id), texto(hash_verificado)],
             )?,
             sentencia(
                 bd,
-                "DELETE FROM codigos_recuperacion WHERE usuario_id = ?",
+                "DELETE FROM codigos_recuperacion WHERE usuario_id = ?1 \
+                 AND EXISTS (SELECT 1 FROM usuarios WHERE id = ?1 AND totp_activo = 0)",
                 &[entero(id)],
             )?,
         ],
     )
-    .await
+    .await?;
+    primera_cambio(&resultados)
 }
 
 /// Registra `paso` (el que acaba de verificar `auth::totp::verificar`) como el último paso

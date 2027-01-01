@@ -44,6 +44,27 @@ async function listar(props: PropsMcp = AMBOS) {
   return (await mensajeDe(respuesta)).result.tools as Array<Record<string, any>>;
 }
 
+describe("un token con menos scopes que su grant", () => {
+  const LEER = ["pendientes:leer"];
+
+  it("solo para leer: ve las de lectura y no escribe en Kairos", async () => {
+    const { env, llamadas } = entornoDePrueba({});
+    const lista = await mensajeDe(await enviar(env, AMBOS, peticionMcp("tools/list"), LEER));
+    expect(lista.result.tools.map((h: { name: string }) => h.name).sort()).toEqual([...LECTURA].sort());
+    const params = { name: "completar_pendiente", arguments: { actividad_id: 1, fecha: "2026-11-10" } };
+    await enviar(env, AMBOS, peticionMcp("tools/call", params), LEER);
+    expect(llamadas).toEqual([]);
+  });
+
+  it("no gana lo que su grant no tiene; sin scopes no ve ninguna", async () => {
+    const { env } = entornoDePrueba({});
+    const de = async (props: PropsMcp, token: string[]) =>
+      (await mensajeDe(await enviar(env, props, peticionMcp("tools/list"), token))).result?.tools ?? [];
+    expect(await de(SOLO_LECTURA, AMBOS.scopes)).toHaveLength(LECTURA.length);
+    expect(await de(AMBOS, [])).toHaveLength(0);
+  });
+});
+
 describe("tools/list", () => {
   it("registra exactamente las dieciséis herramientas", async () => {
     const nombres = (await listar()).map((h) => h.name).sort();

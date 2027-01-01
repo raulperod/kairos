@@ -9,7 +9,7 @@ use super::{
 use crate::error::{ErrorApi, Resultado};
 use crate::reloj::instante_iso;
 use serde::Deserialize;
-use worker::{D1Database, console_error};
+use worker::{D1Database, D1PreparedStatement, console_error};
 
 /// Fila de `conexiones_mcp`.
 #[derive(Debug, Clone, Deserialize)]
@@ -286,7 +286,8 @@ pub async fn rechazar_solicitud(
 }
 
 /// Aprueba la solicitud `id` (si sigue `pendiente` y sin vencer) con `scopes` y el hash del
-/// ticket, y en el MISMO lote revoca la conexión vigente del usuario con esa app, crea la nueva
+/// ticket, solo si la sesión que decide sigue abierta (recuperar la cuenta la cierra), y en el
+/// MISMO lote revoca la conexión vigente del usuario con esa app, crea la nueva
 /// (con el cliente, nombre y redirección de la solicitud) y la enlaza a la solicitud.
 ///
 /// La aprobación va primero y las otras tres solo surten efecto si fue esta petición la que
@@ -296,6 +297,7 @@ pub async fn aprobar_solicitud(
     bd: &D1Database,
     id: &str,
     usuario_id: i64,
+    sesion_id: &str,
     scopes: &str,
     ticket_hash: &str,
     ahora_ms: i64,
@@ -305,13 +307,15 @@ pub async fn aprobar_solicitud(
         bd,
         "UPDATE solicitudes_mcp SET estado = 'aprobada', usuario_id = ?3, \
            scopes_concedidos = ?4, ticket_hash = ?2 \
-         WHERE id = ?1 AND estado = 'pendiente' AND expira_en > ?5",
+         WHERE id = ?1 AND estado = 'pendiente' AND expira_en > ?5 \
+           AND EXISTS (SELECT 1 FROM sesiones WHERE id = ?6 AND usuario_id = ?3)",
         &[
             texto(id),
             texto(ticket_hash),
             entero(usuario_id),
             texto(scopes),
             texto(&ahora),
+            texto(sesion_id),
         ],
     )?;
     let revocar_anterior = sentencia(
@@ -372,6 +376,19 @@ pub async fn aprobar_solicitud(
         conexion_id: nueva.id,
         anterior: revocadas.into_iter().next(),
     }))
+}
+
+/// Sentencia que revoca todas las conexiones vigentes del usuario, para meterla en un lote.
+pub fn revocar_todas(
+    bd: &D1Database,
+    usuario_id: i64,
+    ahora_ms: i64,
+) -> Resultado<D1PreparedStatement> {
+    sentencia(
+        bd,
+        "UPDATE conexiones_mcp SET revocada_en = ? WHERE usuario_id = ? AND revocada_en IS NULL",
+        &[texto(&instante_iso(ahora_ms)), entero(usuario_id)],
+    )
 }
 
 /// Revoca la conexión `id` del usuario. Devuelve la conexión revocada, o `None` si no existe,

@@ -64,13 +64,16 @@ export function grantIdDelCodigo(redireccion: string): string | null {
 }
 
 /**
- * Scopes pedidos que se guardan en la solicitud, separados por espacio: solo los conocidos. Si la
+ * Scopes pedidos que se guardan en la solicitud, separados por espacio: solo los conocidos, y
+ * siempre el de leer, porque Kairos lo concede aunque no se pida (`scopes_concedidos`) y la
+ * pantalla de consentimiento debe enseñarlo. Si la
  * IA no pidió ninguno conocido, se piden los dos y la pantalla de consentimiento decide (con
  * «Solo lectura»).
  */
 export function scopesPedidos(pedidos: string[]): string {
   const conocidos = SCOPES.filter((s) => pedidos.includes(s));
-  return (conocidos.length > 0 ? conocidos : SCOPES).join(" ");
+  if (conocidos.length === 0) return SCOPES.join(" ");
+  return SCOPES.filter((s) => s === "pendientes:leer" || conocidos.includes(s)).join(" ");
 }
 
 /** Instante ISO UTC sin milisegundos (`AAAA-MM-DDTHH:MM:SSZ`), como `instante_iso` de Kairos. */
@@ -183,9 +186,18 @@ export async function finalizar(request: Request, env: Env): Promise<Response> {
     return paginaDeSolicitudInvalida();
   }
   const usuario = String(fila.usuario_id);
-  const props: PropsMcp = { usuario_id: fila.usuario_id, conexion_id: fila.conexion_id, scopes };
   let destino: string;
   try {
+    const conexion = await env.DB.prepare("SELECT autorizada_en FROM conexiones_mcp WHERE id = ? AND usuario_id = ?")
+      .bind(fila.conexion_id, fila.usuario_id)
+      .first<{ autorizada_en: string }>();
+    if (!conexion) throw new Error("la conexión de la solicitud no existe");
+    const props: PropsMcp = {
+      usuario_id: fila.usuario_id,
+      conexion_id: fila.conexion_id,
+      scopes,
+      autorizada_en: conexion.autorizada_en,
+    };
     const resultado = await env.OAUTH_PROVIDER.completeAuthorization({
       request: peticion,
       userId: usuario,

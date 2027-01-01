@@ -20,6 +20,8 @@ pub const ENCABEZADO_INTERNO: &str = "X-Kairos-Interno";
 pub const ENCABEZADO_USUARIO: &str = "X-Mcp-Usuario";
 /// Encabezado con el id de la conexión (`conexiones_mcp.id`).
 pub const ENCABEZADO_CONEXION: &str = "X-Mcp-Conexion";
+/// Encabezado con `conexiones_mcp.autorizada_en` tal como era al autorizar la app.
+pub const ENCABEZADO_AUTORIZADA: &str = "X-Mcp-Autorizada";
 /// Encabezado con el nombre de la herramienta que originó la llamada.
 pub const ENCABEZADO_HERRAMIENTA: &str = "X-Mcp-Herramienta";
 
@@ -381,6 +383,14 @@ pub fn resultado_de(estado: u16) -> &'static str {
         400..=499 => "rechazado",
         _ => "error",
     }
+}
+
+/// `true` si el permiso del que salió la llamada es el de esta conexión: su fecha de autorización
+/// es la misma. Tras restaurar un respaldo los ids se repiten, y un permiso viejo podría llevar los
+/// de otra persona. Los permisos anteriores a esta marca no la traen y valen sin ella: caducan a
+/// los 30 días.
+pub fn misma_autorizacion(del_permiso: Option<&str>, autorizada_en: &str) -> bool {
+    del_permiso.is_none_or(|fecha| fecha == autorizada_en)
 }
 
 /// Scopes que se conceden al aceptar el consentimiento, separados por espacio: siempre
@@ -916,6 +926,15 @@ mod pruebas {
         assert!(corte_sin_historial(inicio, inicio, false));
         assert!(!corte_sin_historial(hoy, inicio, false));
         assert!(corte_sin_historial(hoy, inicio, true));
+    }
+
+    #[test]
+    fn un_permiso_de_otra_autorizacion_no_vale() {
+        let fecha = "2026-12-31T10:00:00Z";
+        assert!(misma_autorizacion(Some(fecha), fecha));
+        assert!(!misma_autorizacion(Some("2026-12-01T10:00:00Z"), fecha));
+        assert!(!misma_autorizacion(Some(""), fecha));
+        assert!(misma_autorizacion(None, fecha));
     }
 
     #[test]

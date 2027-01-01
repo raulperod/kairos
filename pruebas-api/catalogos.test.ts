@@ -526,7 +526,9 @@ describe("POST /api/usuarios/:id/restablecer", () => {
   }, LENTA);
 
   it("el administrador no restablece su propia contraseña aquí (422), pero sí su propio TOTP", async () => {
-    const yo = await sesionAdmin();
+    const sembrado = sembrarUsuario({ rol: "admin" });
+    const yo = { ...sembrado, cookie: await iniciarSesion(sembrado.correo) };
+    const { codigos } = await activarTotp(yo.correo, yo.cookie, Date.now());
     const propia = await pedir("POST", `/api/usuarios/${yo.id}/restablecer`, {
       correo: yo.correo, cookie: yo.cookie, cuerpo: { que: "contrasena" },
     });
@@ -535,7 +537,7 @@ describe("POST /api/usuarios/:id/restablecer", () => {
       codigo: "validacion", mensaje: "Para cambiar tu propia contraseña usa Mi cuenta", campo: "que",
     });
     const totp = await pedir("POST", `/api/usuarios/${yo.id}/restablecer`, {
-      correo: yo.correo, cookie: yo.cookie, cuerpo: { que: "totp" },
+      correo: yo.correo, cookie: yo.cookie, cuerpo: { que: "totp", contrasena: CONTRASENA_PRUEBA, codigo: codigos[0] },
     });
     expect(totp.status).toBe(200);
     const [[fila], acciones] = sqlVarias(

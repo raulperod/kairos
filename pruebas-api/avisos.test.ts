@@ -853,6 +853,88 @@ describe("fallos de Resend", () => {
   }, LENTA);
 });
 
+describe("reparto del tope diario", () => {
+  const DIA = "2026-11-17";
+  const AHORA = local(DIA, "07:30");
+  const ENVIADO = `${DIA}T01:00:00Z`;
+  /** Lo que una sola cuenta puede causar, y lo que queda para previos y asignaciones entre todas. */
+  const POR_CUENTA = 20;
+  const A_PEDIDO = 40;
+
+  /** Cada persona con un previo que toca en `AHORA` y el resumen a esa misma hora. */
+  function conPrevioYResumen(...nombres: string[]): UsuarioSembrado[] {
+    const lista = sembrar(nombres.map((nombre) => ({ nombre })));
+    sql(lista.map((u, i) => `${sqlPreferencias(u.id, { resumen: "07:30", previo: 15 })};
+      ${sqlSerie({ responsable: u.id, titulo: nombres[i], hora: "07:45", desde: DIA })}`).join(";\n"));
+    return lista;
+  }
+
+  const sembrarEnviados = (filas: string[]) =>
+    sql(`INSERT INTO avisos_enviados (usuario_id, tipo, clave, enviado_en) VALUES ${filas.join(", ")}`);
+  const previos = (u: UsuarioSembrado, n: number) =>
+    Array.from({ length: n }, (_, i) => `(${lit(u.id)}, 'previo', ${lit(`sembrado-${i}`)}, ${lit(ENVIADO)})`);
+  const asuntos = (u: UsuarioSembrado) => correosDe(u.correo).map((c) => c.cuerpo.subject);
+
+  it("quien gasta su parte en previos no deja sin avisos a los demás", async () => {
+    const [una, otra] = conPrevioYResumen("Uma Muchos Previos", "Otilia Con Previo");
+    sembrarEnviados(previos(una, POR_CUENTA));
+    expect(await pasada(AHORA)).toMatchObject({ enviados: 3, por_tope: false, problema: "tope_diario" });
+    expect(asuntos(una)).toHaveLength(1);
+    expect(asuntos(una)[0]).toContain("Tu día");
+    expect(asuntos(otra)).toHaveLength(2);
+  }, LENTA);
+
+  it("entre todas no se gastan lo reservado para los resúmenes", async () => {
+    const [a, b] = sembrar([{ nombre: "Relleno Previos Uno" }, { nombre: "Relleno Previos Dos" }]);
+    const [m] = conPrevioYResumen("Mina Con Resumen");
+    sembrarEnviados([...previos(a, A_PEDIDO / 2), ...previos(b, A_PEDIDO / 2)]);
+    expect(await pasada(AHORA)).toMatchObject({ enviados: 1, por_tope: false });
+    expect(asuntos(m)).toHaveLength(1);
+    expect(asuntos(m)[0]).toContain("Tu día");
+  }, LENTA);
+
+  it("una asignación a un equipo grande llega a todas las personas", async () => {
+    const equipo = sembrarEquipo(`Equipo Grande ${SUFIJO}`);
+    const [jefa, ...miembros] = sembrar([
+      { nombre: "Gina Jefa", rol: "jefe", equipoId: equipo },
+      ...Array.from({ length: POR_CUENTA + 2 }, (_, i) => ({ nombre: `Miembro Grande ${i}`, equipoId: equipo })),
+    ]);
+    sql(miembros.map((m) => sqlPreferencias(m.id, { asignacion: true })).join(";\n"));
+    const j = await conSesion(jefa, AHORA);
+    await exigir(await api(j, "POST", "/api/series", {
+      titulo: "Para todo el equipo", regla_tipo: "diaria", regla_intervalo: 1, fecha_inicio: "2026-11-18",
+      a_cargo: { equipo },
+    }, AHORA), 201);
+    const [entrada] = sql(`SELECT id FROM auditoria WHERE accion = 'serie.crear' AND usuario_id = ${lit(jefa.id)}`);
+    // Ya les salió a casi todas: las dos que faltan no se quedan sin el suyo.
+    sembrarEnviados(miembros.slice(2).map((m) => `(${lit(m.id)}, 'asignacion', ${lit(String(entrada.id))}, ${lit(ENVIADO)})`));
+    expect(await pasada(AHORA + 5 * 60_000)).toMatchObject({ enviados: 2 });
+  }, LENTA);
+
+  it("las solicitudes de ausencia cuentan para quien las hace, no para quien las recibe", async () => {
+    const equipo = sembrarEquipo(`Equipo Reparto ${SUFIJO}`);
+    const [jefa, insistente, otra] = sembrar([
+      { nombre: "Jimena Jefa", rol: "jefe", equipoId: equipo },
+      { nombre: "Inés Insistente", equipoId: equipo },
+      { nombre: "Olga Solicitante", equipoId: equipo },
+    ]);
+    sql(sqlPreferencias(jefa.id, { asignacion: true }));
+    const entradas = sql(`INSERT INTO auditoria (usuario_id, accion, entidad, creado_en) VALUES
+      ${Array.from({ length: POR_CUENTA }, () => `(${lit(insistente.id)}, 'prueba.tope', 'ausencia', ${lit(ENVIADO)})`).join(", ")}
+      RETURNING id`);
+    sembrarEnviados(entradas.map((e) => `(${lit(jefa.id)}, 'asignacion', ${lit(`ausencia-${e.id}`)}, ${lit(ENVIADO)})`));
+    for (const u of [insistente, otra]) {
+      const quien = await conSesion(u, AHORA);
+      await exigir(await api(quien, "POST", "/api/ausencias", {
+        usuario_id: u.id, desde: "2026-11-23", hasta: "2026-11-27", nota: "",
+      }, AHORA), 201);
+    }
+    await pasada(AHORA + 5 * 60_000);
+    expect(asuntos(jefa)).toHaveLength(1);
+    expect(asuntos(jefa)[0]).toContain("Olga Solicitante");
+  }, LENTA);
+});
+
 describe("apartados que vencen", () => {
   /** Instante ISO sin milisegundos, como el de la API. */
   const iso = (ms: number) => new Date(ms).toISOString().replace(".000Z", "Z");

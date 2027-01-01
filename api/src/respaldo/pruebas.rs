@@ -385,3 +385,28 @@ fn atraso_para_hoy_no_tumba_la_pantalla_si_falla_la_consulta() {
     let motivo = atraso_para_hoy(Ok::<_, ()>(Some("no-es-fecha")), zona, hoy).unwrap_err();
     assert!(!motivo.contains("no-es-fecha"), "{motivo}");
 }
+
+#[test]
+fn las_conexiones_mcp_salen_revocadas() {
+    let fila = |id, revocada| vec![Valor::Entero(id), revocada];
+    let antes = Valor::Texto("2026-12-01T00:00:00Z".into());
+    let mut lectura = Lectura {
+        objetos: vec![],
+        tablas: vec![
+            tabla(
+                "conexiones_mcp",
+                &["id", "revocada_en"],
+                vec![fila(1, Valor::Nulo), fila(2, antes.clone())],
+            ),
+            tabla("otra", &["id", "revocada_en"], vec![fila(3, Valor::Nulo)]),
+        ],
+        secuencias: vec![],
+    };
+    revocar_conexiones(&mut lectura, "2026-12-31T00:00:00Z");
+    let ahora = Valor::Texto("2026-12-31T00:00:00Z".into());
+    assert_eq!(
+        lectura.tablas[0].filas,
+        vec![fila(1, ahora), fila(2, antes)]
+    );
+    assert_eq!(lectura.tablas[1].filas, vec![fila(3, Valor::Nulo)]);
+}

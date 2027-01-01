@@ -6,7 +6,7 @@
 //! administrador recibe 403 y nunca un 404/409/422 que le revele algo.
 
 use super::guardia::Contexto;
-use super::{DatosRuta, contexto, json_ok, leer_cuerpo};
+use super::{DatosRuta, conexiones, contexto, json_ok, leer_cuerpo, yo};
 use crate::auth::contrasena;
 use crate::cuentas::{self, Restablecer};
 use crate::datos::auditoria::Registro;
@@ -110,6 +110,7 @@ pub async fn editar_usuario(mut req: Request, ctx: RouteContext<DatosRuta>) -> R
     let cambia_equipo = cambios
         .equipo_id
         .is_some_and(|equipo| equipo != antes.equipo_id);
+    let conectadas = conexiones::vigentes(&bd, id).await?;
     let Some(cuenta) =
         cuentas_bd::editar(&bd, id, &cambios, cambia_equipo, admin.hoy, &registro).await?
     else {
@@ -117,20 +118,30 @@ pub async fn editar_usuario(mut req: Request, ctx: RouteContext<DatosRuta>) -> R
         // escritura.
         return Err(motivo_sin_cambios(&bd, admin, id, &cambios).await);
     };
+    if cambios.activo == Some(false) {
+        conexiones::borrar_grants(&ctx.env, &conectadas).await;
+    }
     json_ok(&cuenta.json(admin.ahora_ms)?)
 }
 
-/// `POST /api/usuarios/:id/restablecer {que}`: `"contrasena"` → `{contrasena_temporal}`;
-/// `"totp"` → `{ok: true}`. En ambos casos cierra sus sesiones y quita el bloqueo.
+/// `POST /api/usuarios/:id/restablecer {que, contrasena?, codigo?}`: `"contrasena"` →
+/// `{contrasena_temporal}`; `"totp"` → `{ok: true}`. En ambos casos cierra sus sesiones,
+/// desconecta sus apps de IA y quita el bloqueo. Para quitar el TOTP propio hay que confirmar la
+/// identidad con `contrasena` y `codigo`: la sesión abierta no basta.
 pub async fn restablecer(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let admin = administrador(&ctx)?;
     let id = id_param(&ctx)?;
-    let que = cuentas::que_restablecer(&leer_cuerpo(&mut req).await?)?;
+    let cuerpo = leer_cuerpo(&mut req).await?;
+    let que = cuentas::que_restablecer(&cuerpo)?;
     cuentas::restablecer_permitido(admin.actor.id, id, que)?;
     let bd = datos::bd(&ctx.env)?;
     if cuentas_bd::por_id(&bd, id).await?.is_none() {
         return Err(ErrorApi::NoEncontrado);
     }
+    if id == admin.actor.id {
+        yo::confirmar_identidad(&bd, &ctx.env, admin, &cuerpo).await?;
+    }
+    let conectadas = conexiones::vigentes(&bd, id).await?;
     let (hecho, respuesta) = match que {
         Restablecer::Contrasena => {
             let temporal = contrasena::temporal(&datos::aleatorio::<16>()?);
@@ -149,6 +160,7 @@ pub async fn restablecer(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resu
     if !hecho {
         return Err(ErrorApi::NoEncontrado);
     }
+    conexiones::borrar_grants(&ctx.env, &conectadas).await;
     json_ok(&respuesta)
 }
 

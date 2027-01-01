@@ -198,6 +198,35 @@ describe("ProveedorSesion", () => {
     expect(llamadas.map((l) => `${l.metodo} ${l.ruta}`)).toContain("DELETE /api/sesion");
   });
 
+  describe("si el servidor no confirma el cierre", () => {
+    const AVISO = "Tu sesión anterior sigue abierta en este navegador.";
+    const FALLA: Simulada = { estado: 500, cuerpo: { error: { codigo: "interno", mensaje: "Ocurrió un error" } } };
+    async function salirCon(...cierres: (Simulada | "red")[]) {
+      const api = simularApi({ "GET /api/yo": { estado: 200, cuerpo: YO }, "GET /api/hoy": { estado: 200, cuerpo: HOY_VACIO }, "DELETE /api/sesion": cierres });
+      const { usuario } = renderizarApp("/");
+      await esperarHoy();
+      await usuario.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+      await screen.findByRole("heading", { name: "Iniciar sesión" });
+      return { usuario, cierres: () => api.llamadas.filter((l) => l.metodo === "DELETE").length };
+    }
+
+    it.each([["sin red", "red" as const], ["con un 500", FALLA]])("%s, Entrar lo avisa y deja reintentar", async (_caso, fallo) => {
+      const { usuario, cierres } = await salirCon(fallo, fallo, { estado: 200, cuerpo: { ok: true } });
+      expect(screen.getByText(AVISO)).toBeInTheDocument();
+      await usuario.click(screen.getByRole("button", { name: "Cerrar sesión" }));
+      await waitFor(() => expect(cierres()).toBe(2));
+      expect(screen.getByText(AVISO)).toBeInTheDocument();
+      await usuario.click(await screen.findByRole("button", { name: "Cerrar sesión" }));
+      await waitFor(() => expect(screen.queryByText(AVISO)).not.toBeInTheDocument());
+      expect(cierres()).toBe(3);
+    });
+
+    it.each([["con 200", { estado: 200, cuerpo: { ok: true } }], ["con 401, ya no existía", NO_AUTENTICADO]])("%s no avisa nada", async (_caso, respuesta) => {
+      await salirCon(respuesta);
+      expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+    });
+  });
+
   describe("salir con notificaciones en este navegador", () => {
     afterEach(olvidarPush);
 

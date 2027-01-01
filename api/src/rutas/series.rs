@@ -7,7 +7,7 @@
 
 use super::guardia::{Contexto, zona_horaria};
 use super::{DatosRuta, alcance_autorizado, contexto, json_ok, leer_cuerpo, parametro};
-use crate::actividades::{self, ACargoPedido, Eliminacion, FilaPausa, FilaSerie};
+use crate::actividades::{self, ACargoPedido, Eliminacion, FilaPausa, FilaSerie, Lector};
 use crate::auth::mcp;
 use crate::datos::auditoria::Registro;
 use crate::datos::personas::FilaPersona;
@@ -153,7 +153,8 @@ pub async fn listar(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Res
     let contexto = contexto(&ctx)?;
     let bd = datos::bd(&ctx.env)?;
     let alcance = alcance_autorizado(&req, &bd, &contexto.actor).await?;
-    let filas = series::vigentes_del_alcance(&bd, alcance, contexto.hoy).await?;
+    let mut filas = series::vigentes_del_alcance(&bd, alcance, contexto.hoy).await?;
+    actividades::solo_las_que_ve(&mut filas, &contexto.actor, alcance);
     let mut lista = Vec::with_capacity(filas.len());
     for fila in &filas {
         // Una serie sin `a_cargo` (datos inconsistentes) se omite, como en Hoy, en vez de
@@ -171,7 +172,8 @@ pub async fn listar(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Res
 /// `fecha` (422) → la serie de cualquier responsable (404) → `VerSerie` o haber sido suplente en
 /// ella ([`fue_suplente_si_decide`]; 404, sin revelar que existe) → en modo MCP, que la tenga a
 /// cargo o haya sido suplente en ella (404). Si la fecha no se genera ni tiene fila
-/// (o la serie está eliminada y la fecha quedó sin resolver), 200 con `ocurrencia: null`.
+/// (o la serie está eliminada y la fecha quedó sin resolver), o si quien pide no puede leer esa
+/// fecha, 200 con `ocurrencia: null`.
 pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let id = id_de_ruta(param(&ctx, "id"))?;
@@ -198,8 +200,19 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
         exigir_a_cargo_mcp(contexto, &carga.serie)?;
     }
     let zona = zona_horaria(&ctx.env)?;
-    let detalle =
-        actividades::armar_detalle(&carga.carga(), &contexto.actor, fecha, contexto.hoy, &zona)?;
+    let lector = if contexto.mcp.is_some() {
+        Lector::Ia
+    } else {
+        Lector::Persona
+    };
+    let detalle = actividades::armar_detalle(
+        &carga.carga(),
+        &contexto.actor,
+        lector,
+        fecha,
+        contexto.hoy,
+        &zona,
+    )?;
     json_ok(&a_json(&detalle)?)
 }
 

@@ -1,7 +1,7 @@
 //! Suscripciones de Web Push de cada persona (una por equipo) e inicialización de sus
 //! interruptores de notificación (solo wasm32).
 
-use super::{en_lote, entero, error_bd, sentencia, texto};
+use super::{entero, error_bd, filas_cambiadas, lote, sentencia, texto};
 use crate::avisos::preferencias::Preferencias;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::Rol;
@@ -40,15 +40,19 @@ struct Cuenta {
 ///   persona, pasa a esta (y la otra deja de recibir en ese equipo); si era de esta, solo se
 ///   renuevan las claves.
 ///
+/// Todo solo si la sesión `sesion_id` sigue abierta: un alta en camino no sobrevive a cerrar en
+/// todos ni a recuperar la cuenta. Si ya no está, no cambia nada y devuelve `false`.
+///
 /// Quien llama ya comprobó `endpoint_permitido`.
 pub async fn suscribir(
     bd: &D1Database,
     usuario_id: i64,
+    sesion_id: &str,
     endpoint: &str,
     p256dh: &str,
     auth: &str,
     ahora_iso: &str,
-) -> Resultado<()> {
+) -> Resultado<bool> {
     let endpoint = normalizar(endpoint)
         .ok_or_else(|| ErrorApi::Interno("endpoint de suscripción sin normalizar".to_string()))?;
     let fila: Option<FilaRol> = sentencia(
@@ -73,7 +77,8 @@ pub async fn suscribir(
         bd,
         "INSERT INTO preferencias_avisos (usuario_id, resumen_activo, resumen_hora, \
                 previo_activo, previo_minutos, asignacion_activo, semanal_equipo_activo) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) \
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 \
+         WHERE EXISTS (SELECT 1 FROM sesiones WHERE id = ?8 AND usuario_id = ?1) \
          ON CONFLICT (usuario_id) DO NOTHING",
         &[
             entero(usuario_id),
@@ -83,6 +88,7 @@ pub async fn suscribir(
             entero(i64::from(defecto.previo_minutos)),
             bandera(defecto.asignacion_activo),
             bandera(defecto.semanal_equipo_activo),
+            texto(sesion_id),
         ],
     )?;
     let inicializar = sentencia(
@@ -93,14 +99,20 @@ pub async fn suscribir(
                 previo_push = previo_activo, \
                 semanal_push = CASE WHEN ?2 = 1 THEN semanal_equipo_activo ELSE 0 END \
          WHERE usuario_id = ?1 AND resumen_push IS NULL AND asignacion_push IS NULL \
-           AND previo_push IS NULL AND semanal_push IS NULL",
-        &[entero(usuario_id), bandera(rol != Rol::Miembro)],
+           AND previo_push IS NULL AND semanal_push IS NULL \
+           AND EXISTS (SELECT 1 FROM sesiones WHERE id = ?3 AND usuario_id = ?1)",
+        &[
+            entero(usuario_id),
+            bandera(rol != Rol::Miembro),
+            texto(sesion_id),
+        ],
     )?;
     // En el `SET` de SQLite, `suscripciones_push.usuario_id` es siempre el dueño anterior.
     let guardar = sentencia(
         bd,
         "INSERT INTO suscripciones_push (usuario_id, endpoint, p256dh, auth, creada_en) \
-         VALUES (?1, ?2, ?3, ?4, ?5) \
+         SELECT ?1, ?2, ?3, ?4, ?5 \
+         WHERE EXISTS (SELECT 1 FROM sesiones WHERE id = ?6 AND usuario_id = ?1) \
          ON CONFLICT (endpoint) DO UPDATE SET \
                 usuario_id = excluded.usuario_id, \
                 p256dh = excluded.p256dh, \
@@ -115,9 +127,14 @@ pub async fn suscribir(
             texto(p256dh),
             texto(auth),
             texto(ahora_iso),
+            texto(sesion_id),
         ],
     )?;
-    en_lote(bd, vec![crear_preferencias, inicializar, guardar]).await
+    let resultados = lote(bd, vec![crear_preferencias, inicializar, guardar]).await?;
+    let alta = resultados
+        .get(2)
+        .ok_or_else(|| ErrorApi::Interno("lote sin resultados".to_string()))?;
+    Ok(filas_cambiadas(alta)? > 0)
 }
 
 /// Suscripciones de `usuario_id`, por id.

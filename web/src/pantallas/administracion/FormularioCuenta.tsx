@@ -87,7 +87,7 @@ export function FormularioCuenta({ cuenta, propia = false, equipos, ocupado = fa
       if (!propia && v.activo !== cuenta.activo) cambios.activo = v.activo;
       if (Object.keys(cambios).length === 0) return alGuardar?.();
       if (cambios.activo === false) {
-        const pregunta = { titulo: `¿Desactivar la cuenta de ${cuenta.nombre}?`, texto: "Se cerrarán sus sesiones y no podrá entrar hasta que la reactives.", confirmar: "Desactivar cuenta" };
+        const pregunta = { titulo: `¿Desactivar la cuenta de ${cuenta.nombre}?`, texto: "Se cerrarán sus sesiones, se desconectarán sus apps de IA y no podrá entrar hasta que la reactives.", confirmar: "Desactivar cuenta" };
         if (!(await confirmar(pregunta))) return;
       }
     }

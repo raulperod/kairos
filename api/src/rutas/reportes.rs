@@ -87,7 +87,7 @@ async fn armar(req: &Request, ctx: &RouteContext<DatosRuta>) -> Resultado<Report
     let alcance = alcance_autorizado(req, &bd, &contexto.actor).await?;
     let de_quien = de_quien(&bd, &contexto.actor, alcance).await?;
     let zona = zona_horaria(&ctx.env)?;
-    let (periodo, aparte) = cargar(&bd, alcance, &filtros, contexto.hoy).await?;
+    let (periodo, aparte) = cargar(&bd, &contexto.actor, alcance, &filtros, contexto.hoy).await?;
     let para_rachas = aparte.as_ref().unwrap_or(&periodo);
     let instante = instante_iso(contexto.ahora_ms);
     let fecha = fecha_local(&instante, &zona)?;

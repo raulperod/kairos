@@ -80,13 +80,16 @@ export async function mensajeDe(respuesta: Response): Promise<Record<string, any
   return JSON.parse(texto);
 }
 
-function contexto(props: PropsMcp): ExecutionContext {
-  return { props, waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
+function contexto(props: PropsMcp, delToken: string[]): ExecutionContext {
+  return { props, auth: { scope: delToken }, waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 }
 
-/** `POST /mcp` con `ctx.props` = `props`, como lo deja el proveedor OAuth. */
-export function enviar(env: Env, props: PropsMcp, peticion: Request): Promise<Response> {
-  return atenderMcp(peticion, env, contexto(props));
+/**
+ * `POST /mcp` con `ctx.props` = `props` y un token con `delToken` (por omisión, todo lo del grant),
+ * como lo deja el proveedor OAuth.
+ */
+export function enviar(env: Env, props: PropsMcp, peticion: Request, delToken = props.scopes): Promise<Response> {
+  return atenderMcp(peticion, env, contexto(props, delToken));
 }
 
 export interface ResultadoDeHerramienta {

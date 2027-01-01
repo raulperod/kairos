@@ -13,6 +13,7 @@ use super::vista::{
 };
 use crate::ausencias::cobertura::Cobertura;
 use crate::ausencias::filas::{Ausencia, Tramo};
+use crate::auth::mcp::esta_a_cargo;
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::{self, Accion, Actor, DatosSerie};
 use crate::recurrencia::{Festivos, Registro, Serie, Situacion, fecha_que_toca, la_que_toca};
@@ -246,15 +247,43 @@ impl Cubiertas {
         self.vigentes.contains(&serie_id)
             || self.cobertura.suplente(serie_id, toca) == Some(actor.id)
     }
+
+    /// Si `actor` puede leer la fecha que `toca` ese día en la serie: quien la cubre o la cubrió
+    /// y, si no, según `lector`.
+    fn puede_leer(
+        &self,
+        actor: &Actor,
+        lector: Lector,
+        serie_id: i64,
+        datos: &DatosSerie,
+        toca: NaiveDate,
+    ) -> bool {
+        let suplente = self.es_o_fue_suplente(actor, serie_id, toca);
+        match lector {
+            Lector::Persona => permisos::puede_ver_serie(actor, datos, suplente),
+            Lector::Ia => suplente || esta_a_cargo(&datos.a_cargo, actor.id, actor.equipo_id),
+        }
+    }
+}
+
+/// Quién recibe el detalle: decide qué fechas lleva.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lector {
+    /// La persona en la app: lo que le deja `VerSerie`.
+    Persona,
+    /// Su IA, por el MCP: solo lo que tiene a cargo, aunque sea jefe o admin.
+    Ia,
 }
 
 /// Detalle de la serie para `actor`. Con `fecha`, `ocurrencia` es su `Item`, o `None` si esa
 /// fecha no se genera ni tiene fila, o si la serie está eliminada y la fecha no está resuelta
-/// (el detalle se responde igual: una pausa o un corte pueden dejar vacío el día abierto). Un
-/// dato inválido es `Interno`.
+/// (el detalle se responde igual: una pausa o un corte pueden dejar vacío el día abierto).
+/// También es `None` si `actor` no puede leer esa fecha: quien fue suplente solo lee las que
+/// cubrió, igual que en el historial. Un dato inválido es `Interno`.
 pub fn armar_detalle(
     carga: &CargaDetalle,
     actor: &Actor,
+    lector: Lector,
     fecha: Option<NaiveDate>,
     hoy: NaiveDate,
     zona: &str,
@@ -299,9 +328,19 @@ pub fn armar_detalle(
         })
         .transpose()?
         .flatten();
+    let datos = fila.datos_permiso()?;
+    // La fecha pedida se autoriza como cada fila del historial.
+    let ocurrencia = match (fecha, ocurrencia) {
+        (Some(fecha), Some(item)) => {
+            let toca = toca_de(&serie, fecha, carga.ocurrencias.first())?;
+            cubiertas
+                .puede_leer(actor, lector, fila.id, &datos, toca)
+                .then_some(item)
+        }
+        _ => None,
+    };
     let vigente = !fila.eliminada();
     let resuelve_la_fecha = ocurrencia.as_ref().is_some_and(|o| o.puede_resolver);
-    let datos = fila.datos_permiso()?;
     // Cada fila del historial se autoriza con su serie: la pedida o la antecesora de la fila.
     let mut por_serie = HashMap::from([(fila.id, datos.clone())]);
     for antecesora in carga.antecesoras {
@@ -338,6 +377,7 @@ pub fn armar_detalle(
             &series,
             &cubiertas,
             actor,
+            lector,
             hoy,
             zona,
         )?,
@@ -511,7 +551,8 @@ fn por_parte(
 /// Historial que ve `actor`: solo las filas de las series que puede ver (`VerSerie` con los
 /// `DatosSerie` de la serie de cada fila en `por_serie`: la pedida o una antecesora, con sus
 /// responsables y su equipo ACTUAL; o, si es suplente en esa serie de hoy en adelante o cubrió
-/// esa fecha, también: ver `permisos::puede_ver_serie`), por fecha efectiva descendente y luego fecha original
+/// esa fecha, también: ver `permisos::puede_ver_serie`; para su IA, solo las que tiene a cargo o
+/// cubre: ver [`Lector`]), por fecha efectiva descendente y luego fecha original
 /// descendente, hasta [`HISTORIAL_MAXIMO`]. Una fila de una serie que no está en `por_serie`
 /// es `Interno` (la carga trae la serie de cada fila). El orden y el tope se aplican SOLO aquí, después
 /// de filtrar (la consulta de `datos::series` no limita). La situación y si fue a tiempo los
@@ -530,6 +571,7 @@ pub(super) fn armar_historial(
     series: &HashMap<i64, Serie>,
     cubiertas: &Cubiertas,
     actor: &Actor,
+    lector: Lector,
     hoy: NaiveDate,
     zona: &str,
 ) -> Resultado<Vec<EntradaHistorial>> {
@@ -540,15 +582,14 @@ pub(super) fn armar_historial(
             ErrorApi::Interno(format!("historial: serie {} sin cargar", fila.serie_id))
         })?;
         let serie = series.get(&fila.serie_id);
-        // Un dato inválido no lo cubrió nadie (si la fila se ve, da `Interno` más abajo).
+        // Un dato inválido no lo cubrió nadie (si la fila se ve, da `Interno` más abajo): sin su
+        // día vale el más lejano, que ningún tramo alcanza.
         let leido = registro_de(fila, zona).map(|registro| {
             let toca = toca_del_registro(serie, &registro);
             (registro, toca)
         });
-        let suplente = leido
-            .as_ref()
-            .is_ok_and(|(_, toca)| cubiertas.es_o_fue_suplente(actor, fila.serie_id, *toca));
-        if !permisos::puede_ver_serie(actor, datos, suplente) {
+        let toca = leido.as_ref().map_or(NaiveDate::MAX, |(_, toca)| *toca);
+        if !cubiertas.puede_leer(actor, lector, fila.serie_id, datos, toca) {
             continue;
         }
         let (registro, toca) = leido?;

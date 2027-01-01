@@ -97,8 +97,8 @@ export function SeccionCuentas({ cuentas, equipos, yoId, alAgregar, alCambiar }:
     if (enVuelo.current) return;
     const confirmado = await confirmar(
       que === "contrasena"
-        ? { titulo: `¿Restablecer la contraseña de ${cuenta.nombre}?`, texto: "Se cerrarán sus sesiones y deberá entrar con una contraseña temporal.", confirmar: "Restablecer contraseña" }
-        : { titulo: `¿Desactivar la verificación en dos pasos de ${cuenta.nombre}?`, texto: "Se cerrarán sus sesiones. Podrá volver a activarla desde Mi cuenta.", confirmar: "Desactivar verificación" },
+        ? { titulo: `¿Restablecer la contraseña de ${cuenta.nombre}?`, texto: "Se cerrarán sus sesiones, se desconectarán sus apps de IA y deberá entrar con una contraseña temporal.", confirmar: "Restablecer contraseña" }
+        : { titulo: `¿Desactivar la verificación en dos pasos de ${cuenta.nombre}?`, texto: "Se cerrarán sus sesiones y se desconectarán sus apps de IA. Podrá volver a activarla desde Mi cuenta.", confirmar: "Desactivar verificación" },
     );
     if (!confirmado) return;
     enVuelo.current = true;

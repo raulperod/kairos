@@ -169,7 +169,8 @@ su último uso. **Revocar** corta el acceso al instante. Al pie de la misma secc
 IA**, con la dirección y los pasos para conectar otra.
 
 - Cerrar sesión en todos los dispositivos **no** revoca las apps: se revocan aquí.
-- Si se desactiva una cuenta, sus conexiones dejan de funcionar.
+- Cambiar o restablecer la contraseña, restablecer la verificación en dos pasos y desactivar la cuenta
+  **sí** las revocan: después hay que conectar la IA otra vez.
 - Si tu cuenta tiene pendiente configurar la verificación en dos pasos (o cambiar la contraseña),
   el MCP responde 401 (la app dice que no está autorizada) hasta que lo termines en Kairos.
 - Si la misma app vuelve a pedir autorización, la conexión anterior se revoca y queda la nueva.

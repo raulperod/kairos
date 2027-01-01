@@ -77,7 +77,7 @@ describe(`GET ${RUTA}`, () => {
       ultima_pasada_en: reciente,
       alerta: {
         codigo: "tope_diario",
-        mensaje: "Se alcanzó el tope diario de correos",
+        mensaje: "El tope diario dejó correos sin enviar",
         desde: problemaEn,
       },
       dias: [
@@ -86,7 +86,7 @@ describe(`GET ${RUTA}`, () => {
           correos_permanentes: 3, push_enviados: 4, push_fallidos: 5, push_borradas: 6,
           errores_bd: 7, por_tope: true, por_cuota: false, ultimo_problema: "tope_diario",
           ultimo_problema_en: problemaEn,
-          ultimo_problema_mensaje: "Se alcanzó el tope diario de correos",
+          ultimo_problema_mensaje: "El tope diario dejó correos sin enviar",
         },
         {
           fecha: "2026-11-04", pasadas: 1, correos_enviados: 0, correos_fallidos: 0,

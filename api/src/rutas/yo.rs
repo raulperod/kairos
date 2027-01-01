@@ -2,18 +2,18 @@
 
 use super::conexiones;
 use super::guardia::{Contexto, roles_totp_obligatorio, zona_horaria};
-use super::sesion::{anotar_fallo, usar_codigo_totp};
+use super::sesion::{anotar_fallo, factor_correcto, usar_codigo_totp};
 use super::{DatosRuta, clave_totp, contexto, json_ok, leer_cuerpo};
 use crate::auth::sesion as reglas;
 use crate::auth::{cifrado, contrasena, recuperacion, totp};
-use crate::datos::usuarios::{self, Usuario};
+use crate::datos::usuarios::{self, Reserva, Usuario};
 use crate::datos::{self, auditoria, equipos};
 use crate::entrada::{texto_opcional, texto_requerido};
 use crate::error::{ErrorApi, Resultado};
 use crate::permisos::Rol;
 use crate::reloj;
 use serde_json::{Value, json};
-use worker::{D1Database, Env, Request, Response, RouteContext};
+use worker::{D1Database, Env, Request, Response, RouteContext, console_error};
 
 /// Emisor que muestra la aplicación autenticadora.
 const EMISOR_TOTP: &str = "Kairos";
@@ -71,7 +71,8 @@ pub async fn ver(_req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respo
     )
 }
 
-/// `POST /api/yo/contrasena` `{actual, nueva}`: cierra las demás sesiones del usuario.
+/// `POST /api/yo/contrasena` `{actual, nueva}`: cierra las demás sesiones del usuario y
+/// desconecta sus apps de IA. 401 si la contraseña cambió mientras se comprobaba.
 pub async fn cambiar_contrasena(
     mut req: Request,
     ctx: RouteContext<DatosRuta>,
@@ -98,10 +99,30 @@ pub async fn cambiar_contrasena(
             ("contrasena_actual", error)
         }))
     };
-    comprobar_o_fallar(&bd, &usuario, contexto, comprobar).await?;
+    let reserva = comprobar_o_fallar(&bd, &usuario, contexto, comprobar).await?;
 
     let hash = contrasena::hashear(nueva, &datos::aleatorio::<16>()?)?;
-    usuarios::cambiar_contrasena(&bd, usuario.id, &hash, &contexto.sesion_id).await?;
+    let conectadas = conexiones::vigentes(&bd, usuario.id).await?;
+    let cambiada = usuarios::cambiar_contrasena(
+        &bd,
+        usuario.id,
+        &usuario.hash_contrasena,
+        &hash,
+        &contexto.sesion_id,
+        contexto.ahora_ms,
+    )
+    .await?;
+    if !cambiada {
+        return Err(ErrorApi::NoAutenticado);
+    }
+    if usuario.totp_activo == 1 {
+        // Solo este intento: los códigos fallidos de antes siguen contando.
+        // La contraseña ya cambió: si esto falla, se anota y el cambio sigue.
+        if let Err(error) = usuarios::devolver_intento(&bd, usuario.id, &reserva).await {
+            console_error!("contraseña: no se pudo devolver el intento: {error:?}");
+        }
+    }
+    conexiones::borrar_grants(&ctx.env, &conectadas).await;
     auditoria::anotar_usuario(
         &bd,
         usuario.id,
@@ -125,7 +146,7 @@ pub async fn cambiar_contrasena(
 /// `POST /api/yo/totp`: sin código genera un secreto pendiente y devuelve `{uri}`; con
 /// `{codigo, contrasena}` lo confirma, activa TOTP y devuelve una sola vez los códigos de
 /// recuperación. La contraseña impide que quien robe una sesión abierta active su propio
-/// TOTP y deje fuera al dueño de la cuenta.
+/// TOTP y deje fuera al dueño de la cuenta. Al activarlo se cierran las demás sesiones.
 pub async fn activar_totp(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Response> {
     let contexto = contexto(&ctx)?;
     let datos_json = leer_cuerpo(&mut req).await?;
@@ -184,7 +205,17 @@ pub async fn activar_totp(mut req: Request, ctx: RouteContext<DatosRuta>) -> Res
     )?;
     let codigos = recuperacion::generar(&datos::aleatorio::<BYTES_RECUPERACION>()?);
     let hashes: Vec<String> = codigos.iter().map(|c| recuperacion::hash(c)).collect();
-    if !usuarios::activar_totp(&bd, usuario.id, pendiente, &marca, &hashes).await? {
+    let activado = usuarios::activar_totp(
+        &bd,
+        usuario.id,
+        &usuario.hash_contrasena,
+        pendiente,
+        &marca,
+        &hashes,
+        &contexto.sesion_id,
+    )
+    .await?;
+    if !activado {
         return Err(ErrorApi::Conflicto);
     }
     auditoria::anotar_usuario(&bd, usuario.id, "totp.activar", "{}", contexto.ahora_ms).await;
@@ -214,7 +245,9 @@ pub async fn desactivar_totp(
     };
     comprobar_o_fallar(&bd, &usuario, contexto, comprobar).await?;
 
-    usuarios::desactivar_totp(&bd, usuario.id).await?;
+    if !usuarios::desactivar_totp(&bd, usuario.id, &usuario.hash_contrasena).await? {
+        return Err(ErrorApi::NoAutenticado);
+    }
     auditoria::anotar_usuario(&bd, usuario.id, "totp.desactivar", "{}", contexto.ahora_ms).await;
     usuario.totp_activo = 0;
     usuario.totp_secreto_cifrado = None;
@@ -234,25 +267,65 @@ pub async fn desactivar_totp(
 /// falla, el motivo que se audita y el error para el cliente; el intento ya quedó contado.
 /// Es asíncrona porque aceptar un código TOTP lo registra en la base (anti-replay); un error
 /// de la base (el `Resultado` de fuera) sale tal cual, sin contarse como fallo.
-/// Quien llama reinicia el contador al guardar el éxito, en la misma sentencia que el cambio.
-/// También la usa el consentimiento del MCP para el código TOTP (`conexiones`).
+/// Si pasa, devuelve la reserva: quien llama reinicia el contador al guardar el éxito, en la
+/// misma sentencia que el cambio, o devuelve solo este intento. También la usa el consentimiento del MCP para el código TOTP (`conexiones`).
 pub(super) async fn comprobar_o_fallar(
     bd: &D1Database,
     usuario: &Usuario,
     contexto: &Contexto,
     comprobar: impl AsyncFnOnce() -> Resultado<Result<(), (&'static str, ErrorApi)>>,
-) -> Resultado<()> {
+) -> Resultado<Reserva> {
     let ahora_ms = contexto.ahora_ms;
     let Some(reserva) = usuarios::reservar_intento(bd, usuario.id, ahora_ms).await? else {
         return Err(ErrorApi::Bloqueado);
     };
     match comprobar().await? {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(reserva),
         Err((motivo, error)) => {
             anotar_fallo(bd, usuario.id, motivo, reserva, ahora_ms).await;
             Err(error)
         }
     }
+}
+
+/// Comprueba que quien pide es el dueño de la cuenta de la sesión: `contrasena` y, con TOTP
+/// activo, `codigo` (de la aplicación o de recuperación), con las reglas de
+/// [`comprobar_o_fallar`]. Sin código, 422 sin contar como intento.
+pub(super) async fn confirmar_identidad(
+    bd: &D1Database,
+    env: &Env,
+    contexto: &Contexto,
+    datos_json: &Value,
+) -> Resultado<()> {
+    let recibida = texto_requerido(datos_json, "contrasena")?;
+    let codigo = texto_opcional(datos_json, "codigo")?;
+    let usuario = usuario_actual(bd, contexto).await?;
+    let factor = match codigo.and_then(reglas::factor_de) {
+        Some(factor) => Some(factor),
+        None if usuario.totp_activo == 0 => None,
+        None => {
+            exigir_sin_bloqueo(&usuario, contexto.ahora_ms)?;
+            return Err(validacion("Ingresa tu código de verificación", "codigo"));
+        }
+    }
+    .filter(|_| usuario.totp_activo == 1);
+    let comprobar = async || {
+        if !(reglas::contrasena_admisible(recibida)
+            && contrasena::verificar(recibida, &usuario.hash_contrasena))
+        {
+            let error = validacion("La contraseña no es correcta", "contrasena");
+            return Ok(Err(("contrasena", error)));
+        }
+        if let Some(factor) = factor
+            && !factor_correcto(bd, env, &usuario, factor, contexto.ahora_ms).await?
+        {
+            let error = validacion("El código no es correcto", "codigo");
+            return Ok(Err(("codigo", error)));
+        }
+        Ok(Ok(()))
+    };
+    comprobar_o_fallar(bd, &usuario, contexto, comprobar).await?;
+    Ok(())
 }
 
 /// 423 si la cuenta tiene un bloqueo vigente, con el mismo criterio que `comprobar_o_fallar`.

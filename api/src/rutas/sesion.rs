@@ -128,7 +128,15 @@ pub async fn iniciar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultad
         vec![
             usuarios::reiniciar_intentos_si_hash(&bd, usuario.id, hash)?,
             sesiones::borrar_vencidas(&bd, usuario.id, ahora_ms)?,
-            sesiones::crear(&bd, &sesion_id, usuario.id, hash, confiar, ahora_ms)?,
+            sesiones::crear(
+                &bd,
+                &sesion_id,
+                usuario.id,
+                hash,
+                usuario.totp_activo,
+                confiar,
+                ahora_ms,
+            )?,
         ],
     )
     .await?;
@@ -219,7 +227,7 @@ pub async fn cerrar_todas(_req: Request, ctx: RouteContext<DatosRuta>) -> Result
 }
 
 /// Comprueba el segundo factor. Un código de recuperación válido queda marcado como usado.
-async fn factor_correcto(
+pub async fn factor_correcto(
     bd: &D1Database,
     env: &Env,
     usuario: &Usuario,

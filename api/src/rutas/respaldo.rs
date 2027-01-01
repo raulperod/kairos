@@ -16,8 +16,10 @@ use crate::datos::usuarios::{self, Usuario};
 use crate::datos::{self, auditoria};
 use crate::entrada::{objeto, solo_campos, texto_opcional, texto_requerido, validacion};
 use crate::error::{ErrorApi, Resultado};
-use crate::reloj::{fecha_hora_en_zona, fecha_local};
-use crate::respaldo::{Codigo, armar, codigo_pedido, nombre_de_archivo, ultima_migracion};
+use crate::reloj::{fecha_hora_en_zona, fecha_local, instante_iso};
+use crate::respaldo::{
+    Codigo, armar, codigo_pedido, nombre_de_archivo, revocar_conexiones, ultima_migracion,
+};
 use serde_json::{Value, json};
 use worker::{D1Database, Env, Request, Response, RouteContext};
 
@@ -60,11 +62,12 @@ pub async fn bajar(mut req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<
 
     let zona = zona_horaria(&ctx.env)?;
     // Cualquier falla al leer (también por tamaño) da un mensaje claro; el detalle, solo al registro.
-    let leido = lectura::leer(&bd).await.map_err(|error| match error {
+    let mut leido = lectura::leer(&bd).await.map_err(|error| match error {
         ErrorApi::Interno(detalle) => ErrorApi::LecturaRespaldo(detalle),
         otro => otro,
     })?;
     let generado = fecha_hora_en_zona(contexto.ahora_ms, &zona)?;
+    revocar_conexiones(&mut leido, &instante_iso(contexto.ahora_ms));
     let respaldo = armar(&leido, generado, ultima_migracion(&leido).as_deref());
     let bytes = respaldo.texto.len();
     let detalle = json!({ "bytes": bytes, "filas": respaldo.filas }).to_string();

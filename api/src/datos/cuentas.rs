@@ -101,7 +101,8 @@ pub async fn crear(
 /// la cuenta no existe, o el resultado dejaría a un `jefe`/`miembro` sin equipo o al sistema
 /// sin ningún administrador activo (comprobado en la misma sentencia, contra los valores del
 /// momento, para que resista peticiones simultáneas). Al desactivar, en el mismo lote se
-/// borran sus sesiones y sus suscripciones push.
+/// borran sus sesiones y sus suscripciones push y se revocan sus conexiones MCP: reactivarla no
+/// las devuelve.
 ///
 /// La auditoría va en el mismo lote, condicionada a que la cuenta tenga ya los valores
 /// pedidos: si el `UPDATE` se rechazó, alguno de los campos pedidos conserva un valor distinto.
@@ -185,6 +186,13 @@ pub async fn editar(
              AND EXISTS (SELECT 1 FROM usuarios WHERE id = ?1 AND activo = 0)",
             &[entero(id)],
         )?);
+        sentencias.push(sentencia(
+            bd,
+            "UPDATE conexiones_mcp SET revocada_en = ?2 \
+             WHERE usuario_id = ?1 AND revocada_en IS NULL \
+               AND EXISTS (SELECT 1 FROM usuarios WHERE id = ?1 AND activo = 0)",
+            &[entero(id), texto(&instante_iso(registro.ahora_ms))],
+        )?);
     }
     primera_cuenta(&lote(bd, sentencias).await?)
 }
@@ -237,7 +245,7 @@ fn cambio_de_equipo(
 }
 
 /// Nueva contraseña temporal (`hash`) con cambio obligatorio; en el mismo lote cierra todas
-/// sus sesiones, borra todas sus suscripciones push, quita el bloqueo y audita (solo si la
+/// sus sesiones, borra todas sus suscripciones push, revoca sus conexiones MCP, quita el bloqueo y audita (solo si la
 /// cuenta quedó con ese hash). `false` si la cuenta no existe.
 pub async fn restablecer_contrasena(
     bd: &D1Database,
@@ -260,11 +268,11 @@ pub async fn restablecer_contrasena(
         )?,
         notificaciones::borrar_de_usuario(bd, id)?,
     ];
-    restablecer(bd, id, cambios).await
+    restablecer(bd, id, cambios, registro.ahora_ms).await
 }
 
 /// Desactiva TOTP, borra el secreto y los códigos de recuperación; en el mismo lote cierra
-/// todas sus sesiones, quita el bloqueo y audita (solo si la cuenta existe: el `UPDATE` no
+/// todas sus sesiones, revoca sus conexiones MCP, quita el bloqueo y audita (solo si la cuenta existe: el `UPDATE` no
 /// tiene otra condición). `false` si la cuenta no existe.
 pub async fn restablecer_totp(
     bd: &D1Database,
@@ -291,18 +299,20 @@ pub async fn restablecer_totp(
             &[entero(id)],
         )?,
     ];
-    restablecer(bd, id, cambios).await
+    restablecer(bd, id, cambios, registro.ahora_ms).await
 }
 
 /// Ejecuta `cambios` (el primero es el `UPDATE` de la cuenta) junto con el reinicio de
-/// intentos y el cierre de todas las sesiones, en un solo lote.
+/// intentos, el cierre de todas las sesiones y la revocación de sus apps de IA, en un solo lote.
 async fn restablecer(
     bd: &D1Database,
     id: i64,
     mut cambios: Vec<D1PreparedStatement>,
+    ahora_ms: i64,
 ) -> Resultado<bool> {
     cambios.push(reiniciar_intentos(bd, id)?);
     cambios.push(sesiones::borrar_todas(bd, id)?);
+    cambios.push(super::mcp::revocar_todas(bd, id, ahora_ms)?);
     let resultados = lote(bd, cambios).await?;
     Ok(filas_cambiadas(primero(&resultados)?)? == 1)
 }

@@ -2,7 +2,7 @@
 
 use super::{entero, entero_o_nulo, error_bd, filas_cambiadas, sentencia, texto};
 use crate::avisos::asignaciones::EntradaBitacoraSerie;
-use crate::avisos::calendario::{TIPOS_DEL_TOPE, TipoAviso};
+use crate::avisos::calendario::{Consumo, TIPOS_DEL_TOPE, TipoAviso};
 use crate::avisos::preferencias::{HORA_RESUMEN, MINUTOS_PREVIO, Notificaciones, Preferencias};
 use crate::datos::usuarios::Usuario;
 use crate::error::{ErrorApi, Resultado};
@@ -338,7 +338,7 @@ pub async fn ya_reclamado(
     clave: &str,
     ahora_iso: &str,
 ) -> Resultado<bool> {
-    let fila: Option<Cuenta> = sentencia(
+    let fila: Option<serde_json::Value> = sentencia(
         bd,
         "SELECT 1 AS n FROM avisos_enviados WHERE usuario_id = ?1 AND tipo = ?2 AND clave = ?3 \
            AND (en_curso_hasta IS NULL OR en_curso_hasta >= ?4)",
@@ -398,25 +398,67 @@ pub async fn soltar(
 }
 
 #[derive(Deserialize)]
-struct Cuenta {
-    n: i64,
+struct FilaConsumo {
+    total: i64,
+    a_pedido: i64,
+    de_la_cuenta: i64,
 }
 
-/// Correos de aviso registrados desde `desde_iso` (incluido): solo [`TIPOS_DEL_TOPE`], sin los
-/// correos de prueba ni las notificaciones push (`*_push`), que no pasan por Resend.
-pub async fn enviados_desde(bd: &D1Database, desde_iso: &str) -> Resultado<u32> {
-    let [a, b, c, d] = TIPOS_DEL_TOPE.map(|t| texto(t.como_texto()));
-    let cuenta: Option<Cuenta> = sentencia(
+/// Lo que ya se gastó del tope desde `desde_iso` (ver [`cupo`](crate::avisos::calendario::cupo)), antes de
+/// enviar el aviso `tipo` con `clave` a `usuario_id`. Un previo lo causa quien lo recibe; una
+/// asignación o un aviso de ausencia, quien hizo el cambio: su clave lleva la entrada de la
+/// bitácora.
+pub async fn consumo_desde(
+    bd: &D1Database,
+    desde_iso: &str,
+    usuario_id: i64,
+    tipo: TipoAviso,
+    clave: &str,
+) -> Resultado<Consumo> {
+    let [resumen, previo, asignacion, semanal] = TIPOS_DEL_TOPE.map(|t| texto(t.como_texto()));
+    let fila: Option<FilaConsumo> = sentencia(
         bd,
-        "SELECT count(*) AS n FROM avisos_enviados \
-         WHERE enviado_en >= ?1 AND tipo IN (?2, ?3, ?4, ?5)",
-        &[texto(desde_iso), a, b, c, d],
+        "WITH enviados AS ( \
+           SELECT tipo, clave, CASE tipo \
+             WHEN ?3 THEN usuario_id \
+             WHEN ?4 THEN (SELECT a.usuario_id FROM auditoria a \
+                           WHERE a.id = CAST(replace(clave, 'ausencia-', '') AS INTEGER)) \
+           END AS causa \
+           FROM avisos_enviados WHERE enviado_en >= ?1 AND tipo IN (?2, ?3, ?4, ?5) \
+         ), este AS ( \
+           SELECT CASE ?7 \
+             WHEN ?4 THEN (SELECT a.usuario_id FROM auditoria a \
+                           WHERE a.id = CAST(replace(?8, 'ausencia-', '') AS INTEGER)) \
+             ELSE ?6 \
+           END AS causa \
+         ) \
+         SELECT count(*) AS total, \
+           count(CASE WHEN tipo IN (?3, ?4) THEN 1 END) AS a_pedido, \
+           count(DISTINCT CASE WHEN causa = (SELECT causa FROM este) AND clave <> ?8 THEN clave END) AS de_la_cuenta \
+         FROM enviados",
+        &[
+            texto(desde_iso),
+            resumen,
+            previo,
+            asignacion,
+            semanal,
+            entero(usuario_id),
+            texto(tipo.como_texto()),
+            texto(clave),
+        ],
     )?
     .first(None)
     .await
     .map_err(error_bd)?;
-    let n = cuenta.map_or(0, |c| c.n);
-    u32::try_from(n).map_err(|_| ErrorApi::Interno(format!("cuenta de avisos inválida: {n}")))
+    let fila = fila.ok_or_else(|| ErrorApi::Interno("consumo de avisos sin fila".to_string()))?;
+    let cuenta = |n: i64| {
+        u32::try_from(n).map_err(|_| ErrorApi::Interno(format!("cuenta de avisos inválida: {n}")))
+    };
+    Ok(Consumo {
+        total: cuenta(fila.total)?,
+        a_pedido: cuenta(fila.a_pedido)?,
+        de_la_cuenta: cuenta(fila.de_la_cuenta)?,
+    })
 }
 
 #[derive(Deserialize)]

@@ -90,7 +90,7 @@ describe("MiCuenta", () => {
       const devuelto = { ...YO, nombre: "Ana María López" };
       const { usuario, de } = await enCuenta(YO, { "POST /api/yo/contrasena": { estado: 200, cuerpo: devuelto } });
       await llenar(usuario, ACTUAL, NUEVA);
-      expect(await within(seccion("Contraseña")).findByText("Contraseña actualizada. Se cerraron tus otras sesiones.")).toBeInTheDocument();
+      expect(await within(seccion("Contraseña")).findByText("Contraseña actualizada. Se cerraron tus otras sesiones y se desconectaron tus apps de IA.")).toBeInTheDocument();
       expect(de("POST /api/yo/contrasena")[0].cuerpo).toStrictEqual({ actual: ACTUAL, nueva: NUEVA });
       // Plegada otra vez, con el foco en el botón que la abre.
       expect(within(seccion("Contraseña")).queryByLabelText("Contraseña actual")).not.toBeInTheDocument();

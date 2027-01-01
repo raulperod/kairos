@@ -26,7 +26,8 @@ pub async fn ver(req: Request, ctx: RouteContext<DatosRuta>) -> Resultado<Respon
         // La racha puede cortarse fuera del periodo.
         Some(desde_ventana(contexto.hoy)),
     )
-    .await?;
+    .await?
+    .para(&contexto.actor);
     let mut busqueda = buscar(&carga.cargado(), &filtros, contexto.hoy, &zona);
     marcar_cubiertas_por(&mut busqueda.filas, contexto.actor.id);
     for (serie_id, motivo) in &busqueda.descartadas {

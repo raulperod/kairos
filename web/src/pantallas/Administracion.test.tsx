@@ -450,7 +450,7 @@ describe("Administración", () => {
       await usuario.click(within(formulario).getByLabelText("Cuenta activa"));
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
       const dialogo = screen.getByRole("alertdialog", { name: "¿Desactivar la cuenta de Ana López?" });
-      expect(dialogo).toHaveAccessibleDescription("Se cerrarán sus sesiones y no podrá entrar hasta que la reactives.");
+      expect(dialogo).toHaveAccessibleDescription("Se cerrarán sus sesiones, se desconectarán sus apps de IA y no podrá entrar hasta que la reactives.");
       await usuario.click(within(dialogo).getByRole("button", { name: "Cancelar" }));
       expect(de("PATCH /api/usuarios/7")).toHaveLength(0);
       await usuario.click(within(formulario).getByRole("button", { name: "Guardar cambios" }));
@@ -486,7 +486,7 @@ describe("Administración", () => {
       await usuario.click(boton);
       const dialogo = screen.getByRole("alertdialog", { name: "¿Restablecer la contraseña de Luis Ruiz?" });
       expect(dialogo).toHaveAttribute("aria-modal", "true");
-      expect(dialogo).toHaveAccessibleDescription("Se cerrarán sus sesiones y deberá entrar con una contraseña temporal.");
+      expect(dialogo).toHaveAccessibleDescription("Se cerrarán sus sesiones, se desconectarán sus apps de IA y deberá entrar con una contraseña temporal.");
       expect(within(dialogo).getByRole("button", { name: "Cancelar" })).toHaveFocus();
       await usuario.click(within(dialogo).getByRole("button", { name: "Restablecer contraseña" }));
       expect(await screen.findByRole("heading", { name: "Contraseña temporal de Luis Ruiz" })).toBeInTheDocument();

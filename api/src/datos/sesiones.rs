@@ -31,15 +31,18 @@ pub async fn por_id(bd: &D1Database, id: &str) -> Resultado<Option<Sesion>> {
 }
 
 /// Sentencia que crea una sesión en `ahora_ms` (vence a los 7 días como máximo), solo si la
-/// cuenta sigue activa y con el mismo `hash_verificado` que esta petición leyó y comprobó.
+/// cuenta sigue activa y con el mismo `hash_verificado` y `totp_activo` que esta petición leyó.
 ///
-/// Si entre la lectura y la inserción se restableció la contraseña o se desactivó la cuenta,
+/// Si entre la lectura y la inserción cambió la contraseña, se activó TOTP (esta petición entró
+/// sin código) o se desactivó la cuenta,
 /// no inserta nada (0 filas): quien llama debe comprobarlo y responder 401.
+#[allow(clippy::too_many_arguments)]
 pub fn crear(
     bd: &D1Database,
     id: &str,
     usuario_id: i64,
     hash_verificado: &str,
+    totp_activo: i64,
     confiable: bool,
     ahora_ms: i64,
 ) -> Resultado<D1PreparedStatement> {
@@ -48,7 +51,7 @@ pub fn crear(
         bd,
         "INSERT INTO sesiones (id, usuario_id, creada_en, ultimo_uso_en, expira_en, confiable) \
          SELECT ?1, ?2, ?3, ?3, ?4, ?6 WHERE EXISTS (SELECT 1 FROM usuarios \
-           WHERE id = ?2 AND activo = 1 AND hash_contrasena = ?5)",
+           WHERE id = ?2 AND activo = 1 AND hash_contrasena = ?5 AND totp_activo = ?7)",
         &[
             texto(id),
             entero(usuario_id),
@@ -56,6 +59,7 @@ pub fn crear(
             texto(&expira_en(ahora_ms)),
             texto(hash_verificado),
             entero(i64::from(confiable)),
+            entero(totp_activo),
         ],
     )
 }

@@ -7,7 +7,7 @@ import { MINIMO_CONTRASENA, useCambioContrasena } from "../../componentes/useCam
 import { useFoco } from "../../componentes/useFoco";
 import { useSesion } from "../../sesion/ProveedorSesion";
 
-const HECHO = "Contraseña actualizada. Se cerraron tus otras sesiones.";
+const HECHO = "Contraseña actualizada. Se cerraron tus otras sesiones y se desconectaron tus apps de IA.";
 
 /**
  * Cambiar la contraseña desde Mi cuenta (mismas reglas que el cambio obligatorio), subsección de

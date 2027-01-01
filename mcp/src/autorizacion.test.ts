@@ -82,6 +82,10 @@ describe("scopesPedidos", () => {
     expect(scopesPedidos(["pendientes:leer"])).toBe("pendientes:leer");
   });
 
+  it("con solo escribir guarda también leer: es lo que se concede y la pantalla lo enseña", () => {
+    expect(scopesPedidos(["pendientes:escribir"])).toBe("pendientes:leer pendientes:escribir");
+  });
+
   it("sin ninguno conocido pide los dos: la pantalla de consentimiento decide", () => {
     expect(scopesPedidos([])).toBe("pendientes:leer pendientes:escribir");
     expect(scopesPedidos(["offline_access"])).toBe("pendientes:leer pendientes:escribir");
@@ -90,6 +94,7 @@ describe("scopesPedidos", () => {
 
 const REDIRECCION = "https://claude.ai/api/mcp/auth_callback";
 const PETICION = { clientId: "cliente-1", redirectUri: REDIRECCION, state: "s", scope: [], responseType: "code" };
+const AUTORIZADA = "2026-12-31T10:00:00Z";
 const FIN = "https://mcp.example.com/autorizar/fin?solicitud=sol-1&ticket=t";
 
 interface OpcionesFin {
@@ -115,7 +120,10 @@ function entornoDeFin(o: OpcionesFin) {
       bind: (...valores: unknown[]) => {
         sentencias.push({ sql: sql.replace(/\s+/g, " ").trim(), valores });
         return {
-          first: async () => (sql.includes("UPDATE solicitudes_mcp") ? fila : null),
+          first: async () => {
+            if (sql.includes("UPDATE solicitudes_mcp")) return fila;
+            return sql.includes("SELECT autorizada_en") ? { autorizada_en: AUTORIZADA } : null;
+          },
           run: async () => ({ meta: { changes: 1 } }),
         };
       },
@@ -160,11 +168,14 @@ describe("finalizar", () => {
   });
 
   it("aprobada y completa: guarda el grant y redirige, sin revocar nada", async () => {
-    const { env, sentencias } = entornoDeFin({ estado: "aprobada" });
+    const { env, sentencias, proveedor } = entornoDeFin({ estado: "aprobada" });
     const r = await finalizar(new Request(FIN), env);
     expect(r.status).toBe(302);
     expect(r.headers.get("Location")).toBe(`${REDIRECCION}?code=5:grant1:secreto`);
     expect(sentencias.some((s) => s.sql.includes("SET grant_id"))).toBe(true);
+    // El grant queda ligado a esta autorización, no solo al id de la conexión.
+    const props = { usuario_id: 5, conexion_id: 6, scopes: ["pendientes:leer"], autorizada_en: AUTORIZADA };
+    expect(proveedor.completeAuthorization).toHaveBeenCalledWith(expect.objectContaining({ props }));
     expect(sentencias.some((s) => s.sql.includes("SET revocada_en"))).toBe(false);
   });
 

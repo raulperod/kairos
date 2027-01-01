@@ -132,12 +132,22 @@ function encabezadosCors(respuesta: Response): Headers {
 }
 
 /**
+ * Las `props` del grant con solo los scopes del token: la app pudo pedir menos al canjear el código
+ * o al renovar (RFC 6749 §6). Sin los datos del token no queda ninguno.
+ */
+function propsDelToken(ctx: ExecutionContext): PropsMcp {
+  const props = ctx.props as PropsMcp;
+  const delToken = (ctx as { auth?: { scope?: string[] } }).auth?.scope ?? [];
+  return { ...props, scopes: props.scopes.filter((scope) => delToken.includes(scope)) };
+}
+
+/**
  * `/mcp` con un token válido (`ctx.props` lo puso el proveedor OAuth): sin estado, un servidor
  * por petición. Si una herramienta topó con un límite o Kairos rechazó la conexión, la respuesta
  * es HTTP 429 (con `Retry-After`) o 401 (con `WWW-Authenticate`) en vez de 200.
  */
 export async function atenderMcp(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  const props = ctx.props as PropsMcp;
+  const props = propsDelToken(ctx);
   const desenlace: Desenlace = {};
   const id = await idDePeticion(request);
   const manejador = createMcpHandler(() => crearServidor(env, props, desenlace), { route: "/mcp" });

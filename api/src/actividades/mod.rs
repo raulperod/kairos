@@ -43,7 +43,8 @@ pub use cuerpo_ocurrencia::{
 };
 pub use decision::{Cambio, Campo, DIAS_MAXIMOS_POSPONER, cambio, decidir, decidir_subtarea};
 pub use detalle::{
-    CargaDetalle, Detalle, FilaHistorial, HISTORIAL_MAXIMO, SALTOS_MAXIMOS_ORIGEN, armar_detalle,
+    CargaDetalle, Detalle, FilaHistorial, HISTORIAL_MAXIMO, Lector, SALTOS_MAXIMOS_ORIGEN,
+    armar_detalle,
 };
 pub use edicion::{
     CierrePausa, EdicionSerie, Eliminacion, NuevaPausa, PedidoCorte, SerieCortada, SubtareaEditada,
@@ -65,7 +66,7 @@ pub use filtros::{
 };
 pub use libro::{libro, nombre_archivo};
 pub use pertenencia::{
-    Periodo, contiene, pausas_fuera, periodos_de, recortar, solo_equipos_actuales,
+    Periodo, contiene, pausas_fuera, periodos_de, recortar, solo_equipos_actuales, solo_las_que_ve,
 };
 pub use seguimiento::{
     Busqueda, EncabezadoReporte, FILAS_MAXIMAS_BUSQUEDA, FILAS_MAXIMAS_REPORTE, FilaSeguimiento,

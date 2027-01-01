@@ -97,6 +97,7 @@ export async function pedirKairos(
     "X-Mcp-Conexion": String(props.conexion_id),
     "X-Mcp-Herramienta": herramienta,
   };
+  if (props.autorizada_en !== undefined) encabezados["X-Mcp-Autorizada"] = props.autorizada_en;
   const init: RequestInit = { method: metodo, headers: encabezados };
   if (cuerpo !== undefined) {
     encabezados["Content-Type"] = "application/json";
